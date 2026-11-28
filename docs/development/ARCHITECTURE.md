@@ -359,6 +359,13 @@ reviewed network budget, but they do not run on the UI invoke path.
 
 ## Bambu Live Boundaries
 
+Settings binds printer edits and delete confirmations to the library and target
+generation where the user opened them. A local edit saves the printer layout
+and optional Live configuration in one SQLite transaction. If persistence
+fails after a secure-store change, the credential handler restores the previous
+access code. Paired edits use the Host printer endpoint with `require_existing`.
+Older Hosts accept the edit using their original upsert behavior.
+
 Passive local discovery is a convenience path, not printer authentication. The
 listener joins the Bambu SSDP multicast group on each selected private IPv4
 interface and treats UDP 1990 and 2021 as independent best-effort announcement

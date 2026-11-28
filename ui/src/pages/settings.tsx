@@ -647,6 +647,7 @@ export default function SettingsPage({
     settingsClientHostBaseUrl,
     settingsClientHostWritePaired,
     settingsClientLibraryId,
+    settingsClientTargetGeneration,
     settingsClientReadOnly,
     settingsPrinterMessageLabels,
     spoolRows,

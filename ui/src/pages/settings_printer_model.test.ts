@@ -1,3 +1,4 @@
+import { preparePrinterReconfigure } from "./save_reviewed_printer";
 import { strict as assert } from "node:assert";
 import test from "node:test";
 import {
@@ -13,7 +14,6 @@ import {
   isBambuLabPrinter,
   isPrinterReconfigureDraftDirty,
   normalizePrinterReconfigureDraft,
-  preparePrinterReconfigure,
   shouldPersistLocalBambuLiveIntegration,
   sortSettingsPrinters,
 } from "./settings_printer_model";

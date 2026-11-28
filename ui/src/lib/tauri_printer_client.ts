@@ -390,24 +390,25 @@ export async function createLibrarySyncHostPrinter(
   baseUrl: string,
   expectedLibraryId: string | null | undefined,
   input: CreatePrinterInput,
-  onboardingGeneration?: number,
+  review?: { onboarding_generation: number } | { expected_target_generation: number },
 ) {
   return invoke<boolean>("create_library_sync_host_printer", {
     input: {
       base_url: baseUrl,
       expected_library_id: expectedLibraryId ?? null,
-      onboarding_generation: onboardingGeneration,
-      id: input.id,
-      model: input.model,
-      name: input.name,
+      ...review,
+      ...input,
       ams_units: input.ams_units ?? null,
       slots_per_ams: input.slots_per_ams ?? null,
     },
   });
 }
 
-export async function deletePrinter(printerId: string) {
+type LocalPrinterReview = { library_id: string; target_generation: number };
+
+export async function deletePrinter(printerId: string, review?: LocalPrinterReview) {
   return invoke<void>("delete_printer", {
+    review,
     printerId,
     printer_id: printerId,
   });
@@ -417,12 +418,14 @@ export async function deleteLibrarySyncHostPrinter(
   baseUrl: string,
   expectedLibraryId: string | null | undefined,
   printerId: string,
+  expectedTargetGeneration?: number,
 ) {
   return invoke<void>("delete_library_sync_host_printer", {
     input: {
       base_url: baseUrl,
       expected_library_id: expectedLibraryId ?? null,
       printer_id: printerId,
+      expected_target_generation: expectedTargetGeneration,
     },
   });
 }

@@ -225,7 +225,7 @@ pub(crate) fn create_library_sync_host_printer_blocking(
     state: &AppState,
     input: LibrarySyncCreatePrinterInput,
 ) -> Result<bool, String> {
-    if input.onboarding_generation.is_some()
+    if (input.onboarding_generation.is_some() || input.expected_target_generation.is_some())
         && trimmed_non_empty(input.expected_library_id.as_deref()).is_none()
     {
         return Err(crate::app_error::coded_command_error(
@@ -236,7 +236,9 @@ pub(crate) fn create_library_sync_host_printer_blocking(
     let (_, _, target) = prepare_library_sync_host_write_for_generation(
         state,
         &host_input,
-        input.onboarding_generation,
+        input
+            .onboarding_generation
+            .or(input.expected_target_generation),
     )?;
 
     let id = input.id.trim();
@@ -256,6 +258,7 @@ pub(crate) fn create_library_sync_host_printer_blocking(
                 "name": name,
                 "ams_units": input.ams_units,
                 "slots_per_ams": input.slots_per_ams,
+                "require_existing": input.expected_target_generation.is_some() && input.onboarding_generation.is_none(),
             }),
             &target,
             None,
@@ -484,8 +487,19 @@ pub(crate) fn delete_library_sync_host_printer_blocking(
     state: &AppState,
     input: LibrarySyncDeletePrinterInput,
 ) -> Result<(), String> {
+    if input.expected_target_generation.is_some()
+        && trimmed_non_empty(input.expected_library_id.as_deref()).is_none()
+    {
+        return Err(crate::app_error::coded_command_error(
+            "common.invalid_request",
+        ));
+    }
     let host_input = library_sync_host_input(&input.base_url, input.expected_library_id.as_deref());
-    let (_, _, target) = prepare_library_sync_host_write(state, &host_input)?;
+    let (_, _, target) = prepare_library_sync_host_write_for_generation(
+        state,
+        &host_input,
+        input.expected_target_generation,
+    )?;
 
     let printer_id = input.printer_id.trim();
     if printer_id.is_empty() {

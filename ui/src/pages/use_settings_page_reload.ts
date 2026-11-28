@@ -138,10 +138,13 @@ export function useSettingsPageReload({
       // Catalog rows are Host-scoped. Never keep Host A's last-good catalog visible while a
       // replacement Host B is unresolved; transient failures for the same identity are handled
       // later by retaining the already displayed rows.
+      setPrinters([]);
+      setPrinterOverview([]);
+      setBambuLiveIntegrations({});
       setSpoolRows(null);
       setSwatchDraftById({});
     }
-  }, [dataSourceIdentity, setCatalogData, setSpoolRows, setSwatchDraftById]);
+  }, [dataSourceIdentity, setBambuLiveIntegrations, setCatalogData, setPrinterOverview, setPrinters, setSpoolRows, setSwatchDraftById]);
 
   useEffect(
     () => () => {

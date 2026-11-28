@@ -45,6 +45,25 @@ pub(crate) fn with_reviewed_inventory<T>(
     ) -> crate::backend::database_result::InventoryResult<T>,
 ) -> Result<T, String> {
     let _authority_gate = lock_secure_credential_mutation()?;
+    require_reviewed_local_library_under_gate(
+        state,
+        expected_library_id,
+        expected_target_generation,
+    )?;
+    with_inventory(state, write)
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct LocalLibraryReview {
+    pub(crate) library_id: String,
+    pub(crate) target_generation: u64,
+}
+
+pub(crate) fn require_reviewed_local_library_under_gate(
+    state: &AppState,
+    expected_library_id: &str,
+    expected_target_generation: u64,
+) -> Result<(), String> {
     let status = crate::with_db(state, FilamentDatabase::get_library_sync_page_status)?;
     require_authoritative_local_mode(&status.mode)?;
     if expected_library_id.is_empty()
@@ -53,7 +72,7 @@ pub(crate) fn with_reviewed_inventory<T>(
     {
         return Err(coded_command_error("common.invalid_request"));
     }
-    with_inventory(state, write)
+    Ok(())
 }
 
 pub(crate) fn require_authoritative_local_mode(mode: &str) -> Result<(), String> {

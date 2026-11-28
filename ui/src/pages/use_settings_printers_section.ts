@@ -35,6 +35,7 @@ type UseSettingsPrintersSectionInput = {
   settingsClientHostBaseUrl: string | null;
   settingsClientHostWritePaired: boolean;
   settingsClientLibraryId: string | null;
+  settingsClientTargetGeneration: number | null;
   settingsClientReadOnly: boolean;
   settingsPrinterMessageLabels: () => SettingsPrinterMessageLabels;
   spoolRows: NormalizedSpoolWithMasterRow[];
@@ -58,6 +59,7 @@ export function useSettingsPrintersSection({
   settingsClientHostBaseUrl,
   settingsClientHostWritePaired,
   settingsClientLibraryId,
+  settingsClientTargetGeneration,
   settingsClientReadOnly,
   settingsPrinterMessageLabels,
   spoolRows,
@@ -167,51 +169,6 @@ export function useSettingsPrintersSection({
   const isDirtyPrinterEditorVisualQaScenario =
     visualQaScenario === "settings-printer-editor-dirty" ||
     visualQaScenario === "settings-printer-editor-discard";
-
-  useEffect(() => {
-    if (!isPrinterEditorVisualQaScenario || loading) {
-      return;
-    }
-    const editorPrinter = chooseSettingsPrinterEditorVisualQaPrinter(
-      sortedPrinters,
-      bambuLiveIntegrations,
-    );
-    if (!editorPrinter) {
-      return;
-    }
-
-    if (expandedBambuDetailsPrinterId !== null) {
-      setExpandedBambuDetailsPrinterId(null);
-    }
-    if (editPrinterId !== editorPrinter.id) {
-      startPrinterEdit({
-        bambuLiveIntegrations,
-        printer: editorPrinter,
-        printerOverview,
-      });
-      return;
-    }
-    if (isDirtyPrinterEditorVisualQaScenario) {
-      const dirtyPrinterName = `${editorPrinter.name} (draft)`;
-      if (editPrinterName !== dirtyPrinterName) {
-        setEditPrinterName(dirtyPrinterName);
-      }
-    }
-  }, [
-    bambuLiveIntegrations,
-    editPrinterId,
-    editPrinterName,
-    expandedBambuDetailsPrinterId,
-    isDirtyPrinterEditorVisualQaScenario,
-    isPrinterEditorVisualQaScenario,
-    loading,
-    printerOverview,
-    setEditPrinterName,
-    setExpandedBambuDetailsPrinterId,
-    sortedPrinters,
-    startPrinterEdit,
-    visualQaScenario,
-  ]);
 
   useEffect(() => {
     if (
@@ -446,11 +403,53 @@ export function useSettingsPrintersSection({
     settingsClientHostBaseUrl,
     settingsClientHostWritePaired,
     settingsClientLibraryId,
+    settingsClientTargetGeneration,
     settingsClientReadOnly,
     settingsPrinterMessageLabels,
     startPrinterEdit,
     tauri,
   });
+
+  useEffect(() => {
+    if (!isPrinterEditorVisualQaScenario || loading) {
+      return;
+    }
+    const editorPrinter = chooseSettingsPrinterEditorVisualQaPrinter(
+      sortedPrinters,
+      bambuLiveIntegrations,
+    );
+    if (!editorPrinter) {
+      return;
+    }
+
+    if (expandedBambuDetailsPrinterId !== null) {
+      setExpandedBambuDetailsPrinterId(null);
+    }
+    if (editPrinterId !== editorPrinter.id) {
+      handleStartEditPrinter(editorPrinter);
+      return;
+    }
+    if (isDirtyPrinterEditorVisualQaScenario) {
+      const dirtyPrinterName = `${editorPrinter.name} (draft)`;
+      if (editPrinterName !== dirtyPrinterName) {
+        setEditPrinterName(dirtyPrinterName);
+      }
+    }
+  }, [
+    bambuLiveIntegrations,
+    editPrinterId,
+    editPrinterName,
+    expandedBambuDetailsPrinterId,
+    isDirtyPrinterEditorVisualQaScenario,
+    isPrinterEditorVisualQaScenario,
+    loading,
+    printerOverview,
+    setEditPrinterName,
+    setExpandedBambuDetailsPrinterId,
+    sortedPrinters,
+    handleStartEditPrinter,
+    visualQaScenario,
+  ]);
 
   useEffect(() => {
     if (

@@ -1,6 +1,10 @@
 use crate::active_library_gateway::require_authoritative_local_library_under_gate;
+use crate::active_library_gateway::{
+    require_reviewed_local_library_under_gate, LocalLibraryReview,
+};
 use crate::backend::database_result::InventoryError;
 use crate::backend::filament_database::{BambuLiveIntegrationRow, BambuLiveTlsIdentityRow};
+use crate::backend::inventory_engine::CreatePrinterInput;
 use crate::bambu_live::probe_printer_tls_identity;
 use crate::bambu_live::tls_identity::{
     assess_trust, BambuTlsIdentity, BambuTlsPin, BambuTlsTrustDecision,
@@ -15,7 +19,7 @@ use crate::printer_credentials::{
 };
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::state::AppState;
-use crate::{with_db, with_inventory};
+use crate::with_db;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -104,13 +108,67 @@ pub(crate) async fn save_bambu_live_integration(
     .map_err(|_| "Printer security settings did not finish saving.".to_string())?
 }
 
+#[tauri::command]
+pub(crate) async fn update_printer_settings(
+    state: tauri::State<'_, AppState>,
+    printer: CreatePrinterInput,
+    live: Option<SaveBambuLiveIntegrationInput>,
+    review: LocalLibraryReview,
+) -> Result<(), String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        update_printer_settings_with_probe(
+            &state,
+            &printer,
+            live,
+            &review,
+            probe_printer_tls_identity,
+        )
+    })
+    .await
+    .map_err(|_| "Printer settings did not finish saving.".to_string())?
+}
+
+fn update_printer_settings_with_probe(
+    state: &AppState,
+    printer: &CreatePrinterInput,
+    live: Option<SaveBambuLiveIntegrationInput>,
+    review: &LocalLibraryReview,
+    probe: impl FnOnce(&str, &str) -> Result<BambuTlsIdentity, String>,
+) -> Result<(), String> {
+    let _gate = lock_secure_credential_mutation()?;
+    require_reviewed_local_library_under_gate(state, &review.library_id, review.target_generation)?;
+    if let Some(input) = live {
+        if printer.id.trim() != input.printer_id.trim() {
+            return Err(crate::app_error::coded_command_error(
+                "common.invalid_request",
+            ));
+        }
+        save_live_under_gate(state, input, Some(printer), probe)
+    } else {
+        with_db(state, |db| {
+            db.update_existing_printer_settings(printer, None)
+                .map(|_| ())
+        })
+    }
+}
+
 fn save_bambu_live_integration_with_probe(
     state: &AppState,
-    mut input: SaveBambuLiveIntegrationInput,
+    input: SaveBambuLiveIntegrationInput,
     probe: impl FnOnce(&str, &str) -> Result<BambuTlsIdentity, String>,
 ) -> Result<(), String> {
     let _credential_mutation = lock_secure_credential_mutation()?;
     require_authoritative_local_library_under_gate(state)?;
+    save_live_under_gate(state, input, None, probe)
+}
+
+fn save_live_under_gate(
+    state: &AppState,
+    mut input: SaveBambuLiveIntegrationInput,
+    printer: Option<&CreatePrinterInput>,
+    probe: impl FnOnce(&str, &str) -> Result<BambuTlsIdentity, String>,
+) -> Result<(), String> {
     let mut submitted_access_code = input.access_code.take().map(Zeroizing::new);
     if input.access_code_action != BambuAccessCodeAction::Replace {
         submitted_access_code.take();
@@ -127,18 +185,12 @@ fn save_bambu_live_integration_with_probe(
             "Disable live status when removing its access code or trusted identity.".to_string(),
         );
     }
-    with_inventory(state, |engine| {
-        let exists = engine
-            .list_printers()?
-            .into_iter()
-            .any(|printer| printer.id == printer_id);
-        if !exists {
+    let existing = with_db(state, |db| {
+        if !db.printer_exists(&printer_id)? {
             return Err(InventoryError::NotFound);
         }
-        Ok(())
+        db.get_bambu_live_integration(&printer_id)
     })?;
-
-    let existing = with_db(state, |db| db.get_bambu_live_integration(&printer_id))?;
     let host = normalize_optional_text(input.host.take());
     let printer_serial = normalize_optional_text(input.printer_serial.take());
     let printer_serial_changed = existing
@@ -351,8 +403,13 @@ fn save_bambu_live_integration_with_probe(
             existing.and_then(|config| config.observed_state)
         },
     };
-    if let Err(error) = with_db(state, |db| {
-        db.save_bambu_live_integration_for_existing_printer_atomically(&printer_id, &config)
+    if let Err(error) = with_db(state, |db| match printer {
+        Some(printer) => db
+            .update_existing_printer_settings(printer, Some(&config))
+            .map(|_| ()),
+        None => {
+            db.save_bambu_live_integration_for_existing_printer_atomically(&printer_id, &config)
+        }
     }) {
         return rollback_after_error(
             &state.credentials,
@@ -541,6 +598,92 @@ mod tests {
             .config
             .access_code_binding_id
             .expect("credential binding")
+    }
+
+    #[test]
+    fn reviewed_printer_settings_commit_layout_and_live_together_or_restore_the_access_code() {
+        let (state, path) = test_state("reviewed-printer-settings");
+        let db = FilamentDatabase::open(&path).unwrap();
+        let settings = db.get_library_sync_settings().unwrap();
+        let review = LocalLibraryReview {
+            library_id: settings.library_id.clone(),
+            target_generation: settings.target_generation,
+        };
+        let printer = CreatePrinterInput {
+            id: "printer_1".into(),
+            name: "Workshop".into(),
+            model: "P1S".into(),
+            ams_units: Some(0),
+            slots_per_ams: Some(1),
+        };
+        let original = db.get_printer_overview(&printer.id).unwrap().unwrap();
+        save_bambu_live_integration_with_probe(
+            &state,
+            save_input(
+                BambuAccessCodeAction::Replace,
+                Some("original"),
+                BambuTlsTrustAction::TrustCurrent,
+            ),
+            |_, _| Ok(identity("SERIAL", 'a')),
+        )
+        .unwrap();
+        let live = db.get_bambu_live_integration(&printer.id).unwrap().unwrap();
+        let key = CredentialKey::bambu_access_code(
+            &printer.id,
+            live.access_code_binding_id.as_deref().unwrap(),
+        )
+        .unwrap();
+        let submit = || {
+            let mut clear = save_input(
+                BambuAccessCodeAction::Clear,
+                None,
+                BambuTlsTrustAction::Keep,
+            );
+            clear.enabled = false;
+            update_printer_settings_with_probe(&state, &printer, Some(clear), &review, |_, _| {
+                panic!("clearing does not inspect TLS")
+            })
+        };
+        db.connection().execute_batch("CREATE TRIGGER reject_live BEFORE UPDATE ON settings WHEN NEW.key='bambu_live_integration:printer_1' BEGIN SELECT RAISE(ABORT,'forced failure'); END;").unwrap();
+        assert!(submit().is_err());
+        let after = db.get_printer_overview(&printer.id).unwrap().unwrap();
+        assert_eq!(after.printer.name, original.printer.name);
+        assert_eq!(after.slots.len(), original.slots.len());
+        assert_eq!(
+            db.get_bambu_live_integration(&printer.id).unwrap().unwrap(),
+            live
+        );
+        assert_eq!(
+            state.credentials.get(&key).unwrap().unwrap().expose_bytes(),
+            b"original"
+        );
+        db.connection()
+            .execute_batch("DROP TRIGGER reject_live")
+            .unwrap();
+        submit().unwrap();
+        let after = db.get_printer_overview(&printer.id).unwrap().unwrap();
+        assert_eq!(after.printer.name, "Workshop");
+        assert_eq!(after.slots.len(), 1);
+        assert!(
+            !db.get_bambu_live_integration(&printer.id)
+                .unwrap()
+                .unwrap()
+                .enabled
+        );
+        assert!(state.credentials.get(&key).unwrap().is_none());
+
+        let mut different = settings.clone();
+        different.library_id = "alternate-library".into();
+        db.save_library_sync_settings(&different).unwrap();
+        db.save_library_sync_settings(&settings).unwrap();
+        assert!(submit().is_err());
+        assert!(delete_printer_inner(&state, &printer.id, Some(&review)).is_err());
+        assert!(db.printer_exists(&printer.id).unwrap());
+        db.delete_printer(&printer.id).unwrap();
+        assert!(db.update_existing_printer_settings(&printer, None).is_err());
+        assert!(!db.printer_exists(&printer.id).unwrap());
+        drop(db);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]
@@ -1245,7 +1388,7 @@ mod tests {
         let (delete_done_tx, delete_done_rx) = mpsc::channel();
         let delete_thread = std::thread::spawn(move || {
             delete_started_tx.send(()).expect("signal delete start");
-            let result = delete_printer_inner(&delete_state, "printer_1");
+            let result = delete_printer_inner(&delete_state, "printer_1", None);
             delete_done_tx.send(result).expect("signal delete result");
         });
         delete_started_rx

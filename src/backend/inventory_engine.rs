@@ -1598,6 +1598,13 @@ impl InventoryEngine {
     }
 
     /// Returns whether inventory placements or their location rows changed.
+    pub fn update_existing_printer_configuration(
+        &self,
+        input: &CreatePrinterInput,
+    ) -> InventoryResult<bool> {
+        self.db.update_existing_printer_settings(input, None)
+    }
+
     pub fn save_printer_configuration(&self, input: CreatePrinterInput) -> InventoryResult<bool> {
         super::database_printer_mutations::upsert_printer_with_ams(
             self.db.connection(),
