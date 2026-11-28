@@ -372,7 +372,10 @@ interface and treats UDP 1990 and 2021 as independent best-effort announcement
 ports, so another application owning one port does not disable discovery. An
 untrusted advertised address and serial may fill a setup form, but a saved
 printer address may change only after the stored serial and SPKI pin verify the
-candidate over TLS. Discovery and recovery never read or send an access code.
+candidate over TLS. Settings discards discovery results when the editor,
+network interface or library generation changes. Manual recovery checks the
+reviewed library ID and generation under the role-transition lock before the
+TLS probe and database update. Discovery and recovery never read or send an access code.
 
 When a trusted Live poll fails before any different TLS identity is observed,
 automatic address recovery may run on a per-printer cooldown. It discovers
