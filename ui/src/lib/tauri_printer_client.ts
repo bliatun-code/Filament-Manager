@@ -390,11 +390,13 @@ export async function createLibrarySyncHostPrinter(
   baseUrl: string,
   expectedLibraryId: string | null | undefined,
   input: CreatePrinterInput,
+  onboardingGeneration?: number,
 ) {
-  return invoke<void>("create_library_sync_host_printer", {
+  return invoke<boolean>("create_library_sync_host_printer", {
     input: {
       base_url: baseUrl,
       expected_library_id: expectedLibraryId ?? null,
+      onboarding_generation: onboardingGeneration,
       id: input.id,
       model: input.model,
       name: input.name,

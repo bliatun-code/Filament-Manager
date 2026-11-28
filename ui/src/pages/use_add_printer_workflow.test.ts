@@ -19,12 +19,19 @@ async function buildHarness() {
     import { useAddPrinterWorkflow } from ${file("./use_add_printer_workflow.ts")};
     import { I18nContext } from ${file("../lib/i18n.ts")};
     const writes = [];
+    const paired = location.search === "?paired";
+    let generation = 1;
+    let retainedSubmit;
     let flow;
-    window.__TAURI__ = { invoke: async (command) => {
+    window.__TAURI__ = { invoke: async (command, payload) => {
       if (command === "inspect_bambu_live_tls_identity") {
         return { certificate_sha256: "cert", spki_sha256: "key" };
       }
       writes.push(command);
+      if (command === "create_library_sync_host_printer") {
+        if (payload.input.onboarding_generation !== generation) throw Error("wrong generation");
+        return false;
+      }
       if (command === "save_bambu_live_integration") throw Error("reply lost");
     }};
     function Harness() {
@@ -32,17 +39,27 @@ async function buildHarness() {
       const [error, setError] = React.useState(null);
       const [info, setInfo] = React.useState(null);
       flow = useAddPrinterWorkflow({
-        busy, tauri: true, clientReadOnly: false, ensureLocalWriteAllowed: () => true,
+        busy, tauri: true, clientReadOnly: paired, clientHostBaseUrl: paired ? "http://host" : null,
+        clientLibraryId: "library", clientTargetGeneration: generation, canUseClientHostWrite: () => true, ensureLocalWriteAllowed: () => true,
         reloadData: async () => { writes.push("reload"); }, setBusy, setError, setInfo,
       });
       return <><output id="modal">{String(flow.showAddPrinterModal)}</output><output id="info">{info}</output>
         <output id="error">{error}</output><output id="cleared">{String(!flow.newBambuLiveAccessCode)}</output></>;
     }
     const root = createRoot(document.getElementById("root"));
-    flushSync(() => root.render(<I18nContext.Provider value={{t: (_key, fallback) => fallback}}>
+    const render = () => flushSync(() => root.render(<I18nContext.Provider value={{t: (_key, fallback) => fallback}}>
       <Harness />
     </I18nContext.Provider>));
+    render();
     window.onboard = {
+      preparePaired: () => {
+        flushSync(() => flow.openAddPrinterModalForVisualQa({showBambuLiveStep:true}));
+        flushSync(() => flow.setNewBambuLiveEnabled(false));
+        retainedSubmit = flow.handleAddPrinter;
+      },
+      staleSubmit: () => retainedSubmit(),
+      cycle: () => { generation += 2; render(); },
+      writes,
       prepare: async () => {
         flushSync(() => {
           flow.openAddPrinterModalForVisualQa({showBambuLiveStep:true});
@@ -87,6 +104,26 @@ test("a lost Live reply closes the add dialog and reports the saved printer once
     assert.match(await page.locator("#info").innerText(), /Added printer.*Atlas QA/);
     assert.match(await page.locator("#error").innerText(), /Settings.*3D printers.*Bambu Live/);
     assert.equal(await page.locator("#cleared").innerText(), "true");
+  } finally {
+    await browser.close();
+  }
+});
+
+test("paired onboarding closes an unresolved create and discards a stale submit", async () => {
+  const html = await buildHarness();
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.route("http://localhost/onboard?paired", route => route.fulfill({contentType: "text/html", body: html}));
+    await page.goto("http://localhost/onboard?paired");
+    await page.evaluate("onboard.preparePaired(); onboard.cycle(); onboard.staleSubmit()");
+    assert.deepEqual(await page.evaluate("onboard.writes"), []);
+    await page.evaluate("onboard.preparePaired(); onboard.submitTwice()");
+    await page.waitForFunction("document.querySelector('#modal').textContent === 'false'");
+    await page.evaluate("onboard.staleSubmit()");
+    assert.deepEqual(await page.evaluate("onboard.writes"), ["create_library_sync_host_printer", "reload"]);
+    assert.match(await page.locator("#error").innerText(), /Atlas QA.*Unknown.*Refresh/);
+    assert.equal(await page.locator("#info").innerText(), "");
   } finally {
     await browser.close();
   }

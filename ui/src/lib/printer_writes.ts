@@ -10,12 +10,13 @@ import {
   type CreatePrinterInput,
   type SaveBambuLiveIntegrationInput,
 } from "./tauri_client";
-import { requireClientHostWriteTarget } from "./host_write_target";
+import { requireClientHostWriteTarget, resolveClientHostCacheTarget } from "./host_write_target";
 
 export type PrinterWriteTarget = {
   clientReadOnly?: boolean;
   clientHostBaseUrl?: string | null;
   clientLibraryId?: string | null;
+  clientTargetGeneration?: number | null;
 };
 
 type PrinterWriteDependencies = {
@@ -54,8 +55,17 @@ export async function createManagedPrinterWithBambuLive(
   bambuLive: SaveBambuLiveIntegrationInput | null,
   target: PrinterWriteTarget = {},
   dependencies: PrinterWriteDependencies = {},
-): Promise<{ liveSetup: "complete" | "skipped" } | { liveSetup: "unconfirmed"; error: unknown }> {
-  await createManagedPrinter(printer, target, dependencies);
+): Promise<{ liveSetup: "complete" | "skipped" | "printer-unconfirmed" } | { liveSetup: "unconfirmed"; error: unknown }> {
+  if (target.clientReadOnly) {
+    const host = resolveClientHostCacheTarget(target);
+    if (!host) throw new Error("Host connection details are missing for this printer action.");
+    const save = dependencies.createHostPrinter ?? createLibrarySyncHostPrinter;
+    if (!await save(host.baseUrl, host.libraryId, printer, host.targetGeneration)) {
+      return { liveSetup: "printer-unconfirmed" };
+    }
+  } else {
+    await createManagedPrinter(printer, target, dependencies);
+  }
   if (!bambuLive) {
     return { liveSetup: "skipped" };
   }

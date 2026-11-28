@@ -38,6 +38,7 @@ test("createManagedPrinter routes client writes to the host", async () => {
     {
       createHostPrinter: async (baseUrl, libraryId, input) => {
         calls.push({ baseUrl, libraryId, input });
+        return true;
       },
     },
   );
@@ -94,9 +95,9 @@ test("Live setup errors preserve the confirmed printer locally and on the paired
     const remove = async () => { writes.push("delete"); };
     const result = await createManagedPrinterWithBambuLive(
       printerInput(), bambuLiveInput(),
-      { clientReadOnly: paired, clientHostBaseUrl: "http://host", clientLibraryId: "library-1" },
+      { clientReadOnly: paired, clientTargetGeneration: 4, clientHostBaseUrl: "http://host", clientLibraryId: "library-1" },
       paired
-        ? { createHostPrinter: create, saveHostBambuLiveIntegration: live, deleteHostPrinter: remove }
+        ? { createHostPrinter: async () => { await create(); return true; }, saveHostBambuLiveIntegration: live, deleteHostPrinter: remove }
         : { createLocalPrinter: create, saveLocalBambuLiveIntegration: live, deleteLocalPrinter: remove },
     );
     assert.deepEqual(result, { liveSetup: "unconfirmed", error });
