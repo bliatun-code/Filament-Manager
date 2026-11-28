@@ -269,6 +269,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
     clientReadOnly,
     clientHostBaseUrl,
     clientLibraryId,
+    clientTargetGeneration,
     ensureLocalWriteAllowed,
     canUseClientHostWrite,
     reloadData,

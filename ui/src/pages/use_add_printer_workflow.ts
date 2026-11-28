@@ -1,6 +1,7 @@
 import {
   useCallback,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -26,6 +27,7 @@ type UseAddPrinterWorkflowInput = {
   clientReadOnly: boolean;
   clientHostBaseUrl: string | null;
   clientLibraryId: string | null;
+  clientTargetGeneration: number | null;
   ensureLocalWriteAllowed: () => boolean;
   canUseClientHostWrite: () => boolean;
   reloadData: () => Promise<void>;
@@ -40,6 +42,7 @@ export function useAddPrinterWorkflow({
   clientReadOnly,
   clientHostBaseUrl,
   clientLibraryId,
+  clientTargetGeneration,
   ensureLocalWriteAllowed,
   canUseClientHostWrite,
   reloadData,
@@ -49,6 +52,8 @@ export function useAddPrinterWorkflow({
 }: UseAddPrinterWorkflowInput) {
   const { t } = useI18n();
   const addingPrinter = useRef(false);
+  const targetKey = JSON.stringify([clientReadOnly, clientHostBaseUrl, clientLibraryId, clientTargetGeneration]);
+  const openTarget = useRef<string | null>(null);
   const [showAddPrinterModal, setShowAddPrinterModal] = useState(false);
   const [newPrinterModel, setNewPrinterModel] = useState("");
   const [newPrinterName, setNewPrinterName] = useState("");
@@ -97,6 +102,14 @@ export function useAddPrinterWorkflow({
     setNewBambuLiveTlsTrustAction("KEEP");
   }, []);
 
+  useLayoutEffect(() => {
+    if (openTarget.current !== null && openTarget.current !== targetKey) {
+      openTarget.current = null;
+      setShowAddPrinterModal(false);
+      resetBambuLiveDraft();
+    }
+  }, [targetKey, resetBambuLiveDraft]);
+
   const changeBambuLiveHost = useCallback((value: string) => {
     setNewBambuLiveHost(value);
     setNewBambuLiveTlsCertificateFingerprint(null);
@@ -115,11 +128,13 @@ export function useAddPrinterWorkflow({
     if (busy) {
       return;
     }
+    openTarget.current = null;
     setShowAddPrinterModal(false);
   }, [busy]);
 
   const openAddPrinterModalForVisualQa = useCallback(
     (options?: { showBambuLiveStep?: boolean }) => {
+      openTarget.current = targetKey;
       const showBambuLiveStep = options?.showBambuLiveStep === true;
       const model = showBambuLiveStep ? "Bambu Lab P1S" : "";
       const capacity = defaultPrinterFormCapacityForModel(model);
@@ -133,7 +148,7 @@ export function useAddPrinterWorkflow({
       setError(null);
       setInfo(null);
     },
-    [resetBambuLiveDraft, setError, setInfo],
+    [resetBambuLiveDraft, setError, setInfo, targetKey],
   );
 
   const handleInspectBambuLiveIdentity = useCallback(async () => {
@@ -201,7 +216,7 @@ export function useAddPrinterWorkflow({
     if (clientReadOnly && !canUseClientHostWrite()) {
       return;
     }
-    if (!tauri || busy || addingPrinter.current) {
+    if (!tauri || busy || addingPrinter.current || openTarget.current !== targetKey) {
       return;
     }
     const model = newPrinterModel.trim();
@@ -273,14 +288,22 @@ export function useAddPrinterWorkflow({
               expected_tls_spki_sha256: newBambuLiveTlsSpkiFingerprint,
             }
           : null,
-        { clientReadOnly, clientHostBaseUrl, clientLibraryId },
+        { clientReadOnly, clientHostBaseUrl, clientLibraryId, clientTargetGeneration },
       );
+      if (openTarget.current !== targetKey) return;
       setShowAddPrinterModal(false);
       resetBambuLiveDraft();
       try {
         await reloadData();
       } catch (error) {
+        if (openTarget.current !== targetKey) return;
         setError(commandErrorText(error, t("printers.error.load", "Failed to load printer overview."), t));
+      }
+      if (openTarget.current !== targetKey) return;
+      openTarget.current = null;
+      if (result.liveSetup === "printer-unconfirmed") {
+        setError(`${name} · ${t("common.status", "Status")}: ${t("common.unknown", "Unknown")}. ${t("nav.printers", "Printers")} → ${t("common.refresh", "Refresh")}`);
+        return;
       }
       if (result.liveSetup === "unconfirmed") {
         const review = t("dashboard.printerTrustRequired", "Review live connection");
@@ -290,6 +313,7 @@ export function useAddPrinterWorkflow({
       }
       setInfo(`${t("settings.addedPrinter", "Added printer")} "${name}".`);
     } catch (createError) {
+      if (openTarget.current !== targetKey) return;
       setError(
         commandErrorText(
           createError,
@@ -306,6 +330,8 @@ export function useAddPrinterWorkflow({
     canUseClientHostWrite,
     clientHostBaseUrl,
     clientLibraryId,
+    clientTargetGeneration,
+    targetKey,
     clientReadOnly,
     ensureLocalWriteAllowed,
     newAmsUnits,

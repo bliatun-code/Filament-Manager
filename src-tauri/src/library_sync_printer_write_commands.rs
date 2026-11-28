@@ -1,3 +1,4 @@
+use crate::backend::filament_database::PrinterOverviewRow;
 use crate::catalog_commands::{CatalogRefreshResult, CatalogSourceAuditResult};
 use crate::companion_models::VENDOR_CATALOG_DISCOVERY_CAPABILITY;
 use crate::library_sync_blocking_executor::run_library_sync_blocking;
@@ -10,8 +11,10 @@ use crate::library_sync_command_support::{
     save_library_sync_success_without_message, trimmed_non_empty,
 };
 use crate::library_sync_host_client::{
-    perform_library_sync_host_write, perform_library_sync_host_write_and_parse,
-    perform_library_sync_host_write_and_parse_for_target,
+    get_library_sync_host_json_authenticated_for_target, perform_library_sync_host_write,
+    perform_library_sync_host_write_and_parse,
+    perform_library_sync_host_write_and_parse_for_target, write_library_sync_host_with_receipt,
+    HostWriteFailure,
 };
 use crate::library_sync_models::{
     LibrarySyncAcceptBambuLiveWeightEstimateInput, LibrarySyncAssignPrinterSlotInput,
@@ -212,7 +215,7 @@ fn bambu_live_weight_estimate_accept_payload(
 pub(crate) async fn create_library_sync_host_printer(
     state: tauri::State<'_, AppState>,
     input: LibrarySyncCreatePrinterInput,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let state = state.inner().clone();
     run_library_sync_blocking(move || create_library_sync_host_printer_blocking(&state, input))
         .await
@@ -221,9 +224,20 @@ pub(crate) async fn create_library_sync_host_printer(
 pub(crate) fn create_library_sync_host_printer_blocking(
     state: &AppState,
     input: LibrarySyncCreatePrinterInput,
-) -> Result<(), String> {
+) -> Result<bool, String> {
+    if input.onboarding_generation.is_some()
+        && trimmed_non_empty(input.expected_library_id.as_deref()).is_none()
+    {
+        return Err(crate::app_error::coded_command_error(
+            "common.invalid_request",
+        ));
+    }
     let host_input = library_sync_host_input(&input.base_url, input.expected_library_id.as_deref());
-    let (_, _, target) = prepare_library_sync_host_write(state, &host_input)?;
+    let (_, _, target) = prepare_library_sync_host_write_for_generation(
+        state,
+        &host_input,
+        input.onboarding_generation,
+    )?;
 
     let id = input.id.trim();
     let model = input.model.trim();
@@ -232,8 +246,8 @@ pub(crate) fn create_library_sync_host_printer_blocking(
         return Err("Printer id, model and name are required.".to_string());
     }
 
-    let receipt: crate::companion_models::SavePrinterResponse =
-        perform_library_sync_host_write_and_parse(
+    let receipt: Result<crate::companion_models::SavePrinterResponse, _> =
+        write_library_sync_host_with_receipt(
             state,
             "/api/v1/printers",
             &serde_json::json!({
@@ -244,8 +258,35 @@ pub(crate) fn create_library_sync_host_printer_blocking(
                 "slots_per_ams": input.slots_per_ams,
             }),
             &target,
-        )?;
-
+            None,
+        );
+    let receipt =
+        match receipt {
+            Ok(receipt) => receipt,
+            Err(HostWriteFailure::Unconfirmed(_)) if input.onboarding_generation.is_some() => {
+                // The Host may already have committed. Only fresh rows from the original
+                // target can confirm this generated identity. Never replay the upsert.
+                let rows = get_library_sync_host_json_authenticated_for_target::<
+                    Vec<PrinterOverviewRow>,
+                >(state, "/api/v1/library/printers", &target);
+                let Ok(rows) = rows else { return Ok(false) };
+                let found = rows.iter().any(|row| {
+                    row.printer.id == id && row.printer.name == name && row.printer.model == model
+                });
+                return Ok(
+                    crate::library_sync_target_guard::with_current_library_sync_target(
+                        state,
+                        &target,
+                        |engine| {
+                            let _ = engine.save_library_sync_cached_printers(&rows);
+                            Ok(found)
+                        },
+                    )
+                    .unwrap_or(false),
+                );
+            }
+            Err(error) => return Err(error.into_message()),
+        };
     if !receipt.ok {
         return Err(crate::app_error::coded_command_error("common.internal"));
     }
@@ -255,7 +296,7 @@ pub(crate) fn create_library_sync_host_printer_blocking(
     }
     refresh_library_sync_printer_cache(state, &target);
     let _ = save_library_sync_success(state, &target, "Host printer saved.", None);
-    Ok(())
+    Ok(true)
 }
 
 #[tauri::command]

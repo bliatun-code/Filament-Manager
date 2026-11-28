@@ -1518,6 +1518,37 @@ pub(crate) fn perform_library_sync_host_write_and_parse_for_target<
     target: &LibrarySyncTargetGuard,
     timeout: Option<Duration>,
 ) -> Result<R, String> {
+    write_library_sync_host_with_receipt(state, path, payload, target, timeout)
+        .map_err(HostWriteFailure::into_message)
+}
+
+pub(crate) enum HostWriteFailure {
+    Rejected(String),
+    Unconfirmed(String),
+}
+
+impl HostWriteFailure {
+    pub(crate) fn into_message(self) -> String {
+        match self {
+            Self::Rejected(message) | Self::Unconfirmed(message) => message,
+        }
+    }
+}
+
+// Validation and authentication errors before dispatch keep their original messages.
+impl From<String> for HostWriteFailure {
+    fn from(message: String) -> Self {
+        Self::Rejected(message)
+    }
+}
+
+pub(crate) fn write_library_sync_host_with_receipt<T: serde::Serialize, R: DeserializeOwned>(
+    state: &AppState,
+    path: &str,
+    payload: &T,
+    target: &LibrarySyncTargetGuard,
+    timeout: Option<Duration>,
+) -> Result<R, HostWriteFailure> {
     let peer = target.verified_peer()?;
     ensure_library_sync_target_current(state, target)?;
     let initial_auth_state = current_or_renewed_library_sync_auth(state, target)?;
@@ -1530,7 +1561,8 @@ pub(crate) fn perform_library_sync_host_write_and_parse_for_target<
         &initial_auth_state.csrf_token,
         payload,
         timeout,
-    )?;
+    )
+    .map_err(HostWriteFailure::Unconfirmed)?;
 
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
         ensure_library_sync_target_current(state, target)?;
@@ -1549,14 +1581,18 @@ pub(crate) fn perform_library_sync_host_write_and_parse_for_target<
             &renewed.csrf_token,
             payload,
             timeout,
-        )?;
+        )
+        .map_err(HostWriteFailure::Unconfirmed)?;
     }
 
     if !response.status().is_success() {
-        return Err(library_sync_non_success_error(
-            response,
-            "Desktop sync write request",
-        ));
+        let status = response.status();
+        let message = library_sync_non_success_error(response, "Desktop sync write request");
+        return Err(if status.is_server_error() {
+            HostWriteFailure::Unconfirmed(message)
+        } else {
+            HostWriteFailure::Rejected(message)
+        });
     }
 
     let parsed = if path == crate::companion_payload::stock_page::STOCK_PAGE_PATH
@@ -1565,15 +1601,21 @@ pub(crate) fn perform_library_sync_host_write_and_parse_for_target<
             .get(reqwest::header::CONTENT_ENCODING)
             .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"gzip"))
     {
-        crate::companion_payload::stock_page::decode_gzip_page(response)?
+        crate::companion_payload::stock_page::decode_gzip_page(response)
+            .map_err(HostWriteFailure::Unconfirmed)?
     } else {
-        let body_text = response
-            .text()
-            .map_err(|error| format!("Desktop sync write response could not be read: {error}"))?;
-        serde_json::from_str(&body_text)
-            .map_err(|error| format!("Desktop sync write returned invalid JSON: {error}"))?
+        let body_text = response.text().map_err(|error| {
+            HostWriteFailure::Unconfirmed(format!(
+                "Desktop sync write response could not be read: {error}"
+            ))
+        })?;
+        serde_json::from_str(&body_text).map_err(|error| {
+            HostWriteFailure::Unconfirmed(format!(
+                "Desktop sync write returned invalid JSON: {error}"
+            ))
+        })?
     };
-    ensure_library_sync_target_current(state, target)?;
+    ensure_library_sync_target_current(state, target).map_err(HostWriteFailure::Unconfirmed)?;
     Ok(parsed)
 }
 

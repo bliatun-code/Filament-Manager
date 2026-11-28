@@ -218,6 +218,8 @@ impl SyntheticHost {
                         "200 OK",
                         serde_json::json!({"ok":true,"message":"Printer deleted"}).to_string(),
                     )
+                } else if printer_post && acknowledgment["reject_create"] == true {
+                    ("400 Bad Request", "{}".into())
                 } else if printer_post {
                     let changed = service
                         .create_printer(serde_json::from_str(&payload).unwrap())
@@ -229,6 +231,17 @@ impl SyntheticHost {
                         serde_json::json!({"ok":true,"message":"Printer saved"})
                     };
                     ("200 OK", receipt.to_string())
+                } else if printer_saved && request_line == "GET /api/v1/library/printers HTTP/1.1" {
+                    match acknowledgment["readback"].as_str() {
+                        Some("offline") => ("503 Service Unavailable", "{}".into()),
+                        _ => {
+                            let mut printers = service.list_printer_overview().unwrap();
+                            if acknowledgment["readback"] == "other" {
+                                printers.retain(|row| row.printer.id == "printer / one");
+                            }
+                            ("200 OK", serde_json::to_string(&printers).unwrap())
+                        }
+                    }
                 } else if printer_saved && request_line.starts_with("GET /api/v1/library/spools?") {
                     (
                         "200 OK",
@@ -300,6 +313,9 @@ impl SyntheticHost {
                     pending.0 = TransitionAt::Never;
                 }
                 drop(pending);
+                if printer_post && acknowledgment["drop_create_reply"] == true {
+                    continue;
+                }
                 write!(stream,"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
                 stream.flush().unwrap();
             }
@@ -823,6 +839,7 @@ fn printer_rename_refreshes_paired_placements_and_skips_inventory_on_an_unchange
             create_library_sync_host_printer_blocking(
                 &state,
                 LibrarySyncCreatePrinterInput {
+                    onboarding_generation: None,
                     base_url: host.base_url.clone(),
                     expected_library_id: Some(LIBRARY_ID.into()),
                     id: "printer / one".into(),
@@ -885,6 +902,7 @@ fn paired_printer_deletion_refreshes_home_shelf_and_retires_offline_slot() {
     create_library_sync_host_printer_blocking(
         &state,
         LibrarySyncCreatePrinterInput {
+            onboarding_generation: None,
             base_url: host.base_url.clone(),
             expected_library_id: Some(LIBRARY_ID.into()),
             id: "printer / one".into(),
@@ -930,4 +948,101 @@ fn paired_printer_deletion_refreshes_home_shelf_and_retires_offline_slot() {
     let locations = cached_locations();
     assert!(locations.iter().any(|row| row.id == *home));
     assert!(locations.iter().all(|row| row.id != slot));
+}
+
+#[test]
+fn paired_onboarding_reconciles_a_lost_reply_only_from_the_original_host() {
+    use crate::library_sync_models::LibrarySyncCreatePrinterInput;
+    use crate::library_sync_printer_write_commands::create_library_sync_host_printer_blocking;
+
+    let _serial = NETWORK_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    for (readback, transition, expected) in [
+        ("present", TransitionAt::Never, true),
+        ("other", TransitionAt::Never, false),
+        ("offline", TransitionAt::Never, false),
+        ("present", TransitionAt::Cache, false),
+    ] {
+        let mut host = SyntheticHost::start(
+            false,
+            serde_json::json!({"drop_create_reply":true, "readback":readback}),
+        );
+        let (_dir, state, generation) = client(&host, true);
+        host.transition_at(transition, &state);
+        let confirmed = create_library_sync_host_printer_blocking(
+            &state,
+            LibrarySyncCreatePrinterInput {
+                onboarding_generation: Some(generation),
+                base_url: host.base_url.clone(),
+                expected_library_id: Some(LIBRARY_ID.into()),
+                id: "new-printer".into(),
+                model: "Bambu X1C".into(),
+                name: "Synthetic slot printer".into(),
+                ams_units: Some(1),
+                slots_per_ams: Some(1),
+            },
+        )
+        .unwrap();
+        assert_eq!(confirmed, expected, "{readback}");
+        let requests = host.finish();
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|(line, _)| line.starts_with("POST "))
+                .count(),
+            1
+        );
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|(line, _)| line.starts_with("GET /api/v1/library/printers "))
+                .count(),
+            1
+        );
+        assert!(FilamentDatabase::open(&host.db_path)
+            .unwrap()
+            .printer_exists("new-printer")
+            .unwrap());
+    }
+}
+
+#[test]
+fn paired_onboarding_rejects_a_stale_dialog_and_preserves_an_explicit_host_rejection() {
+    use crate::library_sync_models::LibrarySyncCreatePrinterInput;
+    use crate::library_sync_printer_write_commands::create_library_sync_host_printer_blocking;
+    let _serial = NETWORK_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    let mut host = SyntheticHost::start(true, serde_json::json!({"reject_create":true}));
+    let (_dir, state, generation) = client(&host, true);
+    let submit = || {
+        create_library_sync_host_printer_blocking(
+            &state,
+            LibrarySyncCreatePrinterInput {
+                onboarding_generation: Some(generation),
+                base_url: host.base_url.clone(),
+                expected_library_id: Some(LIBRARY_ID.into()),
+                id: "new-printer".into(),
+                name: "New".into(),
+                model: "P1S".into(),
+                ams_units: None,
+                slots_per_ams: None,
+            },
+        )
+    };
+    assert!(submit().unwrap_err().contains("400"));
+    cycle_target(&state.db_path);
+    assert!(submit().is_err());
+    let requests = host.finish();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|(line, _)| line.starts_with("POST "))
+            .count(),
+        1
+    );
+    assert!(requests
+        .iter()
+        .all(|(line, _)| !line.starts_with("GET /api/v1/library/printers ")));
 }

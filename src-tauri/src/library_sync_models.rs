@@ -325,6 +325,8 @@ pub(crate) struct LibrarySyncDeleteWishlistItemInput {
 
 #[derive(Deserialize)]
 pub(crate) struct LibrarySyncCreatePrinterInput {
+    // Present only for a new printer with a dialog-generated identity.
+    pub(crate) onboarding_generation: Option<u64>,
     pub(crate) base_url: String,
     pub(crate) expected_library_id: Option<String>,
     pub(crate) id: String,
