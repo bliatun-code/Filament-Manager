@@ -1,6 +1,7 @@
 import {
   useCallback,
   useMemo,
+  useRef,
   useState,
   type Dispatch,
   type SetStateAction,
@@ -47,6 +48,7 @@ export function useAddPrinterWorkflow({
   setInfo,
 }: UseAddPrinterWorkflowInput) {
   const { t } = useI18n();
+  const addingPrinter = useRef(false);
   const [showAddPrinterModal, setShowAddPrinterModal] = useState(false);
   const [newPrinterModel, setNewPrinterModel] = useState("");
   const [newPrinterName, setNewPrinterName] = useState("");
@@ -199,7 +201,7 @@ export function useAddPrinterWorkflow({
     if (clientReadOnly && !canUseClientHostWrite()) {
       return;
     }
-    if (!tauri || busy) {
+    if (!tauri || busy || addingPrinter.current) {
       return;
     }
     const model = newPrinterModel.trim();
@@ -242,11 +244,12 @@ export function useAddPrinterWorkflow({
       return;
     }
 
+    addingPrinter.current = true;
     setBusy(true);
     setError(null);
     setInfo(null);
     try {
-      const printerId = `printer_${Date.now()}`;
+      const printerId = `printer_${crypto.randomUUID()}`;
       const createInput = buildCreatePrinterInput(
         printerId,
         model,
@@ -254,7 +257,7 @@ export function useAddPrinterWorkflow({
         newAmsUnits,
         newSlotsPerUnit,
       );
-      await createManagedPrinterWithBambuLive(
+      const result = await createManagedPrinterWithBambuLive(
         createInput,
         newBambuLiveEnabled
           ? {
@@ -273,17 +276,29 @@ export function useAddPrinterWorkflow({
         { clientReadOnly, clientHostBaseUrl, clientLibraryId },
       );
       setShowAddPrinterModal(false);
-      await reloadData();
+      resetBambuLiveDraft();
+      try {
+        await reloadData();
+      } catch (error) {
+        setError(commandErrorText(error, t("printers.error.load", "Failed to load printer overview."), t));
+      }
+      if (result.liveSetup === "unconfirmed") {
+        const review = t("dashboard.printerTrustRequired", "Review live connection");
+        const settings = t("nav.settings", "Settings");
+        const printers = t("settings.tabPrinters", "3D printers");
+        setError(`${commandErrorText(result.error, review, t)} (${settings} → ${printers} → Bambu Live)`);
+      }
       setInfo(`${t("settings.addedPrinter", "Added printer")} "${name}".`);
     } catch (createError) {
-      console.error(createError);
       setError(
         commandErrorText(
           createError,
           t("settings.error.addPrinter", "Failed to add printer."),
+          t,
         ),
       );
     } finally {
+      addingPrinter.current = false;
       setBusy(false);
     }
   }, [
@@ -305,6 +320,7 @@ export function useAddPrinterWorkflow({
     newPrinterName,
     newSlotsPerUnit,
     reloadData,
+    resetBambuLiveDraft,
     setBusy,
     setError,
     setInfo,

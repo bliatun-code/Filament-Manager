@@ -85,30 +85,32 @@ test("createManagedPrinterWithBambuLive saves live setup after creating the prin
   assert.deepEqual(calls, ["create", "live"]);
 });
 
-test("createManagedPrinterWithBambuLive rolls back a printer when live setup fails", async () => {
-  const calls: string[] = [];
-  await assert.rejects(
-    () =>
-      createManagedPrinterWithBambuLive(
-        printerInput(),
-        bambuLiveInput(),
-        {},
-        {
-          createLocalPrinter: async () => {
-            calls.push("create");
-          },
-          saveLocalBambuLiveIntegration: async () => {
-            calls.push("live");
-            throw new Error("identity changed");
-          },
-          deleteLocalPrinter: async () => {
-            calls.push("delete");
-          },
-        },
-      ),
-    /identity changed/,
-  );
-  assert.deepEqual(calls, ["create", "live", "delete"]);
+test("Live setup errors preserve the confirmed printer locally and on the paired Host", async () => {
+  for (const paired of [false, true]) {
+    const writes: string[] = [];
+    const error = new Error("reply lost");
+    const create = async () => { writes.push("printer"); };
+    const live = async () => { writes.push("live"); throw error; };
+    const remove = async () => { writes.push("delete"); };
+    const result = await createManagedPrinterWithBambuLive(
+      printerInput(), bambuLiveInput(),
+      { clientReadOnly: paired, clientHostBaseUrl: "http://host", clientLibraryId: "library-1" },
+      paired
+        ? { createHostPrinter: create, saveHostBambuLiveIntegration: live, deleteHostPrinter: remove }
+        : { createLocalPrinter: create, saveLocalBambuLiveIntegration: live, deleteLocalPrinter: remove },
+    );
+    assert.deepEqual(result, { liveSetup: "unconfirmed", error });
+    assert.deepEqual(writes, ["printer", "live"]);
+  }
+});
+
+test("a failed printer creation never starts Live setup", async () => {
+  const writes: string[] = [];
+  await assert.rejects(createManagedPrinterWithBambuLive(printerInput(), bambuLiveInput(), {}, {
+    createLocalPrinter: async () => { throw new Error("create failed"); },
+    saveLocalBambuLiveIntegration: async () => { writes.push("live"); },
+  }), /create failed/);
+  assert.deepEqual(writes, []);
 });
 
 test("deleteManagedPrinter routes client writes to the host", async () => {
