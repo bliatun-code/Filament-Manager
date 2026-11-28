@@ -91,6 +91,31 @@ impl FilamentDatabase {
         Ok(())
     }
 
+    pub fn update_existing_printer_settings(
+        &self,
+        printer: &super::inventory_engine::CreatePrinterInput,
+        live: Option<&BambuLiveIntegrationRow>,
+    ) -> InventoryResult<bool> {
+        let tx = Transaction::new_unchecked(self.connection(), TransactionBehavior::Immediate)?;
+        let id = printer.id.trim();
+        if !printer_exists_row(&tx, id)? {
+            return Err(super::database_result::InventoryError::NotFound);
+        }
+        let placements_changed = super::database_printer_mutations::write_printer_layout(
+            &tx,
+            id,
+            &printer.model,
+            &printer.name,
+            printer.ams_units.unwrap_or(0),
+            printer.slots_per_ams.unwrap_or(4),
+        )?;
+        if let Some(config) = live {
+            save_bambu_live_integration_row(&tx, id, config)?;
+        }
+        tx.commit()?;
+        Ok(placements_changed)
+    }
+
     pub fn delete_bambu_live_integration(&self, printer_id: &str) -> InventoryResult<()> {
         self.with_inventory_transaction(|conn| delete_bambu_live_integration_row(conn, printer_id))
     }

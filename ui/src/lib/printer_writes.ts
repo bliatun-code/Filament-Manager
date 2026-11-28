@@ -60,7 +60,7 @@ export async function createManagedPrinterWithBambuLive(
     const host = resolveClientHostCacheTarget(target);
     if (!host) throw new Error("Host connection details are missing for this printer action.");
     const save = dependencies.createHostPrinter ?? createLibrarySyncHostPrinter;
-    if (!await save(host.baseUrl, host.libraryId, printer, host.targetGeneration)) {
+    if (!await save(host.baseUrl, host.libraryId, printer, { onboarding_generation: host.targetGeneration })) {
       return { liveSetup: "printer-unconfirmed" };
     }
   } else {

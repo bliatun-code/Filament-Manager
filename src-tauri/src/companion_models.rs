@@ -313,6 +313,14 @@ pub(crate) struct CompanionLibrarySnapshotResponse {
     pub(crate) printers: i64,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct SavePrinterRequest {
+    #[serde(flatten)]
+    pub(crate) printer: crate::backend::inventory_engine::CreatePrinterInput,
+    #[serde(default)]
+    pub(crate) require_existing: bool,
+}
+
 #[derive(serde::Deserialize, Serialize)]
 pub(crate) struct SavePrinterResponse {
     pub(crate) ok: bool,

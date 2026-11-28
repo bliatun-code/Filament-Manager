@@ -1,4 +1,7 @@
 use crate::active_library_gateway::require_authoritative_local_library_under_gate;
+use crate::active_library_gateway::{
+    require_reviewed_local_library_under_gate, LocalLibraryReview,
+};
 use crate::app_error::internal_command_error;
 use crate::printer_credentials::remove_configured_codes;
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
@@ -9,13 +12,25 @@ use crate::{with_db, with_inventory};
 pub(crate) fn delete_printer(
     state: tauri::State<'_, AppState>,
     printer_id: String,
+    review: Option<LocalLibraryReview>,
 ) -> Result<(), String> {
-    delete_printer_inner(&state, &printer_id)
+    delete_printer_inner(&state, &printer_id, review.as_ref())
 }
 
-pub(crate) fn delete_printer_inner(state: &AppState, printer_id: &str) -> Result<(), String> {
+pub(crate) fn delete_printer_inner(
+    state: &AppState,
+    printer_id: &str,
+    review: Option<&LocalLibraryReview>,
+) -> Result<(), String> {
     let _credential_mutation = lock_secure_credential_mutation()?;
-    require_authoritative_local_library_under_gate(state)?;
+    match review {
+        Some(review) => require_reviewed_local_library_under_gate(
+            state,
+            &review.library_id,
+            review.target_generation,
+        )?,
+        None => require_authoritative_local_library_under_gate(state)?,
+    }
     let integration = with_db(state, |db| db.get_bambu_live_integration(printer_id))?;
     let rollback = remove_configured_codes(&state.credentials, printer_id, integration.as_ref())
         .map_err(|error| internal_command_error("Remove printer credentials", error))?;
@@ -95,7 +110,7 @@ mod tests {
             .set(&key, &SecretValue::from_utf8("access-code".to_string()))
             .expect("store credential");
 
-        delete_printer_inner(&state, "printer_1").expect("delete printer");
+        delete_printer_inner(&state, "printer_1", None).expect("delete printer");
 
         assert!(state
             .credentials
@@ -159,15 +174,15 @@ mod tests {
             }
         };
         // The vault removes the first binding, then reports success but retains the second.
-        assert!(delete_printer_inner(&state, printer).is_err());
+        assert!(delete_printer_inner(&state, printer, None).is_err());
         check_preserved();
         db.connection().execute_batch("CREATE TRIGGER abort_removal BEFORE DELETE ON printers BEGIN SELECT RAISE(ABORT,'test interruption'); END;").unwrap();
-        assert!(delete_printer_inner(&state, printer).is_err());
+        assert!(delete_printer_inner(&state, printer, None).is_err());
         check_preserved();
         db.connection()
             .execute_batch("DROP TRIGGER abort_removal")
             .unwrap();
-        delete_printer_inner(&state, printer).unwrap();
+        delete_printer_inner(&state, printer, None).unwrap();
         assert!(!db.printer_exists(printer).unwrap());
         assert!(state.credentials.get(&current_key).unwrap().is_none());
         assert!(state.credentials.get(&stale_key).unwrap().is_none());

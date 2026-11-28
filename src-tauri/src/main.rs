@@ -409,6 +409,7 @@ fn main() {
             inventory_create_commands::create_wishlist_item,
             inventory_create_commands::create_manual_spool,
             printer_create_commands::create_printer,
+            printer_bambu_live_commands::update_printer_settings,
             printer_bambu_live_commands::inspect_bambu_live_tls_identity,
             printer_bambu_live_commands::save_bambu_live_integration,
             printer_bambu_live_commands::delete_bambu_live_integration,

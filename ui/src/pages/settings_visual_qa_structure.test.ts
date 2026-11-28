@@ -120,7 +120,7 @@ test("printer editor visual QA opens a loaded draft without invoking a save", ()
   assert.match(printersSectionSource, /if \(!isPrinterEditorVisualQaScenario \|\| loading\)/);
   assert.match(printersSectionSource, /chooseSettingsPrinterEditorVisualQaPrinter/);
   assert.match(printersSectionSource, /setExpandedBambuDetailsPrinterId\(null\)/);
-  assert.match(printersSectionSource, /startPrinterEdit\(\{/);
+  assert.match(printersSectionSource, /handleStartEditPrinter\(editorPrinter\)/);
   assert.match(
     printersSectionSource,
     /data-desktop-visual-qa-target='settings-printer-editor'/,

@@ -1,12 +1,8 @@
-import { type Dispatch, type SetStateAction } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction } from "react";
 import { toErrorMessage } from "../lib/error_text";
 import {
-  createManagedPrinter,
-  deleteManagedPrinter,
-  saveManagedBambuLiveIntegration,
-  type PrinterWriteTarget,
-} from "../lib/printer_writes";
-import {
+  deleteLibrarySyncHostPrinter,
+  deletePrinter,
   inspectBambuLiveTlsIdentity,
   type BambuAccessCodeAction,
   type BambuLiveIntegrationEntry,
@@ -22,8 +18,6 @@ import {
   buildSettingsPrinterRequiredMessage,
   buildSettingsPrinterUpdatedMessage,
   canUseSettingsPrinterWriteTarget,
-  preparePrinterReconfigure,
-  shouldPersistLocalBambuLiveIntegration,
   type SettingsPrinterMessageLabels,
 } from "./settings_printer_model";
 
@@ -62,6 +56,7 @@ type UseSettingsPrinterActionsInput = {
   settingsClientHostBaseUrl: string | null;
   settingsClientHostWritePaired: boolean;
   settingsClientLibraryId: string | null;
+  settingsClientTargetGeneration: number | null;
   settingsClientReadOnly: boolean;
   settingsPrinterMessageLabels: () => SettingsPrinterMessageLabels;
   startPrinterEdit: (input: {
@@ -107,21 +102,54 @@ export function useSettingsPrinterActions({
   settingsClientHostBaseUrl,
   settingsClientHostWritePaired,
   settingsClientLibraryId,
+  settingsClientTargetGeneration,
   settingsClientReadOnly,
   settingsPrinterMessageLabels,
   startPrinterEdit,
   tauri,
 }: UseSettingsPrinterActionsInput) {
-  function handleStartEditPrinter(printer: PrinterRow) {
+  const target = useMemo(() => {
+    if (!settingsClientLibraryId || settingsClientTargetGeneration == null ||
+        (settingsClientReadOnly && !settingsClientHostBaseUrl)) return null;
+    return {
+      review: { library_id: settingsClientLibraryId, target_generation: settingsClientTargetGeneration },
+      host: settingsClientReadOnly ? settingsClientHostBaseUrl : null,
+    };
+  }, [settingsClientHostBaseUrl, settingsClientLibraryId, settingsClientReadOnly, settingsClientTargetGeneration]);
+  const currentTarget = useRef(target);
+  const editTarget = useRef<typeof target>(null);
+  const deleteTarget = useRef<typeof target>(null);
+  const writing = useRef(false);
+  useLayoutEffect(() => {
+    currentTarget.current = target;
+    return () => { currentTarget.current = null; };
+  }, [target]);
+  useLayoutEffect(() => {
+    if (editTarget.current && editTarget.current !== target) {
+      editTarget.current = null;
+      cancelPrinterEdit();
+    }
+    if (deleteTarget.current && deleteTarget.current !== target) {
+      deleteTarget.current = null;
+      setConfirmDeletePrinterId(null);
+      setInfo(null);
+    }
+  }, [target, cancelPrinterEdit, setConfirmDeletePrinterId, setInfo]);
+
+  const handleStartEditPrinter = useCallback((printer: PrinterRow) => {
+    if (busy || writing.current || !target || currentTarget.current !== target) return;
+    editTarget.current = target;
+    deleteTarget.current = null;
     startPrinterEdit({
       bambuLiveIntegrations,
       printer,
       printerOverview,
     });
     setConfirmDeletePrinterId(null);
-  }
+  }, [busy, target, startPrinterEdit, bambuLiveIntegrations, printerOverview, setConfirmDeletePrinterId]);
 
   function handleCancelEditPrinter() {
+    editTarget.current = null;
     cancelPrinterEdit();
   }
 
@@ -129,7 +157,7 @@ export function useSettingsPrinterActions({
     const host = editBambuLiveHost.trim();
     const printerSerial = editBambuLivePrinterSerial.trim();
     if (
-      !tauri ||
+      !tauri || !target || currentTarget.current !== target || editTarget.current !== target ||
       busy ||
       settingsClientReadOnly ||
       !editPrinterId ||
@@ -147,6 +175,7 @@ export function useSettingsPrinterActions({
         host,
         printer_serial: printerSerial,
       });
+      if (currentTarget.current !== target || editTarget.current !== target) return;
       const identityChanged =
         Boolean(editBambuLiveTlsSpkiFingerprint) &&
         editBambuLiveTlsSpkiFingerprint !== inspected.spki_sha256;
@@ -159,6 +188,7 @@ export function useSettingsPrinterActions({
         setEditBambuLiveTlsTrustState("CHANGED");
       }
     } catch (inspectError) {
+      if (currentTarget.current !== target || editTarget.current !== target) return;
       console.error(inspectError);
       setError(
         toErrorMessage(
@@ -175,55 +205,9 @@ export function useSettingsPrinterActions({
   }
 
   async function handleSavePrinterReconfigure() {
-    if (!tauri || busy || !editPrinterId || !editPrinterDirty) {
+    if (!tauri || busy || writing.current || !target || currentTarget.current !== target || editTarget.current !== target || !editPrinterId || !editPrinterDirty) {
       return;
     }
-    const current = printers.find((printer) => printer.id === editPrinterId) ?? null;
-    const prepared = preparePrinterReconfigure({
-      currentExists: Boolean(current),
-      manageBambuLive: !settingsClientReadOnly,
-      draft: {
-        id: editPrinterId,
-        model: editPrinterModel,
-        name: editPrinterName,
-        amsUnits: editAmsUnits,
-        slotsPerUnit: editSlotsPerUnit,
-        bambuLiveEnabled: editBambuLiveEnabled,
-        bambuLiveHost: editBambuLiveHost,
-        bambuLiveAccessCode: editBambuLiveAccessCode,
-        bambuLiveAccessCodeAction: editBambuLiveAccessCodeAction,
-        bambuLiveAccessCodeConfigured: editBambuLiveAccessCodeConfigured,
-        bambuLivePrinterSerial: editBambuLivePrinterSerial,
-        bambuLiveTlsCertificateFingerprint:
-          editBambuLiveTlsCertificateFingerprint,
-        bambuLiveTlsSpkiFingerprint: editBambuLiveTlsSpkiFingerprint,
-        bambuLiveTlsTrustAction: editBambuLiveTlsTrustAction,
-        bambuLiveTlsTrustState: editBambuLiveTlsTrustState,
-      },
-    });
-    if (!prepared.ok) {
-      if (prepared.reason === "missing_bambu_live_fields") {
-        setError(
-          buildSettingsPrinterErrorMessage(
-            "bambuLiveFieldsRequired",
-            settingsPrinterMessageLabels(),
-          ),
-        );
-        return;
-      }
-      if (prepared.reason === "missing_bambu_live_trust") {
-        setError(
-          buildSettingsPrinterErrorMessage(
-            "bambuLiveTrustRequired",
-            settingsPrinterMessageLabels(),
-          ),
-        );
-        return;
-      }
-      setError(buildSettingsPrinterRequiredMessage(settingsPrinterMessageLabels()));
-      return;
-    }
-
     const canWrite = canUseSettingsPrinterWriteTarget({
       settingsClientReadOnly,
       settingsClientHostBaseUrl,
@@ -240,53 +224,69 @@ export function useSettingsPrinterActions({
       return;
     }
 
+    writing.current = true;
     setBusy(true);
     setError(null);
     setInfo(null);
     try {
-      const writeTarget: PrinterWriteTarget = settingsClientReadOnly
-        ? {
-            clientReadOnly: true,
-            clientHostBaseUrl: settingsClientHostBaseUrl,
-            clientLibraryId: settingsClientLibraryId,
-          }
-        : {};
-
-      const hasSavedBambuLiveIntegration = Boolean(
-        bambuLiveIntegrations[prepared.printer.id],
-      );
-      if (shouldPersistLocalBambuLiveIntegration({
-        enabled: prepared.bambuLive.enabled,
-        hasSavedIntegration: hasSavedBambuLiveIntegration,
-        settingsClientReadOnly,
-      })) {
-        // Fail fast on identity/security changes before applying the general
-        // printer edit. This prevents a rejected TLS pairing from leaving
-        // name/model/slot changes partially applied.
-        await saveManagedBambuLiveIntegration(
-          {
-            printer_id: prepared.printer.id,
-            enabled: prepared.bambuLive.enabled,
-            host: prepared.bambuLive.host,
-            access_code_action: prepared.bambuLive.accessCodeAction,
-            access_code: prepared.bambuLive.accessCode,
-            printer_serial: prepared.bambuLive.printerSerial,
-            tls_trust_action: prepared.bambuLive.tlsTrustAction,
-            expected_tls_certificate_sha256:
-              prepared.bambuLive.expectedTlsCertificateSha256,
-            expected_tls_spki_sha256:
-              prepared.bambuLive.expectedTlsSpkiSha256,
-          },
-          {},
-        );
+      const { preparePrinterReconfigure, saveReviewedPrinter } = await import("./save_reviewed_printer");
+      if (currentTarget.current !== target) return;
+      const current = printers.find((printer) => printer.id === editPrinterId) ?? null;
+      const prepared = preparePrinterReconfigure({
+        currentExists: Boolean(current),
+        manageBambuLive: !settingsClientReadOnly,
+        draft: {
+          id: editPrinterId,
+          model: editPrinterModel,
+          name: editPrinterName,
+          amsUnits: editAmsUnits,
+          slotsPerUnit: editSlotsPerUnit,
+          bambuLiveEnabled: editBambuLiveEnabled,
+          bambuLiveHost: editBambuLiveHost,
+          bambuLiveAccessCode: editBambuLiveAccessCode,
+          bambuLiveAccessCodeAction: editBambuLiveAccessCodeAction,
+          bambuLiveAccessCodeConfigured: editBambuLiveAccessCodeConfigured,
+          bambuLivePrinterSerial: editBambuLivePrinterSerial,
+          bambuLiveTlsCertificateFingerprint:
+            editBambuLiveTlsCertificateFingerprint,
+          bambuLiveTlsSpkiFingerprint: editBambuLiveTlsSpkiFingerprint,
+          bambuLiveTlsTrustAction: editBambuLiveTlsTrustAction,
+          bambuLiveTlsTrustState: editBambuLiveTlsTrustState,
+        },
+      });
+      if (!prepared.ok) {
+        if (prepared.reason === "missing_bambu_live_fields") {
+          setError(
+            buildSettingsPrinterErrorMessage(
+              "bambuLiveFieldsRequired",
+              settingsPrinterMessageLabels(),
+            ),
+          );
+          return;
+        }
+        if (prepared.reason === "missing_bambu_live_trust") {
+          setError(
+            buildSettingsPrinterErrorMessage(
+              "bambuLiveTrustRequired",
+              settingsPrinterMessageLabels(),
+            ),
+          );
+          return;
+        }
+        setError(buildSettingsPrinterRequiredMessage(settingsPrinterMessageLabels()));
+        return;
       }
-      await createManagedPrinter(prepared.printer, writeTarget);
+
+      await saveReviewedPrinter(target, prepared, Boolean(bambuLiveIntegrations[prepared.printer.id]));
+      if (currentTarget.current !== target) return;
+      handleCancelEditPrinter();
       await reloadSettings();
+      if (currentTarget.current !== target) return;
       setInfo(
         buildSettingsPrinterUpdatedMessage(prepared.printer.name, settingsPrinterMessageLabels()),
       );
-      handleCancelEditPrinter();
     } catch (updateError) {
+      if (currentTarget.current !== target) return;
       console.error(updateError);
       setError(
         toErrorMessage(
@@ -295,15 +295,17 @@ export function useSettingsPrinterActions({
         ),
       );
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   }
 
   async function handleDeletePrinter(printer: PrinterRow) {
-    if (!tauri || busy) {
+    if (!tauri || busy || writing.current || !target || currentTarget.current !== target) {
       return;
     }
-    if (confirmDeletePrinterId !== printer.id) {
+    if (confirmDeletePrinterId !== printer.id || deleteTarget.current !== target) {
+      deleteTarget.current = target;
       setConfirmDeletePrinterId(printer.id);
       setError(null);
       setInfo(
@@ -311,6 +313,7 @@ export function useSettingsPrinterActions({
       );
       return;
     }
+    deleteTarget.current = null;
     setConfirmDeletePrinterId(null);
 
     const canWrite = canUseSettingsPrinterWriteTarget({
@@ -329,24 +332,24 @@ export function useSettingsPrinterActions({
       return;
     }
 
+    writing.current = true;
     setBusy(true);
     setError(null);
     setInfo(null);
     try {
-      if (settingsClientReadOnly) {
-        await deleteManagedPrinter(printer.id, {
-          clientReadOnly: true,
-          clientHostBaseUrl: settingsClientHostBaseUrl,
-          clientLibraryId: settingsClientLibraryId,
-        });
+      if (target.host) {
+        await deleteLibrarySyncHostPrinter(target.host, target.review.library_id, printer.id, target.review.target_generation);
       } else {
-        await deleteManagedPrinter(printer.id);
+        await deletePrinter(printer.id, target.review);
       }
+      if (currentTarget.current !== target) return;
       await reloadSettings();
+      if (currentTarget.current !== target) return;
       setInfo(
         buildSettingsPrinterRemovedMessage(printer.name, settingsPrinterMessageLabels()),
       );
     } catch (deleteError) {
+      if (currentTarget.current !== target) return;
       console.error(deleteError);
       setError(
         toErrorMessage(
@@ -355,6 +358,7 @@ export function useSettingsPrinterActions({
         ),
       );
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   }

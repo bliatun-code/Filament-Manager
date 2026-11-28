@@ -657,8 +657,9 @@ pub(super) async fn handle_audit_vendor_catalog(
 
 pub(super) async fn handle_create_printer(
     State(state): State<CompanionApiState>,
-    Json(payload): Json<CreatePrinterInput>,
+    Json(request): Json<SavePrinterRequest>,
 ) -> Result<Json<crate::companion_models::SavePrinterResponse>, CompanionApiError> {
+    let payload = request.printer;
     let model = payload.model.trim();
     let name = payload.name.trim();
     if model.is_empty() || name.is_empty() {
@@ -676,10 +677,12 @@ pub(super) async fn handle_create_printer(
     };
     let placements_changed = state
         .run_blocking("printer create", move |state| {
-            state
-                .service
-                .create_printer(input)
-                .map_err(CompanionApiError::from)
+            if request.require_existing {
+                state.service.update_printer(&input)
+            } else {
+                state.service.create_printer(input)
+            }
+            .map_err(CompanionApiError::from)
         })
         .await?;
 

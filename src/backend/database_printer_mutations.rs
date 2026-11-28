@@ -19,6 +19,20 @@ pub(crate) fn upsert_printer_with_ams(
     ams_units: i64,
     slots_per_unit: i64,
 ) -> InventoryResult<bool> {
+    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
+    let changed = write_printer_layout(&tx, printer_id, model, name, ams_units, slots_per_unit)?;
+    tx.commit()?;
+    Ok(changed)
+}
+
+pub(super) fn write_printer_layout(
+    tx: &rusqlite::Transaction<'_>,
+    printer_id: &str,
+    model: &str,
+    name: &str,
+    ams_units: i64,
+    slots_per_unit: i64,
+) -> InventoryResult<bool> {
     let printer_id = printer_id.trim();
     let model = model.trim();
     let name = name.trim();
@@ -30,7 +44,6 @@ pub(crate) fn upsert_printer_with_ams(
 
     let unit_count = ams_units.clamp(0, 4);
     let slot_count = slots_per_unit.clamp(1, 8);
-    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
 
     let previous_name: Option<String> = tx
         .query_row(
@@ -111,7 +124,7 @@ pub(crate) fn upsert_printer_with_ams(
                     );
                 }
                 if let Some(assigned_spool_id) = spool_id {
-                    release_printer_spool(&tx, &assigned_spool_id)?;
+                    release_printer_spool(tx, &assigned_spool_id)?;
                     placements_changed = true;
                 }
                 tx.execute("DELETE FROM ams_slots WHERE id = ?1", params![slot_id])?;
@@ -162,9 +175,8 @@ pub(crate) fn upsert_printer_with_ams(
     }
 
     placements_changed |=
-        sync_assigned_slot_locations(&tx, printer_id, name, &mut obsolete_locations)?;
-    placements_changed |= delete_unused_slot_locations(&tx, obsolete_locations)?;
-    tx.commit()?;
+        sync_assigned_slot_locations(tx, printer_id, name, &mut obsolete_locations)?;
+    placements_changed |= delete_unused_slot_locations(tx, obsolete_locations)?;
     Ok(placements_changed)
 }
 

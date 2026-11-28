@@ -498,6 +498,12 @@ impl CompanionService {
         self.with_authoritative_inventory(|engine| engine.save_printer_configuration(input))
     }
 
+    pub fn update_printer(&self, input: &CreatePrinterInput) -> InventoryResult<bool> {
+        self.with_authoritative_inventory(|engine| {
+            engine.update_existing_printer_configuration(input)
+        })
+    }
+
     pub(crate) fn delete_printer_under_authority_gate(
         &self,
         printer_id: &str,

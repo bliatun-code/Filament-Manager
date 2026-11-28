@@ -221,9 +221,14 @@ impl SyntheticHost {
                 } else if printer_post && acknowledgment["reject_create"] == true {
                     ("400 Bad Request", "{}".into())
                 } else if printer_post {
-                    let changed = service
-                        .create_printer(serde_json::from_str(&payload).unwrap())
-                        .unwrap();
+                    let request: crate::companion_models::SavePrinterRequest =
+                        serde_json::from_str(&payload).unwrap();
+                    let changed = if request.require_existing {
+                        service.update_printer(&request.printer)
+                    } else {
+                        service.create_printer(request.printer)
+                    }
+                    .unwrap();
                     printer_saved = true;
                     let receipt = if capable {
                         serde_json::json!({"ok":true,"placements_changed":changed})
@@ -839,6 +844,7 @@ fn printer_rename_refreshes_paired_placements_and_skips_inventory_on_an_unchange
             create_library_sync_host_printer_blocking(
                 &state,
                 LibrarySyncCreatePrinterInput {
+                    expected_target_generation: None,
                     onboarding_generation: None,
                     base_url: host.base_url.clone(),
                     expected_library_id: Some(LIBRARY_ID.into()),
@@ -902,6 +908,7 @@ fn paired_printer_deletion_refreshes_home_shelf_and_retires_offline_slot() {
     create_library_sync_host_printer_blocking(
         &state,
         LibrarySyncCreatePrinterInput {
+            expected_target_generation: None,
             onboarding_generation: None,
             base_url: host.base_url.clone(),
             expected_library_id: Some(LIBRARY_ID.into()),
@@ -925,6 +932,7 @@ fn paired_printer_deletion_refreshes_home_shelf_and_retires_offline_slot() {
     delete_library_sync_host_printer_blocking(
         &state,
         LibrarySyncDeletePrinterInput {
+            expected_target_generation: None,
             base_url: host.base_url.clone(),
             expected_library_id: Some(LIBRARY_ID.into()),
             printer_id: "printer / one".into(),
@@ -973,6 +981,7 @@ fn paired_onboarding_reconciles_a_lost_reply_only_from_the_original_host() {
         let confirmed = create_library_sync_host_printer_blocking(
             &state,
             LibrarySyncCreatePrinterInput {
+                expected_target_generation: None,
                 onboarding_generation: Some(generation),
                 base_url: host.base_url.clone(),
                 expected_library_id: Some(LIBRARY_ID.into()),
@@ -1020,6 +1029,7 @@ fn paired_onboarding_rejects_a_stale_dialog_and_preserves_an_explicit_host_rejec
         create_library_sync_host_printer_blocking(
             &state,
             LibrarySyncCreatePrinterInput {
+                expected_target_generation: None,
                 onboarding_generation: Some(generation),
                 base_url: host.base_url.clone(),
                 expected_library_id: Some(LIBRARY_ID.into()),
@@ -1045,4 +1055,62 @@ fn paired_onboarding_rejects_a_stale_dialog_and_preserves_an_explicit_host_rejec
     assert!(requests
         .iter()
         .all(|(line, _)| !line.starts_with("GET /api/v1/library/printers ")));
+}
+
+#[test]
+fn reviewed_printer_settings_edit_and_delete_reject_old_generation_before_http() {
+    use crate::library_sync_models::{
+        LibrarySyncCreatePrinterInput, LibrarySyncDeletePrinterInput,
+    };
+    use crate::library_sync_printer_write_commands::{
+        create_library_sync_host_printer_blocking, delete_library_sync_host_printer_blocking,
+    };
+    let _serial = NETWORK_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    let mut host = SyntheticHost::start(true, serde_json::json!({"ok":true}));
+    let (_directory, state, generation) = client(&host, true);
+    let edit = || {
+        create_library_sync_host_printer_blocking(
+            &state,
+            LibrarySyncCreatePrinterInput {
+                expected_target_generation: Some(generation),
+                onboarding_generation: None,
+                base_url: host.base_url.clone(),
+                expected_library_id: Some(LIBRARY_ID.into()),
+                id: "printer / one".into(),
+                name: "Workshop".into(),
+                model: "P1S".into(),
+                ams_units: Some(1),
+                slots_per_ams: Some(1),
+            },
+        )
+    };
+    assert!(edit().unwrap());
+    cycle_target(&state.db_path);
+    assert!(edit().is_err());
+    assert!(delete_library_sync_host_printer_blocking(
+        &state,
+        LibrarySyncDeletePrinterInput {
+            expected_target_generation: Some(generation),
+            base_url: host.base_url.clone(),
+            expected_library_id: Some(LIBRARY_ID.into()),
+            printer_id: "printer / one".into(),
+        }
+    )
+    .is_err());
+    let log = host.finish();
+    let posts = log
+        .iter()
+        .filter(|(line, _)| line.starts_with("POST "))
+        .collect::<Vec<_>>();
+    assert_eq!(posts.len(), 1);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&posts[0].1).unwrap()["require_existing"],
+        true
+    );
+    assert!(FilamentDatabase::open(&host.db_path)
+        .unwrap()
+        .printer_exists("printer / one")
+        .unwrap());
 }
