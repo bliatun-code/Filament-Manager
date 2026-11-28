@@ -394,6 +394,14 @@ The live-printer path is intentionally ordered:
    events.
 9. `bambu_live_sync.rs` keeps the matching-before-usage orchestration explicit.
 
+Desktop and Companion printer deletion share the Bambu access-code cleanup in
+`printer_credentials.rs`. Before removing a printer or its Live connection,
+the app snapshots its current and superseded codes and reads back each vault
+entry after deletion. A failure restores the snapshot. After code rotation,
+SQLite retains the bindings that still need cleanup. Startup retries them even
+if the printer has no active code. Completing cleanup updates only the retry
+list on the matching configuration, preserving newer Live observations.
+
 Weak color or name hints must never outrank an exact RFID identity or a
 deliberate manual override. Persistence remains after enrichment so readers do
 not observe a partially processed state.

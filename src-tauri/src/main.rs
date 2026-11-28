@@ -105,6 +105,7 @@ mod printer_bambu_discovery_commands;
 mod printer_bambu_live_commands;
 mod printer_command_support;
 mod printer_create_commands;
+mod printer_credentials;
 mod printer_danger_zone_commands;
 mod printer_models;
 mod printer_read_commands;

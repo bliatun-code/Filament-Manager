@@ -293,6 +293,17 @@ pub(crate) fn delete_bambu_live_integration(
     bump_library_domain_revision(conn, PRINTERS_REVISION_DOMAIN)
 }
 
+pub(crate) fn get_bambu_live_integration(
+    conn: &Connection,
+    printer_id: &str,
+) -> InventoryResult<Option<BambuLiveIntegrationRow>> {
+    get_setting(conn, &bambu_live_integration_setting_key(printer_id))?
+        .map(|value| {
+            serde_json::from_str(&value).map_err(|error| InventoryError::Db(error.to_string()))
+        })
+        .transpose()
+}
+
 pub(crate) fn list_bambu_live_integrations(
     conn: &Connection,
 ) -> InventoryResult<Vec<BambuLiveIntegrationEntryRow>> {

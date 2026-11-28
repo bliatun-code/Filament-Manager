@@ -1,7 +1,6 @@
 use crate::active_library_gateway::require_authoritative_local_library_under_gate;
 use crate::app_error::internal_command_error;
-use crate::credential_store::CredentialKey;
-use crate::inventory_maintenance_commands::CredentialDeletionRollback;
+use crate::printer_credentials::remove_configured_codes;
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::state::AppState;
 use crate::{with_db, with_inventory};
@@ -17,50 +16,13 @@ pub(crate) fn delete_printer(
 pub(crate) fn delete_printer_inner(state: &AppState, printer_id: &str) -> Result<(), String> {
     let _credential_mutation = lock_secure_credential_mutation()?;
     require_authoritative_local_library_under_gate(state)?;
-    let integration = with_db(state, |db| {
-        Ok(db
-            .list_bambu_live_integrations()?
-            .into_iter()
-            .find(|entry| entry.printer_id == printer_id)
-            .map(|entry| entry.config))
-    })?;
-    let mut binding_ids = integration
-        .as_ref()
-        .map(|config| config.access_code_stale_binding_ids.clone())
-        .unwrap_or_default();
-    if let Some(current) = integration.and_then(|config| config.access_code_binding_id) {
-        binding_ids.push(current);
-    }
-    binding_ids.retain(|binding_id| !binding_id.trim().is_empty());
-    binding_ids.sort_unstable();
-    binding_ids.dedup();
-    let credential_keys = binding_ids
-        .into_iter()
-        .map(|binding_id| CredentialKey::bambu_access_code(printer_id, &binding_id))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| internal_command_error("Build Bambu credential identity", error))?;
-    let rollback = CredentialDeletionRollback::capture(state, credential_keys.clone(), false)
-        .map_err(|error| {
-            internal_command_error("Snapshot Bambu credential before printer deletion", error)
-        })?;
-    for credential_key in &credential_keys {
-        if let Err(error) = state.credentials.delete(credential_key) {
-            return match rollback.restore(state) {
-                Ok(()) => Err(internal_command_error(
-                    "Delete Bambu printer credential",
-                    error,
-                )),
-                Err(rollback_error) => Err(internal_command_error(
-                    "Rollback Bambu credential after failed printer cleanup",
-                    format!("{error}; rollback failed: {rollback_error}"),
-                )),
-            };
-        }
-    }
+    let integration = with_db(state, |db| db.get_bambu_live_integration(printer_id))?;
+    let rollback = remove_configured_codes(&state.credentials, printer_id, integration.as_ref())
+        .map_err(|error| internal_command_error("Remove printer credentials", error))?;
 
     match with_inventory(state, |engine| engine.delete_printer(printer_id)) {
         Ok(()) => Ok(()),
-        Err(error) => match rollback.restore(state) {
+        Err(error) => match rollback.restore(&state.credentials) {
             Ok(()) => Err(error),
             Err(rollback_error) => Err(internal_command_error(
                 "Rollback Bambu credential after failed printer deletion",
@@ -151,29 +113,65 @@ mod tests {
     }
 
     #[test]
-    fn failed_printer_deletion_restores_its_secure_access_code() {
-        let state = test_state();
-        let key =
-            CredentialKey::bambu_access_code("missing_printer", "11111111111111111111111111111111")
-                .expect("credential key");
-        state
-            .credentials
-            .set(&key, &SecretValue::from_utf8("access-code".to_string()))
-            .expect("store credential");
-
-        delete_printer_inner(&state, "missing_printer")
-            .expect_err("missing printer must fail deletion");
-
-        assert_eq!(
+    fn printer_cleanup_rolls_back_multiple_bindings_on_vault_or_database_failure() {
+        let mut state = test_state();
+        let printer = "printer_1";
+        let current = "11111111111111111111111111111111";
+        let stale = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let current_key = CredentialKey::bambu_access_code(printer, current).unwrap();
+        let stale_key = CredentialKey::bambu_access_code(printer, stale).unwrap();
+        state.credentials = CredentialStore::in_memory_retaining_one_delete(&stale_key);
+        let db = FilamentDatabase::open(&state.db_path).unwrap();
+        db.upsert_printer_with_ams(printer, "P1S", "Printer", 1, 4)
+            .unwrap();
+        let config = BambuLiveIntegrationRow {
+            enabled: false,
+            host: None,
+            printer_serial: None,
+            access_code: None,
+            access_code_configured: true,
+            access_code_binding_id: Some(current.into()),
+            access_code_stale_binding_ids: vec![stale.into(), stale.to_ascii_uppercase()],
+            last_error: None,
+            tls_identity: None,
+            observed_state: None,
+        };
+        db.save_bambu_live_integration(printer, &config).unwrap();
+        for (key, code) in [(&current_key, "current"), (&stale_key, "old")] {
             state
                 .credentials
-                .get(&key)
-                .expect("read credential")
-                .expect("credential restored")
-                .expose_utf8()
-                .expect("UTF-8"),
-            "access-code"
-        );
+                .set(key, &SecretValue::from_utf8(code.into()))
+                .unwrap();
+        }
+        db.set_setting("bambu_live_integration:unrelated", "invalid JSON")
+            .unwrap();
+        let check_preserved = || {
+            assert!(db.printer_exists(printer).unwrap());
+            assert_eq!(
+                db.get_bambu_live_integration(printer).unwrap().unwrap(),
+                config
+            );
+            for (key, code) in [(&current_key, "current"), (&stale_key, "old")] {
+                assert_eq!(
+                    state.credentials.get(key).unwrap().unwrap().expose_bytes(),
+                    code.as_bytes()
+                );
+            }
+        };
+        // The vault removes the first binding, then reports success but retains the second.
+        assert!(delete_printer_inner(&state, printer).is_err());
+        check_preserved();
+        db.connection().execute_batch("CREATE TRIGGER abort_removal BEFORE DELETE ON printers BEGIN SELECT RAISE(ABORT,'test interruption'); END;").unwrap();
+        assert!(delete_printer_inner(&state, printer).is_err());
+        check_preserved();
+        db.connection()
+            .execute_batch("DROP TRIGGER abort_removal")
+            .unwrap();
+        delete_printer_inner(&state, printer).unwrap();
+        assert!(!db.printer_exists(printer).unwrap());
+        assert!(state.credentials.get(&current_key).unwrap().is_none());
+        assert!(state.credentials.get(&stale_key).unwrap().is_none());
+        drop(db);
         let _ = std::fs::remove_file(&state.db_path);
     }
 }
