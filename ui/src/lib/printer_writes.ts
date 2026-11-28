@@ -54,20 +54,17 @@ export async function createManagedPrinterWithBambuLive(
   bambuLive: SaveBambuLiveIntegrationInput | null,
   target: PrinterWriteTarget = {},
   dependencies: PrinterWriteDependencies = {},
-): Promise<void> {
+): Promise<{ liveSetup: "complete" | "skipped" } | { liveSetup: "unconfirmed"; error: unknown }> {
   await createManagedPrinter(printer, target, dependencies);
   if (!bambuLive) {
-    return;
+    return { liveSetup: "skipped" };
   }
   try {
     await saveManagedBambuLiveIntegration(bambuLive, target, dependencies);
+    return { liveSetup: "complete" };
   } catch (error) {
-    try {
-      await deleteManagedPrinter(printer.id, target, dependencies);
-    } catch (cleanupError) {
-      console.error("Failed to roll back printer after Bambu Live setup failed", cleanupError);
-    }
-    throw error;
+    // The second write may have committed before its response was lost.
+    return { liveSetup: "unconfirmed", error };
   }
 }
 
