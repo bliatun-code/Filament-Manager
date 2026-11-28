@@ -182,8 +182,7 @@ fn purge_stored_credentials_from_parts(
                 .map_err(|error| error.to_string())
                 .and_then(|key| {
                     credentials
-                        .delete(&key)
-                        .map(|_| ())
+                        .delete_verified(&key)
                         .map_err(|error| error.to_string())
                 });
             if first_error.is_none() {
@@ -996,35 +995,43 @@ mod tests {
 
     #[test]
     fn failed_credential_purge_rolls_back_partial_reset_cleanup() {
-        let state = test_state_with_credentials(CredentialStore::in_memory_with_delete_failures(1));
-        let (bambu_keys, library_key, scopes) = seed_reset_credentials(&state);
-        let database_reset_called = AtomicBool::new(false);
+        let retained =
+            CredentialKey::bambu_access_code("printer_2", "11111111111111111111111111111111")
+                .unwrap();
+        for store in [
+            CredentialStore::in_memory_with_delete_failures(1),
+            CredentialStore::in_memory_retaining_one_delete(&retained),
+        ] {
+            let state = test_state_with_credentials(store);
+            let (bambu_keys, library_key, scopes) = seed_reset_credentials(&state);
+            let database_reset_called = AtomicBool::new(false);
 
-        reset_app_data_with(&state, scopes, || {
-            database_reset_called.store(true, Ordering::SeqCst);
-            Ok(())
-        })
-        .expect_err("credential purge must fail");
-        assert!(!database_reset_called.load(Ordering::SeqCst));
+            reset_app_data_with(&state, scopes, || {
+                database_reset_called.store(true, Ordering::SeqCst);
+                Ok(())
+            })
+            .expect_err("credential purge must fail");
+            assert!(!database_reset_called.load(Ordering::SeqCst));
 
-        for key in bambu_keys {
+            for key in bambu_keys {
+                assert!(state
+                    .credentials
+                    .get(&key)
+                    .expect("read Bambu credential")
+                    .is_some());
+            }
             assert!(state
                 .credentials
-                .get(&key)
-                .expect("read Bambu credential")
+                .get(&library_key)
+                .expect("read library credential")
                 .is_some());
+            assert!(state
+                .library_sync_auth
+                .current()
+                .expect("read runtime auth")
+                .is_some());
+            let _ = std::fs::remove_file(&state.db_path);
         }
-        assert!(state
-            .credentials
-            .get(&library_key)
-            .expect("read library credential")
-            .is_some());
-        assert!(state
-            .library_sync_auth
-            .current()
-            .expect("read runtime auth")
-            .is_some());
-        let _ = std::fs::remove_file(&state.db_path);
     }
 
     #[test]

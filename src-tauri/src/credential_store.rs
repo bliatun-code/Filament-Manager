@@ -262,6 +262,7 @@ pub(crate) enum CredentialStoreError {
         maximum_bytes: usize,
     },
     StoredSecretIsNotUtf8,
+    DeletionNotConfirmed,
     LockPoisoned,
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     UnsupportedPlatform,
@@ -303,6 +304,7 @@ impl fmt::Display for CredentialStoreError {
                 formatter,
                 "Stored credential value is {actual_bytes} bytes; the maximum is {maximum_bytes} bytes."
             ),
+            Self::DeletionNotConfirmed => formatter.write_str("The credential remained present after deletion."),
             Self::StoredSecretIsNotUtf8 => {
                 formatter.write_str("Stored credential value is not valid UTF-8.")
             }
@@ -401,6 +403,14 @@ impl CredentialStore {
     }
 
     #[cfg(test)]
+    pub(crate) fn in_memory_retaining_one_delete(key: &CredentialKey) -> Self {
+        Self::with_backend(InMemoryCredentialBackend {
+            retain_suffix_once: Mutex::new(Some(format!("/{}", key.account_name))),
+            ..Default::default()
+        })
+    }
+
+    #[cfg(test)]
     pub(crate) fn in_memory_with_read_failures(read_failures: usize) -> Self {
         Self::with_backend(InMemoryCredentialBackend {
             remaining_read_failures: std::sync::atomic::AtomicUsize::new(read_failures),
@@ -448,6 +458,21 @@ impl CredentialStore {
             .map_err(|_| CredentialStoreError::LockPoisoned)?;
         let resolved_key = self.resolve_key(key)?;
         self.inner.backend.delete(&resolved_key)
+    }
+
+    /// Keep the resolved profile and backend operation gate through the read-back.
+    pub(crate) fn delete_verified(&self, key: &CredentialKey) -> Result<(), CredentialStoreError> {
+        let _operation = self
+            .inner
+            .operation_gate
+            .lock()
+            .map_err(|_| CredentialStoreError::LockPoisoned)?;
+        let key = self.resolve_key(key)?;
+        self.inner.backend.delete(&key)?;
+        if self.inner.backend.get(&key)?.is_some() {
+            return Err(CredentialStoreError::DeletionNotConfirmed);
+        }
+        Ok(())
     }
 
     pub(crate) fn profile_scope_digest(&self) -> Result<String, CredentialStoreError> {
@@ -792,6 +817,7 @@ fn consume_injected_failure(remaining_failures: &std::sync::atomic::AtomicUsize)
 #[cfg(test)]
 #[derive(Default)]
 struct InMemoryCredentialBackend {
+    retain_suffix_once: Mutex<Option<String>>,
     values: Mutex<std::collections::HashMap<CredentialKey, SecretValue>>,
     remaining_read_failures: std::sync::atomic::AtomicUsize,
     remaining_delete_failures: std::sync::atomic::AtomicUsize,
@@ -842,6 +868,15 @@ impl CredentialBackend for InMemoryCredentialBackend {
             .values
             .lock()
             .map_err(|_| CredentialStoreError::LockPoisoned)?;
+        let mut retain_once = self.retain_suffix_once.lock().unwrap();
+        if retain_once
+            .as_deref()
+            .is_some_and(|suffix| key.account_name.ends_with(suffix))
+            && values.contains_key(key)
+        {
+            *retain_once = None;
+            return Ok(true);
+        }
         let removed = values.remove(key);
         drop(values);
         Ok(removed.is_some())

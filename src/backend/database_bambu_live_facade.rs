@@ -3,6 +3,7 @@ use serde_json::Value;
 
 use super::database_bambu_live_settings::{
     delete_bambu_live_integration as delete_bambu_live_integration_row,
+    get_bambu_live_integration as get_bambu_live_integration_row,
     list_bambu_live_integrations as list_bambu_live_integration_rows,
     recover_bambu_live_connection_if_current as recover_bambu_live_connection_if_current_row,
     save_bambu_live_integration as save_bambu_live_integration_row,
@@ -92,6 +93,35 @@ impl FilamentDatabase {
 
     pub fn delete_bambu_live_integration(&self, printer_id: &str) -> InventoryResult<()> {
         self.with_inventory_transaction(|conn| delete_bambu_live_integration_row(conn, printer_id))
+    }
+
+    pub fn get_bambu_live_integration(
+        &self,
+        printer_id: &str,
+    ) -> InventoryResult<Option<BambuLiveIntegrationRow>> {
+        get_bambu_live_integration_row(self.connection(), printer_id)
+    }
+
+    /// A live observation can arrive while the OS credential store is busy.
+    /// Change only retry bookkeeping on the configuration that still owns it.
+    pub fn finish_bambu_credential_cleanup(
+        &self,
+        printer_id: &str,
+        expected: &BambuLiveIntegrationRow,
+        remaining: Vec<String>,
+    ) -> InventoryResult<()> {
+        self.with_inventory_transaction(|conn| {
+            let Some(mut current) = get_bambu_live_integration_row(conn, printer_id)? else {
+                return Ok(());
+            };
+            if current.access_code_binding_id == expected.access_code_binding_id
+                && current.access_code_stale_binding_ids == expected.access_code_stale_binding_ids
+            {
+                current.access_code_stale_binding_ids = remaining;
+                save_bambu_live_integration_row(conn, printer_id, &current)?;
+            }
+            Ok(())
+        })
     }
 
     pub fn list_bambu_live_integrations(

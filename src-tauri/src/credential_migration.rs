@@ -122,16 +122,11 @@ pub(crate) fn migrate_legacy_credentials(
         entry.config.access_code_configured = credential_is_configured;
         entry.config.access_code_binding_id =
             credential_is_configured.then_some(target_binding_id.clone());
-        let mut normalized_stale_binding_ids = entry
-            .config
-            .access_code_stale_binding_ids
-            .drain(..)
-            .filter_map(|binding_id| normalize_credential_binding_id(&binding_id).ok())
-            .filter(|binding_id| binding_id != &target_binding_id)
-            .collect::<Vec<_>>();
-        normalized_stale_binding_ids.sort_unstable();
-        normalized_stale_binding_ids.dedup();
-        entry.config.access_code_stale_binding_ids = normalized_stale_binding_ids;
+        entry.config.access_code_stale_binding_ids =
+            crate::printer_credentials::normalized_stale_credential_binding_ids(
+                Some(&target_binding_id),
+                &entry.config.access_code_stale_binding_ids,
+            )?;
         if had_legacy_access_code || entry.config != previous_config {
             if let Err(error) =
                 db.save_bambu_live_integration_atomically(&entry.printer_id, &entry.config)
@@ -158,28 +153,20 @@ pub(crate) fn migrate_legacy_credentials(
                     "Failed to remove the migrated legacy Bambu credential: {error}"
                 ));
             }
-            let mut cleanup_binding_ids = entry.config.access_code_stale_binding_ids.clone();
-            cleanup_binding_ids.sort_unstable();
-            cleanup_binding_ids.dedup();
-            let mut remaining = Vec::new();
-            for binding_id in cleanup_binding_ids {
-                let stale_key = CredentialKey::bambu_access_code(&entry.printer_id, &binding_id)
-                    .map_err(|error| error.to_string())?;
-                match credentials.delete(&stale_key) {
-                    Ok(_) => {}
-                    Err(_) => remaining.push(binding_id),
-                }
-            }
-            if remaining != entry.config.access_code_stale_binding_ids {
-                entry.config.access_code_stale_binding_ids = remaining;
-                db.save_bambu_live_integration_atomically(&entry.printer_id, &entry.config)
-                    .map_err(|error| {
-                        format!("Failed to record Bambu credential cleanup state: {error}")
-                    })?;
-            }
         } else {
             let _ = credentials.delete(&legacy_key);
             let _ = credentials.delete(&key);
+        }
+        let remaining = crate::printer_credentials::remove_stale_codes(
+            credentials,
+            &entry.printer_id,
+            &entry.config.access_code_stale_binding_ids,
+        )?;
+        if remaining != entry.config.access_code_stale_binding_ids {
+            db.finish_bambu_credential_cleanup(&entry.printer_id, &entry.config, remaining)
+                .map_err(|error| {
+                    format!("Failed to record Bambu credential cleanup state: {error}")
+                })?;
         }
     }
 
@@ -1010,6 +997,62 @@ mod tests {
         if let Err(error) = result {
             panic!("Bambu orphan cleanup failed: {error}");
         }
+    }
+
+    #[test]
+    fn printer_cleanup_at_startup_retries_an_unconfirmed_orphan_without_an_active_code() {
+        let path = temp_db_path("orphan-without-active-code");
+        let db = FilamentDatabase::open(&path).unwrap();
+        db.apply_schema().unwrap();
+        db.upsert_printer_with_ams("printer_1", "P1S", "Printer", 0, 1)
+            .unwrap();
+        let stale = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let key = CredentialKey::bambu_access_code("printer_1", stale).unwrap();
+        let store = CredentialStore::in_memory_retaining_one_delete(&key);
+        store
+            .set(&key, &SecretValue::from_utf8("orphan".into()))
+            .unwrap();
+        db.save_bambu_live_integration(
+            "printer_1",
+            &crate::backend::filament_database::BambuLiveIntegrationRow {
+                enabled: false,
+                host: None,
+                access_code: None,
+                access_code_configured: false,
+                access_code_binding_id: None,
+                access_code_stale_binding_ids: vec![stale.into()],
+                printer_serial: None,
+                last_error: None,
+                tls_identity: None,
+                observed_state: None,
+            },
+        )
+        .unwrap();
+        drop(db);
+        for pending in [true, false] {
+            migrate_legacy_credentials(
+                path.to_str().unwrap(),
+                &store,
+                &LibrarySyncRuntimeAuth::new(),
+            )
+            .unwrap();
+            let config = FilamentDatabase::open(&path)
+                .unwrap()
+                .list_bambu_live_integrations()
+                .unwrap()
+                .pop()
+                .unwrap()
+                .config;
+            assert_eq!(
+                config
+                    .access_code_stale_binding_ids
+                    .contains(&stale.to_string()),
+                pending
+            );
+            assert_eq!(store.get(&key).unwrap().is_some(), pending);
+            assert!(config.access_code_binding_id.is_none());
+        }
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

@@ -26,10 +26,10 @@ use crate::companion_session::{
     random_hex_token,
 };
 use crate::companion_state::CompanionApiState;
-use crate::credential_store::{CredentialKey, SecretValue};
 use crate::local_service_advertisement::{
     LocalServiceAdvertisement, LocalServiceAdvertisementConfig,
 };
+use crate::printer_credentials::remove_configured_codes;
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::security::hash_secret;
 use crate::state::{AppState, TrustedLanCompanionRuntime, TrustedLanCompanionRuntimeFailureKind};
@@ -706,106 +706,17 @@ pub(super) async fn handle_delete_printer(
                 lock_secure_credential_mutation().map_err(CompanionApiError::Internal)?;
             state.require_authoritative_library_under_gate()?;
 
-    let integration = state
-        .open_db()?
-        .list_bambu_live_integrations()
-        .map_err(CompanionApiError::from)?
-        .into_iter()
-        .find(|entry| entry.printer_id == printer_id)
-        .map(|entry| entry.config);
-    let mut binding_ids = integration
-        .as_ref()
-        .map(|config| config.access_code_stale_binding_ids.clone())
-        .unwrap_or_default();
-    if let Some(current) = integration
-        .as_ref()
-        .and_then(|config| config.access_code_binding_id.clone())
-    {
-        binding_ids.push(current);
-    }
-    binding_ids.retain(|binding_id| !binding_id.trim().is_empty());
-    binding_ids.sort_unstable();
-    binding_ids.dedup();
-    let credential_keys = binding_ids
-        .into_iter()
-        .map(|binding_id| CredentialKey::bambu_access_code(printer_id, &binding_id))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| CompanionApiError::Internal(error.to_string()))?;
-    let mut previous_secrets = Vec::new();
-    for credential_key in &credential_keys {
-        let previous = state
-            .credentials
-            .get(credential_key)
-            .map_err(|error| CompanionApiError::Internal(error.to_string()))?
-            .map(|secret| zeroize::Zeroizing::new(secret.expose_bytes().to_vec()));
-        previous_secrets.push((credential_key.clone(), previous));
-    }
-    let restore_previous_secret = || -> Result<(), String> {
-        for (credential_key, previous_secret) in &previous_secrets {
-            match previous_secret.as_ref() {
-                Some(previous_secret) => {
-                    let secret = SecretValue::from_bytes(previous_secret.to_vec());
-                    state
-                        .credentials
-                        .set(credential_key, &secret)
-                        .map_err(|error| error.to_string())?;
-                    let restored = state
-                        .credentials
-                        .get(credential_key)
-                        .map_err(|error| error.to_string())?
-                        .ok_or_else(|| {
-                            "Bambu access code was absent after credential rollback.".to_string()
-                        })?;
-                    if restored.expose_bytes() != secret.expose_bytes() {
-                        return Err("Bambu access code did not match after credential rollback."
-                            .to_string());
-                    }
-                }
-                None => {
-                    state
-                        .credentials
-                        .delete(credential_key)
-                        .map_err(|error| error.to_string())?;
-                }
+            let integration = state.open_db()?.get_bambu_live_integration(printer_id)?;
+            let rollback = remove_configured_codes(&state.credentials, printer_id, integration.as_ref())
+                .map_err(CompanionApiError::Internal)?;
+            if let Err(error) = state.service.delete_printer_under_authority_gate(printer_id) {
+                rollback.restore(&state.credentials).map_err(|rollback_error| {
+                    CompanionApiError::Internal(format!(
+                        "Printer deletion failed: {error:?}. Credential rollback failed: {rollback_error}"
+                    ))
+                })?;
+                return Err(CompanionApiError::from(error));
             }
-        }
-        Ok(())
-    };
-    for credential_key in &credential_keys {
-        if let Err(error) = state.credentials.delete(credential_key) {
-            if let Err(rollback_error) = restore_previous_secret() {
-                return Err(CompanionApiError::Internal(format!(
-                    "Credential deletion failed: {error}. Credential rollback failed: {rollback_error}"
-                )));
-            }
-            return Err(CompanionApiError::Internal(error.to_string()));
-        }
-        match state.credentials.get(credential_key) {
-            Ok(None) => {}
-            Ok(Some(_)) => {
-                restore_previous_secret().map_err(CompanionApiError::Internal)?;
-                return Err(CompanionApiError::Internal(
-                    "Bambu access code remained present after deletion.".to_string(),
-                ));
-            }
-            Err(error) => {
-                restore_previous_secret().map_err(CompanionApiError::Internal)?;
-                return Err(CompanionApiError::Internal(error.to_string()));
-            }
-        }
-    }
-
-    if let Err(error) = state
-        .service
-        .delete_printer_under_authority_gate(printer_id)
-    {
-        if let Err(rollback_error) = restore_previous_secret() {
-            return Err(CompanionApiError::Internal(format!(
-                "Printer deletion failed: {error:?}. Credential rollback failed: {rollback_error}"
-            )));
-        }
-        return Err(CompanionApiError::from(error));
-    }
 
             Ok(Json(WriteResponse {
                 ok: true,

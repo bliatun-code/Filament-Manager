@@ -3902,7 +3902,13 @@ async fn companion_api_creates_and_deletes_printer() {
     let db_path = temp_db_path("printer-create-delete");
     let result = async {
         seed_db(&db_path)?;
-        let state = test_state(&db_path);
+        let credential_key = CredentialKey::bambu_access_code(
+            "printer_sync_test",
+            "11111111111111111111111111111111",
+        )
+        .map_err(|error| error.to_string())?;
+        let mut state = test_state(&db_path);
+        state.credentials = CredentialStore::in_memory_retaining_one_delete(&credential_key);
         let credentials = state.credentials.clone();
         let router = build_router(state);
 
@@ -3973,11 +3979,6 @@ async fn companion_api_creates_and_deletes_printer() {
                 },
             )
             .map_err(|error| error.to_string())?;
-        let credential_key = CredentialKey::bambu_access_code(
-            "printer_sync_test",
-            "11111111111111111111111111111111",
-        )
-        .map_err(|error| error.to_string())?;
         credentials
             .set(
                 &credential_key,
@@ -3985,6 +3986,7 @@ async fn companion_api_creates_and_deletes_printer() {
             )
             .map_err(|error| error.to_string())?;
 
+        for expected in [StatusCode::INTERNAL_SERVER_ERROR, StatusCode::OK] {
         let delete_printer = router
             .clone()
             .oneshot(
@@ -4001,7 +4003,12 @@ async fn companion_api_creates_and_deletes_printer() {
             )
             .await
             .expect("the Companion router is infallible");
-        assert_eq!(delete_printer.status(), StatusCode::OK);
+            assert_eq!(delete_printer.status(), expected);
+            if expected == StatusCode::INTERNAL_SERVER_ERROR {
+                assert!(FilamentDatabase::open(&db_path).unwrap().printer_exists("printer_sync_test").unwrap());
+                assert!(credentials.get(&credential_key).unwrap().is_some());
+            }
+        }
 
         let overview = router
             .clone()

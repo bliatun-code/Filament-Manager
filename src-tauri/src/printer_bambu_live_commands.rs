@@ -7,8 +7,11 @@ use crate::bambu_live::tls_identity::{
 };
 use crate::bambu_live_observation::now_iso_string;
 use crate::credential_store::{
-    new_credential_binding_id, normalize_credential_binding_id, CredentialKey, CredentialStore,
-    SecretValue,
+    new_credential_binding_id, normalize_credential_binding_id, CredentialKey, SecretValue,
+};
+use crate::printer_credentials::{
+    normalized_stale_credential_binding_ids, remove_access_codes, remove_configured_codes,
+    remove_stale_codes, rollback_after_error, verify_stored_secret, CredentialRollback,
 };
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::state::AppState;
@@ -135,13 +138,7 @@ fn save_bambu_live_integration_with_probe(
         Ok(())
     })?;
 
-    let existing = with_db(state, |db| {
-        Ok(db
-            .list_bambu_live_integrations()?
-            .into_iter()
-            .find(|entry| entry.printer_id == printer_id)
-            .map(|entry| entry.config))
-    })?;
+    let existing = with_db(state, |db| db.get_bambu_live_integration(&printer_id))?;
     let host = normalize_optional_text(input.host.take());
     let printer_serial = normalize_optional_text(input.printer_serial.take());
     let printer_serial_changed = existing
@@ -289,46 +286,12 @@ fn save_bambu_live_integration_with_probe(
             (true, Some(next_binding_id), true)
         }
         BambuAccessCodeAction::Clear => {
-            let binding_ids = credential_binding_ids_for_cleanup(
+            credential_rollback = remove_access_codes(
+                &state.credentials,
+                &printer_id,
                 existing_binding_id.as_deref(),
                 &stale_binding_ids,
-            );
-            let credential_keys = binding_ids
-                .into_iter()
-                .map(|binding_id| CredentialKey::bambu_access_code(&printer_id, &binding_id))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|error| error.to_string())?;
-            credential_rollback =
-                CredentialRollback::capture(&state.credentials, credential_keys.clone())?;
-            for credential_key in &credential_keys {
-                if let Err(error) = state.credentials.delete(credential_key) {
-                    return rollback_after_error(
-                        &state.credentials,
-                        &credential_rollback,
-                        true,
-                        error.to_string(),
-                    );
-                }
-                match state.credentials.get(credential_key) {
-                    Ok(None) => {}
-                    Ok(Some(_)) => {
-                        return rollback_after_error(
-                            &state.credentials,
-                            &credential_rollback,
-                            true,
-                            "The access code remained present after deletion.".to_string(),
-                        );
-                    }
-                    Err(error) => {
-                        return rollback_after_error(
-                            &state.credentials,
-                            &credential_rollback,
-                            true,
-                            error.to_string(),
-                        );
-                    }
-                }
-            }
+            )?;
             stale_binding_ids.clear();
             (false, None, !credential_rollback.is_empty())
         }
@@ -422,58 +385,9 @@ fn delete_bambu_live_integration_for_state(
     if printer_id.is_empty() {
         return Err("Printer id is required.".to_string());
     }
-    let existing = with_db(state, |db| {
-        Ok(db
-            .list_bambu_live_integrations()?
-            .into_iter()
-            .find(|entry| entry.printer_id == printer_id)
-            .map(|entry| entry.config))
-    })?;
-    let binding_ids = existing
-        .as_ref()
-        .map(|config| {
-            credential_binding_ids_for_cleanup(
-                config.access_code_binding_id.as_deref(),
-                &config.access_code_stale_binding_ids,
-            )
-        })
-        .unwrap_or_default();
-    let credential_keys = binding_ids
-        .into_iter()
-        .map(|binding_id| CredentialKey::bambu_access_code(printer_id, &binding_id))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())?;
+    let existing = with_db(state, |db| db.get_bambu_live_integration(printer_id))?;
     let credential_rollback =
-        CredentialRollback::capture(&state.credentials, credential_keys.clone())?;
-    for credential_key in &credential_keys {
-        if let Err(error) = state.credentials.delete(credential_key) {
-            return rollback_after_error(
-                &state.credentials,
-                &credential_rollback,
-                true,
-                error.to_string(),
-            );
-        }
-        match state.credentials.get(credential_key) {
-            Ok(None) => {}
-            Ok(Some(_)) => {
-                return rollback_after_error(
-                    &state.credentials,
-                    &credential_rollback,
-                    true,
-                    "The access code remained present after deletion.".to_string(),
-                );
-            }
-            Err(error) => {
-                return rollback_after_error(
-                    &state.credentials,
-                    &credential_rollback,
-                    true,
-                    error.to_string(),
-                );
-            }
-        }
-    }
+        remove_configured_codes(&state.credentials, printer_id, existing.as_ref())?;
     if let Err(error) = with_db(state, |db| db.delete_bambu_live_integration(printer_id)) {
         return rollback_after_error(&state.credentials, &credential_rollback, true, error);
     }
@@ -510,38 +424,6 @@ fn tls_identity_is_trusted(identity: Option<&BambuLiveTlsIdentityRow>) -> bool {
     })
 }
 
-fn credential_binding_ids_for_cleanup(current: Option<&str>, stale: &[String]) -> Vec<String> {
-    let mut binding_ids = stale
-        .iter()
-        .map(|binding_id| binding_id.trim().to_ascii_lowercase())
-        .filter(|binding_id| !binding_id.is_empty())
-        .collect::<Vec<_>>();
-    if let Some(current) = current.map(str::trim).filter(|value| !value.is_empty()) {
-        binding_ids.push(current.to_ascii_lowercase());
-    }
-    binding_ids.sort_unstable();
-    binding_ids.dedup();
-    binding_ids
-}
-
-fn normalized_stale_credential_binding_ids(
-    current: Option<&str>,
-    stale: &[String],
-) -> Result<Vec<String>, String> {
-    let current = current
-        .map(normalize_credential_binding_id)
-        .transpose()
-        .map_err(|error| error.to_string())?;
-    let mut binding_ids = stale
-        .iter()
-        .filter_map(|binding_id| normalize_credential_binding_id(binding_id).ok())
-        .filter(|binding_id| current.as_ref() != Some(binding_id))
-        .collect::<Vec<_>>();
-    binding_ids.sort_unstable();
-    binding_ids.dedup();
-    Ok(binding_ids)
-}
-
 fn cleanup_stale_bambu_credentials(
     state: &AppState,
     printer_id: &str,
@@ -554,24 +436,12 @@ fn cleanup_stale_bambu_credentials(
         config.access_code_binding_id.as_deref(),
         &config.access_code_stale_binding_ids,
     )?;
-    let mut remaining = Vec::new();
-    for binding_id in &stale_binding_ids {
-        let key = CredentialKey::bambu_access_code(printer_id, binding_id)
-            .map_err(|error| error.to_string())?;
-        let deleted = state.credentials.delete(&key);
-        let verified_absent =
-            deleted.and_then(|_| state.credentials.get(&key).map(|value| value.is_none()));
-        if verified_absent != Ok(true) {
-            remaining.push(binding_id.clone());
-        }
-    }
+    let remaining = remove_stale_codes(&state.credentials, printer_id, &stale_binding_ids)?;
     if remaining == config.access_code_stale_binding_ids {
         return Ok(());
     }
-    let mut cleaned = config.clone();
-    cleaned.access_code_stale_binding_ids = remaining;
     if let Err(error) = with_db(state, |db| {
-        db.save_bambu_live_integration(printer_id, &cleaned)
+        db.finish_bambu_credential_cleanup(printer_id, config, remaining)
     }) {
         eprintln!(
             "Could not finalize superseded Bambu credential cleanup metadata; startup cleanup will retry: {error}"
@@ -580,93 +450,12 @@ fn cleanup_stale_bambu_credentials(
     Ok(())
 }
 
-fn verify_stored_secret(
-    credentials: &CredentialStore,
-    key: &CredentialKey,
-    expected: &SecretValue,
-) -> Result<(), String> {
-    let stored = credentials
-        .get(key)
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| "The access code was not present after secure storage.".to_string())?;
-    if stored.expose_bytes() != expected.expose_bytes() {
-        return Err("The access code did not match after secure storage.".to_string());
-    }
-    Ok(())
-}
-
-#[derive(Default)]
-struct CredentialRollback {
-    entries: Vec<(CredentialKey, Option<Zeroizing<Vec<u8>>>)>,
-}
-
-impl CredentialRollback {
-    fn capture(
-        credentials: &CredentialStore,
-        keys: impl IntoIterator<Item = CredentialKey>,
-    ) -> Result<Self, String> {
-        let mut entries = Vec::new();
-        for key in keys {
-            let previous = credentials
-                .get(&key)
-                .map_err(|error| error.to_string())?
-                .map(|secret| Zeroizing::new(secret.expose_bytes().to_vec()));
-            entries.push((key, previous));
-        }
-        Ok(Self { entries })
-    }
-
-    fn is_empty(&self) -> bool {
-        self.entries.iter().all(|(_, value)| value.is_none())
-    }
-
-    fn restore(&self, credentials: &CredentialStore) -> Result<(), String> {
-        let mut first_error = None;
-        for (key, previous) in &self.entries {
-            let result = match previous {
-                Some(previous) => {
-                    let secret = SecretValue::from_bytes(previous.to_vec());
-                    credentials
-                        .set(key, &secret)
-                        .map_err(|error| error.to_string())
-                        .and_then(|()| verify_stored_secret(credentials, key, &secret))
-                }
-                None => credentials
-                    .delete(key)
-                    .map(|_| ())
-                    .map_err(|error| error.to_string()),
-            };
-            if first_error.is_none() {
-                first_error = result.err();
-            }
-        }
-        match first_error {
-            Some(error) => Err(error),
-            None => Ok(()),
-        }
-    }
-}
-
-fn rollback_after_error<T>(
-    credentials: &CredentialStore,
-    rollback: &CredentialRollback,
-    credential_changed: bool,
-    error: String,
-) -> Result<T, String> {
-    if !credential_changed {
-        return Err(error);
-    }
-    match rollback.restore(credentials) {
-        Ok(()) => Err(error),
-        Err(rollback) => Err(format!("{error} Rollback failed: {rollback}")),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::backend::filament_database::FilamentDatabase;
     use crate::backend::inventory_engine::{CreatePrinterInput, InventoryEngine};
+    use crate::credential_store::CredentialStore;
     use crate::library_sync_runtime_auth::LibrarySyncRuntimeAuth;
     use crate::printer_danger_zone_commands::delete_printer_inner;
     use crate::state::{
@@ -1286,6 +1075,54 @@ mod tests {
                 .expect("UTF-8"),
             "new-code"
         );
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn printer_cleanup_preserves_new_live_data_and_cannot_recreate_a_removed_connection() {
+        let (state, path) = test_state("cleanup-concurrent-poll");
+        save_bambu_live_integration_with_probe(
+            &state,
+            save_input(
+                BambuAccessCodeAction::Replace,
+                Some("current"),
+                BambuTlsTrustAction::TrustCurrent,
+            ),
+            |_, _| Ok(identity("SERIAL", 'a')),
+        )
+        .unwrap();
+        let db = FilamentDatabase::open(&path).unwrap();
+        let mut reviewed = db.get_bambu_live_integration("printer_1").unwrap().unwrap();
+        reviewed.access_code_stale_binding_ids = vec!["11111111111111111111111111111111".into()];
+        let mut latest = reviewed.clone();
+        latest.last_error = Some("latest connection status".into());
+        db.save_bambu_live_integration("printer_1", &latest)
+            .unwrap();
+        db.finish_bambu_credential_cleanup("printer_1", &reviewed, Vec::new())
+            .unwrap();
+        latest.access_code_stale_binding_ids.clear();
+        assert_eq!(
+            db.get_bambu_live_integration("printer_1").unwrap(),
+            Some(latest.clone())
+        );
+        latest.access_code_binding_id = Some("22222222222222222222222222222222".into());
+        latest.access_code_stale_binding_ids = reviewed.access_code_stale_binding_ids.clone();
+        db.save_bambu_live_integration("printer_1", &latest)
+            .unwrap();
+        db.finish_bambu_credential_cleanup("printer_1", &reviewed, Vec::new())
+            .unwrap();
+        assert_eq!(
+            db.get_bambu_live_integration("printer_1").unwrap(),
+            Some(latest)
+        );
+        db.delete_bambu_live_integration("printer_1").unwrap();
+        db.finish_bambu_credential_cleanup("printer_1", &reviewed, Vec::new())
+            .unwrap();
+        assert!(db
+            .get_bambu_live_integration("printer_1")
+            .unwrap()
+            .is_none());
+        drop(db);
         let _ = std::fs::remove_file(path);
     }
 

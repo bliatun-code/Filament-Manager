@@ -94,11 +94,8 @@ fn recover_bambu_live_host_at_path(
     let db = crate::backend::filament_database::FilamentDatabase::open(db_path)
         .map_err(|error| error.to_string())?;
     let expected_config = db
-        .list_bambu_live_integrations()
+        .get_bambu_live_integration(&printer_id)
         .map_err(|error| error.to_string())?
-        .into_iter()
-        .find(|entry| entry.printer_id == printer_id)
-        .map(|entry| entry.config)
         .ok_or_else(|| {
             "This printer does not have a saved Bambu Live connection to recover.".to_string()
         })?;
