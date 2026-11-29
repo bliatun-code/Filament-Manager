@@ -1,4 +1,6 @@
-use crate::active_library_gateway::with_authoritative_local_library;
+use crate::active_library_gateway::{
+    require_reviewed_local_library_under_gate, LocalLibraryReview,
+};
 use crate::backend::filament_database::BambuLiveTlsIdentityRow;
 use crate::bambu_live::tls_identity::{assess_trust, BambuTlsIdentity, BambuTlsTrustDecision};
 use crate::bambu_live::{probe_printer_tls_identity_with_pin, trusted_pin_from_config};
@@ -7,6 +9,7 @@ use crate::bambu_printer_discovery::{
     discover_bambu_printers, discover_bambu_printers_on_private_networks,
     BambuPrinterDiscoveryCandidate,
 };
+use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::net::Ipv4Addr;
@@ -54,10 +57,16 @@ pub(crate) struct BambuLiveHostRecovery {
 pub(crate) async fn recover_bambu_live_host(
     state: tauri::State<'_, AppState>,
     input: RecoverBambuLiveHostInput,
+    review: LocalLibraryReview,
 ) -> Result<BambuLiveHostRecovery, String> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        recover_bambu_live_host_with_probe(&state, input, probe_printer_tls_identity_with_pin)
+        recover_bambu_live_host_with_probe(
+            &state,
+            input,
+            &review,
+            probe_printer_tls_identity_with_pin,
+        )
     })
     .await
     .map_err(|_| "Bambu printer address recovery did not complete.".to_string())?
@@ -66,15 +75,16 @@ pub(crate) async fn recover_bambu_live_host(
 fn recover_bambu_live_host_with_probe(
     state: &AppState,
     input: RecoverBambuLiveHostInput,
+    review: &LocalLibraryReview,
     probe: impl FnOnce(
         &str,
         &str,
         &crate::bambu_live::tls_identity::BambuTlsPin,
     ) -> Result<BambuTlsIdentity, String>,
 ) -> Result<BambuLiveHostRecovery, String> {
-    with_authoritative_local_library(state, || {
-        recover_bambu_live_host_at_path(&state.db_path, input, probe)
-    })
+    let _gate = lock_secure_credential_mutation()?;
+    require_reviewed_local_library_under_gate(state, &review.library_id, review.target_generation)?;
+    recover_bambu_live_host_at_path(&state.db_path, input, probe)
 }
 
 fn recover_bambu_live_host_at_path(
@@ -335,6 +345,46 @@ mod tests {
             .expect("save integration");
     }
 
+    fn current_review(state: &AppState) -> LocalLibraryReview {
+        let status = FilamentDatabase::open(&state.db_path)
+            .unwrap()
+            .get_library_sync_page_status()
+            .unwrap();
+        LocalLibraryReview {
+            library_id: status.library_id,
+            target_generation: status.target_generation,
+        }
+    }
+
+    #[test]
+    fn stale_review_rejects_address_recovery_before_probing() {
+        let (state, path) = test_state("reviewed-generation");
+        let expected = trusted_config("192.168.86.20");
+        save_config(&path, &expected);
+        let review = current_review(&state);
+        let db = FilamentDatabase::open(&path).unwrap();
+        let original = db.get_library_sync_settings().unwrap();
+        let mut different = original.clone();
+        different.library_id = "other-library".into();
+        db.save_library_sync_settings(&different).unwrap();
+        db.save_library_sync_settings(&original).unwrap();
+        let result = recover_bambu_live_host_with_probe(
+            &state,
+            RecoverBambuLiveHostInput {
+                printer_id: "printer_1".into(),
+                host: "192.168.86.44".into(),
+            },
+            &review,
+            |_, _, _| panic!("stale review reached the network"),
+        );
+        assert!(result.is_err());
+        assert_eq!(
+            db.get_bambu_live_integration("printer_1").unwrap(),
+            Some(expected)
+        );
+        let _ = std::fs::remove_file(path);
+    }
+
     #[test]
     fn recovery_updates_only_a_matching_trusted_printer_without_touching_the_access_code() {
         let (state, path) = test_state("trusted");
@@ -362,6 +412,7 @@ mod tests {
                 printer_id: "printer_1".to_string(),
                 host: "192.168.86.44".to_string(),
             },
+            &current_review(&state),
             |host, serial, trusted_pin| {
                 assert_eq!(host, "192.168.86.44");
                 assert_eq!(serial, "SERIAL");
@@ -413,6 +464,7 @@ mod tests {
                 printer_id: "printer_1".to_string(),
                 host: "192.168.86.44".to_string(),
             },
+            &current_review(&state),
             |_, _, _| Ok(identity("OTHER", 'b')),
         )
         .expect_err("foreign printer must not replace saved host");
@@ -439,6 +491,7 @@ mod tests {
                 printer_id: "printer_1".to_string(),
                 host: "8.8.8.8".to_string(),
             },
+            &current_review(&state),
             |_, _, _| panic!("public address must be rejected before probing"),
         )
         .expect_err("public host must fail");
@@ -459,6 +512,7 @@ mod tests {
                 printer_id: "printer_1".to_string(),
                 host: "192.168.86.44".to_string(),
             },
+            &current_review(&state),
             move |_, _, _| {
                 let mut newer = trusted_config("192.168.86.30");
                 newer.tls_identity = Some(BambuLiveTlsIdentityRow {

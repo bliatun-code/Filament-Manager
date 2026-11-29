@@ -338,8 +338,8 @@ export async function discoverBambuLivePrinters(interfaceAddress: string) {
   });
 }
 
-export async function recoverBambuLiveHost(input: RecoverBambuLiveHostInput) {
-  return invoke<BambuLiveHostRecovery>("recover_bambu_live_host", { input });
+export async function recoverBambuLiveHost(input: RecoverBambuLiveHostInput, review: LocalPrinterReview) {
+  return invoke<BambuLiveHostRecovery>("recover_bambu_live_host", { input, review });
 }
 
 export async function saveLibrarySyncHostBambuLiveIntegration(

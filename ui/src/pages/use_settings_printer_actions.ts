@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction } from "react";
+import { useSettingsMutationScope } from "../lib/use_settings_mutation_scope";
 import { toErrorMessage } from "../lib/error_text";
 import {
   deleteLibrarySyncHostPrinter,
@@ -153,6 +154,10 @@ export function useSettingsPrinterActions({
     cancelPrinterEdit();
   }
 
+  const inspection = useSettingsMutationScope(JSON.stringify([
+    target, editPrinterId, editBambuLiveHost, editBambuLivePrinterSerial,
+  ]), setBusy);
+
   async function handleInspectBambuLiveTlsIdentity() {
     const host = editBambuLiveHost.trim();
     const printerSerial = editBambuLivePrinterSerial.trim();
@@ -167,7 +172,8 @@ export function useSettingsPrinterActions({
       return;
     }
 
-    setBusy(true);
+    const operation = inspection.begin();
+    if (!operation) return;
     setError(null);
     setInfo(null);
     try {
@@ -175,7 +181,7 @@ export function useSettingsPrinterActions({
         host,
         printer_serial: printerSerial,
       });
-      if (currentTarget.current !== target || editTarget.current !== target) return;
+      if (!operation.isCurrent() || editTarget.current !== target) return;
       const identityChanged =
         Boolean(editBambuLiveTlsSpkiFingerprint) &&
         editBambuLiveTlsSpkiFingerprint !== inspected.spki_sha256;
@@ -188,7 +194,7 @@ export function useSettingsPrinterActions({
         setEditBambuLiveTlsTrustState("CHANGED");
       }
     } catch (inspectError) {
-      if (currentTarget.current !== target || editTarget.current !== target) return;
+      if (!operation.isCurrent() || editTarget.current !== target) return;
       console.error(inspectError);
       setError(
         toErrorMessage(
@@ -200,7 +206,7 @@ export function useSettingsPrinterActions({
         ),
       );
     } finally {
-      setBusy(false);
+      operation.finish();
     }
   }
 

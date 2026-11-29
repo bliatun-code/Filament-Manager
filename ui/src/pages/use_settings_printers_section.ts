@@ -144,6 +144,8 @@ export function useSettingsPrintersSection({
     editPrinterDirty,
     editPrinterId,
     interfaces: trustedLanInterfaces,
+    settingsClientLibraryId,
+    settingsClientTargetGeneration,
     reloadSettings,
     setBusy,
     setEditBambuLiveHost,

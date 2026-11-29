@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useSettingsMutationScope } from "../lib/use_settings_mutation_scope";
 import { toErrorMessage } from "../lib/error_text";
 import { useI18n } from "../lib/i18n";
 import {
@@ -23,6 +24,8 @@ type UseSettingsBambuLiveDiscoveryInput = {
   editPrinterId: string | null;
   interfaces: TrustedLanInterfaceOption[];
   reloadSettings: () => Promise<void>;
+  settingsClientLibraryId: string | null;
+  settingsClientTargetGeneration: number | null;
   settingsClientReadOnly: boolean;
   tauri: boolean;
   acceptRecoveredBambuLiveHost: (recovery: BambuLiveHostRecovery) => void;
@@ -52,6 +55,8 @@ export function useSettingsBambuLiveDiscovery({
   editPrinterId,
   interfaces,
   reloadSettings,
+  settingsClientLibraryId,
+  settingsClientTargetGeneration,
   settingsClientReadOnly,
   tauri,
   acceptRecoveredBambuLiveHost,
@@ -69,21 +74,27 @@ export function useSettingsBambuLiveDiscovery({
   const [candidates, setCandidates] = useState<BambuPrinterDiscoveryCandidate[]>([]);
   const [hasScanned, setHasScanned] = useState(false);
   const [interfaceAddress, setInterfaceAddress] = useState("");
-  const [scanning, setScanning] = useState(false);
-  const setupDraftRef = useRef({
-    host: editBambuLiveHost,
-    printerSerial: editBambuLivePrinterSerial,
-    tlsCertificateFingerprint: editBambuLiveTlsCertificateFingerprint,
-    tlsSpkiFingerprint: editBambuLiveTlsSpkiFingerprint,
-    tlsTrustState: editBambuLiveTlsTrustState,
-  });
-  setupDraftRef.current = {
+  const scopeKey = JSON.stringify([
+    settingsClientReadOnly, settingsClientLibraryId, settingsClientTargetGeneration,
+    editPrinterId, interfaceAddress,
+  ]);
+  const scan = useSettingsMutationScope(scopeKey);
+  const recover = useSettingsMutationScope(JSON.stringify([
+    scopeKey, editPrinterDirty, editBambuLivePrinterSerial, editBambuLiveTlsTrustState,
+  ]), setBusy);
+  const canDiscover = tauri && !settingsClientReadOnly && !!settingsClientLibraryId &&
+    settingsClientTargetGeneration != null && !!editPrinterId && !!interfaceAddress;
+  const currentCandidates = useRef(candidates);
+  useLayoutEffect(() => { currentCandidates.current = candidates; }, [candidates]);
+  const setupDraft = {
     host: editBambuLiveHost,
     printerSerial: editBambuLivePrinterSerial,
     tlsCertificateFingerprint: editBambuLiveTlsCertificateFingerprint,
     tlsSpkiFingerprint: editBambuLiveTlsSpkiFingerprint,
     tlsTrustState: editBambuLiveTlsTrustState,
   };
+  const setupDraftRef = useRef(setupDraft);
+  useLayoutEffect(() => { setupDraftRef.current = setupDraft; });
 
   useEffect(() => {
     setInterfaceAddress((current) => {
@@ -94,27 +105,22 @@ export function useSettingsBambuLiveDiscovery({
     });
   }, [interfaces]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setCandidates([]);
     setHasScanned(false);
-    setScanning(false);
-  }, [editPrinterId]);
+  }, [scopeKey]);
 
   async function handleScan() {
-    if (
-      !tauri ||
-      settingsClientReadOnly ||
-      scanning ||
-      !interfaceAddress
-    ) {
-      return;
-    }
-    setScanning(true);
+    if (!canDiscover || busy || recover.isBusy()) return;
+    const operation = scan.begin();
+    if (!operation) return;
+    setCandidates([]);
     setHasScanned(false);
     setError(null);
     setInfo(null);
     try {
       const discoveredCandidates = await discoverBambuLivePrinters(interfaceAddress);
+      if (!operation.isCurrent()) return;
       setCandidates(discoveredCandidates);
       setHasScanned(true);
       const autoFillCandidate = chooseBambuDiscoveryAutoFillCandidate(
@@ -122,7 +128,7 @@ export function useSettingsBambuLiveDiscovery({
         setupDraftRef.current,
       );
       if (autoFillCandidate) {
-        handleUseForSetup(autoFillCandidate);
+        applyCandidate(autoFillCandidate);
         setInfo(
           t(
             "settings.bambuDiscoveryAutoFilled",
@@ -131,6 +137,7 @@ export function useSettingsBambuLiveDiscovery({
         );
       }
     } catch (scanError) {
+      if (!operation.isCurrent()) return;
       console.error(scanError);
       setError(
         toErrorMessage(
@@ -142,14 +149,16 @@ export function useSettingsBambuLiveDiscovery({
         ),
       );
     } finally {
-      setScanning(false);
+      operation.finish();
     }
   }
 
   function handleUseForSetup(candidate: BambuPrinterDiscoveryCandidate) {
-    if (!tauri || settingsClientReadOnly || busy) {
-      return;
-    }
+    if (!canDiscover || busy || scan.isBusy() || !scan.isActive() || !currentCandidates.current.includes(candidate)) return;
+    applyCandidate(candidate);
+  }
+
+  function applyCandidate(candidate: BambuPrinterDiscoveryCandidate) {
     setEditBambuLiveHost(candidate.host);
     setEditBambuLivePrinterSerial(candidate.printer_serial);
     setEditBambuLiveTlsCertificateFingerprint(null);
@@ -160,9 +169,7 @@ export function useSettingsBambuLiveDiscovery({
 
   async function handleRecoverSavedAddress(candidate: BambuPrinterDiscoveryCandidate) {
     if (
-      !tauri ||
-      busy ||
-      settingsClientReadOnly ||
+      !canDiscover || busy || scan.isBusy() || !currentCandidates.current.includes(candidate) ||
       editPrinterDirty ||
       !editPrinterId ||
       editBambuLiveTlsTrustState !== "TRUSTED" ||
@@ -170,20 +177,23 @@ export function useSettingsBambuLiveDiscovery({
     ) {
       return;
     }
-    setBusy(true);
+    const operation = recover.begin();
+    if (!operation) return;
     setError(null);
     setInfo(null);
     try {
       const recovery = await recoverBambuLiveHost({
         printer_id: editPrinterId,
         host: candidate.host,
-      });
+      }, { library_id: settingsClientLibraryId, target_generation: settingsClientTargetGeneration });
+      if (!operation.isCurrent()) return;
       acceptRecoveredBambuLiveHost(recovery);
       try {
         await reloadSettings();
       } catch (reloadError) {
         console.error(reloadError);
       }
+      if (!operation.isCurrent()) return;
       setInfo(
         t(
           "settings.bambuDiscoveryRecovered",
@@ -191,6 +201,7 @@ export function useSettingsBambuLiveDiscovery({
         ),
       );
     } catch (recoveryError) {
+      if (!operation.isCurrent()) return;
       console.error(recoveryError);
       setError(
         toErrorMessage(
@@ -202,7 +213,7 @@ export function useSettingsBambuLiveDiscovery({
         ),
       );
     } finally {
-      setBusy(false);
+      operation.finish();
     }
   }
 
@@ -210,7 +221,7 @@ export function useSettingsBambuLiveDiscovery({
     bambuDiscoveryCandidates: candidates,
     bambuDiscoveryHasScanned: hasScanned,
     bambuDiscoveryInterfaceAddress: interfaceAddress,
-    bambuDiscoveryScanning: scanning,
+    bambuDiscoveryScanning: scan.busy,
     handleBambuDiscoveryInterfaceAddressChange: setInterfaceAddress,
     handleFindBambuPrinters: handleScan,
     handleRecoverBambuLiveAddress: handleRecoverSavedAddress,
