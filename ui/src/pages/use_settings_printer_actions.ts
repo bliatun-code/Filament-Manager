@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction } from "react";
 import { useSettingsMutationScope } from "../lib/use_settings_mutation_scope";
-import { toErrorMessage } from "../lib/error_text";
+import { useI18n } from "../lib/i18n";
+import { appErrorCode, toErrorMessage } from "../lib/error_text";
 import {
   deleteLibrarySyncHostPrinter,
   deletePrinter,
@@ -109,6 +110,7 @@ export function useSettingsPrinterActions({
   startPrinterEdit,
   tauri,
 }: UseSettingsPrinterActionsInput) {
+  const { t } = useI18n();
   const target = useMemo(() => {
     if (!settingsClientLibraryId || settingsClientTargetGeneration == null ||
         (settingsClientReadOnly && !settingsClientHostBaseUrl)) return null;
@@ -293,6 +295,18 @@ export function useSettingsPrinterActions({
       );
     } catch (updateError) {
       if (currentTarget.current !== target) return;
+      if (appErrorCode(updateError) === "printers.trust_review_changed") {
+        handleCancelEditPrinter();
+        try {
+          await reloadSettings();
+        } catch (reloadError) {
+          console.error(reloadError);
+        }
+        if (currentTarget.current === target) {
+          setError(t("dashboard.printerTrustRequired", "Review live connection"));
+        }
+        return;
+      }
       console.error(updateError);
       setError(
         toErrorMessage(

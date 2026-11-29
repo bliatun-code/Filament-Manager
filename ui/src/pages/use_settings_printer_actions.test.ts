@@ -21,14 +21,14 @@ async function buildHarness() {
     import { I18nContext } from ${file("../lib/i18n.ts")};
     import { useSettingsBambuLiveDiscovery } from ${file("./use_settings_bambu_live_discovery.ts")};
     const interfaces = [{address:"192.168.0.1"}, {address:"192.168.1.1"}];
-    let discovery;
+    let discovery, rejectWrite, reloads = 0;
     const responses = [];
     const row = {id:"same-id", name:"Printer", model:"P1S"};
     const writes = [];
     let flow, draft, retained, finish, completion, generation = 1, paired = false;
     window.__TAURI__ = {invoke: (cmd, args) => {
       writes.push({cmd,args});
-      return new Promise(resolve => { responses.push(resolve); finish = () => resolve(true); });
+      return new Promise((resolve,reject) => { rejectWrite = reject; responses.push(resolve); finish = () => resolve(true); });
     }};
     function Harness() {
       draft = useSettingsPrinterEditDraft();
@@ -41,7 +41,7 @@ async function buildHarness() {
         printerOverview:[], printers:[row], bambuLiveIntegrations:{},
         settingsClientHostBaseUrl:paired?"http://host":null, settingsClientHostWritePaired:paired,
         settingsClientReadOnly:paired, settingsClientLibraryId:"library",settingsClientTargetGeneration:generation,
-        reloadSettings:async()=>{},settingsPrinterMessageLabels:()=>({updatedPrinter:"Updated",removedPrinter:"Removed",confirmDeleteTapAgain:"Confirm"}),tauri:true,
+        reloadSettings:async()=>{reloads++;},settingsPrinterMessageLabels:()=>({updatedPrinter:"Updated",removedPrinter:"Removed",confirmDeleteTapAgain:"Confirm"}),tauri:true,
       });
       discovery = useSettingsBambuLiveDiscovery({...draft, busy, setBusy, setInfo, setError, interfaces,
         settingsClientReadOnly:paired, settingsClientLibraryId:"library", settingsClientTargetGeneration:generation,
@@ -65,6 +65,8 @@ async function buildHarness() {
       fields:(host,serial) => flushSync(() => { draft.setEditBambuLiveHost(host); draft.setEditBambuLivePrinterSerial(serial); }),
       inspect:() => flow.handleInspectBambuLiveTlsIdentity(),
       respond:(index,result) => responses[index](result),
+      rejectStale:async() => { rejectWrite(JSON.stringify({code:"printers.trust_review_changed"})); await completion; },
+      reloads:() => reloads,
       writes, target:(g, client) => { generation=g; paired=client; render(); },
       edit:() => {
         flushSync(() => flow.handleStartEditPrinter(row));
@@ -180,6 +182,26 @@ test("Manual address recovery dispatches once for the reviewed library and drops
     assert.equal(state.host, "saved");
     assert.equal(state.info, null);
     assert.equal(state.busy, false);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a changed trust review reloads Settings and requires a fresh printer edit", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(await buildHarness());
+    await page.evaluate("printers.edit(); printers.submit()");
+    await page.waitForFunction("printers.writes.length === 1");
+    await page.evaluate("printers.rejectStale()");
+    await page.waitForFunction(`JSON.parse(document.querySelector("output").textContent).error === "Review live connection"`);
+    const state = JSON.parse((await page.locator("output").textContent())!);
+    assert.equal(state.editing, null);
+    assert.equal(state.busy, false);
+    assert.equal(await page.evaluate("printers.reloads()"), 1);
+    await page.evaluate("printers.submit()");
+    assert.equal(await page.evaluate("printers.writes.length"), 1);
   } finally {
     await browser.close();
   }
