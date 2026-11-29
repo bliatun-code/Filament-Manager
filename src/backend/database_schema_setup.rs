@@ -97,7 +97,7 @@ pub(crate) fn apply_schema_migrations(conn: &Connection, schema_sql: &str) -> In
     Ok(())
 }
 
-fn migrate_structural_schema(
+pub(super) fn migrate_structural_schema(
     conn: &Connection,
     schema_sql: &str,
     schema_version: i64,

@@ -99,17 +99,17 @@ pub(crate) struct InventoryImportStats {
     pub(crate) updated_count: i64,
 }
 
-pub(crate) fn import_data_content<F, G, H>(
-    content: &str,
-    validate_full_backup: F,
-    import_full_backup: G,
-    import_inventory_rows: H,
-) -> InventoryResult<ImportDataStats>
-where
-    F: Fn(&str) -> InventoryResult<super::database_backup::BackupValidationStats>,
-    G: Fn(&str) -> InventoryResult<()>,
-    H: Fn(&[InventoryImportRow]) -> InventoryResult<InventoryImportStats>,
-{
+pub enum PreparedDataImport {
+    FullBackup(super::database_backup_import::PreparedFullBackup),
+    Inventory(PreparedInventoryImport),
+}
+
+pub struct PreparedInventoryImport {
+    pub(crate) format: &'static str,
+    pub(crate) rows: Vec<InventoryImportRow>,
+}
+
+pub fn prepare_data_import(content: &str) -> InventoryResult<PreparedDataImport> {
     let normalized = content.trim_start_matches('\u{feff}').trim();
     if normalized.is_empty() {
         return Err(InventoryError::InvalidOperation {
@@ -118,44 +118,36 @@ where
         });
     }
 
-    let (format, rows) = if normalized.starts_with('{') {
-        // A backup envelope and a wrapped spool list both start with an object.
-        // Keep backup validation errors when a file declares that format.
-        match validate_full_backup(normalized) {
-            Ok(validation) => {
-                import_full_backup(normalized)?;
-                return Ok(ImportDataStats {
-                    detected_format: "FULL_BACKUP".to_string(),
-                    imported_count: validation.total_rows,
-                    created_count: 0,
-                    updated_count: 0,
-                });
-            }
-            Err(error) if declares_full_backup_format(normalized) => return Err(error),
-            Err(_) => ("INVENTORY_JSON", parse_inventory_spools_json(normalized)?),
+    let (format, rows) = if normalized.starts_with(['{', '[']) {
+        let document = parse_json_document(normalized)?;
+        if document
+            .get("format")
+            .and_then(Value::as_str)
+            .is_some_and(|format| format.starts_with("filament-manager-backup-"))
+        {
+            let parsed = super::database_backup::parse_full_backup_value(document)?;
+            return Ok(PreparedDataImport::FullBackup(
+                super::database_backup_import::PreparedFullBackup::prepare(parsed)?,
+            ));
         }
-    } else if normalized.starts_with('[') {
-        ("INVENTORY_JSON", parse_inventory_spools_json(normalized)?)
+        ("INVENTORY_JSON", parse_inventory_rows(&document)?)
     } else {
         ("INVENTORY_CSV", parse_inventory_spools_csv(normalized)?)
     };
-    Ok(import_stats(format, import_inventory_rows(&rows)?))
+    Ok(PreparedDataImport::Inventory(PreparedInventoryImport {
+        format,
+        rows,
+    }))
 }
 
-fn declares_full_backup_format(content: &str) -> bool {
-    serde_json::from_str::<Value>(content)
-        .ok()
-        .and_then(|value| {
-            value
-                .as_object()?
-                .get("format")?
-                .as_str()
-                .map(|format| format.starts_with("filament-manager-backup-"))
-        })
-        .unwrap_or(false)
+pub(crate) fn parse_json_document(content: &str) -> InventoryResult<Value> {
+    serde_json::from_str(content).map_err(|error| InventoryError::InvalidOperation {
+        code: "document.json_invalid",
+        message: error.to_string(),
+    })
 }
 
-fn import_stats(detected_format: &str, stats: InventoryImportStats) -> ImportDataStats {
+pub(crate) fn import_stats(detected_format: &str, stats: InventoryImportStats) -> ImportDataStats {
     ImportDataStats {
         detected_format: detected_format.to_string(),
         imported_count: stats.imported_count,
@@ -164,10 +156,15 @@ fn import_stats(detected_format: &str, stats: InventoryImportStats) -> ImportDat
     }
 }
 
+#[cfg(test)]
 pub(crate) fn parse_inventory_spools_json(
     content: &str,
 ) -> InventoryResult<Vec<InventoryImportRow>> {
-    parse_inventory_spools_json_inner(content).map_err(|error| match error {
+    parse_inventory_rows(&parse_json_document(content)?)
+}
+
+fn parse_inventory_rows(document: &Value) -> InventoryResult<Vec<InventoryImportRow>> {
+    parse_inventory_spools_json_inner(document).map_err(|error| match error {
         // Only the pure file parser is classified here; database failures remain internal.
         InventoryError::Db(message) => InventoryError::InvalidOperation {
             code: "document.inventory_invalid",
@@ -177,13 +174,8 @@ pub(crate) fn parse_inventory_spools_json(
     })
 }
 
-fn parse_inventory_spools_json_inner(content: &str) -> InventoryResult<Vec<InventoryImportRow>> {
-    let parsed: Value =
-        serde_json::from_str(content).map_err(|error| InventoryError::InvalidOperation {
-            code: "document.json_invalid",
-            message: error.to_string(),
-        })?;
-    let rows = match &parsed {
+fn parse_inventory_spools_json_inner(document: &Value) -> InventoryResult<Vec<InventoryImportRow>> {
+    let rows = match document {
         Value::Array(items) => items,
         Value::Object(object) => {
             object
@@ -1169,13 +1161,9 @@ mod tests {
                 "document.inventory_invalid",
             ),
         ] {
-            let error = super::import_data_content(
-                content,
-                |_| Err(InventoryError::Db("not a backup".into())),
-                |_| panic!("must not restore"),
-                |_| panic!("must not write inventory"),
-            )
-            .unwrap_err();
+            let error = super::prepare_data_import(content)
+                .err()
+                .expect("reject malformed input");
             assert!(
                 matches!(error, InventoryError::InvalidOperation { code: actual, .. } if actual == code)
             );
@@ -1194,21 +1182,13 @@ mod tests {
                 r#"[{"spool_id":"r","material":"PLA","filament_name":"Basic","color_name":"Gray"}]"#,
             ),
         ] {
-            let result = super::import_data_content(
-                content,
-                |_| panic!("backup validation"),
-                |_| panic!("backup restore"),
-                |rows| {
-                    assert_eq!(rows[0].spool_id, "r");
-                    Ok(super::InventoryImportStats {
-                        imported_count: 1,
-                        created_count: 1,
-                        updated_count: 0,
-                    })
-                },
-            )
-            .unwrap();
-            assert_eq!(result.detected_format, format);
+            let super::PreparedDataImport::Inventory(import) =
+                super::prepare_data_import(content).unwrap()
+            else {
+                panic!("expected lightweight inventory");
+            };
+            assert_eq!(import.format, format);
+            assert_eq!(import.rows[0].spool_id, "r");
         }
     }
 

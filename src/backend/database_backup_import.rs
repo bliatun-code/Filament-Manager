@@ -1,67 +1,77 @@
 use rusqlite::Connection;
 
 use super::database_backup::{
-    ensure_full_backup_is_safe_to_import, ensure_full_backup_rows_are_importable,
-    insert_portable_full_backup_rows, parse_full_backup_content,
+    backup_stats, ensure_full_backup_is_safe_to_import,
+    ensure_full_backup_purchase_metadata_types_are_valid, insert_portable_full_backup_rows,
+    parse_full_backup_content, BackupValidationStats, ParsedFullBackup,
 };
 use super::database_borrowed_schema::ensure_borrowed_in_schema;
 use super::database_printer_schema::{
     ensure_printer_external_slot_schema, ensure_printer_slot_live_cache_schema,
     ensure_printer_slot_rfid_override_schema,
 };
-use super::database_result::InventoryResult;
+use super::database_result::{InventoryError, InventoryResult};
 use super::database_schema::{
     ensure_database_quick_check, ensure_no_foreign_key_violations, ensure_supported_schema_version,
+    CURRENT_SCHEMA_VERSION,
 };
 use super::database_spool_price_lock::backfill_historical_spool_price_locks_in_transaction;
 use super::database_table_ops::delete_all_rows;
 use super::database_tables::FULL_BACKUP_TABLES;
 use super::database_trusted_lan_schema::ensure_trusted_lan_schema;
 
-pub(crate) fn import_full_backup_content(
-    conn: &Connection,
-    content: &str,
-    schema_sql: &str,
-) -> InventoryResult<()> {
-    let parsed = parse_full_backup_content(content)?;
-    ensure_full_backup_is_safe_to_import(&parsed)?;
-    ensure_full_backup_rows_are_importable(&parsed, schema_sql)?;
+const SCHEMA_SQL: &str = include_str!("../database/schema.sql");
 
-    conn.execute_batch(schema_sql)?;
-    conn.execute_batch(
-        "PRAGMA foreign_keys = ON; BEGIN IMMEDIATE; PRAGMA defer_foreign_keys = ON;",
-    )?;
-    let result: InventoryResult<()> = (|| {
-        delete_all_rows(conn, &FULL_BACKUP_TABLES)?;
-        delete_all_rows(conn, &["catalog_refresh_jobs"])?;
-        // Keep the installation's batch journal: a pending retry can outlive a
-        // restore, even when that backup predates its rolls. Receipts are not
-        // exported; full app reset clears them along with the library identity.
+/// An immutable portable backup that has passed a complete isolated restore.
+pub struct PreparedFullBackup(ParsedFullBackup);
 
-        insert_portable_full_backup_rows(conn, &parsed)?;
-        ensure_post_import_schema(conn)?;
-        backfill_historical_spool_price_locks_in_transaction(conn, "FULL_BACKUP_RESTORE")?;
-
-        ensure_no_foreign_key_violations(conn, "Full backup import")?;
-        ensure_supported_schema_version(conn)?;
-        ensure_database_quick_check(conn)?;
-
-        Ok(())
-    })();
-
-    match result {
-        Ok(()) => match conn.execute_batch("COMMIT") {
-            Ok(()) => Ok(()),
-            Err(error) => {
-                let _ = conn.execute_batch("ROLLBACK");
-                Err(error.into())
-            }
-        },
-        Err(error) => {
-            let _ = conn.execute_batch("ROLLBACK");
-            Err(error)
-        }
+impl PreparedFullBackup {
+    pub fn from_json(content: &str) -> InventoryResult<Self> {
+        Self::prepare(parse_full_backup_content(content)?)
     }
+
+    pub(crate) fn prepare(parsed: ParsedFullBackup) -> InventoryResult<Self> {
+        ensure_full_backup_is_safe_to_import(&parsed)?;
+        ensure_full_backup_purchase_metadata_types_are_valid(&parsed)?;
+        let scratch = Connection::open_in_memory()?;
+        super::database_schema_setup::migrate_structural_schema(&scratch, SCHEMA_SQL, 0)?;
+        replace_portable_library(&scratch, &parsed, "Full backup preflight")?;
+        Ok(Self(parsed))
+    }
+
+    pub fn stats(&self) -> BackupValidationStats {
+        backup_stats(&self.0)
+    }
+
+    pub(crate) fn restore(self, conn: &Connection) -> InventoryResult<()> {
+        replace_portable_library(conn, &self.0, "Full backup import")
+    }
+}
+
+fn replace_portable_library(
+    conn: &Connection,
+    parsed: &ParsedFullBackup,
+    operation: &str,
+) -> InventoryResult<()> {
+    conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
+    let version = ensure_supported_schema_version(&tx)?;
+    if version != CURRENT_SCHEMA_VERSION {
+        return Err(InventoryError::Db(format!(
+            "{operation} requires a migrated destination at schema {CURRENT_SCHEMA_VERSION}, found {version}"
+        )));
+    }
+    tx.execute_batch("PRAGMA defer_foreign_keys = ON;")?;
+    delete_all_rows(&tx, &FULL_BACKUP_TABLES)?;
+    delete_all_rows(&tx, &["catalog_refresh_jobs"])?;
+    // Pending retries can outlive a restore. Preserve installation-local receipts.
+    insert_portable_full_backup_rows(&tx, parsed)?;
+    ensure_post_import_schema(&tx)?;
+    backfill_historical_spool_price_locks_in_transaction(&tx, "FULL_BACKUP_RESTORE")?;
+    ensure_no_foreign_key_violations(&tx, operation)?;
+    ensure_database_quick_check(&tx)?;
+    tx.commit()?;
+    Ok(())
 }
 
 fn ensure_post_import_schema(conn: &Connection) -> InventoryResult<()> {
@@ -85,11 +95,113 @@ mod tests {
     use rusqlite::Connection;
     use serde_json::json;
 
-    use super::import_full_backup_content;
+    use super::PreparedFullBackup;
     use crate::backend::database_backup::export_full_backup_content;
     use crate::backend::database_schema_setup::apply_schema_migrations;
 
     const SCHEMA_SQL: &str = include_str!("../database/schema.sql");
+
+    fn empty_backup() -> serde_json::Value {
+        let tables: serde_json::Map<_, _> = crate::backend::database_tables::FULL_BACKUP_TABLES
+            .iter()
+            .map(|name| (name.to_string(), json!([])))
+            .collect();
+        json!({"format": "filament-manager-backup-v1", "schema_version": 1, "tables": tables})
+    }
+
+    #[test]
+    fn backup_preflight_requires_complete_versioned_exports_and_addressable_rows() {
+        let mut truncated = empty_backup();
+        truncated["tables"]
+            .as_object_mut()
+            .unwrap()
+            .remove("printer_live_events");
+        assert!(PreparedFullBackup::from_json(&truncated.to_string())
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("printer_live_events"));
+        truncated.as_object_mut().unwrap().remove("schema_version");
+        let legacy = PreparedFullBackup::from_json(&truncated.to_string()).unwrap();
+        assert_eq!(legacy.stats().missing_tables, ["printer_live_events"]);
+
+        for (table, field, row) in [
+            ("printers", "id", json!({"model":"P1S","name":"Test"})),
+            ("settings", "key", json!({"value":"dark"})),
+        ] {
+            for value in [None, Some(json!(null)), Some(json!("  ")), Some(json!(1))] {
+                let mut input = empty_backup();
+                let mut row = row.clone();
+                if let Some(value) = value {
+                    row[field] = value;
+                }
+                input["tables"][table] = json!([row]);
+                let error = PreparedFullBackup::from_json(&input.to_string())
+                    .err()
+                    .unwrap();
+                assert!(matches!(
+                    error,
+                    crate::backend::database_result::InventoryError::InvalidOperation {
+                        code: "document.backup_invalid",
+                        ..
+                    }
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn backup_preflight_exercises_legacy_slot_repair_before_destination_restore() {
+        let mut backup = empty_backup();
+        backup["tables"]["printers"] = json!([{"id":"p","model":"P1S","name":"Printer"}]);
+        backup["tables"]["ams_units"] = json!([{"id":"internal","printer_id":"p"}]);
+        // All foreign keys resolve, but repair also needs this ID for the external slot.
+        backup["tables"]["ams_slots"] =
+            json!([{"id":"p_ext_slot_1","ams_id":"internal","slot_index":1}]);
+        let error = PreparedFullBackup::from_json(&backup.to_string())
+            .err()
+            .unwrap();
+        assert!(error
+            .to_string()
+            .contains("UNIQUE constraint failed: ams_slots.id"));
+        backup["tables"]["ams_slots"][0]["id"] = json!("internal_slot_1");
+        let prepared = PreparedFullBackup::from_json(&backup.to_string()).unwrap();
+        let destination = Connection::open_in_memory().unwrap();
+        apply_schema_migrations(&destination, SCHEMA_SQL).unwrap();
+        prepared.restore(&destination).unwrap();
+        let restored: (String, i64) = destination
+            .query_row(
+                "SELECT s.ams_id, length(v.version) FROM ams_slots s
+             JOIN printer_trust_versions v ON v.printer_id = 'p' WHERE s.id = 'p_ext_slot_1'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(restored, ("p_ext".into(), 16));
+    }
+
+    #[test]
+    fn prepared_backup_requires_a_migrated_destination_before_replacing_rows() {
+        let destination = Connection::open_in_memory().unwrap();
+        destination.execute_batch(SCHEMA_SQL).unwrap();
+        destination
+            .execute_batch("INSERT INTO settings (key, value) VALUES ('theme_mode', 'dark')")
+            .unwrap();
+        let prepared = PreparedFullBackup::from_json(&empty_backup().to_string()).unwrap();
+        let error = prepared.restore(&destination).unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("requires a migrated destination"));
+        let value: String = destination
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'theme_mode'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(value, "dark");
+        assert!(destination.is_autocommit());
+    }
 
     #[test]
     fn legacy_full_restore_locks_historical_spools_with_audit_before_commit() {
@@ -123,7 +235,9 @@ mod tests {
 
         let restored = Connection::open_in_memory().expect("open restore database");
         apply_schema_migrations(&restored, SCHEMA_SQL).expect("apply restore schema");
-        import_full_backup_content(&restored, &backup.to_string(), SCHEMA_SQL)
+        PreparedFullBackup::from_json(&backup.to_string())
+            .unwrap()
+            .restore(&restored)
             .expect("restore legacy backup");
 
         let locked: i64 = restored

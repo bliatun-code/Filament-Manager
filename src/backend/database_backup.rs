@@ -5,10 +5,7 @@ use serde_json::{Map, Value};
 
 use super::app_metadata::APP_VERSION;
 use super::database_result::{InventoryError, InventoryResult};
-use super::database_schema::{
-    ensure_database_quick_check, ensure_no_foreign_key_violations, table_columns,
-    CURRENT_SCHEMA_VERSION,
-};
+use super::database_schema::{table_columns, CURRENT_SCHEMA_VERSION};
 use super::database_tables::{
     full_backup_table_is_entirely_local, is_portable_backup_setting_key,
     is_required_full_backup_table, portable_backup_row, FULL_BACKUP_TABLES,
@@ -32,7 +29,18 @@ pub(crate) struct ParsedFullBackup {
 }
 
 pub(crate) fn parse_full_backup_content(content: &str) -> InventoryResult<ParsedFullBackup> {
-    parse_full_backup_content_inner(content).map_err(|error| match error {
+    let normalized = content.trim_start_matches('\u{feff}').trim();
+    if normalized.is_empty() {
+        return Err(InventoryError::InvalidOperation {
+            code: "document.file_empty",
+            message: "Backup content is empty".to_string(),
+        });
+    }
+    parse_full_backup_value(super::database_import::parse_json_document(normalized)?)
+}
+
+pub(crate) fn parse_full_backup_value(value: Value) -> InventoryResult<ParsedFullBackup> {
+    parse_full_backup_value_inner(value).map_err(|error| match error {
         InventoryError::Db(message) => InventoryError::InvalidOperation {
             code: "document.backup_invalid",
             message,
@@ -41,19 +49,7 @@ pub(crate) fn parse_full_backup_content(content: &str) -> InventoryResult<Parsed
     })
 }
 
-fn parse_full_backup_content_inner(content: &str) -> InventoryResult<ParsedFullBackup> {
-    let normalized = content.trim_start_matches('\u{feff}').trim();
-    if normalized.is_empty() {
-        return Err(InventoryError::InvalidOperation {
-            code: "document.file_empty",
-            message: "Backup content is empty".to_string(),
-        });
-    }
-    let mut parsed: Value =
-        serde_json::from_str(normalized).map_err(|error| InventoryError::InvalidOperation {
-            code: "document.json_invalid",
-            message: error.to_string(),
-        })?;
+fn parse_full_backup_value_inner(mut parsed: Value) -> InventoryResult<ParsedFullBackup> {
     let root = parsed
         .as_object_mut()
         .ok_or_else(|| InventoryError::Db("Backup root must be a JSON object".to_string()))?;
@@ -130,80 +126,27 @@ fn validate_optional_app_version(root: &Map<String, Value>) -> InventoryResult<(
     ))
 }
 
-pub(crate) fn validate_full_backup_content(
-    content: &str,
-    schema_sql: &str,
-) -> InventoryResult<BackupValidationStats> {
-    let parsed = parse_full_backup_content(content)?;
-    ensure_full_backup_is_safe_to_import(&parsed)?;
-    ensure_full_backup_rows_are_importable(&parsed, schema_sql)?;
-    let table_entries: Vec<(&str, &Vec<Map<String, Value>>)> = parsed
-        .tables
-        .iter()
-        .map(|(name, rows)| (name.as_str(), rows))
-        .collect();
-    let mut present_table_names: HashSet<&str> = HashSet::new();
-    for (name, _) in &table_entries {
-        present_table_names.insert(*name);
-    }
-
-    let mut missing_tables = Vec::new();
-    for table in FULL_BACKUP_TABLES {
-        if !present_table_names.contains(table) {
-            missing_tables.push(table.to_string());
-        }
-    }
-
-    let expected_table_names: HashSet<&str> = FULL_BACKUP_TABLES.iter().copied().collect();
-    let mut extra_tables = Vec::new();
-    for table in present_table_names {
-        if !expected_table_names.contains(table) {
-            extra_tables.push(table.to_string());
-        }
-    }
-    extra_tables.sort();
-
-    let total_rows = table_entries
-        .iter()
-        .map(|(_, rows)| i64::try_from(rows.len()).unwrap_or(0))
-        .sum();
-
-    Ok(BackupValidationStats {
-        format: parsed.format,
-        expected_tables: i64::try_from(FULL_BACKUP_TABLES.len()).unwrap_or(0),
-        present_tables: i64::try_from(table_entries.len()).unwrap_or(0),
-        total_rows,
-        missing_tables,
-        extra_tables,
-    })
-}
-
-pub(crate) fn ensure_full_backup_rows_are_importable(
-    parsed: &ParsedFullBackup,
-    schema_sql: &str,
-) -> InventoryResult<()> {
-    ensure_full_backup_purchase_metadata_types_are_valid(parsed)?;
-    let scratch = rusqlite::Connection::open_in_memory()?;
-    scratch.execute_batch(schema_sql)?;
-    scratch.execute_batch("PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE;")?;
-
-    let result = (|| {
-        insert_portable_full_backup_rows(&scratch, parsed)?;
-        ensure_no_foreign_key_violations(&scratch, "Full backup preflight")?;
-        ensure_database_quick_check(&scratch)
-    })();
-
-    let rollback_result = scratch.execute_batch("ROLLBACK; PRAGMA foreign_keys = ON;");
-    match result {
-        Err(error) => Err(error),
-        Ok(()) => {
-            rollback_result?;
-            Ok(())
-        }
+pub(crate) fn backup_stats(parsed: &ParsedFullBackup) -> BackupValidationStats {
+    BackupValidationStats {
+        format: parsed.format.clone(),
+        expected_tables: FULL_BACKUP_TABLES.len() as i64,
+        present_tables: parsed.tables.len() as i64,
+        total_rows: parsed.tables.values().map(|rows| rows.len() as i64).sum(),
+        missing_tables: FULL_BACKUP_TABLES
+            .iter()
+            .filter(|table| !parsed.tables.contains_key(**table))
+            .map(|table| table.to_string())
+            .collect(),
+        extra_tables: parsed
+            .tables
+            .keys()
+            .filter(|table| !FULL_BACKUP_TABLES.contains(&table.as_str()))
+            .cloned()
+            .collect(),
     }
 }
 
-fn ensure_full_backup_purchase_metadata_types_are_valid(
+pub(crate) fn ensure_full_backup_purchase_metadata_types_are_valid(
     parsed: &ParsedFullBackup,
 ) -> InventoryResult<()> {
     let Some(rows) = parsed.tables.get("filament_spools") else {
@@ -316,6 +259,22 @@ pub(crate) fn insert_portable_full_backup_rows(
                 return Err(unrecognized_backup_row_error(table, row_index));
             }
 
+            // SQLite accepts NULL in ordinary TEXT PRIMARY KEY columns. Every
+            // portable row needs an identity that the application can address.
+            let identity = if table == "settings" { "key" } else { "id" };
+            if !row
+                .get(identity)
+                .and_then(Value::as_str)
+                .is_some_and(|id| !id.trim().is_empty())
+            {
+                return Err(InventoryError::InvalidOperation {
+                    code: "document.backup_invalid",
+                    message: format!(
+                        "Backup row {} for `{table}` requires a nonempty text `{identity}`",
+                        row_index + 1
+                    ),
+                });
+            }
             let Some(row) = portable_backup_row(table, row.clone()) else {
                 continue;
             };
@@ -375,7 +334,7 @@ pub(crate) fn ensure_full_backup_is_safe_to_import(
     let missing_required_tables: Vec<&str> = FULL_BACKUP_TABLES
         .iter()
         .copied()
-        .filter(|table| is_required_full_backup_table(table))
+        .filter(|table| parsed.schema_version.is_some() || is_required_full_backup_table(table))
         .filter(|table| !parsed.tables.contains_key(*table))
         .collect();
 
