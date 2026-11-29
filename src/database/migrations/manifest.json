@@ -54,7 +54,7 @@
       }
     ]
   },
-  "currentSchemaVersion": 8,
+  "currentSchemaVersion": 9,
   "publishedThroughSequence": 9,
   "publishedReference": {
     "ref": "v0.36.3",
@@ -128,6 +128,14 @@
       "role": "schema-migration",
       "fromSchemaVersion": 7,
       "toSchemaVersion": 8
+    },
+    {
+      "sequence": 10,
+      "file": "010_printer_trust_versions.sql",
+      "sha256": "465458556e8a9f745ae860c7e4b21e9eb30f20c64756efabc2199e6faed8005f",
+      "role": "schema-migration",
+      "fromSchemaVersion": 8,
+      "toSchemaVersion": 9
     }
   ]
 }

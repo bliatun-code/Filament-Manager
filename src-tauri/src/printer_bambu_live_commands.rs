@@ -181,7 +181,7 @@ struct PrinterTrustSnapshot {
     library_id: String,
     target_generation: u64,
     credential_profile: String,
-    printer_revision: i64,
+    printer_version: Vec<u8>,
 }
 
 fn capture_printer_trust_snapshot(
@@ -189,15 +189,13 @@ fn capture_printer_trust_snapshot(
     printer_id: &str,
 ) -> Result<PrinterTrustSnapshot, String> {
     with_db(state, |db| {
-        if !db.printer_exists(printer_id)? {
-            return Err(InventoryError::NotFound);
-        }
+        let printer_version = db.printer_trust_version(printer_id)?;
         let status = db.get_library_sync_page_status()?;
         Ok(PrinterTrustSnapshot {
             library_id: status.library_id,
             target_generation: status.target_generation,
             credential_profile: db.get_or_create_credential_store_profile_id()?,
-            printer_revision: db.library_domain_revisions()?.printers,
+            printer_version,
         })
     })
 }
@@ -1486,11 +1484,69 @@ mod tests {
     }
 
     #[test]
+    fn trust_save_accepts_other_printer_changes_and_retains_its_own_latest_observation() {
+        let (state, path) = test_state("independent-printer-review");
+        let db = FilamentDatabase::open(&path).unwrap();
+        let settings = db.get_library_sync_settings().unwrap();
+        let review = LocalLibraryReview {
+            library_id: settings.library_id,
+            target_generation: settings.target_generation,
+        };
+        let trust = |code| {
+            save_input(
+                BambuAccessCodeAction::Replace,
+                Some(code),
+                BambuTlsTrustAction::TrustCurrent,
+            )
+        };
+        save_bambu_live_integration_with_probe(&state, Some(&review), trust("initial"), |_, _| {
+            Ok(identity("SERIAL", 'a'))
+        })
+        .unwrap();
+        let config = db.get_bambu_live_integration("printer_1").unwrap().unwrap();
+        let mut heartbeat = crate::bambu_live_observation::default_offline_state();
+        heartbeat.progress_percent = Some(42);
+        let before = db.printer_trust_version("printer_1").unwrap();
+        save_bambu_live_integration_with_probe(
+            &state,
+            Some(&review),
+            trust("replacement"),
+            |_, _| {
+                db.upsert_printer_with_ams("printer_2", "P1S", "Second printer", 1, 4)
+                    .unwrap();
+                db.save_bambu_live_integration("printer_2", &config)
+                    .unwrap();
+                db.delete_printer("printer_2").unwrap();
+                let mut same_identity = config.tls_identity.clone().unwrap();
+                same_identity.observed_at = "2030-01-02T00:00:00Z".into();
+                assert!(db
+                    .update_bambu_live_observation_if_current(
+                        "printer_1",
+                        &config,
+                        Some(heartbeat.clone()),
+                        None,
+                        Some(&same_identity)
+                    )
+                    .unwrap());
+                assert_eq!(db.printer_trust_version("printer_1").unwrap(), before);
+                Ok(identity("SERIAL", 'a'))
+            },
+        )
+        .unwrap();
+        let saved = db.get_bambu_live_integration("printer_1").unwrap().unwrap();
+        assert_eq!(saved.observed_state, Some(heartbeat));
+        assert_ne!(db.printer_trust_version("printer_1").unwrap(), before);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
     fn pending_trust_save_preserves_newer_printer_edits_credentials_and_library() {
         #[derive(Debug, Clone, Copy)]
         enum Change {
             Rename,
             ReplaceCredential,
+            ChangedFingerprint,
+            SlotOverrideRoundTrip,
             LibraryRoundTrip,
             RestoreProfile,
             Recreate,
@@ -1498,6 +1554,8 @@ mod tests {
         for change in [
             Change::Rename,
             Change::ReplaceCredential,
+            Change::ChangedFingerprint,
+            Change::SlotOverrideRoundTrip,
             Change::LibraryRoundTrip,
             Change::RestoreProfile,
             Change::Recreate,
@@ -1550,6 +1608,26 @@ mod tests {
                                 panic!("KEEP must not probe")
                             })
                             .unwrap();
+                        }
+                        Change::ChangedFingerprint => {
+                            let config =
+                                db.get_bambu_live_integration("printer_1").unwrap().unwrap();
+                            let mut other = config.tls_identity.clone().unwrap();
+                            other.observed_spki_sha256 = "b".repeat(64);
+                            assert!(db
+                                .update_bambu_live_observation_if_current(
+                                    "printer_1",
+                                    &config,
+                                    None,
+                                    None,
+                                    Some(&other)
+                                )
+                                .unwrap());
+                        }
+                        Change::SlotOverrideRoundTrip => {
+                            for tag in [Some("tray"), None] {
+                                db.connection().execute("UPDATE ams_slots SET rfid_override_tray_uuid = ?1 WHERE id = 'printer_1_ext_slot_1'", [tag]).unwrap();
+                            }
                         }
                         Change::LibraryRoundTrip => {
                             let mut other = settings.clone();

@@ -76,6 +76,12 @@ const STRUCTURAL_MIGRATIONS: &[StructuralMigration] = &[
         sql: include_str!("../database/migrations/009_wishlist_receipt_requests.sql"),
         to_version: 8,
     },
+    StructuralMigration {
+        from_version: 8,
+        name: "010_printer_trust_versions.sql",
+        sql: include_str!("../database/migrations/010_printer_trust_versions.sql"),
+        to_version: 9,
+    },
 ];
 
 pub(crate) fn apply_schema_migrations(conn: &Connection, schema_sql: &str) -> InventoryResult<()> {
@@ -204,7 +210,7 @@ mod tests {
         let last = STRUCTURAL_MIGRATIONS.last().expect("last migration");
         assert_eq!(first.name, "003_library_domain_revisions.sql");
         assert_eq!(first.from_version, BASELINE_SCHEMA_VERSION);
-        assert_eq!(last.name, "009_wishlist_receipt_requests.sql");
+        assert_eq!(last.name, "010_printer_trust_versions.sql");
         assert_eq!(last.to_version, CURRENT_SCHEMA_VERSION);
     }
 
@@ -665,7 +671,7 @@ mod tests {
     }
 
     #[test]
-    fn operational_receipt_migrations_preserve_every_supported_version_and_reapply_safely() {
+    fn migrations_preserve_every_supported_version_and_reapply_safely() {
         for starting_version in 0..CURRENT_SCHEMA_VERSION {
             let conn =
                 Connection::open_in_memory().expect("open historical job migration database");
@@ -681,7 +687,8 @@ mod tests {
                 "INSERT INTO filament_master_list (id, material, filament_name, color_name, default_weight, vendor)
                  VALUES ('preserved-job-master', 'PLA', 'Migration fixture', 'Blue', 1000, 'Manual');
                  INSERT INTO filament_spools (id, master_id, status, remaining_g)
-                 VALUES ('preserved-job-spool', 'preserved-job-master', 'IN_STOCK', 731);",
+                 VALUES ('preserved-job-spool', 'preserved-job-master', 'IN_STOCK', 731);
+                 INSERT INTO printers (id, model, name) VALUES ('preserved-printer', 'P1S', 'Workshop');",
             ).expect("seed historical data");
             apply_schema_migrations(&conn, CURRENT_SCHEMA_SQL).expect("upgrade job storage");
             assert!(table_has_column(&conn, "catalog_refresh_jobs", "result_json").unwrap());
@@ -712,10 +719,16 @@ mod tests {
                 .unwrap(),
                 0
             );
+            let version = || {
+                conn.query_row("SELECT version FROM printer_trust_versions WHERE printer_id='preserved-printer'", [], |row| row.get::<_, Vec<u8>>(0)).unwrap()
+            };
+            let before = version();
+            assert_eq!(before.len(), 16);
             let cookie: i64 = conn
                 .query_row("PRAGMA schema_version", [], |row| row.get(0))
                 .unwrap();
             apply_schema_migrations(&conn, CURRENT_SCHEMA_SQL).expect("reapply job migration");
+            assert_eq!(version(), before);
             assert_eq!(
                 conn.query_row("PRAGMA schema_version", [], |row| row.get::<_, i64>(0))
                     .unwrap(),

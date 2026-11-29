@@ -747,6 +747,7 @@ fn reset_app_state_table_list_tracks_all_backup_tables() {
 
     let local_operation_tables: HashSet<&str> = [
         "catalog_refresh_jobs",
+        "printer_trust_versions",
         "catalog_spool_batches",
         "wishlist_receipt_requests",
     ]
@@ -754,11 +755,11 @@ fn reset_app_state_table_list_tracks_all_backup_tables() {
     .collect();
     assert!(
         local_operation_tables.is_subset(&reset_tables),
-        "app-state reset must clear installation-local operation receipts"
+        "app-state reset must clear installation-local operation state"
     );
     assert!(
         local_operation_tables.is_disjoint(&full_backup_tables),
-        "installation-local receipts must not travel with portable backups"
+        "installation-local operation state must not travel with portable backups"
     );
     let covered_tables: HashSet<&str> = reset_tables
         .union(&preserved_tables)
