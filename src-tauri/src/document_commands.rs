@@ -2,6 +2,8 @@ use crate::active_library_gateway::require_authoritative_local_library_under_gat
 use crate::app_error::{
     coded_command_error, document_command_error, document_inventory_error_to_command_string,
 };
+use crate::backend::database_backup_import::PreparedFullBackup;
+use crate::backend::database_import::{prepare_data_import, PreparedDataImport};
 use crate::backend::filament_database::{BackupValidationStats, FilamentDatabase, ImportDataStats};
 use crate::inventory_maintenance_commands::{
     clear_pending_credential_cleanup, persist_pending_credential_cleanup,
@@ -61,10 +63,17 @@ pub(crate) fn import_full_backup_json(
 fn import_full_backup_json_inner(state: &AppState, content: String) -> Result<(), String> {
     let _credential_mutation = lock_secure_credential_mutation()?;
     require_authoritative_local_library_under_gate(state)?;
+    let backup = PreparedFullBackup::from_json(&content)
+        .map_err(document_inventory_error_to_command_string)?;
+    restore_prepared_backup_under_gate(state, backup).map(|_| ())
+}
+
+fn restore_prepared_backup_under_gate(
+    state: &AppState,
+    backup: PreparedFullBackup,
+) -> Result<ImportDataStats, String> {
     retry_pending_full_restore_credential_cleanup(state)?;
     let db = open_exclusive_document_database(&state.db_path)?;
-    db.validate_full_backup_json(&content)
-        .map_err(document_inventory_error_to_command_string)?;
     let credential_scopes = StoredCredentialScopes::from_database(&db)
         .map_err(document_inventory_error_to_command_string)?;
     prepare_full_restore_credential_cleanup(state, &credential_scopes)?;
@@ -78,7 +87,7 @@ fn import_full_backup_json_inner(state: &AppState, content: String) -> Result<()
             )
         })?;
     let restore_result = db
-        .import_full_backup_json(&content)
+        .restore_prepared_backup(backup)
         .map_err(document_inventory_error_to_command_string);
     drop(db);
     finish_full_restore_and_purge_credentials(
@@ -100,35 +109,11 @@ pub(crate) fn import_data_file(
 fn import_data_file_inner(state: &AppState, content: String) -> Result<ImportDataStats, String> {
     let _credential_mutation = lock_secure_credential_mutation()?;
     require_authoritative_local_library_under_gate(state)?;
-    if is_full_backup_candidate(&content) {
-        retry_pending_full_restore_credential_cleanup(state)?;
-        let db = open_exclusive_document_database(&state.db_path)?;
-        db.validate_full_backup_json(&content)
-            .map_err(document_inventory_error_to_command_string)?;
-        let credential_scopes = StoredCredentialScopes::from_database(&db)
-            .map_err(document_inventory_error_to_command_string)?;
-        prepare_full_restore_credential_cleanup(state, &credential_scopes)?;
-        let recovery_snapshot = create_full_restore_recovery_snapshot(Path::new(&state.db_path))
-            .map_err(|error| {
-                let _ = clear_pending_credential_cleanup(Path::new(&state.db_path));
-                document_command_error(
-                    "common.internal",
-                    "Create recovery snapshot before data-file restore",
-                    error,
-                )
-            })?;
-        let restore_result = db
-            .import_data_content(&content)
-            .map_err(document_inventory_error_to_command_string);
-        drop(db);
-        finish_full_restore_and_purge_credentials(
-            state,
-            credential_scopes,
-            recovery_snapshot,
-            restore_result,
-        )
-    } else {
-        with_document_db(state, |db| db.import_data_content(&content))
+    match prepare_data_import(&content).map_err(document_inventory_error_to_command_string)? {
+        PreparedDataImport::FullBackup(backup) => restore_prepared_backup_under_gate(state, backup),
+        PreparedDataImport::Inventory(inventory) => {
+            with_document_db(state, |db| db.import_prepared_inventory(inventory))
+        }
     }
 }
 
@@ -144,15 +129,6 @@ where
 fn open_exclusive_document_database(path: &str) -> Result<FilamentDatabase, String> {
     FilamentDatabase::open_exclusive_maintenance(path)
         .map_err(document_inventory_error_to_command_string)
-}
-
-fn is_full_backup_candidate(content: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(content.trim_start_matches('\u{feff}').trim())
-        .ok()
-        .is_some_and(|value| {
-            value.get("format").and_then(|format| format.as_str())
-                == Some("filament-manager-backup-v1")
-        })
 }
 
 fn create_full_restore_recovery_snapshot(source_path: &Path) -> Result<RecoverySnapshot, String> {
@@ -497,8 +473,8 @@ pub(crate) fn chrono_id() -> String {
 mod tests {
     use super::{
         chrono_id, create_full_restore_recovery_snapshot, decode_pdf_payload, finish_full_restore,
-        import_data_file_inner, import_full_backup_json_inner, is_full_backup_candidate,
-        png_with_dpi, sanitize_generated_filename_stem, write_generated_file,
+        import_data_file_inner, import_full_backup_json_inner, png_with_dpi,
+        sanitize_generated_filename_stem, write_generated_file,
     };
     use crate::backend::filament_database::{BambuLiveIntegrationRow, FilamentDatabase};
     use crate::credential_store::{CredentialKey, CredentialStore, SecretValue};
@@ -668,18 +644,22 @@ mod tests {
     }
 
     #[test]
-    fn full_backup_candidate_detection_is_format_specific() {
-        assert!(is_full_backup_candidate(
-            r#"{"format":"filament-manager-backup-v1","tables":{}}"#
+    fn data_import_selects_the_restore_path_only_for_a_complete_supported_backup() {
+        use super::{prepare_data_import, PreparedDataImport};
+        assert!(matches!(
+            prepare_data_import(&format!("\u{feff}  {}", empty_full_backup())),
+            Ok(PreparedDataImport::FullBackup(_))
         ));
-        assert!(is_full_backup_candidate(
-            "\u{feff}  {\"format\":\"filament-manager-backup-v1\",\"tables\":{}}"
+        assert!(matches!(
+            prepare_data_import(r#"{"spools":[]}"#),
+            Ok(PreparedDataImport::Inventory(_))
         ));
-        assert!(!is_full_backup_candidate(r#"{"spools":[]}"#));
-        assert!(!is_full_backup_candidate("spool_id,material\nspool-1,PLA"));
-        assert!(!is_full_backup_candidate(
-            r#"{"format":"filament-manager-backup-v2","tables":{}}"#
-        ));
+        assert!(
+            prepare_data_import(r#"{"format":"filament-manager-backup-v2","spools":[]}"#).is_err()
+        );
+        assert!(
+            prepare_data_import(r#"{"format":"filament-manager-backup-v1","spools":[]}"#).is_err()
+        );
     }
 
     #[test]

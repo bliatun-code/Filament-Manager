@@ -142,6 +142,15 @@ twice against a sanitized historical database, verifies migration to the
 current schema, and compares row identities and preserved values before and
 after both launches.
 
+Both desktop restore commands prepare the portable backup against an isolated
+database with the current structural migrations. Preparation runs the same row
+replacement, legacy repairs, price-lock backfill and integrity checks as the
+destination transaction. Only a prepared backup enters the recovery-snapshot
+and credential-cleanup workflow. A versioned export includes every portable
+format table, including empty ones. An unversioned v1 export may omit the
+three historical printer Live tables. Portable rows require a nonempty text
+identity (`key` for settings, `id` elsewhere).
+
 A fixture used in CI must be synthetic or explicitly sanitized, content-locked,
 and owner-only on disk. A structural migration fixture must use an older schema
 than the current application. A pinned previous-release fixture may use the
