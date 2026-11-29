@@ -156,6 +156,7 @@ function simulateRestore(databasePath) {
     assert.equal(database.prepare("SELECT COUNT(*) AS count FROM catalog_refresh_jobs WHERE status = 'FAILED'").get().count, 1);
     database.exec(`
       DELETE FROM catalog_refresh_jobs;
+      UPDATE printer_trust_versions SET version = randomblob(16);
       DELETE FROM settings WHERE key IN ('library_sync_cache', 'secure_credential_storage_migration_v1');
       UPDATE library_domain_revisions SET revision = revision + 1;
     `);
@@ -318,6 +319,17 @@ test("packaged desktop database inspection covers every mutating workflow state"
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
+});
+
+test("restore must invalidate previously reviewed printer trust versions", () => {
+  const root = temporaryRoot("restore-printer-review");
+  const databasePath = path.join(root, "qa.db");
+  try {
+    createMutatedDatabase(databasePath);
+    const state = inspectDesktopRestoreState(databasePath);
+    assert.throws(() => assertDesktopRestorePreserved(state, state),
+      /did not regenerate the local printer trust version/);
+  } finally { rmSync(root, { force: true, recursive: true }); }
 });
 
 test("restore projection also detects seeded catalog timestamp and version changes", () => {
@@ -487,6 +499,7 @@ test("backup restore cannot pass without clearing a persisted run-bound catalog 
 
 test("restore preserves exact installation journal bytes, identity and original business history", async () => {
   for (const [label, sql, error] of [
+    ["missing printer trust version", "DELETE FROM printer_trust_versions", /missing a valid local printer trust version/],
     ["missing receipt", "DELETE FROM catalog_spool_batches", /durable journal receipt/],
     ["receipt timestamp", "UPDATE catalog_spool_batches SET created_at = '2099-01-01T00:00:00Z'", /installation batch journal/],
     ["request JSON bytes", "UPDATE catalog_spool_batches SET request_json = ' ' || request_json", /installation batch journal/],
@@ -521,6 +534,7 @@ test("restore preserves exact installation journal bytes, identity and original 
 
 test("restored restart retains full snapshot and the original backup evidence", async () => {
   for (const [label, sql, alter, error] of [
+    ["printer trust version changed at restart", "UPDATE printer_trust_versions SET version = randomblob(16)", null, /restored state changed across the verified restart/],
     ["revision-only write", "UPDATE library_domain_revisions SET revision = revision + 1", null, /restored state changed across the verified restart/],
     ["new local cache", "INSERT INTO settings(key,value) VALUES ('library_sync_cache','{}')", null, /restored state changed across the verified restart/],
     ["missing credential migration", "DELETE FROM settings WHERE key = 'secure_credential_storage_migration_v1'", null, /exact completed credential migration marker/],
