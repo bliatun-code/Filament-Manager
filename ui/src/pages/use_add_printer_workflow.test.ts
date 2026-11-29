@@ -21,13 +21,18 @@ async function buildHarness() {
     const writes = [];
     const paired = location.search === "?paired";
     let generation = 1;
+    let deferInspection = false;
+    const inspections = [];
+    const reviews = [];
     let retainedSubmit;
     let flow;
     window.__TAURI__ = { invoke: async (command, payload) => {
       if (command === "inspect_bambu_live_tls_identity") {
+        if (deferInspection) return new Promise(resolve => inspections.push(resolve));
         return { certificate_sha256: "cert", spki_sha256: "key" };
       }
       writes.push(command);
+      reviews.push(payload.review);
       if (command === "create_library_sync_host_printer") {
         if (payload.input.onboarding_generation !== generation) throw Error("wrong generation");
         return false;
@@ -44,7 +49,7 @@ async function buildHarness() {
         reloadData: async () => { writes.push("reload"); }, setBusy, setError, setInfo,
       });
       return <><output id="modal">{String(flow.showAddPrinterModal)}</output><output id="info">{info}</output>
-        <output id="error">{error}</output><output id="cleared">{String(!flow.newBambuLiveAccessCode)}</output></>;
+        <output id="pin">{flow.newBambuLiveTlsSpkiFingerprint}</output><output id="busy">{String(busy)}</output><output id="error">{error}</output><output id="cleared">{String(!flow.newBambuLiveAccessCode)}</output></>;
     }
     const root = createRoot(document.getElementById("root"));
     const render = () => flushSync(() => root.render(<I18nContext.Provider value={{t: (_key, fallback) => fallback}}>
@@ -59,7 +64,12 @@ async function buildHarness() {
       },
       staleSubmit: () => retainedSubmit(),
       cycle: () => { generation += 2; render(); },
-      writes,
+      writes, reviews, inspections,
+      delay: () => { deferInspection = true; },
+      inspect: () => flow.handleInspectBambuLiveIdentity(),
+      host: (value) => flushSync(() => flow.changeBambuLiveHost(value)),
+      finish: (idx) => inspections[idx]({certificate_sha256:"cert"+idx,spki_sha256:"key"+idx}),
+      close: () => flushSync(() => flow.closeAddPrinterModal()),
       prepare: async () => {
         flushSync(() => {
           flow.openAddPrinterModalForVisualQa({showBambuLiveStep:true});
@@ -101,6 +111,9 @@ test("a lost Live reply closes the add dialog and reports the saved printer once
     await page.waitForFunction("document.querySelector('#modal').textContent === 'true'");
     assert.deepEqual(await page.evaluate("onboard.submitTwice()"), ["create_printer", "save_bambu_live_integration", "reload"]);
     await page.waitForFunction("document.querySelector('#modal').textContent === 'false'");
+    assert.deepEqual(await page.evaluate("onboard.reviews"), [
+      { library_id: "library", target_generation: 1 }, { library_id: "library", target_generation: 1 },
+    ]);
     assert.match(await page.locator("#info").innerText(), /Added printer.*Atlas QA/);
     assert.match(await page.locator("#error").innerText(), /Settings.*3D printers.*Bambu Live/);
     assert.equal(await page.locator("#cleared").innerText(), "true");
@@ -124,6 +137,50 @@ test("paired onboarding closes an unresolved create and discards a stale submit"
     assert.deepEqual(await page.evaluate("onboard.writes"), ["create_library_sync_host_printer", "reload"]);
     assert.match(await page.locator("#error").innerText(), /Atlas QA.*Unknown.*Refresh/);
     assert.equal(await page.locator("#info").innerText(), "");
+  } finally {
+    await browser.close();
+  }
+});
+
+test("reopening the same library discards the previous submit and clears the access code on close", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const html = await buildHarness();
+    await page.route("http://localhost/onboard", route => route.fulfill({contentType: "text/html", body: html}));
+    await page.goto("http://localhost/onboard");
+    await page.evaluate("onboard.preparePaired(); onboard.close()");
+    await page.evaluate("onboard.prepare()");
+    const cleared = page.locator("#cleared");
+    assert.equal(await cleared.innerText(), "false");
+    await page.evaluate("onboard.staleSubmit()");
+    assert.deepEqual(await page.evaluate("onboard.writes"), []);
+    await page.evaluate("onboard.close()");
+    assert.equal(await cleared.innerText(), "true");
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a superseded TLS inspection cannot change the reopened draft or finish its pending inspection", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const html = await buildHarness();
+    await page.route("http://localhost/onboard", route => route.fulfill({contentType: "text/html", body: html}));
+    await page.goto("http://localhost/onboard");
+    await page.evaluate("onboard.delay(); void onboard.prepare(); void onboard.inspect()");
+    await page.waitForFunction("onboard.inspections.length === 1");
+    await page.evaluate('onboard.host("other"); onboard.host("synthetic"); void onboard.inspect()');
+    await page.waitForFunction("onboard.inspections.length === 2");
+    await page.evaluate("onboard.cycle(); void onboard.prepare()");
+    await page.waitForFunction("onboard.inspections.length === 3");
+    await page.evaluate("onboard.finish(0); onboard.finish(1)");
+    assert.equal(await page.locator("#pin").innerText(), "");
+    assert.equal(await page.locator("#busy").innerText(), "true");
+    await page.evaluate("onboard.finish(2)");
+    await page.waitForFunction("document.querySelector('#pin').textContent === 'key2'");
+    assert.equal(await page.locator("#busy").innerText(), "false");
   } finally {
     await browser.close();
   }

@@ -59,6 +59,20 @@ pub(crate) struct LocalLibraryReview {
     pub(crate) target_generation: u64,
 }
 
+pub(crate) fn require_local_library_for_review_under_gate(
+    state: &AppState,
+    review: Option<&LocalLibraryReview>,
+) -> Result<(), String> {
+    match review {
+        Some(review) => require_reviewed_local_library_under_gate(
+            state,
+            &review.library_id,
+            review.target_generation,
+        ),
+        None => require_authoritative_local_library_under_gate(state),
+    }
+}
+
 pub(crate) fn require_reviewed_local_library_under_gate(
     state: &AppState,
     expected_library_id: &str,

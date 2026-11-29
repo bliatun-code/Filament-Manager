@@ -56,6 +56,9 @@ export async function createManagedPrinterWithBambuLive(
   target: PrinterWriteTarget = {},
   dependencies: PrinterWriteDependencies = {},
 ): Promise<{ liveSetup: "complete" | "skipped" | "printer-unconfirmed" } | { liveSetup: "unconfirmed"; error: unknown }> {
+  const { clientLibraryId, clientTargetGeneration } = target;
+  if (!clientLibraryId || clientTargetGeneration == null) throw new Error("Missing printer onboarding target.");
+  const review = { library_id: clientLibraryId, target_generation: clientTargetGeneration };
   if (target.clientReadOnly) {
     const host = resolveClientHostCacheTarget(target);
     if (!host) throw new Error("Host connection details are missing for this printer action.");
@@ -64,13 +67,19 @@ export async function createManagedPrinterWithBambuLive(
       return { liveSetup: "printer-unconfirmed" };
     }
   } else {
-    await createManagedPrinter(printer, target, dependencies);
+    const create = dependencies.createLocalPrinter ?? createPrinter;
+    await create(printer, review);
   }
   if (!bambuLive) {
     return { liveSetup: "skipped" };
   }
   try {
-    await saveManagedBambuLiveIntegration(bambuLive, target, dependencies);
+    if (target.clientReadOnly) {
+      await saveManagedBambuLiveIntegration(bambuLive, target, dependencies);
+    } else {
+      const save = dependencies.saveLocalBambuLiveIntegration ?? saveBambuLiveIntegration;
+      await save(bambuLive, review);
+    }
     return { liveSetup: "complete" };
   } catch (error) {
     // The second write may have committed before its response was lost.

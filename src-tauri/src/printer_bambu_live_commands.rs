@@ -1,6 +1,7 @@
 use crate::active_library_gateway::require_authoritative_local_library_under_gate;
 use crate::active_library_gateway::{
-    require_reviewed_local_library_under_gate, LocalLibraryReview,
+    require_local_library_for_review_under_gate, require_reviewed_local_library_under_gate,
+    LocalLibraryReview,
 };
 use crate::backend::database_result::InventoryError;
 use crate::backend::filament_database::{BambuLiveIntegrationRow, BambuLiveTlsIdentityRow};
@@ -99,10 +100,16 @@ fn inspect_bambu_live_tls_identity_with_probe(
 pub(crate) async fn save_bambu_live_integration(
     state: tauri::State<'_, AppState>,
     input: SaveBambuLiveIntegrationInput,
+    review: Option<LocalLibraryReview>,
 ) -> Result<(), String> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        save_bambu_live_integration_with_probe(&state, input, probe_printer_tls_identity)
+        save_bambu_live_integration_with_probe(
+            &state,
+            review.as_ref(),
+            input,
+            probe_printer_tls_identity,
+        )
     })
     .await
     .map_err(|_| "Printer security settings did not finish saving.".to_string())?
@@ -155,11 +162,12 @@ fn update_printer_settings_with_probe(
 
 fn save_bambu_live_integration_with_probe(
     state: &AppState,
+    review: Option<&LocalLibraryReview>,
     input: SaveBambuLiveIntegrationInput,
     probe: impl FnOnce(&str, &str) -> Result<BambuTlsIdentity, String>,
 ) -> Result<(), String> {
     let _credential_mutation = lock_secure_credential_mutation()?;
-    require_authoritative_local_library_under_gate(state)?;
+    require_local_library_for_review_under_gate(state, review)?;
     save_live_under_gate(state, input, None, probe)
 }
 
@@ -601,6 +609,50 @@ mod tests {
     }
 
     #[test]
+    fn local_onboarding_rechecks_the_same_generation_before_creation_and_live_setup() {
+        use crate::printer_create_commands::create_printer_inner;
+
+        let (state, path) = test_state("onboarding-generation");
+        let db = FilamentDatabase::open(&path).unwrap();
+        let original = db.get_library_sync_settings().unwrap();
+        let review = LocalLibraryReview {
+            library_id: original.library_id.clone(),
+            target_generation: original.target_generation,
+        };
+        let printer = |id: &str| CreatePrinterInput {
+            id: id.into(),
+            model: "P1S".into(),
+            name: "Workshop".into(),
+            ams_units: Some(1),
+            slots_per_ams: Some(4),
+        };
+        create_printer_inner(&state, printer("created"), Some(&review)).unwrap();
+        let mut other = original.clone();
+        other.library_id = "other-library".into();
+        db.save_library_sync_settings(&other).unwrap();
+        db.save_library_sync_settings(&original).unwrap();
+
+        let mut live = save_input(
+            BambuAccessCodeAction::Replace,
+            Some("test"),
+            BambuTlsTrustAction::TrustCurrent,
+        );
+        live.printer_id = "created".into();
+        assert!(save_bambu_live_integration_with_probe(
+            &state,
+            Some(&review),
+            live,
+            |_, _| panic!("stale Live setup reached TLS")
+        )
+        .is_err());
+        assert!(create_printer_inner(&state, printer("late"), Some(&review)).is_err());
+        assert!(db.printer_exists("created").unwrap());
+        assert!(db.get_bambu_live_integration("created").unwrap().is_none());
+        assert!(!db.printer_exists("late").unwrap());
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
     fn reviewed_printer_settings_commit_layout_and_live_together_or_restore_the_access_code() {
         let (state, path) = test_state("reviewed-printer-settings");
         let db = FilamentDatabase::open(&path).unwrap();
@@ -619,6 +671,7 @@ mod tests {
         let original = db.get_printer_overview(&printer.id).unwrap().unwrap();
         save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("original"),
@@ -724,6 +777,7 @@ mod tests {
         let (state, path) = test_state("save");
         save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some(" access-code "),
@@ -776,6 +830,7 @@ mod tests {
         let (state, path) = test_state("client-authority-guard");
         save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("original-code"),
@@ -805,6 +860,7 @@ mod tests {
 
         let error = save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("must-not-persist"),
@@ -842,6 +898,7 @@ mod tests {
         let (state, path) = test_state("serial-mismatch");
         let error = save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("access-code"),
@@ -878,7 +935,7 @@ mod tests {
         );
         input.host = None;
 
-        save_bambu_live_integration_with_probe(&state, input, |_, _| {
+        save_bambu_live_integration_with_probe(&state, None, input, |_, _| {
             panic!("clear trust must not probe")
         })
         .expect_err("invalid enabled configuration must fail");
@@ -906,7 +963,7 @@ mod tests {
         );
         input.expected_tls_certificate_sha256 = Some("b".repeat(64));
 
-        let error = save_bambu_live_integration_with_probe(&state, input, |_, _| {
+        let error = save_bambu_live_integration_with_probe(&state, None, input, |_, _| {
             Ok(identity("SERIAL", 'a'))
         })
         .expect_err("a changed reviewed identity must fail");
@@ -932,7 +989,7 @@ mod tests {
         );
         input.expected_tls_spki_sha256 = None;
 
-        let error = save_bambu_live_integration_with_probe(&state, input, |_, _| {
+        let error = save_bambu_live_integration_with_probe(&state, None, input, |_, _| {
             panic!("missing review data must fail before probing")
         })
         .expect_err("reviewed fingerprints are required");
@@ -953,6 +1010,7 @@ mod tests {
         let (state, path) = test_state("disable-and-clear-code");
         save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("access-code"),
@@ -969,7 +1027,7 @@ mod tests {
             BambuTlsTrustAction::Keep,
         );
         disable.enabled = false;
-        save_bambu_live_integration_with_probe(&state, disable, |_, _| {
+        save_bambu_live_integration_with_probe(&state, None, disable, |_, _| {
             panic!("disabling with existing trust must not probe")
         })
         .expect("disable integration and remove access code");
@@ -1003,6 +1061,7 @@ mod tests {
         let (state, path) = test_state("delete");
         save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("access-code"),
@@ -1035,6 +1094,7 @@ mod tests {
         let (state, path) = test_state("consecutive-replacements");
         save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("first-code"),
@@ -1058,6 +1118,7 @@ mod tests {
         for expected in ["second-code", "third-code"] {
             save_bambu_live_integration_with_probe(
                 &state,
+                None,
                 save_input(
                     BambuAccessCodeAction::Replace,
                     Some(expected),
@@ -1111,6 +1172,7 @@ mod tests {
         let (state, path) = test_state("binding-rollback");
         save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("old-code"),
@@ -1135,6 +1197,7 @@ mod tests {
 
         save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("new-code"),
@@ -1176,6 +1239,7 @@ mod tests {
         let (state, path) = test_state("delete-readd-binding");
         save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("old-code"),
@@ -1191,6 +1255,7 @@ mod tests {
         delete_bambu_live_integration_for_state(&state, "printer_1").expect("delete integration");
         save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("new-code"),
@@ -1226,6 +1291,7 @@ mod tests {
         let (state, path) = test_state("cleanup-concurrent-poll");
         save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("current"),
@@ -1277,6 +1343,7 @@ mod tests {
         );
         save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("old-code"),
@@ -1289,6 +1356,7 @@ mod tests {
 
         save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("new-code"),
@@ -1369,6 +1437,7 @@ mod tests {
         let save_thread = std::thread::spawn(move || {
             save_bambu_live_integration_with_probe(
                 &save_state,
+                None,
                 save_input(
                     BambuAccessCodeAction::Replace,
                     Some("new-code"),
@@ -1427,6 +1496,7 @@ mod tests {
         let delete_path = path.clone();
         let error = save_bambu_live_integration_with_probe(
             &state,
+            None,
             save_input(
                 BambuAccessCodeAction::Replace,
                 Some("new-code"),
