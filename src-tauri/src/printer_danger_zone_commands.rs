@@ -1,6 +1,5 @@
-use crate::active_library_gateway::require_authoritative_local_library_under_gate;
 use crate::active_library_gateway::{
-    require_reviewed_local_library_under_gate, LocalLibraryReview,
+    require_local_library_for_review_under_gate, LocalLibraryReview,
 };
 use crate::app_error::internal_command_error;
 use crate::printer_credentials::remove_configured_codes;
@@ -23,14 +22,7 @@ pub(crate) fn delete_printer_inner(
     review: Option<&LocalLibraryReview>,
 ) -> Result<(), String> {
     let _credential_mutation = lock_secure_credential_mutation()?;
-    match review {
-        Some(review) => require_reviewed_local_library_under_gate(
-            state,
-            &review.library_id,
-            review.target_generation,
-        )?,
-        None => require_authoritative_local_library_under_gate(state)?,
-    }
+    require_local_library_for_review_under_gate(state, review)?;
     let integration = with_db(state, |db| db.get_bambu_live_integration(printer_id))?;
     let rollback = remove_configured_codes(&state.credentials, printer_id, integration.as_ref())
         .map_err(|error| internal_command_error("Remove printer credentials", error))?;

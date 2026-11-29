@@ -315,12 +315,12 @@ export async function acceptLibrarySyncHostBambuLiveWeightEstimate(
   });
 }
 
-export async function createPrinter(input: CreatePrinterInput) {
-  return invoke<void>("create_printer", { input });
+export async function createPrinter(input: CreatePrinterInput, review?: LocalPrinterReview) {
+  return invoke<void>("create_printer", { input, review });
 }
 
-export async function saveBambuLiveIntegration(input: SaveBambuLiveIntegrationInput) {
-  return invoke<void>("save_bambu_live_integration", { input });
+export async function saveBambuLiveIntegration(input: SaveBambuLiveIntegrationInput, review?: LocalPrinterReview) {
+  return invoke<void>("save_bambu_live_integration", { input, review });
 }
 
 export async function inspectBambuLiveTlsIdentity(

@@ -14,7 +14,7 @@ import {
   derivePrinterFormCapacity,
 } from "../lib/printer_form_model";
 import { resolvePrinterModelProfile } from "../lib/printer_profiles";
-import { createManagedPrinterWithBambuLive } from "../lib/printer_writes";
+import { useSettingsMutationScope } from "../lib/use_settings_mutation_scope";
 import { useI18n } from "../lib/i18n";
 import {
   inspectBambuLiveTlsIdentity,
@@ -51,7 +51,7 @@ export function useAddPrinterWorkflow({
   setInfo,
 }: UseAddPrinterWorkflowInput) {
   const { t } = useI18n();
-  const addingPrinter = useRef(false);
+  const [opening, setOpening] = useState(0);
   const targetKey = JSON.stringify([clientReadOnly, clientHostBaseUrl, clientLibraryId, clientTargetGeneration]);
   const openTarget = useRef<string | null>(null);
   const [showAddPrinterModal, setShowAddPrinterModal] = useState(false);
@@ -72,6 +72,14 @@ export function useAddPrinterWorkflow({
     useState<string | null>(null);
   const [newBambuLiveTlsTrustAction, setNewBambuLiveTlsTrustAction] =
     useState<BambuTlsTrustAction>("KEEP");
+
+  const sessionKey = JSON.stringify([targetKey, opening]);
+  const { begin: beginSave, isActive: isCurrentSession, isBusy: isSaving } =
+    useSettingsMutationScope(sessionKey, setBusy);
+  const { begin: beginInspection, isBusy: isInspecting } = useSettingsMutationScope(
+    JSON.stringify([sessionKey, showAddPrinterModal, newBambuLiveEnabled, newBambuLiveHost, newBambuLivePrinterSerial]),
+    setBusy,
+  );
 
   const selectedModelProfile = useMemo(
     () => resolvePrinterModelProfile(newPrinterModel || ""),
@@ -125,15 +133,18 @@ export function useAddPrinterWorkflow({
   }, []);
 
   const closeAddPrinterModal = useCallback(() => {
-    if (busy) {
+    if (busy || isSaving() || isInspecting()) {
       return;
     }
     openTarget.current = null;
     setShowAddPrinterModal(false);
-  }, [busy]);
+    resetBambuLiveDraft();
+  }, [busy, isSaving, isInspecting, resetBambuLiveDraft]);
 
   const openAddPrinterModalForVisualQa = useCallback(
     (options?: { showBambuLiveStep?: boolean }) => {
+      if (!isCurrentSession() || isSaving() || isInspecting()) return;
+      setOpening(value => value + 1);
       openTarget.current = targetKey;
       const showBambuLiveStep = options?.showBambuLiveStep === true;
       const model = showBambuLiveStep ? "Bambu Lab P1S" : "";
@@ -148,16 +159,18 @@ export function useAddPrinterWorkflow({
       setError(null);
       setInfo(null);
     },
-    [resetBambuLiveDraft, setError, setInfo, targetKey],
+    [resetBambuLiveDraft, setError, setInfo, targetKey, isCurrentSession, isSaving, isInspecting],
   );
 
   const handleInspectBambuLiveIdentity = useCallback(async () => {
     const host = newBambuLiveHost.trim();
     const printerSerial = newBambuLivePrinterSerial.trim();
-    if (!tauri || busy || clientReadOnly || !host || !printerSerial) {
+    if (!tauri || busy || clientReadOnly || !showAddPrinterModal || !newBambuLiveEnabled ||
+        openTarget.current !== targetKey || isSaving() || !host || !printerSerial) {
       return;
     }
-    setBusy(true);
+    const operation = beginInspection();
+    if (!operation) return;
     setError(null);
     setInfo(null);
     try {
@@ -165,10 +178,12 @@ export function useAddPrinterWorkflow({
         host,
         printer_serial: printerSerial,
       });
+      if (!operation.isCurrent()) return;
       setNewBambuLiveTlsCertificateFingerprint(inspected.certificate_sha256);
       setNewBambuLiveTlsSpkiFingerprint(inspected.spki_sha256);
       setNewBambuLiveTlsTrustAction("KEEP");
     } catch (inspectError) {
+      if (!operation.isCurrent()) return;
       console.error(inspectError);
       setError(
         commandErrorText(
@@ -180,14 +195,14 @@ export function useAddPrinterWorkflow({
         ),
       );
     } finally {
-      setBusy(false);
+      operation.finish();
     }
   }, [
     busy,
     clientReadOnly,
     newBambuLiveHost,
     newBambuLivePrinterSerial,
-    setBusy,
+    showAddPrinterModal, newBambuLiveEnabled, beginInspection, targetKey, isSaving,
     setError,
     setInfo,
     tauri,
@@ -210,13 +225,12 @@ export function useAddPrinterWorkflow({
   ]);
 
   const handleAddPrinter = useCallback(async () => {
+    if (!tauri || busy || !showAddPrinterModal || !isCurrentSession() || isInspecting() ||
+        openTarget.current !== targetKey) return;
     if (!clientReadOnly && !ensureLocalWriteAllowed()) {
       return;
     }
     if (clientReadOnly && !canUseClientHostWrite()) {
-      return;
-    }
-    if (!tauri || busy || addingPrinter.current || openTarget.current !== targetKey) {
       return;
     }
     const model = newPrinterModel.trim();
@@ -259,8 +273,8 @@ export function useAddPrinterWorkflow({
       return;
     }
 
-    addingPrinter.current = true;
-    setBusy(true);
+    const operation = beginSave();
+    if (!operation) return;
     setError(null);
     setInfo(null);
     try {
@@ -272,6 +286,8 @@ export function useAddPrinterWorkflow({
         newAmsUnits,
         newSlotsPerUnit,
       );
+      const { createManagedPrinterWithBambuLive } = await import("../lib/printer_writes");
+      if (!operation.isCurrent()) return;
       const result = await createManagedPrinterWithBambuLive(
         createInput,
         newBambuLiveEnabled
@@ -290,16 +306,16 @@ export function useAddPrinterWorkflow({
           : null,
         { clientReadOnly, clientHostBaseUrl, clientLibraryId, clientTargetGeneration },
       );
-      if (openTarget.current !== targetKey) return;
+      if (!operation.isCurrent()) return;
       setShowAddPrinterModal(false);
       resetBambuLiveDraft();
       try {
         await reloadData();
       } catch (error) {
-        if (openTarget.current !== targetKey) return;
+        if (!operation.isCurrent()) return;
         setError(commandErrorText(error, t("printers.error.load", "Failed to load printer overview."), t));
       }
-      if (openTarget.current !== targetKey) return;
+      if (!operation.isCurrent()) return;
       openTarget.current = null;
       if (result.liveSetup === "printer-unconfirmed") {
         setError(`${name} · ${t("common.status", "Status")}: ${t("common.unknown", "Unknown")}. ${t("nav.printers", "Printers")} → ${t("common.refresh", "Refresh")}`);
@@ -313,7 +329,7 @@ export function useAddPrinterWorkflow({
       }
       setInfo(`${t("settings.addedPrinter", "Added printer")} "${name}".`);
     } catch (createError) {
-      if (openTarget.current !== targetKey) return;
+      if (!operation.isCurrent()) return;
       setError(
         commandErrorText(
           createError,
@@ -322,8 +338,7 @@ export function useAddPrinterWorkflow({
         ),
       );
     } finally {
-      addingPrinter.current = false;
-      setBusy(false);
+      operation.finish();
     }
   }, [
     busy,
@@ -347,7 +362,7 @@ export function useAddPrinterWorkflow({
     newSlotsPerUnit,
     reloadData,
     resetBambuLiveDraft,
-    setBusy,
+    beginSave, isCurrentSession, isInspecting, showAddPrinterModal,
     setError,
     setInfo,
     tauri,

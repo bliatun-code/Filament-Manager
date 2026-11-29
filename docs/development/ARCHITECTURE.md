@@ -359,6 +359,12 @@ reviewed network budget, but they do not run on the UI invoke path.
 
 ## Bambu Live Boundaries
 
+The Add Printer dialog binds local creation and optional Live setup to the
+same reviewed library ID and target generation. Each write checks that target
+under the role-transition lock. If the library changes between writes, the
+created printer remains and the obsolete Live setup stops before TLS or
+credential storage. Closing the dialog clears its access-code draft.
+
 Settings binds printer edits and delete confirmations to the library and target
 generation where the user opened them. A local edit saves the printer layout
 and optional Live configuration in one SQLite transaction. If persistence

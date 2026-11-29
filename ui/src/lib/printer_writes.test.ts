@@ -70,7 +70,7 @@ test("createManagedPrinterWithBambuLive saves live setup after creating the prin
   await createManagedPrinterWithBambuLive(
     printerInput(),
     bambuLiveInput(),
-    {},
+    { clientLibraryId: "library", clientTargetGeneration: 0 },
     {
       createLocalPrinter: async () => {
         calls.push("create");
@@ -107,7 +107,7 @@ test("Live setup errors preserve the confirmed printer locally and on the paired
 
 test("a failed printer creation never starts Live setup", async () => {
   const writes: string[] = [];
-  await assert.rejects(createManagedPrinterWithBambuLive(printerInput(), bambuLiveInput(), {}, {
+  await assert.rejects(createManagedPrinterWithBambuLive(printerInput(), bambuLiveInput(), {clientLibraryId:"library", clientTargetGeneration:0}, {
     createLocalPrinter: async () => { throw new Error("create failed"); },
     saveLocalBambuLiveIntegration: async () => { writes.push("live"); },
   }), /create failed/);
