@@ -164,7 +164,7 @@ pub(crate) fn recover_bambu_live_connection_if_current(
     Ok(true)
 }
 
-fn same_poll_binding(
+pub(super) fn same_poll_binding(
     expected: &BambuLiveIntegrationRow,
     current: &BambuLiveIntegrationRow,
 ) -> bool {

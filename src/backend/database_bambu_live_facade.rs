@@ -173,6 +173,18 @@ impl FilamentDatabase {
         )
     }
 
+    pub fn bambu_live_connection_is_current(
+        &self,
+        printer_id: &str,
+        expected: &BambuLiveIntegrationRow,
+    ) -> InventoryResult<bool> {
+        Ok(self
+            .get_bambu_live_integration(printer_id)?
+            .is_some_and(|current| {
+                super::database_bambu_live_settings::same_poll_binding(expected, &current)
+            }))
+    }
+
     /// Updates a previously trusted printer endpoint only while the connection
     /// configuration that was checked on the network is still current.
     ///

@@ -380,14 +380,17 @@ untrusted advertised address and serial may fill a setup form, but a saved
 printer address may change only after the stored serial and SPKI pin verify the
 candidate over TLS. Settings discards discovery results when the editor,
 network interface or library generation changes. Manual recovery checks the
-reviewed library ID and generation under the role-transition lock before the
-TLS probe and database update. Discovery and recovery never read or send an access code.
+reviewed library ID and generation when reading the saved connection and again
+when committing the new address. The TLS handshake runs outside the shared
+role-transition and credential lock. Discovery and recovery never read or send an access code.
 
 When a trusted Live poll fails before any different TLS identity is observed,
-automatic address recovery may run on a per-printer cooldown. It discovers
+automatic address recovery uses a cooldown scoped to the printer, library,
+generation and credential profile. It discovers
 private-LAN candidates, considers only the saved serial, applies the same TLS
-pin proof as manual recovery, and uses a compare-and-swap database update so a
-concurrent settings edit cannot be overwritten. An untrusted or changed
+pin proof as manual recovery, and compares each candidate against the original
+poll binding before probing. A second authority check and a conditional SQLite
+write discard results made stale by a library switch or printer edit. An untrusted or changed
 identity remains blocked for explicit user review; automatic recovery cannot
 turn discovery metadata into trust.
 

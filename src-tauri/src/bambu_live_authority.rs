@@ -2,7 +2,7 @@ use crate::backend::filament_database::{BambuLiveIntegrationEntryRow, FilamentDa
 use crate::credential_store::CredentialStore;
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct BambuLivePollAuthority {
     library_id: String,
     pub(crate) target_generation: u64,

@@ -1,9 +1,13 @@
 use crate::active_library_gateway::{
     require_reviewed_local_library_under_gate, LocalLibraryReview,
 };
-use crate::backend::filament_database::BambuLiveTlsIdentityRow;
+use crate::backend::filament_database::{
+    BambuLiveIntegrationEntryRow, BambuLiveIntegrationRow, BambuLiveTlsIdentityRow,
+    FilamentDatabase,
+};
 use crate::bambu_live::tls_identity::{assess_trust, BambuTlsIdentity, BambuTlsTrustDecision};
 use crate::bambu_live::{probe_printer_tls_identity_with_pin, trusted_pin_from_config};
+use crate::bambu_live_authority::{with_current_bambu_live_authority, BambuLivePollAuthority};
 use crate::bambu_live_observation::now_iso_string;
 use crate::bambu_printer_discovery::{
     discover_bambu_printers, discover_bambu_printers_on_private_networks,
@@ -82,33 +86,44 @@ fn recover_bambu_live_host_with_probe(
         &crate::bambu_live::tls_identity::BambuTlsPin,
     ) -> Result<BambuTlsIdentity, String>,
 ) -> Result<BambuLiveHostRecovery, String> {
+    let printer_id = input.printer_id.trim();
+    if printer_id.is_empty() {
+        return Err("Printer id is required for Bambu address recovery.".into());
+    }
+    let check_review = || {
+        require_reviewed_local_library_under_gate(
+            state,
+            &review.library_id,
+            review.target_generation,
+        )
+    };
+    let expected = {
+        let _gate = lock_secure_credential_mutation()?;
+        check_review()?;
+        crate::with_db(state, |db| db.get_bambu_live_integration(printer_id))?.ok_or_else(|| {
+            "This printer does not have a saved Bambu Live connection to recover.".to_string()
+        })?
+    };
+    let recovered = probe_recovery_candidate(&input.host, &expected, probe)?;
     let _gate = lock_secure_credential_mutation()?;
-    require_reviewed_local_library_under_gate(state, &review.library_id, review.target_generation)?;
-    recover_bambu_live_host_at_path(&state.db_path, input, probe)
+    check_review()?;
+    let db = FilamentDatabase::open(&state.db_path).map_err(|error| error.to_string())?;
+    if !persist_recovery(&db, printer_id, &expected, &recovered)? {
+        return Err("The saved Bambu Live connection changed while its new address was being checked. Review it and try again.".into());
+    }
+    Ok(recovered)
 }
 
-fn recover_bambu_live_host_at_path(
-    db_path: &str,
-    input: RecoverBambuLiveHostInput,
+fn probe_recovery_candidate(
+    host: &str,
+    expected_config: &BambuLiveIntegrationRow,
     probe: impl FnOnce(
         &str,
         &str,
         &crate::bambu_live::tls_identity::BambuTlsPin,
     ) -> Result<BambuTlsIdentity, String>,
 ) -> Result<BambuLiveHostRecovery, String> {
-    let printer_id = input.printer_id.trim().to_string();
-    if printer_id.is_empty() {
-        return Err("Printer id is required for Bambu address recovery.".to_string());
-    }
-    let host = normalize_private_discovery_host(&input.host)?;
-    let db = crate::backend::filament_database::FilamentDatabase::open(db_path)
-        .map_err(|error| error.to_string())?;
-    let expected_config = db
-        .get_bambu_live_integration(&printer_id)
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| {
-            "This printer does not have a saved Bambu Live connection to recover.".to_string()
-        })?;
+    let host = normalize_private_discovery_host(host)?;
     let printer_serial = expected_config
         .printer_serial
         .as_deref()
@@ -146,28 +161,27 @@ fn recover_bambu_live_host_at_path(
             );
         }
     };
-    let observed_tls_identity = observed_tls_identity_row(&observed);
-    let recovered = db
-        .recover_bambu_live_connection_if_current(
-            &printer_id,
-            &expected_config,
-            &host,
-            &observed_tls_identity,
-        )
-        .map_err(|error| error.to_string())?;
-    if !recovered {
-        return Err(
-            "The saved Bambu Live connection changed while its new address was being checked. Review it and try again."
-                .to_string(),
-        );
-    }
-
     Ok(BambuLiveHostRecovery {
         host,
         printer_serial,
         certificate_sha256: observed.certificate_sha256,
         spki_sha256: observed.spki_sha256,
     })
+}
+
+fn persist_recovery(
+    db: &FilamentDatabase,
+    printer_id: &str,
+    expected: &BambuLiveIntegrationRow,
+    recovery: &BambuLiveHostRecovery,
+) -> Result<bool, String> {
+    db.recover_bambu_live_connection_if_current(
+        printer_id,
+        expected,
+        &recovery.host,
+        &observed_tls_identity_row(recovery),
+    )
+    .map_err(|error| error.to_string())
 }
 
 pub(crate) fn discover_bambu_live_recovery_hosts(
@@ -177,22 +191,42 @@ pub(crate) fn discover_bambu_live_recovery_hosts(
     Ok(matching_discovery_hosts(candidates, printer_serial))
 }
 
-pub(crate) fn try_auto_recover_bambu_live_host_from_hosts(
+pub(crate) fn auto_recover_bambu_live_host(
     db_path: &str,
-    printer_id: &str,
-    matching_hosts: &[String],
+    authority: &BambuLivePollAuthority,
+    entry: &BambuLiveIntegrationEntryRow,
+    discover: impl FnOnce(&str) -> Result<Vec<String>, String>,
+    mut probe: impl FnMut(
+        &str,
+        &str,
+        &crate::bambu_live::tls_identity::BambuTlsPin,
+    ) -> Result<BambuTlsIdentity, String>,
 ) -> Result<Option<String>, String> {
-    for host in matching_hosts {
-        let input = RecoverBambuLiveHostInput {
-            printer_id: printer_id.to_string(),
-            host: host.clone(),
-        };
-        match recover_bambu_live_host_at_path(db_path, input, probe_printer_tls_identity_with_pin) {
-            Ok(_) => return Ok(Some(host.clone())),
-            Err(error) => {
-                eprintln!("Ignored discovered Bambu address {host} for {printer_id}: {error}")
-            }
+    let Some(serial) = entry.config.printer_serial.as_deref() else {
+        return Ok(None);
+    };
+    for host in discover(serial)? {
+        let current = with_current_bambu_live_authority(db_path, authority, |db| {
+            db.bambu_live_connection_is_current(&entry.printer_id, &entry.config)
+                .map_err(|e| e.to_string())
+        })?;
+        if current != Some(true) {
+            return Ok(None);
         }
+        let recovery = match probe_recovery_candidate(&host, &entry.config, &mut probe) {
+            Ok(recovery) => recovery,
+            Err(error) => {
+                eprintln!(
+                    "Ignored discovered Bambu address {host} for {}: {error}",
+                    entry.printer_id
+                );
+                continue;
+            }
+        };
+        let saved = with_current_bambu_live_authority(db_path, authority, |db| {
+            persist_recovery(db, &entry.printer_id, &entry.config, &recovery)
+        })?;
+        return Ok((saved == Some(true)).then_some(recovery.host));
     }
     Ok(None)
 }
@@ -224,7 +258,7 @@ fn normalize_private_discovery_host(value: &str) -> Result<String, String> {
     Ok(address.to_string())
 }
 
-fn observed_tls_identity_row(observed: &BambuTlsIdentity) -> BambuLiveTlsIdentityRow {
+fn observed_tls_identity_row(observed: &BambuLiveHostRecovery) -> BambuLiveTlsIdentityRow {
     BambuLiveTlsIdentityRow {
         // The database merge preserves the original trust pin. These fields
         // only record the identity observed during the successful recovery.
@@ -353,6 +387,147 @@ mod tests {
         LocalLibraryReview {
             library_id: status.library_id,
             target_generation: status.target_generation,
+        }
+    }
+
+    // Exercise the real mutation gate while the probe is outstanding. A bounded
+    // wait makes a lock regression fail instead of hanging the test process.
+    fn switch_library_away_and_back(path: PathBuf) {
+        let (done, signal) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _gate = lock_secure_credential_mutation().unwrap();
+            let db = FilamentDatabase::open(path).unwrap();
+            let original = db.get_library_sync_settings().unwrap();
+            let mut different = original.clone();
+            different.library_id = "temporary-library".into();
+            db.save_library_sync_settings(&different).unwrap();
+            db.save_library_sync_settings(&original).unwrap();
+            let _ = done.send(());
+        });
+        signal
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("library switch blocked by TLS probe");
+    }
+
+    #[test]
+    fn manual_recovery_drops_a_proven_address_after_a_library_round_trip_during_tls() {
+        let (state, path) = test_state("manual-probe-round-trip");
+        let expected = trusted_config("192.168.86.20");
+        save_config(&path, &expected);
+        let result = recover_bambu_live_host_with_probe(
+            &state,
+            RecoverBambuLiveHostInput {
+                printer_id: "printer_1".into(),
+                host: "192.168.86.44".into(),
+            },
+            &current_review(&state),
+            |_, _, _| {
+                switch_library_away_and_back(path.clone());
+                Ok(identity("SERIAL", 'a'))
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(
+            FilamentDatabase::open(&path)
+                .unwrap()
+                .get_bambu_live_integration("printer_1")
+                .unwrap(),
+            Some(expected)
+        );
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn auto_recovery_rechecks_the_poll_after_discovery_and_before_and_after_each_probe() {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        enum Scenario {
+            ClientDuringDiscovery,
+            LibraryChangedDuringDiscovery,
+            ConnectionEditedDuringDiscovery,
+            LibraryChangedDuringFailedProbe,
+            LibraryChangedDuringValidProbe,
+            NextCandidate,
+        }
+        use Scenario::*;
+        for change in [
+            ClientDuringDiscovery,
+            LibraryChangedDuringDiscovery,
+            ConnectionEditedDuringDiscovery,
+            LibraryChangedDuringFailedProbe,
+            LibraryChangedDuringValidProbe,
+            NextCandidate,
+        ] {
+            let (state, path) = test_state("auto-probe");
+            let original = trusted_config("192.168.86.20");
+            save_config(&path, &original);
+            let (authority, _, entries) =
+                crate::bambu_live_authority::capture_bambu_live_poll_batch(
+                    &state.db_path,
+                    &state.credentials,
+                )
+                .unwrap()
+                .unwrap();
+            let hosts = ["192.168.86.44", "192.168.86.55"];
+            let mut probes = 0;
+            let result = auto_recover_bambu_live_host(
+                &state.db_path,
+                &authority,
+                &entries[0],
+                |serial| {
+                    assert_eq!(serial, "SERIAL");
+                    if change == ClientDuringDiscovery {
+                        let db = FilamentDatabase::open(&path).unwrap();
+                        let mut settings = db.get_library_sync_settings().unwrap();
+                        settings.mode = "CLIENT".into();
+                        settings.host_base_url = Some("http://replacement.local:4278".into());
+                        db.save_library_sync_settings(&settings).unwrap();
+                    } else if change == LibraryChangedDuringDiscovery {
+                        switch_library_away_and_back(path.clone());
+                    } else if change == ConnectionEditedDuringDiscovery {
+                        save_config(&path, &trusted_config("192.168.86.33"));
+                    }
+                    Ok(hosts.iter().map(|host| host.to_string()).collect())
+                },
+                |host, serial, _| {
+                    assert_eq!(host, hosts[probes]);
+                    probes += 1;
+                    if matches!(
+                        change,
+                        LibraryChangedDuringFailedProbe | LibraryChangedDuringValidProbe
+                    ) {
+                        switch_library_away_and_back(path.clone());
+                    }
+                    if probes == 1 && change != LibraryChangedDuringValidProbe {
+                        return Err("unreachable".into());
+                    }
+                    Ok(identity(serial, 'a'))
+                },
+            )
+            .unwrap();
+            let (expected_probes, saved_host) = match change {
+                ClientDuringDiscovery | LibraryChangedDuringDiscovery => (0, "192.168.86.20"),
+                ConnectionEditedDuringDiscovery => (0, "192.168.86.33"),
+                NextCandidate => (2, hosts[1]),
+                _ => (1, "192.168.86.20"),
+            };
+            assert_eq!(probes, expected_probes, "{change:?}");
+            assert_eq!(
+                result.as_deref(),
+                (change == NextCandidate).then_some(hosts[1]),
+                "{change:?}"
+            );
+            assert_eq!(
+                FilamentDatabase::open(&path)
+                    .unwrap()
+                    .get_bambu_live_integration("printer_1")
+                    .unwrap()
+                    .unwrap()
+                    .host
+                    .as_deref(),
+                Some(saved_host),
+                "{change:?}"
+            );
+            let _ = std::fs::remove_file(path);
         }
     }
 

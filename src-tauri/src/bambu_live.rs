@@ -14,7 +14,7 @@ use crate::bambu_mqtt::{
 };
 use crate::credential_store::{CredentialKey, CredentialStore};
 use crate::printer_bambu_discovery_commands::{
-    discover_bambu_live_recovery_hosts, try_auto_recover_bambu_live_host_from_hosts,
+    auto_recover_bambu_live_host, discover_bambu_live_recovery_hosts,
 };
 use crate::state::AppState;
 use std::collections::HashMap;
@@ -28,7 +28,8 @@ const BAMBU_MQTT_PORT: u16 = 8883;
 const OBSERVER_INTERVAL_SECS: u64 = 20;
 const MAX_CONCURRENT_PRINTER_POLLS: usize = 3;
 const AUTO_RECOVERY_COOLDOWN: Duration = Duration::from_secs(5 * 60);
-static AUTO_RECOVERY_ATTEMPTS: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
+type RecoveryAttempts = HashMap<(BambuLivePollAuthority, String), Instant>;
+static AUTO_RECOVERY_ATTEMPTS: OnceLock<Mutex<RecoveryAttempts>> = OnceLock::new();
 
 #[path = "bambu_tls_identity.rs"]
 pub(crate) mod tls_identity;
@@ -169,26 +170,25 @@ fn poll_single_integration(
             if error.observed_identity.is_none()
                 && trusted_pin.is_some()
                 && !*shutdown.borrow()
-                && claim_auto_recovery_attempt(&entry.printer_id, Instant::now())
+                && claim_auto_recovery_attempt(authority, &entry.printer_id, Instant::now())
             {
-                let recovery = run_bambu_live_auto_recovery_after_discovery(
+                let recovery = auto_recover_bambu_live_host(
                     db_path,
                     authority,
-                    &entry.printer_id,
-                    printer_serial,
+                    &entry,
                     discover_bambu_live_recovery_hosts,
-                    try_auto_recover_bambu_live_host_from_hosts,
-                )?;
+                    probe_printer_tls_identity_with_pin,
+                );
                 match recovery {
-                    Some(Ok(Some(recovered_host))) => {
+                    Ok(Some(recovered_host)) => {
                         eprintln!(
                             "Automatically recovered Bambu printer {} at {recovered_host}",
                             entry.printer_id
                         );
                         return Ok(());
                     }
-                    Some(Ok(None)) | None => {}
-                    Some(Err(recovery_error)) => eprintln!(
+                    Ok(None) => {}
+                    Err(recovery_error) => eprintln!(
                         "Automatic Bambu address recovery failed for {}: {recovery_error}",
                         entry.printer_id
                     ),
@@ -222,45 +222,21 @@ fn poll_single_integration(
     Ok(())
 }
 
-fn run_bambu_live_auto_recovery_after_discovery<Discover, Recover>(
-    db_path: &str,
+fn claim_auto_recovery_attempt(
     authority: &BambuLivePollAuthority,
     printer_id: &str,
-    printer_serial: &str,
-    discover: Discover,
-    recover: Recover,
-) -> Result<Option<Result<Option<String>, String>>, String>
-where
-    Discover: FnOnce(&str) -> Result<Vec<String>, String>,
-    Recover: FnOnce(&str, &str, &[String]) -> Result<Option<String>, String>,
-{
-    // Discovery can wait several seconds for LAN announcements. It must not
-    // hold the credential/authority mutation gate while no protected state is
-    // being read or changed.
-    let matching_hosts = match discover(printer_serial) {
-        Ok(matching_hosts) => matching_hosts,
-        Err(error) => return Ok(Some(Err(error))),
-    };
-
-    // Revalidate the exact library authority captured for this poll before a
-    // candidate is TLS-probed and conditionally persisted. The recovery path
-    // still proves the saved serial and SPKI and uses its SQLite CAS update.
-    with_current_bambu_live_authority(db_path, authority, |_db| {
-        Ok(recover(db_path, printer_id, &matching_hosts))
-    })
-}
-
-fn claim_auto_recovery_attempt(printer_id: &str, now: Instant) -> bool {
+    now: Instant,
+) -> bool {
     let attempts = AUTO_RECOVERY_ATTEMPTS.get_or_init(|| Mutex::new(HashMap::new()));
     let Ok(mut attempts) = attempts.lock() else {
         return false;
     };
-    if attempts.get(printer_id).is_some_and(|last_attempt| {
-        now.saturating_duration_since(*last_attempt) < AUTO_RECOVERY_COOLDOWN
-    }) {
+    attempts.retain(|_, last| now.saturating_duration_since(*last) < AUTO_RECOVERY_COOLDOWN);
+    let key = (authority.clone(), printer_id.to_string());
+    if attempts.contains_key(&key) {
         return false;
     }
-    attempts.insert(printer_id.to_string(), now);
+    attempts.insert(key, now);
     true
 }
 
