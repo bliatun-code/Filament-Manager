@@ -371,9 +371,12 @@ and optional Live configuration in one SQLite transaction. If persistence
 fails after a secure-store change, the credential handler restores the previous
 access code. Confirming a new TLS identity releases the shared lock during the
 network handshake. Before any credential write, Settings and Add Printer check
-the library, target generation, credential profile and printer-domain revision
-again. A printer-domain change during the handshake requires a fresh save,
-including a change reported by another printer. Paired edits use the Host printer endpoint with `require_existing`.
+the library, target generation, credential profile and the selected printer’s
+trust version again. SQLite assigns each printer a new version on creation,
+layout writes and slot assignment changes. Connection settings and changed TLS
+fingerprints invalidate that version in the transaction that saves them. A
+heartbeat with the same identity can update progress during the handshake,
+and the save keeps that latest observation. Paired edits use the Host printer endpoint with `require_existing`.
 Older Hosts accept the edit using their original upsert behavior.
 
 Passive local discovery is a convenience path, not printer authentication. The

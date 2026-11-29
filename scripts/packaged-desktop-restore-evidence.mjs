@@ -8,6 +8,7 @@ import Database from "better-sqlite3";
 const LOCAL_TABLES = new Set([
   "catalog_refresh_jobs",
   "library_domain_revisions",
+  "printer_trust_versions",
   "trusted_lan_pairings",
   "trusted_lan_paired_browsers",
   "sync_queue",
@@ -64,7 +65,17 @@ export function inspectDesktopRestoreState(databasePath) {
     requireEvidence(journalRows.length === 1, "must retain exactly one installation batch journal row");
     const libraryId = database.prepare("SELECT value FROM settings WHERE key = 'library_sync_library_id'").get()?.value;
     requireEvidence(typeof libraryId === "string" && libraryId.length > 0, "library identity is missing");
+    const printerVersions = new Map();
+    for (const { id, version } of database.prepare(`
+      SELECT p.id, v.version FROM printers p
+      LEFT JOIN printer_trust_versions v ON v.printer_id = p.id
+    `).all()) {
+      requireEvidence(Buffer.isBuffer(version) && version.length === 16,
+        "is missing a valid local printer trust version");
+      printerVersions.set(id, version.toString("hex"));
+    }
     return {
+      printerVersions,
       portableStateSha256: createHash("sha256").update(JSON.stringify(tables)).digest("hex"),
       restartStateSha256: createHash("sha256").update(JSON.stringify(restartTables)).digest("hex"),
       credentialMigrationMarker: database.prepare("SELECT * FROM settings WHERE key = ?").get(CREDENTIAL_MIGRATION_SETTING) ?? null,
@@ -133,6 +144,10 @@ export function assertDesktopRestorePreserved(before, after) {
     "changed the installation batch journal or its library identity");
   requireEvidence(before.portableStateSha256 === after.portableStateSha256,
     "changed portable business rows, history or settings");
+  for (const [id, version] of before.printerVersions) {
+    requireEvidence(after.printerVersions.get(id) !== version,
+      "did not regenerate the local printer trust version");
+  }
 }
 
 export function validateDesktopRestoreEvidence(evidence, phase) {

@@ -110,6 +110,14 @@ export function snapshotReleaseUpgradeDatabase(databasePath) {
       );
     }
     const tables = databaseTables(database);
+    const schemaVersion = database.prepare("PRAGMA user_version").get().user_version;
+    if (schemaVersion >= 9) {
+      const invalid = database.prepare(`
+        SELECT 1 FROM printers p LEFT JOIN printer_trust_versions v ON v.printer_id = p.id
+        WHERE typeof(v.version) != 'blob' OR length(v.version) != 16 LIMIT 1
+      `).get();
+      if (invalid) throw new Error("Upgrade left a printer with a missing or invalid trust version.");
+    }
     const counts = {};
     const ids = {};
     const valueDigests = {};
@@ -154,7 +162,7 @@ export function snapshotReleaseUpgradeDatabase(databasePath) {
       counts,
       ids,
       protectedValues,
-      schemaVersion: database.prepare("PRAGMA user_version").get().user_version,
+      schemaVersion,
       tableCount: tables.size,
       valueColumns,
       valueDigests,

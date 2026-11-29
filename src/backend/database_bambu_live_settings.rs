@@ -34,12 +34,20 @@ pub(crate) fn save_bambu_live_integration(
         return Ok(());
     }
 
-    let should_advance_revision = previous_payload
+    let previous = previous_payload
         .as_deref()
-        .and_then(|value| serde_json::from_str::<BambuLiveIntegrationRow>(value).ok())
-        .is_none_or(|previous| bambu_live_revision_should_advance(&previous, config));
+        .and_then(|value| serde_json::from_str::<BambuLiveIntegrationRow>(value).ok());
     set_setting(conn, &setting_key, &payload)?;
-    if should_advance_revision {
+    if previous.as_ref().is_none_or(|old| {
+        !same_poll_binding(old, config)
+            || observed_fingerprints(old) != observed_fingerprints(config)
+    }) {
+        invalidate_printer_trust_version(conn, normalized_printer_id)?;
+    }
+    if previous
+        .as_ref()
+        .is_none_or(|old| bambu_live_revision_should_advance(old, config))
+    {
         bump_library_domain_revision(conn, PRINTERS_REVISION_DOMAIN)?;
     }
     Ok(())
@@ -103,6 +111,9 @@ pub(crate) fn update_bambu_live_observation_if_current(
             return Err(InventoryError::Db(
                 "Bambu live integration disappeared while saving an observation".to_string(),
             ));
+        }
+        if observed_fingerprints(&previous) != observed_fingerprints(&current) {
+            invalidate_printer_trust_version(&transaction, normalized_printer_id)?;
         }
         if bambu_live_revision_should_advance(&previous, &current) {
             bump_library_domain_revision(&transaction, PRINTERS_REVISION_DOMAIN)?;
@@ -174,6 +185,15 @@ pub(super) fn same_poll_binding(
         && expected.access_code_binding_id == current.access_code_binding_id
         && expected.printer_serial == current.printer_serial
         && trusted_tls_pin(expected) == trusted_tls_pin(current)
+}
+
+fn observed_fingerprints(config: &BambuLiveIntegrationRow) -> Option<(&str, &str)> {
+    config.tls_identity.as_ref().map(|identity| {
+        (
+            identity.observed_spki_sha256.as_str(),
+            identity.observed_certificate_sha256.as_str(),
+        )
+    })
 }
 
 fn trusted_tls_pin(config: &BambuLiveIntegrationRow) -> (Option<&str>, Option<&str>) {
@@ -276,6 +296,14 @@ fn freshness_minute(value: &str) -> Option<i64> {
         .map(|timestamp| timestamp.unix_timestamp().div_euclid(60))
 }
 
+fn invalidate_printer_trust_version(conn: &Connection, printer_id: &str) -> InventoryResult<()> {
+    conn.execute(
+        "UPDATE printer_trust_versions SET version = randomblob(16) WHERE printer_id = ?1",
+        [printer_id],
+    )?;
+    Ok(())
+}
+
 pub(crate) fn delete_bambu_live_integration(
     conn: &Connection,
     printer_id: &str,
@@ -290,6 +318,7 @@ pub(crate) fn delete_bambu_live_integration(
     }
 
     delete_setting(conn, &setting_key)?;
+    invalidate_printer_trust_version(conn, normalized_printer_id)?;
     bump_library_domain_revision(conn, PRINTERS_REVISION_DOMAIN)
 }
 

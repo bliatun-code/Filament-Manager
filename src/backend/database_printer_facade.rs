@@ -35,6 +35,18 @@ impl FilamentDatabase {
         printer_exists_row(self.connection(), printer_id)
     }
 
+    pub fn printer_trust_version(&self, printer_id: &str) -> InventoryResult<Vec<u8>> {
+        use rusqlite::OptionalExtension;
+        self.connection()
+            .query_row(
+                "SELECT version FROM printer_trust_versions WHERE printer_id = ?1",
+                [printer_id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or(super::database_result::InventoryError::NotFound)
+    }
+
     pub fn upsert_printer_with_ams(
         &self,
         printer_id: &str,

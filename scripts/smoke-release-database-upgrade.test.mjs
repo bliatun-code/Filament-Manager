@@ -742,13 +742,7 @@ test("repeated-launch gate detects a receipt lost while the application exits", 
   const directory = mkdtempSync(path.join(tmpdir(), "filament-manager-batch-stop-"));
   const databasePath = path.join(directory, "fixture.db");
   try {
-    createSanitizedFixture(databasePath);
-    const database = new Database(databasePath);
-    database.exec(readFileSync(new URL("../src/database/migrations/007_catalog_refresh_jobs.sql", import.meta.url), "utf8"));
-    database.exec(batchMigration);
-    database.pragma("user_version = 7");
-    insertBatchReceipt(database);
-    database.close();
+    await prepareCompatibilityReleaseUpgradeFixture({ outputPath: databasePath });
     const executablePath = path.join(directory, "candidate.mjs");
     const require = createRequire(import.meta.url);
     writeFileSync(executablePath, `#!${process.execPath}
@@ -826,6 +820,9 @@ test("two acknowledged launches get different challenges and preserve the fixtur
   try {
     const databasePath = path.join(directory, "fixture.db");
     await prepareCompatibilityReleaseUpgradeFixture({outputPath:databasePath});
+    const source = new Database(databasePath);
+    source.prepare("INSERT INTO printers (id, model, name) VALUES (?, ?, ?)").run("existing-printer", "P1S", "Release QA printer");
+    source.close();
     const executablePath = path.join(directory, "candidate.mjs");
     const require = createRequire(import.meta.url);
     writeFileSync(executablePath, `#!${process.execPath}
@@ -844,6 +841,11 @@ setInterval(() => {}, 1000);
     const result = await smokeReleaseDatabaseUpgrade({databasePath, executablePath, logDirectory,
       allowCurrentSchema:true, sourceRelease:"v0.30.0", requireVisibleWindow:false});
     assert.equal(result.launchCount, 2);
+    assert.equal(result.after.counts.printer_trust_versions, result.after.counts.printers);
+    const damaged = new Database(databasePath);
+    damaged.prepare("DELETE FROM printer_trust_versions WHERE printer_id = ?").run("existing-printer");
+    damaged.close();
+    assert.throws(() => snapshotReleaseUpgradeDatabase(databasePath), /missing or invalid trust version/);
     const markers = readdirSync(logDirectory).filter(file => file.endsWith(".json"))
       .map(file => JSON.parse(readFileSync(path.join(logDirectory,file),"utf8")));
     assert.equal(markers.length, 2);
