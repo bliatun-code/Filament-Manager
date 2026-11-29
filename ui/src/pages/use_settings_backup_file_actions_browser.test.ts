@@ -18,6 +18,7 @@ async function buildHarness() {
     import {createRoot} from "react-dom/client";
     import {flushSync} from "react-dom";
     import {SettingsBackupActionFeedback} from ${file("../components/settings_backup_action_feedback.tsx")};
+    import {useSettingsBackupExportActions} from ${file("./use_settings_backup_export_actions.ts")};
     import {useSettingsBackupFileActions} from ${file("./use_settings_backup_file_actions.ts")};
     import {useSettingsBackupValidationState} from ${file("./use_settings_backup_validation_state.ts")};
     import {SettingsBackupImportConfirmation} from ${file("../components/settings_backup_import_confirmation.tsx")};
@@ -26,14 +27,22 @@ async function buildHarness() {
     const noOp = () => {};
     let config = {tauri:true,client:false,mode:"LOCAL",host:null,library:"library-a",generation:1,
       validation:"valid",importFails:false,reloadChangesIdentity:false,reloadFails:false,mounted:true,tab:"MAINTENANCE"};
-    let actions, state, capturedConfirm;
+    let actions, exports, state, capturedConfirm;
     const calls = {commands:[],reads:0,confirmedByBrowser:0,reloaded:0,recorded:0,validated:0};
     const validation = {format:"filament-manager-backup-v1",expected_tables:24,present_tables:24,
       total_rows:1663,missing_tables:[],extra_tables:[]};
-    const pendingValidations = [], pendingReads = [];
+    const pendingValidations = [], pendingReads = [], pendingExports = [];
+    HTMLAnchorElement.prototype.click = function(){
+      if(config.downloadFails) throw Error("Download unavailable");
+      calls.downloaded=this.download;
+    };
     window.confirm = () => {calls.confirmedByBrowser++;throw Error("Native confirm must not be used");};
     window.__TAURI__ = {invoke:async(command,payload)=>{
       calls.commands.push({command,payload});
+      if(command==="export_validated_backup") {
+        if(config.validation==="reject") throw Error("Backup preflight failed");
+        return new Promise(resolve=>pendingExports.push(resolve));
+      }
       if(command==="validate_full_backup_json") {
         if(config.validation==="defer") return new Promise(resolve=>pendingValidations.push(resolve));
         if(config.validation==="reject") throw Error("Not a valid full backup");
@@ -49,6 +58,13 @@ async function buildHarness() {
     }};
     function BackupActions({busy,setBusy,error,setError,info,setInfo}) {
       const validationState=useSettingsBackupValidationState();
+      exports=useSettingsBackupExportActions({
+        busy,setBusy,setInfo,setError,tauri:config.tauri,t,settingsClientLibraryId:config.library,
+        settingsClientTargetGeneration:config.generation,settingsClientReadOnly:config.client,
+        settingsClientHostBaseUrl:config.host,settingsClientHostWritePaired:true,
+        recordFullBackupExport:()=>calls.recorded++,recordExportedBackupValidation:()=>calls.validated++,
+        settingsBackupErrorMessageLabels:()=>({exportBackupFailed:"Backup export failed"}),settingsInventoryExportMessageLabels:()=>({}),
+      });
       actions=useSettingsBackupFileActions({
         busy,clearBackupValidation:validationState.clearBackupValidation,clearConfirmResetAction:noOp,librarySyncModeDraft:config.mode,
         locale:"en",recordBackupValidation:(summary,at)=>{calls.validated++;validationState.recordBackupValidation(summary,at);},recordImportedFullBackup:()=>calls.recorded++,
@@ -103,6 +119,8 @@ async function buildHarness() {
       inspect:()=>({state,calls,config}),
       update:next=>{config={...config,...next};flushSync(render);},
       choose,
+      exportBackup:()=>{void exports.handleExportFullBackup();},
+      resolveExport:()=>pendingExports.shift()?.({content:"{}",validation}),
       chooseTwice:content=>{void choose(content);void choose("second ignored content");},
       resolveRead:()=>pendingReads.shift()?.(),
       resolveValidation:()=>pendingValidations.shift()?.(validation),
@@ -154,6 +172,45 @@ test("backup file import uses explicit app confirmation in a real browser", asyn
           assert.deepEqual(errors,[]);
           assert.equal((await inspect(page)).calls.confirmedByBrowser,0);
         } finally {await page.close();}
+      });
+    }
+
+    await scenario("backup downloads and validation belong to the requesting library generation", async page=>{
+      await page.evaluate("qa.exportBackup();qa.exportBackup()");
+      assert.equal((await inspect(page)).calls.commands.length,1);
+      await page.evaluate("qa.update({library:'b',generation:2});qa.update({library:'library-a',generation:3});qa.exportBackup()");
+      await page.evaluate("qa.resolveExport()");
+      let snapshot=await inspect(page);
+      assert.equal(snapshot.state.busy,true);
+      assert.equal(snapshot.calls.downloaded,undefined);
+      assert.equal(snapshot.calls.validated,0);
+      await page.evaluate("qa.resolveExport()");
+      await idle(page);
+      snapshot=await inspect(page);
+      assert.match(snapshot.calls.downloaded,/^filament-manager-backup-.*\.json$/);
+      assert.equal(snapshot.calls.validated,1);
+      assert.equal(snapshot.calls.recorded,1);
+      assert.deepEqual(snapshot.calls.commands.map((call:{payload:unknown})=>call.payload),[
+        {target:{base_url:null,expected_library_id:"library-a",target_generation:1}},
+        {target:{base_url:null,expected_library_id:"library-a",target_generation:3}},
+      ]);
+    });
+
+    for (const failure of ["validation", "download"]) {
+      await scenario(`failed ${failure} leaves full-backup activity untouched`, async page=>{
+        await page.evaluate(failure === "validation"
+          ? "qa.update({validation:'reject'});qa.exportBackup()"
+          : "qa.update({downloadFails:true});qa.exportBackup()");
+        if (failure === "download") {
+          await page.waitForFunction("qa.inspect().calls.commands.length === 1");
+          await page.evaluate("qa.resolveExport()");
+        }
+        await idle(page);
+        const snapshot=await inspect(page);
+        assert.equal(snapshot.calls.downloaded,undefined);
+        assert.equal(snapshot.calls.validated,0);
+        assert.equal(snapshot.calls.recorded,0);
+        assert.ok(snapshot.state.error);
       });
     }
 

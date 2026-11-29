@@ -89,12 +89,15 @@ pub(crate) fn portable_backup_row(
         "printers" => {
             // These legacy columns contain device-local connection material and
             // must never travel with a portable library backup.
-            row.remove("ip_address");
-            row.remove("access_token");
+            row.retain(|column, _| is_portable_backup_column(table, column));
         }
         _ => {}
     }
     Some(row)
+}
+
+pub(crate) fn is_portable_backup_column(table: &str, column: &str) -> bool {
+    table != "printers" || !matches!(column, "ip_address" | "access_token")
 }
 
 pub(crate) fn full_backup_table_is_entirely_local(table: &str) -> bool {

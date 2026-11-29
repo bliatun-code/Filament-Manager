@@ -5,6 +5,7 @@ pub mod catalog_refresh_jobs;
 pub mod catalog_spool_batches;
 pub mod dashboard_stock;
 pub mod database_backup;
+mod database_backup_export;
 pub mod database_backup_facade;
 pub mod database_backup_import;
 pub mod database_bambu_live_facade;

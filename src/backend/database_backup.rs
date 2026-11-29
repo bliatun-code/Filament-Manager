@@ -3,14 +3,13 @@ use std::collections::{BTreeMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::app_metadata::APP_VERSION;
 use super::database_result::{InventoryError, InventoryResult};
 use super::database_schema::{table_columns, CURRENT_SCHEMA_VERSION};
 use super::database_tables::{
-    full_backup_table_is_entirely_local, is_portable_backup_setting_key,
-    is_required_full_backup_table, portable_backup_row, FULL_BACKUP_TABLES,
+    full_backup_table_is_entirely_local, is_required_full_backup_table, portable_backup_row,
+    FULL_BACKUP_TABLES,
 };
-use super::database_values::{json_value_to_sql, sqlite_value_to_json};
+use super::database_values::json_value_to_sql;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BackupValidationStats {
@@ -351,72 +350,6 @@ pub(crate) fn ensure_full_backup_is_safe_to_import(
     })
 }
 
-pub(crate) fn export_full_backup_content(conn: &rusqlite::Connection) -> InventoryResult<String> {
-    let transaction = conn.unchecked_transaction()?;
-    let exported_at: String =
-        transaction.query_row("SELECT datetime('now')", [], |row| row.get(0))?;
-
-    let mut tables = Map::new();
-    for table in FULL_BACKUP_TABLES {
-        tables.insert(
-            table.to_string(),
-            Value::Array(export_table_rows(&transaction, table)?),
-        );
-    }
-    transaction.commit()?;
-
-    let mut root = Map::new();
-    root.insert(
-        "format".to_string(),
-        Value::String("filament-manager-backup-v1".to_string()),
-    );
-    root.insert(
-        "schema_version".to_string(),
-        Value::Number(CURRENT_SCHEMA_VERSION.into()),
-    );
-    root.insert(
-        "app_version".to_string(),
-        Value::String(APP_VERSION.to_string()),
-    );
-    root.insert("exported_at".to_string(), Value::String(exported_at));
-    root.insert("tables".to_string(), Value::Object(tables));
-
-    serde_json::to_string_pretty(&Value::Object(root))
-        .map_err(|error| InventoryError::Db(error.to_string()))
-}
-
-fn export_table_rows(conn: &rusqlite::Connection, table: &str) -> InventoryResult<Vec<Value>> {
-    if full_backup_table_is_entirely_local(table) {
-        return Ok(Vec::new());
-    }
-    let query = format!("SELECT * FROM {table}");
-    let mut stmt = conn.prepare(&query)?;
-    let columns: Vec<String> = stmt.column_names().map(str::to_owned).collect();
-
-    let mut rows = stmt.query([])?;
-    let mut output = Vec::new();
-    while let Some(row) = rows.next()? {
-        if table == "settings"
-            && !row
-                .get_ref("key")?
-                .as_str()
-                .ok()
-                .is_some_and(is_portable_backup_setting_key)
-        {
-            continue;
-        }
-        let mut object = Map::new();
-        for (index, column_name) in columns.iter().enumerate() {
-            let value = row.get_ref(index)?;
-            object.insert(column_name.clone(), sqlite_value_to_json(value));
-        }
-        if let Some(object) = portable_backup_row(table, object) {
-            output.push(Value::Object(object));
-        }
-    }
-    Ok(output)
-}
-
 #[cfg(test)]
 mod document_error_tests {
     use super::*;
@@ -448,23 +381,6 @@ mod document_error_tests {
             assert!(
                 matches!(error, InventoryError::InvalidOperation { code, .. } if code == expected)
             );
-        }
-    }
-}
-
-#[cfg(test)]
-mod local_backup_tests {
-    use super::*;
-
-    #[test]
-    fn full_backup_skips_local_tables_without_querying_them() {
-        let db = rusqlite::Connection::open_in_memory().unwrap();
-        for table in [
-            "trusted_lan_pairings",
-            "trusted_lan_paired_browsers",
-            "sync_queue",
-        ] {
-            assert!(export_table_rows(&db, table).unwrap().is_empty());
         }
     }
 }

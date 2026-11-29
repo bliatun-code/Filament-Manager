@@ -8,7 +8,7 @@ const source = readFileSync(
 );
 
 test("full-backup activity is recorded only after validation and download succeed", () => {
-  const validationIndex = source.indexOf("validateFullBackupJson(payload.content)");
+  const validationIndex = source.indexOf("await exportValidatedBackup(");
   const downloadIndex = source.indexOf("downloadTextFile(", validationIndex);
   const recordIndex = source.indexOf("recordFullBackupExport(exportedAt)", downloadIndex);
 

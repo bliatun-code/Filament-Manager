@@ -656,6 +656,7 @@ mod tests {
         .to_string()
     }
 
+    mod backup_export;
     mod default_purchase_currency;
     mod loan_picker;
     mod loan_workspace;
