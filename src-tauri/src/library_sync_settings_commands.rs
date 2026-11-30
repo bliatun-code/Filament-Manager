@@ -1,3 +1,4 @@
+use crate::backend::filament_database::LowStockPolicy;
 use crate::backend::filament_database::{
     FilamentDatabase, LibrarySyncCacheDomain, LibrarySyncPageStatusRow, LibrarySyncSettingsRow,
 };
@@ -9,6 +10,7 @@ use crate::library_sync_host_client::{
 };
 use crate::library_sync_models::SaveLibrarySyncSettingsInput;
 use crate::library_sync_runtime_auth::LibrarySyncRuntimeSession;
+use crate::library_sync_target_guard::LibrarySettingsReview;
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::state::AppState;
 use crate::trusted_lan_runtime_commands::reload_trusted_lan_runtime_after_library_change;
@@ -90,20 +92,59 @@ fn get_library_sync_settings_blocking(
 }
 
 #[tauri::command]
+pub(crate) fn save_library_device_name(
+    state: tauri::State<'_, AppState>,
+    review: LibrarySettingsReview,
+    expected: String,
+    name: String,
+) -> Result<String, String> {
+    let _guard = lock_secure_credential_mutation()?;
+    review.check_under_gate(&state)?;
+    with_db(&state, |db| db.save_reviewed_device_name(&expected, &name))
+}
+
+#[tauri::command]
+pub(crate) fn save_library_low_stock_policy(
+    state: tauri::State<'_, AppState>,
+    review: LibrarySettingsReview,
+    expected: Option<LowStockPolicy>,
+    policy: LowStockPolicy,
+) -> Result<LowStockPolicy, String> {
+    save_reviewed_policy(&state, &review, expected.as_ref(), policy)
+}
+
+fn save_reviewed_policy(
+    state: &AppState,
+    review: &LibrarySettingsReview,
+    expected: Option<&LowStockPolicy>,
+    policy: LowStockPolicy,
+) -> Result<LowStockPolicy, String> {
+    let _guard = lock_secure_credential_mutation()?;
+    review.check_under_gate(state)?;
+    crate::active_library_gateway::require_authoritative_local_mode(&review.mode)?;
+    with_db(state, |db| {
+        db.save_reviewed_low_stock_policy(expected, policy)
+    })
+}
+
+#[tauri::command]
 pub(crate) async fn save_library_sync_settings(
     state: tauri::State<'_, AppState>,
     input: SaveLibrarySyncSettingsInput,
+    review: LibrarySettingsReview,
 ) -> Result<LibrarySyncSettingsRow, String> {
     let state = state.inner().clone();
-    run_library_sync_blocking(move || save_library_sync_settings_blocking(&state, input)).await
+    run_library_sync_blocking(move || save_library_sync_settings_blocking(&state, input, &review))
+        .await
 }
 
 fn save_library_sync_settings_blocking(
     state: &AppState,
     mut input: SaveLibrarySyncSettingsInput,
+    review: &LibrarySettingsReview,
 ) -> Result<LibrarySyncSettingsRow, String> {
     let _credential_mutation = lock_secure_credential_mutation()?;
-    let previous = with_db(state, |db| db.get_library_sync_settings_for_domains(&[]))?;
+    let previous = review.check_under_gate(state)?;
     let library_identity_changed = previous.library_id.trim() != input.library_id.trim();
     let target_mode = match input.mode.trim().to_ascii_uppercase().as_str() {
         "CLIENT" => "CLIENT",
@@ -142,11 +183,7 @@ fn save_library_sync_settings_blocking(
             ));
         }
         let saved = with_inventory(state, |engine| {
-            engine.save_library_sync_settings(&settings_row_from_input(
-                input,
-                previous.low_stock_policy.clone(),
-                previous.low_stock_policy_valid,
-            ))
+            engine.save_library_sync_settings(&settings_row_from_input(input))
         });
         return match saved {
             Ok(saved) => {
@@ -169,11 +206,7 @@ fn save_library_sync_settings_blocking(
         .is_some_and(|runtime| Some(runtime.host_base_url.as_str()) != target_host.as_deref());
 
     let saved = with_inventory(state, |engine| {
-        engine.save_library_sync_settings(&settings_row_from_input(
-            input,
-            previous.low_stock_policy.clone(),
-            previous.low_stock_policy_valid,
-        ))
+        engine.save_library_sync_settings(&settings_row_from_input(input))
     })?;
     let reload_result = reload_trusted_lan_after_library_authority_change(
         state,
@@ -202,16 +235,19 @@ fn reload_trusted_lan_after_library_authority_change(
 #[tauri::command]
 pub(crate) async fn clear_library_sync_client_auth(
     state: tauri::State<'_, AppState>,
+    review: LibrarySettingsReview,
 ) -> Result<LibrarySyncSettingsRow, String> {
     let state = state.inner().clone();
-    run_library_sync_blocking(move || clear_library_sync_client_auth_blocking(&state)).await
+    run_library_sync_blocking(move || clear_library_sync_client_auth_blocking(&state, &review))
+        .await
 }
 
 fn clear_library_sync_client_auth_blocking(
     state: &AppState,
+    review: &LibrarySettingsReview,
 ) -> Result<LibrarySyncSettingsRow, String> {
     let _credential_mutation = lock_secure_credential_mutation()?;
-    let current = with_db(state, |db| db.get_library_sync_page_status())?;
+    let current = review.check_under_gate(state)?;
     let pairing_snapshot = capture_library_sync_pairing(
         state,
         normalized_optional_host(current.host_base_url.as_deref()),
@@ -280,15 +316,7 @@ fn normalized_optional_host(value: Option<&str>) -> Option<String> {
         .map(str::to_string)
 }
 
-fn settings_row_from_input(
-    input: SaveLibrarySyncSettingsInput,
-    previous_low_stock_policy: crate::backend::filament_database::LowStockPolicy,
-    previous_low_stock_policy_valid: bool,
-) -> LibrarySyncSettingsRow {
-    let (low_stock_policy, low_stock_policy_valid) = match input.low_stock_policy {
-        Some(policy) => (policy, true),
-        None => (previous_low_stock_policy, previous_low_stock_policy_valid),
-    };
+fn settings_row_from_input(input: SaveLibrarySyncSettingsInput) -> LibrarySyncSettingsRow {
     LibrarySyncSettingsRow {
         mode: input.mode,
         device_name: input.device_name,
@@ -302,8 +330,9 @@ fn settings_row_from_input(
         last_checked_at: None,
         last_reachable_at: None,
         last_validation_message: None,
-        low_stock_policy,
-        low_stock_policy_valid,
+        // Role transitions leave the independently reviewed policy untouched.
+        low_stock_policy: Default::default(),
+        low_stock_policy_valid: false,
         cached_snapshot: None,
         cached_spools: None,
         cached_printers: None,
@@ -397,9 +426,8 @@ fn with_library_sync_pairing_rollback(error: String, rollback: Result<(), String
 #[cfg(test)]
 mod tests {
     use super::{
-        clear_library_sync_client_auth_blocking, get_library_sync_page_status_blocking,
-        get_library_sync_settings_blocking, restore_library_sync_pairing,
-        save_library_sync_settings_blocking, settings_with_secure_pairing_state,
+        get_library_sync_page_status_blocking, get_library_sync_settings_blocking,
+        restore_library_sync_pairing, settings_with_secure_pairing_state,
         LibrarySyncDeviceTokenSnapshot, LibrarySyncPairingSnapshot,
     };
     use crate::backend::filament_database::{
@@ -422,6 +450,26 @@ mod tests {
     use zeroize::Zeroizing;
 
     static NEXT_TEST_DATABASE: AtomicU64 = AtomicU64::new(1);
+
+    fn save_library_sync_settings_blocking(
+        state: &AppState,
+        input: SaveLibrarySyncSettingsInput,
+    ) -> Result<LibrarySyncSettingsRow, String> {
+        super::save_library_sync_settings_blocking(
+            state,
+            input,
+            &super::LibrarySettingsReview::current(state),
+        )
+    }
+
+    fn clear_library_sync_client_auth_blocking(
+        state: &AppState,
+    ) -> Result<LibrarySyncSettingsRow, String> {
+        super::clear_library_sync_client_auth_blocking(
+            state,
+            &super::LibrarySettingsReview::current(state),
+        )
+    }
 
     fn test_state() -> AppState {
         let suffix = SystemTime::now()
@@ -504,7 +552,6 @@ mod tests {
                 library_id: "library-id".to_string(),
                 host_base_url: Some("   ".to_string()),
                 host_device_name: None,
-                low_stock_policy: None,
             },
         )
         .expect("save unpaired client role");
@@ -521,6 +568,94 @@ mod tests {
     }
 
     #[test]
+    fn reviewed_settings_reject_target_cycles_before_role_or_credential_changes() {
+        let state = test_state();
+        let a = "http://host-a.local:4278";
+        let b = "http://host-b.local:4278";
+        with_test_database(&state, |db| {
+            db.save_library_sync_settings(&client_settings(a, false))
+        });
+        let review = super::LibrarySettingsReview::current(&state);
+        with_test_database(&state, |db| {
+            db.save_library_sync_settings(&client_settings(b, false))?;
+            db.save_library_sync_settings(&client_settings(a, false))
+        });
+        store_library_sync_device_token(&state, a, "still-paired").unwrap();
+        let desired = SaveLibrarySyncSettingsInput {
+            mode: "HOST".into(),
+            library_id: "replacement".into(),
+            device_name: "Host".into(),
+            host_base_url: None,
+            host_device_name: None,
+        };
+        assert!(super::save_library_sync_settings_blocking(&state, desired, &review).is_err());
+        assert!(super::clear_library_sync_client_auth_blocking(&state, &review).is_err());
+        let current = super::LibrarySettingsReview::current(&state);
+        assert_eq!(current.host_base_url.as_deref(), Some(a));
+        assert!(
+            super::save_reviewed_policy(&state, &current, None, LowStockPolicy::default()).is_err()
+        );
+        assert_eq!(
+            load_library_sync_device_token_optional(&state, a)
+                .unwrap()
+                .as_deref(),
+            Some("still-paired")
+        );
+        std::fs::remove_file(&state.db_path).unwrap();
+    }
+
+    #[test]
+    fn field_saves_preserve_caches_even_when_unreadable_and_reject_stale_values() {
+        let state = test_state();
+        let db = FilamentDatabase::open(&state.db_path).unwrap();
+        let old = db.get_library_sync_settings().unwrap();
+        db.connection()
+            .execute(
+                "INSERT INTO settings (key,value) VALUES ('library_sync_cached_spools_json',X'FF')",
+                [],
+            )
+            .unwrap();
+        assert!(db.get_library_sync_settings().is_err());
+        let name = db
+            .save_reviewed_device_name(&old.device_name, "  Workshop  ")
+            .unwrap();
+        assert_eq!(name, "Workshop");
+        assert!(db
+            .save_reviewed_device_name(&old.device_name, "stale")
+            .is_err());
+        let review = super::LibrarySettingsReview::current(&state);
+        let policy = LowStockPolicy {
+            default_threshold_g: 340,
+            ..Default::default()
+        };
+        super::save_reviewed_policy(&state, &review, Some(&old.low_stock_policy), policy.clone())
+            .unwrap();
+        assert!(super::save_reviewed_policy(
+            &state,
+            &review,
+            Some(&old.low_stock_policy),
+            LowStockPolicy::default()
+        )
+        .is_err());
+        let saved = db.get_library_sync_settings_for_domains(&[]).unwrap();
+        assert_eq!(saved.low_stock_policy, policy);
+        assert_eq!(saved.device_name, name);
+        assert_eq!(saved.target_generation, old.target_generation);
+        assert_eq!(
+            db.connection()
+                .query_row(
+                    "SELECT hex(value) FROM settings WHERE key='library_sync_cached_spools_json'",
+                    [],
+                    |r| r.get::<_, String>(0)
+                )
+                .unwrap(),
+            "FF"
+        );
+        drop(db);
+        std::fs::remove_file(&state.db_path).unwrap();
+    }
+
+    #[test]
     fn explicit_policy_save_repairs_corrupt_policy_without_silent_fallback() {
         let state = test_state();
         with_test_database(&state, |db| {
@@ -531,29 +666,21 @@ mod tests {
             .expect("settings remain available for policy repair");
         assert!(!damaged.low_stock_policy_valid);
 
-        let repaired = save_library_sync_settings_blocking(
-            &state,
-            SaveLibrarySyncSettingsInput {
-                mode: damaged.mode,
-                device_name: damaged.device_name,
-                library_id: damaged.library_id,
-                host_base_url: damaged.host_base_url,
-                host_device_name: damaged.host_device_name,
-                low_stock_policy: Some(LowStockPolicy {
-                    default_threshold_g: 260,
-                    material_overrides: vec![LowStockMaterialOverride {
-                        material_key: String::new(),
-                        material: " PLA ".to_string(),
-                        threshold_g: 310,
-                    }],
-                }),
-            },
-        )
-        .expect("explicit valid policy should repair damaged setting");
-
-        assert!(repaired.low_stock_policy_valid);
-        assert_eq!(repaired.low_stock_policy.default_threshold_g, 260);
-        assert_eq!(repaired.low_stock_policy.threshold_for_material("pla"), 310);
+        let review = super::LibrarySettingsReview::current(&state);
+        let policy = LowStockPolicy {
+            default_threshold_g: 260,
+            material_overrides: vec![LowStockMaterialOverride {
+                material_key: String::new(),
+                material: " PLA ".into(),
+                threshold_g: 310,
+            }],
+        };
+        let repaired = super::save_reviewed_policy(&state, &review, None, policy.clone()).unwrap();
+        assert_eq!(repaired.threshold_for_material("pla"), 310);
+        assert!(super::save_reviewed_policy(&state, &review, None, policy).is_err());
+        assert!(
+            with_test_database(&state, |db| db.get_library_sync_settings()).low_stock_policy_valid
+        );
         let _ = std::fs::remove_file(&state.db_path);
     }
 
@@ -573,7 +700,6 @@ mod tests {
                 library_id: initial.library_id.clone(),
                 host_base_url: None,
                 host_device_name: None,
-                low_stock_policy: None,
             },
         )
         .expect("save sync-only Host settings");
@@ -592,42 +718,21 @@ mod tests {
                 threshold_g: 425,
             }],
         };
-        save_library_sync_settings_blocking(
+        let review = super::LibrarySettingsReview::current(&state);
+        let saved_policy = super::save_reviewed_policy(
             &state,
-            SaveLibrarySyncSettingsInput {
-                mode: "HOST".to_string(),
-                device_name: "Main Host".to_string(),
-                library_id: initial.library_id.clone(),
-                host_base_url: None,
-                host_device_name: None,
-                low_stock_policy: Some(changed_policy),
-            },
+            &review,
+            Some(&sync_only.low_stock_policy),
+            changed_policy,
         )
-        .expect("save changed low-stock policy");
+        .unwrap();
         assert_eq!(
             with_test_database(&state, |db| db.library_domain_revisions()).inventory,
             initial_revision + 1,
         );
 
-        save_library_sync_settings_blocking(
-            &state,
-            SaveLibrarySyncSettingsInput {
-                mode: "HOST".to_string(),
-                device_name: "Main Host".to_string(),
-                library_id: initial.library_id.clone(),
-                host_base_url: None,
-                host_device_name: None,
-                low_stock_policy: Some(LowStockPolicy {
-                    default_threshold_g: 275,
-                    material_overrides: vec![LowStockMaterialOverride {
-                        material_key: "PETG CF".to_string(),
-                        material: "PETG CF".to_string(),
-                        threshold_g: 425,
-                    }],
-                }),
-            },
-        )
-        .expect("save normalized-equivalent policy and sync settings");
+        super::save_reviewed_policy(&state, &review, Some(&saved_policy), saved_policy.clone())
+            .unwrap();
         assert_eq!(
             with_test_database(&state, |db| db.library_domain_revisions()).inventory,
             initial_revision + 1,
@@ -642,7 +747,6 @@ mod tests {
                 library_id: initial.library_id,
                 host_base_url: None,
                 host_device_name: None,
-                low_stock_policy: None,
             },
         )
         .expect("save pure sync setting change");
@@ -667,7 +771,6 @@ mod tests {
                 library_id: "library-id".to_string(),
                 host_base_url: Some("not-a-url".to_string()),
                 host_device_name: None,
-                low_stock_policy: None,
             },
         )
         .expect_err("invalid host must remain rejected");
@@ -744,7 +847,6 @@ mod tests {
                 library_id: "library-id".to_string(),
                 host_base_url: Some(format!("{new_host}/")),
                 host_device_name: None,
-                low_stock_policy: None,
             },
         )
         .expect("change host");
@@ -795,7 +897,6 @@ mod tests {
                 library_id: "replacement-library-id".to_string(),
                 host_base_url: Some(host.to_string()),
                 host_device_name: Some("Same Host".to_string()),
-                low_stock_policy: None,
             },
         )
         .expect("change library on same Host");
@@ -843,7 +944,6 @@ mod tests {
                 library_id: "replacement-library-id".to_string(),
                 host_base_url: Some("http://host.local:4278".to_string()),
                 host_device_name: Some("Host".to_string()),
-                low_stock_policy: None,
             },
         )
         .expect("save replacement library identity");
@@ -886,7 +986,6 @@ mod tests {
                 library_id: "library-id".to_string(),
                 host_base_url: Some("http://host.local:4278".to_string()),
                 host_device_name: Some("Host".to_string()),
-                low_stock_policy: None,
             },
         )
         .expect("switch to Client role");
@@ -939,7 +1038,6 @@ mod tests {
                     library_id: "library-id".to_string(),
                     host_base_url: target_host.map(str::to_string),
                     host_device_name: None,
-                    low_stock_policy: None,
                 },
             )
             .expect_err(case_name);

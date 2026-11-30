@@ -622,7 +622,10 @@ export default function SettingsPage({
     tauri,
     busy,
     setBusy,
-    onSaved: setLibrarySyncSettings,
+    onSaved: (policy, reviewed) => setLibrarySyncSettings(current =>
+      current?.library_id === reviewed.library_id && current.target_generation === reviewed.target_generation
+        ? { ...current, low_stock_policy: policy, low_stock_policy_valid: true }
+        : current),
     clearFeedback: () => { setError(null); setInfo(null); },
     onSuccess: () => setInfo(t("settings.lowStockSaved", "Low-stock thresholds saved.")),
     onError: (saveError) => {

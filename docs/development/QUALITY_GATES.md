@@ -37,6 +37,16 @@ same pull request:
 
 ## Host/Client resilience authority
 
+Desktop Settings binds role changes, pairing, credential clearing, and the
+associated Trusted LAN changes to the reviewed role, library, Host and
+generation. Pairing uses the committed successor target for the token
+exchange. A role change or A–B–A cycle invalidates earlier work. Device names
+and low-stock thresholds use separate compare-and-save commands that return
+only the normalized field. A paired Client can rename itself. Only a Host or
+standalone library can change the low-stock policy. The Settings browser
+regressions and native command tests cover stale completions, duplicate clicks,
+explicit repair of a corrupt policy, and writes with an unreadable spool cache.
+
 The catalog-job suite checks durable request identity, single-job admission,
 lost-response replay, responsive status during fetch, and restart recovery.
 It rejects stale authority before import, records interrupted work after

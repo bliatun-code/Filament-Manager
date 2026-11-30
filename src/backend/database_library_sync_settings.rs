@@ -182,6 +182,17 @@ pub(crate) fn get_library_sync_library_id(conn: &Connection) -> InventoryResult<
     }
 }
 
+pub(crate) fn write_library_device_name(conn: &Connection, name: &str) -> InventoryResult<String> {
+    let name = name.trim();
+    let normalized = if name.is_empty() {
+        default_library_sync_device_name()
+    } else {
+        name.chars().take(120).collect()
+    };
+    set_setting(conn, "library_sync_device_name", &normalized)?;
+    Ok(normalized)
+}
+
 pub(crate) fn save_library_sync_settings(
     conn: &Connection,
     settings: &LibrarySyncSettingsRow,
@@ -203,18 +214,6 @@ pub(crate) fn save_library_sync_settings(
         None
     };
     let mode = normalize_library_sync_mode(Some(settings.mode.as_str()));
-    let device_name = settings
-        .device_name
-        .trim()
-        .to_string()
-        .chars()
-        .take(120)
-        .collect::<String>();
-    let safe_device_name = if device_name.is_empty() {
-        default_library_sync_device_name()
-    } else {
-        device_name
-    };
     let library_id = settings
         .library_id
         .trim()
@@ -255,7 +254,7 @@ pub(crate) fn save_library_sync_settings(
     }
 
     set_setting(conn, "library_sync_mode", &mode)?;
-    set_setting(conn, "library_sync_device_name", &safe_device_name)?;
+    write_library_device_name(conn, &settings.device_name)?;
     set_setting(conn, "library_sync_library_id", &safe_library_id)?;
     if let Some(low_stock_policy) = low_stock_policy {
         save_low_stock_policy(conn, low_stock_policy)?;

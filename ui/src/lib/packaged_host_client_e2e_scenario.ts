@@ -463,7 +463,7 @@ async function runHostGenerationOne(
         library_id: config.library_id,
         host_base_url: null,
         host_device_name: null,
-      }),
+      }, current),
   );
   if (
     saved.mode !== "HOST" ||
@@ -597,14 +597,14 @@ async function runClientPair(
         library_id: config.library_id,
         host_base_url: baseUrl,
         host_device_name: null,
-      }),
+      }, current),
   );
   expectSettingsTarget(saved, config, baseUrl, false, "save-client-target");
 
   const paired = await safeStep(
     "pair-client",
     "The Client could not pair with the Host.",
-    () => dependencies.pairLibrarySyncHost(baseUrl, pairingUrl),
+    () => dependencies.pairLibrarySyncHost(baseUrl, pairingUrl, saved),
   );
   const targetGeneration = expectSettingsTarget(
     paired,
@@ -865,7 +865,7 @@ async function runClientRecover(
   const cleared = await safeStep(
     "clear-client-auth",
     "The Client authentication cleanup failed.",
-    dependencies.clearLibrarySyncClientAuth,
+    () => dependencies.clearLibrarySyncClientAuth(settings),
   );
   if (cleared.client_auth_paired) {
     scenarioFailure("clear-client-auth", "The Client remained paired after cleanup.");
@@ -909,7 +909,7 @@ async function runClientCleanup(
   const cleared = await safeStep(
     "clear-client-auth",
     "The Client authentication cleanup failed.",
-    dependencies.clearLibrarySyncClientAuth,
+    async () => dependencies.clearLibrarySyncClientAuth(await dependencies.getLibrarySyncSettings([])),
   );
   if (cleared.client_auth_paired) {
     scenarioFailure("clear-client-auth", "The Client remained paired after cleanup.");

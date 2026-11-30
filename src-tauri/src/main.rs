@@ -440,6 +440,8 @@ fn main() {
             library_revision_commands::get_library_domain_revisions,
             library_revision_commands::fetch_library_sync_domain_revisions,
             library_sync_settings_commands::save_library_sync_settings,
+            library_sync_settings_commands::save_library_device_name,
+            library_sync_settings_commands::save_library_low_stock_policy,
             library_sync_validation_commands::validate_library_sync_host,
             library_sync_snapshot_commands::fetch_library_sync_snapshot,
             library_sync_read_commands::fetch_library_sync_spool_detail,

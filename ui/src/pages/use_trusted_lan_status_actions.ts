@@ -1,4 +1,5 @@
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import type { LibrarySyncSettings } from "../lib/tauri_client";
+import { useCallback, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { toErrorMessage } from "../lib/error_text";
 import { parsePositiveInt, waitForMs } from "../lib/settings_utils";
 import {
@@ -75,13 +76,17 @@ export function useTrustedLanStatusActions({
   trustedLanSelectedInterfaceOption,
   trustedLanValidationMessageLabels,
 }: UseTrustedLanStatusActionsInput) {
-  const loadTrustedLanCompanionStatus = useCallback(async (): Promise<TrustedLanCompanionStatus | null> => {
+  const latestLoad = useRef(0);
+  const latestConfig = useRef(0);
+  const loadTrustedLanCompanionStatus = useCallback(async (isCurrent: () => boolean = () => true): Promise<TrustedLanCompanionStatus | null> => {
     if (!tauri) {
       return null;
     }
+    const request = ++latestLoad.current;
     setTrustedLanLoading(true);
     try {
       const trustedLanData = await loadTrustedLanSettingsData();
+      if (!isCurrent() || request !== latestLoad.current) return null;
 
       setTrustedLanStatus(trustedLanData.status);
       setTrustedLanInterfaces(trustedLanData.interfaces);
@@ -108,6 +113,7 @@ export function useTrustedLanStatusActions({
 
       return trustedLanData.status;
     } catch (loadError) {
+      if (!isCurrent() || request !== latestLoad.current) return null;
       console.error(loadError);
       setTrustedLanStatus(null);
       setTrustedLanInterfaces([]);
@@ -120,7 +126,7 @@ export function useTrustedLanStatusActions({
       );
       return null;
     } finally {
-      setTrustedLanLoading(false);
+      if (request === latestLoad.current) setTrustedLanLoading(false);
     }
   }, [
     setError,
@@ -192,8 +198,8 @@ export function useTrustedLanStatusActions({
   );
 
   const refreshTrustedLanStatusUntilSettled = useCallback(
-    async (expectedEnabled: boolean): Promise<TrustedLanCompanionStatus | null> => {
-      let latest = await loadTrustedLanCompanionStatus();
+    async (expectedEnabled: boolean, isCurrent: () => boolean): Promise<TrustedLanCompanionStatus | null> => {
+      let latest = await loadTrustedLanCompanionStatus(isCurrent);
       if (!expectedEnabled) {
         return latest;
       }
@@ -203,7 +209,8 @@ export function useTrustedLanStatusActions({
           return latest;
         }
         await waitForMs(300);
-        latest = await loadTrustedLanCompanionStatus();
+        if (!isCurrent()) return null;
+        latest = await loadTrustedLanCompanionStatus(isCurrent);
       }
 
       return latest;
@@ -216,6 +223,8 @@ export function useTrustedLanStatusActions({
       nextEnabled: boolean,
       successMessage: string,
       selectedInterfaceOverride?: TrustedLanInterfaceOption | null,
+      reviewed?: LibrarySyncSettings,
+      ownsView: () => boolean = () => true,
     ): Promise<boolean> => {
       if (!tauri) {
         return false;
@@ -228,6 +237,8 @@ export function useTrustedLanStatusActions({
         return false;
       }
 
+      const request = ++latestConfig.current;
+      const isCurrent = () => request === latestConfig.current && ownsView();
       setTrustedLanActionBusy(true);
       setError(null);
       try {
@@ -236,7 +247,8 @@ export function useTrustedLanStatusActions({
           selected_interface_name: selectedInterface?.name ?? null,
           selected_interface_address: selectedInterface?.address ?? null,
           listen_port: parsePositiveInt(trustedLanPortDraft, 4278),
-        });
+        }, reviewed);
+        if (!isCurrent()) return false;
         setTrustedLanStatus(nextStatus);
         syncTrustedLanDraftFromStatus(nextStatus, trustedLanInterfaces);
         setShowTrustedLanNetworkEditor(false);
@@ -248,10 +260,9 @@ export function useTrustedLanStatusActions({
             ? buildTrustedLanConfigMessage("starting", trustedLanConfigMessageLabels())
             : successMessage,
         );
-        setTrustedLanActionBusy(false);
 
-        void refreshTrustedLanStatusUntilSettled(nextEnabled).then((refreshedStatus) => {
-          if (!nextEnabled) {
+        void refreshTrustedLanStatusUntilSettled(nextEnabled, isCurrent).then((refreshedStatus) => {
+          if (!isCurrent() || !nextEnabled) {
             return;
           }
           if (
@@ -268,8 +279,8 @@ export function useTrustedLanStatusActions({
         });
         return true;
       } catch (saveError) {
+        if (!isCurrent()) return false;
         console.error(saveError);
-        setTrustedLanActionBusy(false);
         setError(
           toErrorMessage(
             saveError,
@@ -277,6 +288,8 @@ export function useTrustedLanStatusActions({
           ),
         );
         return false;
+      } finally {
+        if (request === latestConfig.current) setTrustedLanActionBusy(false);
       }
     },
     [

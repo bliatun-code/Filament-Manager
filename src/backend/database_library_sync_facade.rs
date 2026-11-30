@@ -73,6 +73,43 @@ impl FilamentDatabase {
         })
     }
 
+    pub fn save_reviewed_device_name(&self, expected: &str, name: &str) -> InventoryResult<String> {
+        self.with_inventory_transaction(|conn| {
+            let current = super::database_settings::get_setting(conn, "library_sync_device_name")?
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or_else(super::library_sync_defaults::default_library_sync_device_name);
+            if current.trim() != expected {
+                return Err(super::database_result::InventoryError::InvalidOperation {
+                    code: "common.invalid_request",
+                    message: "The device name changed.".into(),
+                });
+            }
+            super::database_library_sync_settings::write_library_device_name(conn, name)
+        })
+    }
+
+    pub fn save_reviewed_low_stock_policy(
+        &self,
+        expected: Option<&super::low_stock_policy::LowStockPolicy>,
+        policy: super::low_stock_policy::LowStockPolicy,
+    ) -> InventoryResult<super::low_stock_policy::LowStockPolicy> {
+        use super::database_low_stock_policy::{load_low_stock_policy, save_low_stock_policy};
+        self.with_inventory_transaction(|conn| {
+            let current = match load_low_stock_policy(conn) {
+                Ok(policy) => Some(policy),
+                Err(rusqlite::Error::FromSqlConversionFailure(_, _, _)) => None,
+                Err(error) => return Err(error.into()),
+            };
+            if current.as_ref() != expected {
+                return Err(super::database_result::InventoryError::InvalidOperation {
+                    code: "common.invalid_request",
+                    message: "The low-stock policy changed.".into(),
+                });
+            }
+            save_low_stock_policy(conn, policy)
+        })
+    }
+
     pub fn save_library_sync_settings(
         &self,
         settings: &LibrarySyncSettingsRow,
