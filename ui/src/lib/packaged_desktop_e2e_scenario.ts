@@ -492,7 +492,7 @@ async function exportAndValidateBackup(
   } catch (error) {
     scenarioFailure(backupStep, error instanceof Error ? error.message : String(error));
   }
-  return { content, tables, totalRows: validation.total_rows };
+  return { content, tables, totalRows: validation.total_rows, review: { library_id: target.clientLibraryId, target_generation: target.clientTargetGeneration } };
 }
 
 async function replayBatch(
@@ -521,7 +521,7 @@ async function runVerificationPhase(
     expectExactNumber(perturbStep, "Perturbed QA spool current weight", perturbed?.current_weight_g, RESTORE_PERTURBED_WEIGHT_G);
     expectExactNumber(perturbStep, "Perturbed QA spool remaining weight", perturbed?.remaining_g, RESTORE_PERTURBED_WEIGHT_G);
 
-    await dependencies.importFullBackupJson(backup.content);
+    await dependencies.importFullBackupJson(backup.content, backup.review);
     const restored = await readAndValidatePersistedState(config, dependencies, "validate-restored-state");
     if (restored.loan.id !== loan.id) {
       scenarioFailure("validate-restored-state", "The original QA loan identity changed during restore");

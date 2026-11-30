@@ -149,6 +149,14 @@ late export must not download a file or publish validation in a new view,
 including after an A–B–A switch. The Host wire response remains compatible
 with earlier desktop clients.
 
+Desktop file import captures the destination library ID and target generation
+at selection. Native preflight identifies a merge or a full restore. Both
+import commands check the reviewed target before preparation and again under
+the authority lock before changing data or credentials. Restore and app reset
+advance the installation's target generation in the replacement transaction,
+including when a backup restores the same library ID. The packaged restore
+test checks that it advances once and survives restart.
+
 Both desktop restore commands prepare the portable backup against an isolated
 database with the current structural migrations. Preparation runs the same row
 replacement, legacy repairs, price-lock backfill and integrity checks as the

@@ -2,6 +2,9 @@ use rusqlite::Connection;
 
 use super::database_catalog_schema::ensure_catalog_seed_columns;
 use super::database_catalog_seed::apply_seed_catalog;
+use super::database_library_sync_settings::{
+    next_library_sync_target_generation, set_library_sync_target_generation,
+};
 use super::database_reset_models::CatalogResetStats;
 use super::database_result::InventoryResult;
 use super::database_schema::ensure_no_foreign_key_violations;
@@ -12,7 +15,9 @@ pub(crate) fn reset_app_state_data(conn: &Connection) -> InventoryResult<()> {
     conn.execute_batch("PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE;")?;
 
     let result: InventoryResult<()> = (|| {
+        let next_generation = next_library_sync_target_generation(conn)?;
         delete_all_rows(conn, &RESET_APP_STATE_TABLES)?;
+        set_library_sync_target_generation(conn, next_generation)?;
         ensure_no_foreign_key_violations(conn, "App-state reset")?;
         Ok(())
     })();

@@ -4259,7 +4259,17 @@ fn reset_app_state_clears_fk_graph_without_dropping_catalog_data() {
                     row.get(0)
                 })
                 .map_err(|error| error.to_string())?;
-            assert_eq!(count, 0, "{table} should be empty after app-state reset");
+            if table == "settings" {
+                assert_eq!(count, 1);
+                assert_eq!(
+                    db.get_setting("library_sync_target_generation")
+                        .unwrap()
+                        .as_deref(),
+                    Some("1")
+                );
+            } else {
+                assert_eq!(count, 0, "{table} should be empty after app-state reset");
+            }
         }
 
         let master_count: i64 = db

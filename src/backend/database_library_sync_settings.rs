@@ -246,22 +246,12 @@ pub(crate) fn save_library_sync_settings(
     let previous_library_id = trimmed_setting(conn, "library_sync_library_id")?;
     let previous_mode =
         normalize_library_sync_mode(get_setting(conn, "library_sync_mode")?.as_deref());
-    let previous_target_generation = library_sync_target_generation(conn)?;
     let target_changed = previous_mode != mode
         || previous_host_base_url != host_base_url
         || previous_library_id.as_deref() != Some(safe_library_id.as_str());
 
     if target_changed {
-        let next_generation = previous_target_generation.checked_add(1).ok_or_else(|| {
-            super::database_result::InventoryError::Db(
-                "Library sync target generation is exhausted.".to_string(),
-            )
-        })?;
-        set_setting(
-            conn,
-            "library_sync_target_generation",
-            &next_generation.to_string(),
-        )?;
+        set_library_sync_target_generation(conn, next_library_sync_target_generation(conn)?)?;
     }
 
     set_setting(conn, "library_sync_mode", &mode)?;
@@ -296,6 +286,27 @@ pub(crate) fn save_library_sync_settings(
     }
 
     get_library_sync_settings(conn)
+}
+
+pub(super) fn next_library_sync_target_generation(conn: &Connection) -> InventoryResult<u64> {
+    library_sync_target_generation(conn)?
+        .checked_add(1)
+        .ok_or_else(|| {
+            super::database_result::InventoryError::Db(
+                "Library sync target generation is exhausted.".into(),
+            )
+        })
+}
+
+pub(super) fn set_library_sync_target_generation(
+    conn: &Connection,
+    generation: u64,
+) -> InventoryResult<()> {
+    set_setting(
+        conn,
+        "library_sync_target_generation",
+        &generation.to_string(),
+    )
 }
 
 fn library_sync_target_generation(conn: &Connection) -> InventoryResult<u64> {

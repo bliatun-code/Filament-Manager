@@ -43,6 +43,12 @@ async function buildHarness() {
         if(config.validation==="reject") throw Error("Backup preflight failed");
         return new Promise(resolve=>pendingExports.push(resolve));
       }
+      if(command==="preview_data_import") {
+        if(config.validation==="defer") return new Promise(resolve=>pendingValidations.push(()=>resolve("RESTORE")));
+        if(payload.content.startsWith("CSV") || payload.content.startsWith("[") || payload.content.startsWith('{"spools"')) return "MERGE";
+        if(config.validation==="reject") throw Error("Invalid document");
+        return "RESTORE";
+      }
       if(command==="validate_full_backup_json") {
         if(config.validation==="defer") return new Promise(resolve=>pendingValidations.push(resolve));
         if(config.validation==="reject") throw Error("Not a valid full backup");
@@ -245,7 +251,7 @@ test("backup file import uses explicit app confirmation in a real browser", asyn
       assert.equal(await page.evaluate("document.activeElement?.textContent"),"Import backup/data file");
       await page.keyboard.press("Enter");
       await idle(page);
-      assert.deepEqual(await importCalls(page),[{command:"import_data_file",payload:{content:"immutable captured content"}}]);
+      assert.deepEqual(await importCalls(page),[{command:"import_data_file",payload:{content:"immutable captured content",review:{library_id:"library-a",target_generation:1},intent:"RESTORE"}}]);
       assert.equal((await inspect(page)).calls.recorded,1);
       assert.match((await inspect(page)).state.info,/Backup imported Rows: 2/);
     });
@@ -304,7 +310,7 @@ test("backup file import uses explicit app confirmation in a real browser", asyn
       assert.equal((await inspect(page)).calls.reads,1);
       await page.evaluate("qa.confirmTwice()");
       await idle(page);
-      assert.deepEqual(await importCalls(page),[{command:"import_data_file",payload:{content:"first immutable content"}}]);
+      assert.deepEqual(await importCalls(page),[{command:"import_data_file",payload:{content:"first immutable content",review:{library_id:"library-a",target_generation:1},intent:"RESTORE"}}]);
     });
 
     await scenario("CSV still follows the merge command without a destructive restore confirmation",async page=>{
@@ -312,7 +318,7 @@ test("backup file import uses explicit app confirmation in a real browser", asyn
       await selectFile(page,"CSV,synthetic,inventory");
       await idle(page);
       assert.equal(await dialog(page).count(),0);
-      assert.deepEqual(await importCalls(page),[{command:"import_data_file",payload:{content:"CSV,synthetic,inventory"}}]);
+      assert.deepEqual(await importCalls(page),[{command:"import_data_file",payload:{content:"CSV,synthetic,inventory",review:{library_id:"library-a",target_generation:1},intent:"MERGE"}}]);
       assert.equal((await inspect(page)).calls.recorded,0);
       assert.match((await inspect(page)).state.info,/Inventory imported Source: CSV/);
     });
@@ -344,7 +350,7 @@ test("backup file import uses explicit app confirmation in a real browser", asyn
         await page.evaluate("qa.update({validation:'reject'})");
         await selectFile(page,content);
         await idle(page);
-        assert.deepEqual(await importCalls(page),[{command:"import_data_file",payload:{content}}]);
+        assert.deepEqual(await importCalls(page),[{command:"import_data_file",payload:{content,review:{library_id:"library-a",target_generation:1},intent:"MERGE"}}]);
         assert.equal(await dialog(page).count(),0);
         assert.equal((await inspect(page)).calls.recorded,0);
         assert.match((await inspect(page)).state.info,/Inventory imported Source: JSON/);
@@ -394,7 +400,7 @@ test("backup file import uses explicit app confirmation in a real browser", asyn
       assert.equal((await inspect(page)).state.busy,true);
       await dialog(page).getByRole("button",{name:"Import backup/data file",exact:true}).click();
       await idle(page);
-      assert.deepEqual(await importCalls(page),[{command:"import_data_file",payload:{content:"new A content"}}]);
+      assert.deepEqual(await importCalls(page),[{command:"import_data_file",payload:{content:"new A content",review:{library_id:"library-a",target_generation:3},intent:"RESTORE"}}]);
     });
 
     for(const stage of ["read","validation"]) {
