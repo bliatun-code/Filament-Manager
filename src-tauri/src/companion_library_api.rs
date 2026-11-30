@@ -77,6 +77,7 @@ pub(super) async fn handle_health(
                     crate::companion_models::DASHBOARD_PURCHASE_CAPABILITY,
                     LOCATION_SPOOLS_CAPABILITY,
                     crate::companion_models::LOAN_WORKSPACE_COUNTS,
+                    crate::companion_models::LOAN_HISTORY_CSV,
                     PRINTER_SLOT_OPERATIONS_CAPABILITY,
                 ],
                 auth_mode: state.runtime.auth_mode().to_string(),
@@ -396,6 +397,34 @@ pub(super) async fn handle_library_printer_settings(
                 printers,
                 printer_models: Vec::new(),
                 bambu_live_integrations,
+            }))
+        })
+        .await
+}
+
+pub(super) async fn handle_library_loan_export(
+    State(state): State<CompanionApiState>,
+    headers: HeaderMap,
+    Query(query): Query<crate::companion_models::LoanExportQuery>,
+) -> Result<Json<crate::inventory_command_support::ExportPayload>, CompanionApiError> {
+    require_allowed_host(&headers, &state.runtime)?;
+    state
+        .run_blocking("library loan CSV", move |state| {
+            let db = FilamentDatabase::open(&state.db_path)?;
+            let content = db.with_read_transaction(|snapshot| {
+                let status = snapshot.get_library_sync_page_status()?;
+                if status.mode == "CLIENT" || status.library_id != query.library_id {
+                    return Err(
+                        crate::backend::database_result::InventoryError::InvalidOperation {
+                            code: "common.invalid_request",
+                            message: "The selected library changed.".into(),
+                        },
+                    );
+                }
+                snapshot.export_loans_csv_for_direction(true, Some(query.direction.as_str()))
+            })?;
+            Ok(Json(crate::inventory_command_support::ExportPayload {
+                content,
             }))
         })
         .await

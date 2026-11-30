@@ -2766,6 +2766,74 @@ async fn companion_api_trusted_lan_pairs_renews_and_revokes_browser_sessions() {
 }
 
 #[tokio::test]
+async fn loan_history_csv_exports_all_rows_and_checks_session_library_and_direction() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("loan-history-export.sqlite");
+    seed_db(&path).unwrap();
+    let db = FilamentDatabase::open(&path).unwrap();
+    let library = db.get_library_sync_page_status().unwrap().library_id;
+    let router = build_router(test_state(&path));
+    let session = pair_test_session(&router, &path).await.unwrap();
+    let request = |library: &str, direction: &str, authenticated: bool| {
+        let mut request = Request::builder()
+            .uri(format!(
+                "/api/v1/library/loans/export?library_id={library}&direction={direction}"
+            ))
+            .header("host", "127.0.0.1:4278");
+        if authenticated {
+            request = request.header(
+                "cookie",
+                format!("bfm_companion_session={}", session.session_cookie),
+            );
+        }
+        router.clone().oneshot(request.body(Body::empty()).unwrap())
+    };
+    assert_eq!(
+        request(&library, "ALL", false).await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert!(!request("other", "ALL", true)
+        .await
+        .unwrap()
+        .status()
+        .is_success());
+    assert!(!request(&library, "UNKNOWN", true)
+        .await
+        .unwrap()
+        .status()
+        .is_success());
+    for size in [0, 10_000] {
+        if size > 0 {
+            db.connection().execute_batch("WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i < 10000)
+                INSERT INTO spool_loans(id, spool_id, borrower_name, grams_out, loan_direction, loan_status, returned_at)
+                SELECT printf('loan-%05d', i), 'spool_1', 'Customer', 100,
+                       CASE WHEN i%2=0 THEN 'INBOUND' ELSE 'OUTBOUND' END, 'RETURNED', datetime('now') FROM seq").unwrap();
+        }
+        for (direction, count) in [("ALL", size), ("INBOUND", size / 2), ("OUTBOUND", size / 2)] {
+            let response = request(&library, direction, true).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let csv: crate::inventory_command_support::ExportPayload =
+                serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(csv.content.lines().count(), count + 1);
+            assert_eq!(
+                csv.content,
+                db.export_loans_csv_for_direction(true, Some(direction))
+                    .unwrap()
+            );
+        }
+    }
+    let mut settings = db.get_library_sync_settings().unwrap();
+    settings.mode = "CLIENT".into();
+    db.save_library_sync_settings(&settings).unwrap();
+    assert!(!request(&library, "ALL", true)
+        .await
+        .unwrap()
+        .status()
+        .is_success());
+}
+
+#[tokio::test]
 async fn companion_api_exports_full_backup_from_protected_route() {
     let db_path = temp_db_path("protected-full-backup");
     let result = async {

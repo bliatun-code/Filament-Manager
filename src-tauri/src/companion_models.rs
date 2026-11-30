@@ -280,6 +280,32 @@ pub(crate) const WISHLIST_RECEIPT_IDEMPOTENCY_CAPABILITY: &str = "wishlist-recei
 pub(crate) const EXISTING_SPOOL_RFID_CAPABILITY: &str = "existing-spool-ams-rfid-v1";
 pub(crate) const AMS_REGISTRATION_CAPABILITY: &str = "catalog-ams-registration-v1";
 pub(crate) const CATALOG_SPOOL_BATCH_CAPABILITY: &str = "catalog-spool-batch-v1";
+pub(crate) const LOAN_HISTORY_CSV: &str = "loan-history-csv-v1";
+
+#[derive(Deserialize)]
+pub(crate) struct LoanExportQuery {
+    pub(crate) library_id: String,
+    pub(crate) direction: LoanExportDirection,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub(crate) enum LoanExportDirection {
+    All,
+    Inbound,
+    Outbound,
+}
+
+impl LoanExportDirection {
+    pub(crate) fn as_str(&self) -> &'static str {
+        match self {
+            Self::All => "ALL",
+            Self::Inbound => "INBOUND",
+            Self::Outbound => "OUTBOUND",
+        }
+    }
+}
+
 pub(crate) const LOAN_WORKSPACE_COUNTS: &str = "loan-workspace-counts-v1";
 pub(crate) const STOCK_PURCHASE_COUNT_CAPABILITY: &str = "stock-purchase-count-v1";
 pub(crate) const PURCHASE_QUEUE_CAPABILITY: &str = "purchase-queue-page-v1";

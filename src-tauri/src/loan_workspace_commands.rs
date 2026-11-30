@@ -13,6 +13,51 @@ use crate::library_sync_target_guard::{LibraryReadTarget, LibrarySyncTargetGuard
 use crate::state::AppState;
 
 #[tauri::command]
+pub(crate) async fn export_host_loans_csv(
+    state: tauri::State<'_, AppState>,
+    target: LibraryReadTarget,
+    direction: crate::companion_models::LoanExportDirection,
+) -> Result<Option<String>, String> {
+    let state = state.inner().clone();
+    run_library_sync_blocking(move || host_loan_csv(&state, target, direction)).await
+}
+
+pub(crate) fn host_loan_csv(
+    state: &AppState,
+    target: LibraryReadTarget,
+    direction: crate::companion_models::LoanExportDirection,
+) -> Result<Option<String>, String> {
+    let url = target
+        .base_url
+        .as_deref()
+        .ok_or_else(|| crate::app_error::coded_command_error("common.invalid_request"))?;
+    target.with_database(state, |_| Ok(()))?;
+    let input = library_sync_host_input(url, Some(&target.expected_library_id));
+    let (_, health, peer) = prepare_library_sync_host_write_for_generation(
+        state,
+        &input,
+        Some(target.target_generation),
+    )?;
+    if !health
+        .capabilities
+        .iter()
+        .any(|c| c == crate::companion_models::LOAN_HISTORY_CSV)
+    {
+        return target.with_database(state, |_| Ok(None));
+    }
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("library_id", peer.library_id())
+        .append_pair("direction", direction.as_str())
+        .finish();
+    let csv: crate::inventory_command_support::ExportPayload = host_get(
+        state,
+        &format!("/api/v1/library/loans/export?{query}"),
+        &peer,
+    )?;
+    Ok(Some(csv.content))
+}
+
+#[tauri::command]
 pub(crate) async fn get_loan_workspace_counts(
     state: tauri::State<'_, AppState>,
     target: LibraryReadTarget,

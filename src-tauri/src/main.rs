@@ -366,6 +366,7 @@ fn main() {
             spool_picker_commands::get_location_spool_page,
             spool_picker_commands::get_cached_location_spool_page,
             loan_workspace_commands::get_loan_workspace_counts,
+            loan_workspace_commands::export_host_loans_csv,
             trusted_lan_status_commands::get_trusted_lan_companion_status,
             trusted_lan_interface_commands::list_trusted_lan_interfaces,
             trusted_lan_config_commands::update_trusted_lan_companion_config,

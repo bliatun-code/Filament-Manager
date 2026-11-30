@@ -143,6 +143,10 @@ export async function returnLibrarySyncHostLoan(
   });
 }
 
+export function exportHostLoansCsv(target: LibraryReadTarget, direction: "ALL" | "INBOUND" | "OUTBOUND") {
+  return invoke<string | null>("export_host_loans_csv", { target, direction });
+}
+
 export async function exportLoansCsv(review: LocalLibraryReview, includeReturned = true, direction?: string | null) {
   return invoke<{ content: string }>("export_loans_csv", {
     review,
