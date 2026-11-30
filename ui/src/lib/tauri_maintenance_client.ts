@@ -100,8 +100,8 @@ export async function checkForAppUpdate() {
   return invoke<AppUpdateCheckResult>("check_for_app_update");
 }
 
-export async function resetAppData() {
-  return invoke<void>("reset_app_data");
+export async function resetAppData(review: LocalLibraryReview) {
+  return invoke<void>("reset_app_data", { review });
 }
 
 export async function exportFullBackupJson() {
@@ -124,14 +124,14 @@ export async function fetchLibrarySyncFullBackupJson(
   });
 }
 
-export type LocalImportReview = { library_id: string; target_generation: number };
+export type LocalLibraryReview = { library_id: string; target_generation: number };
 export type ImportIntent = "MERGE" | "RESTORE";
 
 export function previewDataImport(content: string) {
   return invoke<ImportIntent>("preview_data_import", { content });
 }
 
-export async function importFullBackupJson(content: string, review: LocalImportReview) {
+export async function importFullBackupJson(content: string, review: LocalLibraryReview) {
   return invoke<void>("import_full_backup_json", { content, review });
 }
 

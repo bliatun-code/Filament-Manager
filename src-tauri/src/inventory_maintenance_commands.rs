@@ -1,4 +1,6 @@
-use crate::active_library_gateway::with_authoritative_local_library;
+use crate::active_library_gateway::{
+    require_reviewed_local_library_under_gate, with_reviewed_inventory, LocalLibraryReview,
+};
 use crate::app_error::{internal_command_error, inventory_error_to_command_string};
 use crate::backend::database_result::InventoryResult;
 use crate::backend::filament_database::{CatalogResetStats, FilamentDatabase};
@@ -7,7 +9,6 @@ use crate::library_sync_host_client::library_sync_device_token_key;
 use crate::library_sync_runtime_auth::{LibrarySyncRuntimeAuth, LibrarySyncRuntimeSession};
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::state::AppState;
-use crate::with_inventory;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -57,7 +58,7 @@ impl StoredCredentialScopes {
         bambu_printer_ids.extend(db.list_printers()?.into_iter().map(|printer| printer.id));
         let bambu_printer_ids = bambu_printer_ids.into_iter().collect();
         let library_host_base_url = db
-            .get_library_sync_settings()?
+            .get_library_sync_page_status()?
             .host_base_url
             .map(|host| host.trim().trim_end_matches('/').to_string())
             .filter(|host| !host.is_empty());
@@ -477,12 +478,26 @@ fn sync_parent_directory(_parent: &Path) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub(crate) fn reset_app_data(state: tauri::State<'_, AppState>) -> Result<(), String> {
-    reset_app_data_inner(&state)
+pub(crate) fn reset_app_data(
+    state: tauri::State<'_, AppState>,
+    review: LocalLibraryReview,
+) -> Result<(), String> {
+    reset_reviewed_app_data(&state, &review)
 }
 
+fn reset_reviewed_app_data(state: &AppState, review: &LocalLibraryReview) -> Result<(), String> {
+    let _credential_mutation = lock_secure_credential_mutation()?;
+    require_reviewed_local_library_under_gate(state, &review.library_id, review.target_generation)?;
+    reset_app_data_under_gate(state)
+}
+
+#[cfg(test)]
 pub(crate) fn reset_app_data_inner(state: &AppState) -> Result<(), String> {
     let _credential_mutation = lock_secure_credential_mutation()?;
+    reset_app_data_under_gate(state)
+}
+
+fn reset_app_data_under_gate(state: &AppState) -> Result<(), String> {
     let db = FilamentDatabase::open_exclusive_maintenance(&state.db_path)
         .map_err(|error| internal_command_error("Open database for app-data reset", error))?;
     let scopes =
@@ -571,10 +586,14 @@ fn reset_app_data_with_under_gate<Output>(
 #[tauri::command]
 pub(crate) fn reset_catalog_data(
     state: tauri::State<'_, AppState>,
+    review: LocalLibraryReview,
 ) -> Result<CatalogResetStats, String> {
-    with_authoritative_local_library(&state, || {
-        with_inventory(&state, |engine| engine.reset_catalogs())
-    })
+    with_reviewed_inventory(
+        &state,
+        &review.library_id,
+        review.target_generation,
+        |engine| engine.reset_catalogs(),
+    )
 }
 
 #[cfg(test)]
@@ -692,6 +711,33 @@ mod tests {
             .replace(library_host, "session", "csrf")
             .expect("store runtime auth");
         (bambu_keys, library_key, scopes)
+    }
+
+    #[test]
+    fn reviewed_reset_checks_library_role_and_generation_before_touching_credentials() {
+        let state = test_state();
+        let (_, token, _) = seed_reset_credentials(&state);
+        let db = FilamentDatabase::open(&state.db_path).unwrap();
+        let mut settings = db.get_library_sync_settings().unwrap();
+        let client = db.get_library_sync_page_status().unwrap();
+        let review = super::LocalLibraryReview {
+            library_id: client.library_id,
+            target_generation: client.target_generation,
+        };
+        assert!(super::reset_reviewed_app_data(&state, &review).is_err());
+        settings.mode = "HOST".into();
+        let host = db.save_library_sync_settings(&settings).unwrap();
+        assert!(super::reset_reviewed_app_data(&state, &review).is_err());
+        assert!(state.credentials.get(&token).unwrap().is_some());
+        db.connection().execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('library_sync_cached_spools_json', X'FF')", []).unwrap();
+        assert!(db.get_library_sync_settings().is_err());
+        drop(db);
+        let review = super::LocalLibraryReview {
+            library_id: host.library_id,
+            target_generation: host.target_generation,
+        };
+        super::reset_reviewed_app_data(&state, &review).unwrap();
+        assert!(super::reset_reviewed_app_data(&state, &review).is_err());
     }
 
     #[test]

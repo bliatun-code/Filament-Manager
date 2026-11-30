@@ -143,6 +143,7 @@ export function useSettingsMaintenanceSection({
     recordFullBackupExport,
   } = useSettingsFullBackupActivity();
 
+  const scopeKey = JSON.stringify([tauri, settingsClientReadOnly, settingsClientHostBaseUrl, settingsClientLibraryId, settingsClientTargetGeneration]);
   const {
     backupImportInputRef,
     backupValidateInputRef,
@@ -152,11 +153,16 @@ export function useSettingsMaintenanceSection({
     handleOpenDataImport,
     setConfirmResetAction,
   } = useSettingsBackupFileControls({
+    scopeKey,
     busy,
     tauri,
   });
 
   const { handleResetAppData, handleResetCatalogs } = useSettingsMaintenanceActions({
+    scopeKey,
+    settingsClientLibraryId,
+    settingsClientTargetGeneration,
+    t,
     busy,
     clearConfirmResetAction,
     confirmResetAction,

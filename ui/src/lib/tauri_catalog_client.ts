@@ -1,3 +1,4 @@
+import type { LocalLibraryReview } from "./tauri_maintenance_client";
 import { hasTauriRuntime, invoke } from "./tauri_invoke";
 import { createAppError } from "./error_text";
 
@@ -265,6 +266,6 @@ export async function fetchLibrarySyncCatalogMasters(
   });
 }
 
-export async function resetCatalogData() {
-  return invoke<CatalogResetStats>("reset_catalog_data");
+export async function resetCatalogData(review: LocalLibraryReview) {
+  return invoke<CatalogResetStats>("reset_catalog_data", { review });
 }

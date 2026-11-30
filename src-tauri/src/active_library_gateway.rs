@@ -1,6 +1,6 @@
 use crate::app_error::coded_command_error;
 use crate::backend::filament_database::FilamentDatabase;
-use crate::backend::filament_database::LibrarySyncSettingsRow;
+use crate::backend::filament_database::LibrarySyncPageStatusRow;
 use crate::backend::inventory_engine::UpdateSpoolDetailsInput;
 use crate::library_sync_command_support::normalize_library_sync_base_url;
 use crate::library_sync_spool_write_commands::update_active_library_host_spool_details_blocking;
@@ -19,7 +19,7 @@ pub(crate) fn require_authoritative_local_library_path_under_gate(
 ) -> Result<(), String> {
     let db = FilamentDatabase::open(db_path).map_err(|error| error.to_string())?;
     let settings = db
-        .get_library_sync_settings()
+        .get_library_sync_page_status()
         .map_err(|error| error.to_string())?;
     require_authoritative_local_mode(&settings.mode)
 }
@@ -108,7 +108,7 @@ pub(crate) enum ReviewedLibraryAuthority {
 }
 
 fn require_reviewed_authority(
-    settings: &LibrarySyncSettingsRow,
+    settings: &LibrarySyncPageStatusRow,
     expected: &ReviewedLibraryAuthority,
 ) -> Result<(), String> {
     let matches = match expected {
@@ -156,7 +156,7 @@ impl<'state> ActiveLibraryGateway<'state> {
         expected_authority: Option<ReviewedLibraryAuthority>,
     ) -> Result<(), String> {
         let authority_gate = lock_secure_credential_mutation()?;
-        let settings = with_inventory(self.state, |engine| engine.get_library_sync_settings())?;
+        let settings = crate::with_db(self.state, FilamentDatabase::get_library_sync_page_status)?;
         if let Some(expected) = &expected_authority {
             require_reviewed_authority(&settings, expected)?;
         }
@@ -191,8 +191,8 @@ struct ActiveLibraryConfiguration {
     client_auth_paired: bool,
 }
 
-impl From<LibrarySyncSettingsRow> for ActiveLibraryConfiguration {
-    fn from(settings: LibrarySyncSettingsRow) -> Self {
+impl From<LibrarySyncPageStatusRow> for ActiveLibraryConfiguration {
+    fn from(settings: LibrarySyncPageStatusRow) -> Self {
         Self {
             mode: settings.mode,
             host_base_url: settings.host_base_url,
@@ -419,7 +419,7 @@ mod tests {
     fn reviewed_authority_matches_role_library_url_and_generation() {
         let db = FilamentDatabase::open(":memory:").unwrap();
         db.apply_schema().unwrap();
-        let mut settings = db.get_library_sync_settings().unwrap();
+        let mut settings = db.get_library_sync_page_status().unwrap();
         let local = super::ReviewedLibraryAuthority::Local;
         super::require_reviewed_authority(&settings, &local).unwrap();
         settings.mode = "CLIENT".into();

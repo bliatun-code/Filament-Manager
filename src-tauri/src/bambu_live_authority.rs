@@ -23,7 +23,7 @@ pub(crate) fn capture_bambu_live_poll_batch(
     let _authority_gate = lock_secure_credential_mutation()?;
     let db = FilamentDatabase::open(db_path).map_err(|error| error.to_string())?;
     let settings = db
-        .get_library_sync_settings()
+        .get_library_sync_page_status()
         .map_err(|error| error.to_string())?;
     if !bambu_live_mode_is_authoritative(&settings.mode) {
         return Ok(None);
@@ -59,7 +59,7 @@ pub(crate) fn with_current_bambu_live_authority<T>(
     let _authority_gate = lock_secure_credential_mutation()?;
     let db = FilamentDatabase::open(db_path).map_err(|error| error.to_string())?;
     let settings = db
-        .get_library_sync_settings()
+        .get_library_sync_page_status()
         .map_err(|error| error.to_string())?;
     if !bambu_live_mode_is_authoritative(&settings.mode)
         || settings.library_id.trim() != authority.library_id

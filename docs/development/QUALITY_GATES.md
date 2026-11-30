@@ -157,6 +157,12 @@ advance the installation's target generation in the replacement transaction,
 including when a backup restores the same library ID. The packaged restore
 test checks that it advances once and survives restart.
 
+Catalog repair and app reset require confirmation in the same local library
+generation. The native commands check that generation and the Host or
+standalone role under the mutation lock. A delayed result cannot update a
+replacement view. Role checks, printer polls and catalog job identity checks
+use compact status so an unreadable offline spool cache does not block them.
+
 Both desktop restore commands prepare the portable backup against an isolated
 database with the current structural migrations. Preparation runs the same row
 replacement, legacy repairs, price-lock backfill and integrity checks as the
