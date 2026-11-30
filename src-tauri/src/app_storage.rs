@@ -5,6 +5,7 @@ use crate::backend::database_tables::FULL_BACKUP_TABLES;
 use crate::backend::filament_database::FilamentDatabase;
 use crate::backend::inventory_engine::InventoryEngine;
 use crate::backend::statistics::StatisticsEngine;
+use crate::credential_store::CredentialStore;
 use crate::sqlite_recovery::{
     online_backup, sanitize_legacy_database_credentials, RecoveryReason, RecoverySnapshot,
     SqliteWorkingCopy,
@@ -94,6 +95,21 @@ where
     let stats = StatisticsEngine::open(&state.db_path)
         .map_err(|error| app_error::internal_command_error("Open statistics database", error))?;
     func(stats).map_err(|error| app_error::internal_command_error("Statistics query", error))
+}
+
+pub(crate) fn open_system_credentials(db_path: &Path) -> std::io::Result<CredentialStore> {
+    let profile_id = FilamentDatabase::open(db_path)
+        .and_then(|db| db.get_or_create_credential_store_profile_id())
+        .map_err(|error| {
+            std::io::Error::other(format!(
+                "Credential profile identity could not be loaded: {error}"
+            ))
+        })?;
+    CredentialStore::system(&profile_id).map_err(|error| {
+        std::io::Error::other(format!(
+            "Secure credential storage could not be initialized: {error}"
+        ))
+    })
 }
 
 pub(crate) fn ensure_db(app: &tauri::App) -> Result<PathBuf, String> {

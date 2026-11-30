@@ -261,19 +261,7 @@ fn main() {
                     None,
                 );
             })?;
-            let credential_profile_id = backend::filament_database::FilamentDatabase::open(&db_path)
-                .and_then(|db| db.get_or_create_credential_store_profile_id())
-                .map_err(|error| {
-                    std::io::Error::other(format!(
-                        "Credential profile identity could not be loaded: {error}"
-                    ))
-                })?;
-            let credentials =
-                credential_store::CredentialStore::system(&credential_profile_id).map_err(|error| {
-                std::io::Error::other(format!(
-                    "Secure credential storage could not be initialized: {error}"
-                ))
-            })?;
+            let credentials = app_storage::open_system_credentials(&db_path)?;
             let library_sync_auth = library_sync_runtime_auth::LibrarySyncRuntimeAuth::new();
             let pending_credential_cleanup_completed =
                 inventory_maintenance_commands::retry_pending_credential_cleanup(
