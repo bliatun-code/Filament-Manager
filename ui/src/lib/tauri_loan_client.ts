@@ -1,3 +1,4 @@
+import type { LocalLibraryReview } from "./tauri_maintenance_client";
 import type { LibraryReadTarget } from "./tauri_library_sync_client";
 import type { SpoolStatus } from "./shared_contracts.generated";
 import { invoke } from "./tauri_invoke";
@@ -142,8 +143,9 @@ export async function returnLibrarySyncHostLoan(
   });
 }
 
-export async function exportLoansCsv(includeReturned = true, direction?: string | null) {
+export async function exportLoansCsv(review: LocalLibraryReview, includeReturned = true, direction?: string | null) {
   return invoke<{ content: string }>("export_loans_csv", {
+    review,
     includeReturned,
     direction: direction ?? null,
   });

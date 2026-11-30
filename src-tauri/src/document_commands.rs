@@ -7,6 +7,7 @@ use crate::app_error::{
 use crate::backend::database_backup_import::PreparedFullBackup;
 use crate::backend::database_import::{prepare_data_import, PreparedDataImport};
 use crate::backend::filament_database::{BackupValidationStats, FilamentDatabase, ImportDataStats};
+use crate::inventory_command_support::ExportPayload;
 use crate::inventory_maintenance_commands::{
     clear_pending_credential_cleanup, persist_pending_credential_cleanup,
     retry_pending_credential_cleanup_under_gate, StoredCredentialScopes,
@@ -26,33 +27,64 @@ use std::io::Write;
 use std::path::Path;
 use tauri::Manager;
 
-#[derive(Serialize)]
-pub(crate) struct ExportPayload {
-    content: String,
+pub(crate) async fn export_local_rows(
+    state: AppState,
+    review: LocalLibraryReview,
+    export: impl FnOnce(&FilamentDatabase) -> crate::backend::database_result::InventoryResult<String>
+        + Send
+        + 'static,
+) -> Result<ExportPayload, String> {
+    crate::library_sync_blocking_executor::run_library_sync_blocking(move || {
+        with_reviewed_local_export(&state, &review, || {
+            with_document_db(&state, export).map(|content| ExportPayload { content })
+        })
+    })
+    .await
+}
+
+fn with_reviewed_local_export<T>(
+    state: &AppState,
+    review: &LocalLibraryReview,
+    export: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let check = || {
+        let _gate = lock_secure_credential_mutation()?;
+        require_reviewed_local_library_under_gate(
+            state,
+            &review.library_id,
+            review.target_generation,
+        )
+    };
+    check()?;
+    let result = export()?;
+    check()?;
+    Ok(result)
 }
 
 #[tauri::command]
-pub(crate) fn export_inventory_csv(
+pub(crate) async fn export_inventory_csv(
     state: tauri::State<'_, AppState>,
+    review: LocalLibraryReview,
 ) -> Result<ExportPayload, String> {
-    let content = with_document_db(&state, |db| db.export_spools_csv())?;
-    Ok(ExportPayload { content })
+    export_local_rows(
+        state.inner().clone(),
+        review,
+        FilamentDatabase::export_spools_csv,
+    )
+    .await
 }
 
 #[tauri::command]
-pub(crate) fn export_inventory_json(
+pub(crate) async fn export_inventory_json(
     state: tauri::State<'_, AppState>,
+    review: LocalLibraryReview,
 ) -> Result<ExportPayload, String> {
-    let content = with_document_db(&state, |db| db.export_spools_json())?;
-    Ok(ExportPayload { content })
-}
-
-#[tauri::command]
-pub(crate) fn export_full_backup_json(
-    state: tauri::State<'_, AppState>,
-) -> Result<ExportPayload, String> {
-    let content = with_document_db(&state, |db| db.export_full_backup_json())?;
-    Ok(ExportPayload { content })
+    export_local_rows(
+        state.inner().clone(),
+        review,
+        FilamentDatabase::export_spools_json,
+    )
+    .await
 }
 
 #[derive(Serialize)]
@@ -101,19 +133,16 @@ pub(crate) fn export_validated_backup_blocking(
         save_library_sync_success(state, &guard, "Host full backup exported.", None)?;
         Ok(result)
     } else {
-        let check = || {
-            let _gate = lock_secure_credential_mutation()?;
-            crate::active_library_gateway::require_reviewed_local_library_under_gate(
-                state,
-                &target.expected_library_id,
-                target.target_generation,
-            )
+        let review = LocalLibraryReview {
+            library_id: target.expected_library_id,
+            target_generation: target.target_generation,
         };
-        check()?;
-        let content = with_document_db(state, |db| db.export_full_backup_json())?;
-        let result = validate_export(content)?;
-        check()?;
-        Ok(result)
+        with_reviewed_local_export(state, &review, || {
+            validate_export(with_document_db(
+                state,
+                FilamentDatabase::export_full_backup_json,
+            )?)
+        })
     }
 }
 
@@ -1170,6 +1199,48 @@ mod tests {
             current_review(&state).target_generation,
             replacement.target_generation
         );
+        remove_test_database_and_snapshots(&state);
+    }
+
+    #[test]
+    fn local_export_rechecks_the_review_after_reading_and_rejects_a_client_shadow() {
+        let state = credential_test_state("export-library-review");
+        let review = current_review(&state);
+        let db = FilamentDatabase::open(&state.db_path).unwrap();
+        let original = db.get_library_sync_settings().unwrap();
+        let mut client = original.clone();
+        client.mode = "CLIENT".into();
+        let result = super::with_reviewed_local_export(&state, &review, || {
+            let rows = db.export_spools_json().unwrap();
+            let _gate = super::lock_secure_credential_mutation()?;
+            db.save_library_sync_settings(&client).unwrap();
+            db.save_library_sync_settings(&original).unwrap();
+            Ok(rows)
+        });
+        assert!(result.unwrap_err().contains("common.invalid_request"));
+        assert!(
+            super::with_reviewed_local_export(&state, &review, || -> Result<(), String> {
+                panic!("stale review reached the export")
+            })
+            .is_err()
+        );
+        let current = current_review(&state);
+        let csv = super::with_reviewed_local_export(&state, &current, || {
+            db.export_loans_csv_for_direction(true, Some("ALL"))
+                .map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert!(csv.starts_with("loan_id,"));
+        db.save_library_sync_settings(&client).unwrap();
+        let client_review = current_review(&state);
+        assert!(super::with_reviewed_local_export(
+            &state,
+            &client_review,
+            || -> Result<(), String> { panic!("Client read its local shadow") }
+        )
+        .unwrap_err()
+        .contains("common.forbidden"));
+        drop(db);
         remove_test_database_and_snapshots(&state);
     }
 

@@ -77,14 +77,14 @@ pub(crate) fn return_inbound_spool_loan(
 }
 
 #[tauri::command]
-pub(crate) fn export_loans_csv(
+pub(crate) async fn export_loans_csv(
     state: tauri::State<'_, AppState>,
+    review: crate::active_library_gateway::LocalLibraryReview,
     include_returned: Option<bool>,
     direction: Option<String>,
 ) -> Result<ExportPayload, String> {
-    let content = with_inventory(&state, |engine| {
-        engine
-            .export_loans_csv_for_direction(include_returned.unwrap_or(true), direction.as_deref())
-    })?;
-    Ok(ExportPayload { content })
+    crate::document_commands::export_local_rows(state.inner().clone(), review, move |db| {
+        db.export_loans_csv_for_direction(include_returned.unwrap_or(true), direction.as_deref())
+    })
+    .await
 }

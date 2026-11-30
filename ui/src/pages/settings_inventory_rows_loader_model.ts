@@ -37,7 +37,11 @@ export async function loadSettingsInventoryRowsForExport(
 
 export async function settingsInventoryExportContent(format: SettingsInventoryExportFormat, options: SpoolDataSourceOptions) {
   if (resolveSettingsInventoryExportSource(options.clientReadOnly) === "localCommand") {
-    const payload = format === "csv" ? await exportInventoryCsv() : await exportInventoryJson();
+    if (!options.clientLibraryId || options.clientTargetGeneration == null) {
+      throw new Error("Library details are missing for inventory export.");
+    }
+    const review = { library_id: options.clientLibraryId, target_generation: options.clientTargetGeneration };
+    const payload = format === "csv" ? await exportInventoryCsv(review) : await exportInventoryJson(review);
     return payload.content;
   }
   const rows = await loadSettingsInventoryRowsForExport(options);

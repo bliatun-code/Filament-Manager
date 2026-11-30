@@ -232,7 +232,7 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
   });
 
   async function handleExportCsv() {
-    if (!tauri || busy) {
+    if (!tauri || busy || !librarySyncReady || !clientLibraryId || clientTargetGeneration == null) {
       return;
     }
     setBusy(true);
@@ -243,10 +243,19 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
         ? buildLoansCsv(loanHistory?.rows ?? [], directionFilter)
         : (
             await exportLoansCsv(
-              true,
-              directionFilter === "ALL" ? "ALL" : directionFilter,
+              { library_id: clientLibraryId, target_generation: clientTargetGeneration },
+              true, directionFilter,
             )
           ).content;
+      if (clientReadOnly) {
+        const current = await loadLibrarySyncPageState();
+        if (!current.clientReadOnly || current.clientLibraryId !== clientLibraryId ||
+            current.clientTargetGeneration !== clientTargetGeneration || current.clientHostBaseUrl !== clientHostBaseUrl) {
+          if (mounted.current) setError(t("loans.error.export", "Failed to export loans CSV."));
+          return;
+        }
+      }
+      if (!mounted.current) return;
       downloadTextFile(
         content,
         `bambu-loans-${Date.now()}.csv`,
@@ -254,10 +263,11 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
       );
       setInfo(t("loans.csvExported", "Loan CSV exported."));
     } catch (exportError) {
+      if (!mounted.current) return;
       console.error(exportError);
       setError(t("loans.error.export", "Failed to export loans CSV."));
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
 
@@ -445,7 +455,7 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
             </PageHeaderButton>
             <PageHeaderButton
               onClick={() => void handleExportCsv()}
-              disabled={!tauri || busy || (clientReadOnly && !loanHistory?.rows.length)}
+              disabled={!tauri || busy || !librarySyncReady || !clientLibraryId || clientTargetGeneration == null || (clientReadOnly && !loanHistory?.rows.length)}
             >
               {t("loans.exportCsv", "Export loans CSV")}
             </PageHeaderButton>

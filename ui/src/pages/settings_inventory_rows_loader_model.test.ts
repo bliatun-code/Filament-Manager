@@ -70,13 +70,15 @@ test("local export failures stay visible and a Client without a target cannot us
 test("standalone CSV and JSON exports use their native format and propagate database errors", async () => {
   const previousWindow = globalThis.window;
   const calls: string[] = [];
-  globalThis.window = { __TAURI__: { invoke: async (command: string) => {
+  globalThis.window = { __TAURI__: { invoke: async (command: string, args: unknown) => {
+    assert.deepEqual(args, { review: { library_id: "local", target_generation: 0 } });
     calls.push(command);
     if (command === "export_inventory_csv") return { content: "CSV contents" };
     throw new Error("database unavailable");
   } } } as unknown as Window & typeof globalThis;
   try {
-    const local = { clientReadOnly: false };
+    await assert.rejects(settingsInventoryExportContent("csv", { clientReadOnly: false }), /details are missing/);
+    const local = { clientReadOnly: false, clientLibraryId: "local", clientTargetGeneration: 0 };
     assert.equal(await settingsInventoryExportContent("csv", local), "CSV contents");
     await assert.rejects(settingsInventoryExportContent("json", local), /database unavailable/);
     assert.deepEqual(calls, ["export_inventory_csv", "export_inventory_json"]);

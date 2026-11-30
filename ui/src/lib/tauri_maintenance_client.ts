@@ -104,10 +104,6 @@ export async function resetAppData(review: LocalLibraryReview) {
   return invoke<void>("reset_app_data", { review });
 }
 
-export async function exportFullBackupJson() {
-  return invoke<{ content: string }>("export_full_backup_json");
-}
-
 export function exportValidatedBackup(target: LibraryReadTarget) {
   return invoke<{ content: string; validation: BackupValidationStats }>("export_validated_backup", { target });
 }

@@ -554,12 +554,12 @@ export async function inventoryOverview() {
   return invoke<InventoryOverview>("inventory_overview");
 }
 
-export async function exportInventoryCsv() {
-  return invoke<{ content: string }>("export_inventory_csv");
+export async function exportInventoryCsv(review: LocalLibraryReview) {
+  return invoke<{ content: string }>("export_inventory_csv", { review });
 }
 
-export async function exportInventoryJson() {
-  return invoke<{ content: string }>("export_inventory_json");
+export async function exportInventoryJson(review: LocalLibraryReview) {
+  return invoke<{ content: string }>("export_inventory_json", { review });
 }
 
 export async function importDataFile(content: string, review: LocalLibraryReview, intent: ImportIntent) {
