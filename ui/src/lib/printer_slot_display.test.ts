@@ -204,6 +204,28 @@ test("derivePrinterSlotDisplayState keeps registered RFID rolls away from manual
   assert.equal(state.showManualLabel, false);
 });
 
+test("an unloaded AMS tray shows the saved tag even if its last RFID match is recent", () => {
+  const state = derivePrinterSlotDisplayState({
+    slot: slot({ slot_index: 2, spool_id: "outgoing", spool_rfid_tag: "SAVED-TAG", live_is_active: true }),
+    liveConfig: liveConfig(1, 0),
+    liveTray: tray({
+      tray_index: 1,
+      loaded: false,
+      tray_uuid: "SAVED-TAG",
+      matched_inventory_mode: "exact_rfid",
+      matched_inventory_spool_id: "outgoing",
+    }),
+    selectedTargetSpool: null,
+    clientReadOnly: false,
+    clientPrinterSource: "LIVE",
+    locale: "en",
+    t,
+    findSpoolById: () => null,
+  });
+  assert.equal(state.liveIdentityLabel, "RFID registered");
+  assert.equal(state.liveSlotInUse, false);
+});
+
 test("derivePrinterSlotDisplayState ignores stale active tray signals without RFID identity", () => {
   const staleConfig = liveConfig(2, 0);
   staleConfig.observed_state.last_seen_at = "2000-01-01T00:00:00Z";

@@ -193,6 +193,7 @@ export function stockMetricsFromRows(spoolRows: NormalizedSpoolWithMasterRow[], 
       currentWeightGrams: row.spool.current_weight_g,
       initialWeightGrams: row.spool.initial_weight_g,
     });
+    if (remainingGrams === null) continue;
     const stock = { status: row.spool.normalized_status, remainingGrams };
     if (isSpoolLowStock(stock, threshold.thresholdGrams)) {
       lowestRemaining = Math.min(lowestRemaining ?? remainingGrams, remainingGrams);

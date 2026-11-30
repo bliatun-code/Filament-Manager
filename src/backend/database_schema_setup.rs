@@ -82,6 +82,12 @@ const STRUCTURAL_MIGRATIONS: &[StructuralMigration] = &[
         sql: include_str!("../database/migrations/010_printer_trust_versions.sql"),
         to_version: 9,
     },
+    StructuralMigration {
+        from_version: 9,
+        name: "011_bambu_live_slot_feeders.sql",
+        sql: include_str!("../database/migrations/011_bambu_live_slot_feeders.sql"),
+        to_version: 10,
+    },
 ];
 
 pub(crate) fn apply_schema_migrations(conn: &Connection, schema_sql: &str) -> InventoryResult<()> {
@@ -210,7 +216,7 @@ mod tests {
         let last = STRUCTURAL_MIGRATIONS.last().expect("last migration");
         assert_eq!(first.name, "003_library_domain_revisions.sql");
         assert_eq!(first.from_version, BASELINE_SCHEMA_VERSION);
-        assert_eq!(last.name, "010_printer_trust_versions.sql");
+        assert_eq!(last.name, "011_bambu_live_slot_feeders.sql");
         assert_eq!(last.to_version, CURRENT_SCHEMA_VERSION);
     }
 
@@ -687,13 +693,27 @@ mod tests {
                 "INSERT INTO filament_master_list (id, material, filament_name, color_name, default_weight, vendor)
                  VALUES ('preserved-job-master', 'PLA', 'Migration fixture', 'Blue', 1000, 'Manual');
                  INSERT INTO filament_spools (id, master_id, status, remaining_g)
-                 VALUES ('preserved-job-spool', 'preserved-job-master', 'IN_STOCK', 731);
-                 INSERT INTO printers (id, model, name) VALUES ('preserved-printer', 'P1S', 'Workshop');",
+                 VALUES ('preserved-job-spool', 'preserved-job-master', 'ASSIGNED', 731);
+                 INSERT INTO printers (id, model, name) VALUES ('preserved-printer', 'P1S', 'Workshop');
+                 INSERT INTO ams_units (id, printer_id) VALUES ('ams', 'preserved-printer');
+                 INSERT INTO ams_slots (id, ams_id, slot_index, spool_id)
+                 VALUES ('slot', 'ams', 2, 'preserved-job-spool');",
             ).expect("seed historical data");
             apply_schema_migrations(&conn, CURRENT_SCHEMA_SQL).expect("upgrade job storage");
             assert!(table_has_column(&conn, "catalog_refresh_jobs", "result_json").unwrap());
             assert!(table_has_column(&conn, "catalog_spool_batches", "receipt_json").unwrap());
             assert!(table_has_column(&conn, "wishlist_receipt_requests", "receipt_json").unwrap());
+            assert!(table_has_column(&conn, "bambu_live_slot_feeders", "held_at").unwrap());
+            assert_eq!(
+                conn.query_row(
+                    "SELECT s.spool_id, (SELECT COUNT(*) FROM bambu_live_slot_feeders)
+                 FROM ams_slots s WHERE s.id = 'slot'",
+                    [],
+                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
+                )
+                .unwrap(),
+                ("preserved-job-spool".to_owned(), 0)
+            );
             assert_eq!(
                 database_schema_version(&conn).unwrap(),
                 CURRENT_SCHEMA_VERSION

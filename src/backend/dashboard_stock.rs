@@ -84,7 +84,7 @@ impl FilamentDatabase {
     pub fn dashboard_stock(&self, policy: &LowStockPolicy) -> InventoryResult<DashboardStock> {
         let mut statement = self.connection().prepare(
             "SELECT s.id, s.status, s.ownership_type, s.location_id,
-                    COALESCE(s.remaining_g, s.current_weight_g, s.initial_weight_g, 0),
+                    COALESCE(s.remaining_g, s.current_weight_g, NULLIF(s.initial_weight_g, 0)),
                     m.id, m.material, m.vendor, m.filament_name, m.color_name, m.hex_color, l.name
              FROM filament_spools s JOIN filament_master_list m ON m.id = s.master_id
              LEFT JOIN inventory_locations l ON l.id = s.location_id WHERE s.deleted_at IS NULL",
@@ -113,15 +113,17 @@ impl FilamentDatabase {
             metrics.on_hand_owned += i64::from(!borrowed);
             metrics.on_hand_borrowed_in += i64::from(borrowed);
             metrics.on_hand_in_use += i64::from(status == "ASSIGNED");
-            let remaining_g: i64 = row.get(4)?;
             let material: String = row.get(6)?;
             let threshold = policy.threshold_for_material(&material);
             metrics.thresholds.insert(threshold);
+            let Some(remaining_g) = row.get::<_, Option<i64>>(4)? else {
+                continue;
+            };
             if remaining_g > threshold {
                 metrics.healthy_spools += 1;
                 continue;
             }
-            if remaining_g <= 0 {
+            if remaining_g < 0 {
                 continue;
             }
             metrics.owned_low_stock += i64::from(!borrowed);
@@ -238,7 +240,9 @@ mod tests {
         assert_eq!(stock.metrics.active_spools, 9997);
         assert_eq!(stock.metrics.on_hand_borrowed_in, 9996);
         assert_eq!(stock.metrics.healthy_spools, 1);
-        assert_eq!(stock.groups[0].spool_count, 9994);
+        assert_eq!(stock.groups[0].spool_count, 9995);
+        assert_eq!(stock.preview[0].spool_id, "roll-00005");
+        assert_eq!(stock.preview[0].remaining_g, 0);
 
         for mode in [None, Some("HOST"), Some("STANDALONE")] {
             if let Some(mode) = mode {

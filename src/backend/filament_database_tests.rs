@@ -5090,6 +5090,7 @@ fn import_full_backup_ignores_unknown_legacy_columns() {
         assert_eq!(
             validation.missing_tables,
             [
+                "bambu_live_slot_feeders",
                 "printer_live_events",
                 "printer_live_usage_sessions",
                 "printer_live_usage_session_spools",

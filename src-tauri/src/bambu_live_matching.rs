@@ -97,10 +97,9 @@ fn apply_tray_match_status_after_exact(
     let has_live_unknown_rfid = tray.loaded && live_tray_identity_text(tray).is_some();
     if !tray.loaded {
         tray.match_status = Some("unknown_from_printer".to_string());
-        tray.match_note = Some(
-            "Showing last known good RFID/AMS identity until a stronger update arrives."
-                .to_string(),
-        );
+        tray.match_note = live_tray_identity_text(tray).map(|_| {
+            "Showing last known good RFID/AMS identity until a stronger update arrives.".to_string()
+        });
         return;
     }
 

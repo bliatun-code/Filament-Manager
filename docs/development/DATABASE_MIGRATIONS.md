@@ -24,8 +24,9 @@ migration.
   (schema 2 to 3), `005` (schema 3 to 4), `006` (schema 4 to 5), `007`
   (schema 5 to 6, durable local catalog refresh jobs), `008`
   (schema 6 to 7, durable catalog spool batch receipts), `009`
-  (schema 7 to 8, durable wishlist receipt requests), and `010` (schema 8 to 9,
-  per-printer trust versions).
+  (schema 7 to 8, durable wishlist receipt requests), `010` (schema 8 to 9,
+  per-printer trust versions), and `011` (schema 9 to 10, last observed AMS
+  feeder and retained runout assignments).
 - `src/database/migrations/manifest.json` records every numbered SQL file, its
   role and SHA-256. Entries through `publishedThroughSequence` are checked
   against the pinned release tag and commit as well as the working tree.
@@ -39,17 +40,17 @@ structural source lock.
 
 ## Append the next migration
 
-Assume the manifest ends at sequence `010` and schema version 9:
+Assume the manifest ends at sequence `011` and schema version 10:
 
-1. Add `src/database/migrations/011_short_description.sql`. Use the next
+1. Add `src/database/migrations/012_short_description.sql`. Use the next
    sequence exactly once. Do not add `BEGIN`, `COMMIT`, or `PRAGMA user_version`;
    the Rust runner owns the transaction and version update.
-2. Append one `StructuralMigration` row with `from_version: 9` and
-   `to_version: 10`. Never insert or reorder rows in the existing sequence.
+2. Append one `StructuralMigration` row with `from_version: 10` and
+   `to_version: 11`. Never insert or reorder rows in the existing sequence.
 3. Do not edit `src/database/schema.sql` or add new structural DDL to the legacy
    normalization helpers. A clean database reaches the current structure by
    applying the frozen baseline and the same migration sequence as an upgrade.
-4. Append the matching manifest entry, set `currentSchemaVersion` to 10, and
+4. Append the matching manifest entry, set `currentSchemaVersion` to 11, and
    record the lowercase SHA-256 of the exact SQL bytes. Leave
    `publishedThroughSequence` and `publishedReference` unchanged while the
    migration is unreleased.

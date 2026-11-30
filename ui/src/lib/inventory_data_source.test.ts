@@ -6,6 +6,7 @@ import {
   loadInventorySpools,
   mapSpoolRowToInventorySpool,
 } from "./inventory_data_source";
+import { isInventorySpoolLowStockCandidate } from "./inventory_list_model";
 import { normalizeSpoolWithMasterRow } from "./spool_row_normalization";
 import type { SpoolWithMasterRow } from "./tauri_client";
 
@@ -113,6 +114,18 @@ test("mapSpoolRowToInventorySpool falls back to master weight and then 1000g", (
   const legacy = mapSpoolRowToInventorySpool(spoolRow("legacy-host-spool"));
   assert.equal(legacy.lowStockThresholdGrams, 200);
   assert.equal(legacy.lowStockThresholdLegacyFallback, true);
+});
+
+test("low-stock filtering uses the recorded status and weight before display fallbacks", () => {
+  const rows = [
+    spoolRow("runout", { current_weight_g: 0 }),
+    spoolRow("refill", { status: "ASSIGNED", remaining_g: 930 }),
+    spoolRow("unknown", {}, { default_weight: 100 }),
+    spoolRow("archived", { status: "ARCHIVED", remaining_g: 0 }),
+    spoolRow("confirmed-empty", { status: "EMPTY", remaining_g: 0 }),
+  ];
+  const lowStock = rows.map(mapSpoolRowToInventorySpool).filter(isInventorySpoolLowStockCandidate);
+  assert.deepEqual(lowStock.map((row) => row.id), ["runout"]);
 });
 
 test("loadInventorySpools uses the confirmed cache-write timestamp without reading the cached rows", async () => {

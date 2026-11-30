@@ -1238,7 +1238,7 @@ test("Bambu live tray labels keep stable ids and optional RFID text", () => {
   );
 });
 
-test("Bambu live captured tray snapshot prefers exact index before legacy fallback", () => {
+test("Bambu live captured tray snapshot never substitutes a neighbouring MQTT tray", () => {
   const exactSnapshot = createDiagnosticTraySnapshot({ trayIndex: 1, trayUuid: "EXACT" });
   const fallbackSnapshot = createDiagnosticTraySnapshot({ trayIndex: 0, trayUuid: "FALLBACK" });
   const captureTrayByKey = new Map([
@@ -1259,7 +1259,7 @@ test("Bambu live captured tray snapshot prefers exact index before legacy fallba
       captureTrayByKey: new Map([[diagnosticTraySnapshotKey(null, 0), fallbackSnapshot]]),
       tray: createObservedTray({ tray_index: 1 }),
     }),
-    fallbackSnapshot,
+    null,
   );
 
   assert.equal(
@@ -1271,7 +1271,7 @@ test("Bambu live captured tray snapshot prefers exact index before legacy fallba
   );
 });
 
-test("Bambu live captured tray snapshot prefers exact AMS coordinates over same tray legacy data", () => {
+test("Bambu live captured tray snapshot limits legacy coordinates to the first AMS", () => {
   const legacySnapshot = createDiagnosticTraySnapshot({
     amsIndex: null,
     trayIndex: 0,
@@ -1308,8 +1308,70 @@ test("Bambu live captured tray snapshot prefers exact AMS coordinates over same 
       ]),
       tray: createObservedTray({ ams_index: 1, tray_index: 0 }),
     }),
+    null,
+  );
+  assert.equal(
+    resolveSettingsBambuLiveCapturedTraySnapshot({
+      captureTrayByKey: new Map([[diagnosticTraySnapshotKey(null, 0), legacySnapshot]]),
+      tray: createObservedTray({ ams_index: 0, tray_index: 0 }),
+    }),
     legacySnapshot,
   );
+});
+
+test("a cleared tray cannot regain an inventory match from its previous capture or cached material", () => {
+  const [card] = buildSettingsBambuLiveDiagnosticTrayCards({
+    amsReadInProgress: false,
+    captureTrayByKey: new Map([[diagnosticTraySnapshotKey(0, 1), createDiagnosticTraySnapshot({
+      amsIndex: 0, trayIndex: 1, trayUuid: "ABC123", remainingGrams: 100,
+    })]]),
+    displayTrays: [createObservedTray({
+      ams_index: 0,
+      tray_index: 1,
+      loaded: false,
+      remaining_percent: null,
+      match_status: "unknown_from_printer",
+      match_note: "Showing last known good RFID/AMS identity until a stronger update arrives.",
+    })],
+    spoolRows: [createSpoolRow(), createSpoolRow({
+      spool: { id: "other-roll", rfid_tag: null }, master: { vendor: "eSUN" },
+    })],
+    t,
+  });
+  assert.equal(card.statusText, "Empty / unknown");
+  assert.equal(card.observedRfidLabel, null);
+  assert.equal(card.matchKind, "none");
+  assert.equal(card.matchNote, null);
+  assert.equal(card.amsWeightLabel, null);
+});
+
+test("a newly loaded tray cannot take its RFID or weight from a capture of the previous roll", () => {
+  const captured = createDiagnosticTraySnapshot({ trayUuid: "ABC123", remainingGrams: 10 });
+  const reloaded = createObservedTray({ remaining_percent: null });
+  for (const [capturedTraySnapshot, tray] of [
+    [{ ...captured, trayPresentInAms: false }, reloaded],
+    [captured, { ...reloaded, last_empty_seen_at: "2026-05-15T10:01:00Z" }],
+  ] as const) {
+    const card = buildSettingsBambuLiveDiagnosticTrayCard({
+      amsReadInProgress: false, capturedTraySnapshot, spoolRows: [createSpoolRow()], t, tray,
+    });
+    assert.equal(card.observedRfidLabel, null);
+    assert.equal(card.amsWeightLabel, null);
+    assert.equal(card.matchKind, "none");
+  }
+});
+
+test("a new tray read can confirm the capture by tag UID when the printer omits the UUID", () => {
+  const card = buildSettingsBambuLiveDiagnosticTrayCard({
+    amsReadInProgress: false,
+    capturedTraySnapshot: createDiagnosticTraySnapshot({ trayUuid: "DISTINCT-UUID", tagUid: "abc123", remainingGrams: 930 }),
+    spoolRows: [createSpoolRow()],
+    t,
+    tray: createObservedTray({ observed_rfid_tag: "ABC123", remaining_percent: null, last_empty_seen_at: "2026-05-15T10:01:00Z" }),
+  });
+  assert.equal(card.observedRfidLabel, "Observed RFID/AMS identity: ABC123");
+  assert.equal(card.matchKind, "rfid_exact");
+  assert.match(card.amsWeightLabel ?? "", /930 g/);
 });
 
 test("Bambu live diagnostic tray card composes RFID match and metadata candidates", () => {

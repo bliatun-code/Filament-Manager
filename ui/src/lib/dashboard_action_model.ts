@@ -244,6 +244,7 @@ function* lowStockRolls(spoolRows: NormalizedSpoolWithMasterRow[]): Iterable<Das
       status: row.spool.normalized_status,
     });
     if (
+      remainingG === null ||
       !isSpoolLowStock(
         { remainingGrams: remainingG, status: row.spool.normalized_status },
         thresholdG,

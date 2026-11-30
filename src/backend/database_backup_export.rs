@@ -54,7 +54,12 @@ impl Serialize for BackupRows<'_> {
 
         let mut statement = self
             .conn
-            .prepare(&format!("SELECT * FROM {}", self.table))
+            .prepare(&match self.table {
+                "bambu_live_slot_feeders" => {
+                    "SELECT * FROM bambu_live_slot_feeders WHERE held_at IS NOT NULL".to_owned()
+                }
+                table => format!("SELECT * FROM {table}"),
+            })
             .map_err(S::Error::custom)?;
         let mut columns: Vec<(usize, String)> = statement
             .column_names()
@@ -131,9 +136,12 @@ mod tests {
         ));
         let reader = Connection::open(&path).unwrap();
         reader.pragma_update(None, "journal_mode", "WAL").unwrap();
-        reader
-            .execute_batch(include_str!("../database/schema.sql"))
-            .unwrap();
+        crate::backend::database_schema_setup::migrate_structural_schema(
+            &reader,
+            include_str!("../database/schema.sql"),
+            0,
+        )
+        .unwrap();
         reader
             .execute_batch(
                 "INSERT INTO alerts (id,type,payload_json) VALUES ('alert','test','{}');
@@ -176,8 +184,12 @@ mod tests {
     #[test]
     fn failed_export_releases_the_read_transaction_and_can_retry() {
         let db = Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("../database/schema.sql"))
-            .unwrap();
+        crate::backend::database_schema_setup::migrate_structural_schema(
+            &db,
+            include_str!("../database/schema.sql"),
+            0,
+        )
+        .unwrap();
         db.execute_batch("ALTER TABLE settings RENAME TO unavailable_settings")
             .unwrap();
         assert!(export_full_backup_content(&db).is_err());
