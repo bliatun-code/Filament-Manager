@@ -1,14 +1,37 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 #[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use zeroize::Zeroize;
 
 #[derive(Clone)]
 pub(crate) struct LibrarySyncRuntimeAuth {
     session: Arc<Mutex<Option<LibrarySyncRuntimeSession>>>,
+    requests: Arc<Mutex<Arc<LibrarySyncAuthRequests>>>,
     recent_renewal_failure: Arc<Mutex<Option<LibrarySyncRenewalFailure>>>,
+}
+
+/// Network operations for one pairing lifetime. Clearing or replacing credentials
+/// installs a fresh set so a slow former Host cannot hold up the new target.
+#[derive(Default)]
+pub(crate) struct LibrarySyncAuthRequests {
+    renewal: Mutex<()>,
+    pairing: Mutex<()>,
+}
+
+impl LibrarySyncAuthRequests {
+    pub(crate) fn serialize_renewal(&self) -> Result<MutexGuard<'_, ()>, String> {
+        self.renewal
+            .lock()
+            .map_err(|_| "Desktop client renewal is unavailable.".into())
+    }
+
+    pub(crate) fn begin_pairing(&self) -> Result<MutexGuard<'_, ()>, String> {
+        self.pairing
+            .try_lock()
+            .map_err(|_| "A desktop pairing request is already in progress.".into())
+    }
 }
 
 const LIBRARY_SYNC_RENEWAL_FAILURE_TTL: Duration = Duration::from_secs(1);
@@ -54,8 +77,34 @@ impl LibrarySyncRuntimeAuth {
     pub(crate) fn new() -> Self {
         Self {
             session: Arc::new(Mutex::new(None)),
+            requests: Arc::default(),
             recent_renewal_failure: Arc::new(Mutex::new(None)),
         }
+    }
+
+    pub(crate) fn requests(&self) -> Arc<LibrarySyncAuthRequests> {
+        self.requests
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) fn require_current_requests(
+        &self,
+        requests: &Arc<LibrarySyncAuthRequests>,
+    ) -> Result<(), String> {
+        if Arc::ptr_eq(&self.requests(), requests) {
+            Ok(())
+        } else {
+            Err("Desktop client pairing changed during authentication.".into())
+        }
+    }
+
+    pub(crate) fn invalidate_requests(&self) {
+        *self
+            .requests
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::default();
     }
 
     pub(crate) fn current(&self) -> Result<Option<LibrarySyncRuntimeSession>, String> {
@@ -93,6 +142,7 @@ impl LibrarySyncRuntimeAuth {
     }
 
     pub(crate) fn restore(&self, mut session: LibrarySyncRuntimeSession) -> Result<(), String> {
+        self.invalidate_requests();
         self.replace_inner(
             std::mem::take(&mut session.host_base_url),
             std::mem::take(&mut session.session_id),
@@ -146,6 +196,11 @@ impl LibrarySyncRuntimeAuth {
     }
 
     pub(crate) fn clear(&self) -> Result<(), String> {
+        self.invalidate_requests();
+        self.discard_session()
+    }
+
+    pub(crate) fn discard_session(&self) -> Result<(), String> {
         let mut session = self
             .session
             .lock()

@@ -3,7 +3,8 @@ use std::sync::{Mutex, MutexGuard};
 /// Serializes application workflows that coordinate SQLite state with
 /// machine-local credentials or volatile authenticated sessions.
 ///
-/// Keep the lock order uniform everywhere:
+/// Pairing and renewal take their per-pairing request locks first and release
+/// this shared gate for Host network I/O. Keep the local lock order uniform:
 /// secure credential mutation gate -> database maintenance/connection ->
 /// credential store -> runtime authentication.
 static SECURE_CREDENTIAL_MUTATION_GATE: Mutex<()> = Mutex::new(());
