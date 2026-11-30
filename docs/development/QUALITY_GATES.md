@@ -35,6 +35,14 @@ same pull request:
 3. updated executable tests and documentation; and
 4. approval from the named performance gate owner.
 
+## Desktop label exports
+
+Native document tests exercise concurrent saves with identical names, cleanup
+after interrupted writes, PDF end markers, PNG chunk integrity and 300 DPI metadata. PNG labels
+and PDF sheets are staged in Downloads and published without replacing an
+existing file. The saved-label registry tests cover opening the exact exported
+file and rejecting changed, missing or relocated files.
+
 ## Host/Client resilience authority
 
 Desktop Settings binds role changes, pairing, credential clearing, and the
