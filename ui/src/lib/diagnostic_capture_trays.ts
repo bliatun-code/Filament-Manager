@@ -172,6 +172,9 @@ export function extractDiagnosticTraySnapshots(
     const remainingGrams =
       explicitRemainingGrams ??
       deriveAmsRemainingGrams(remainingPercent, trayWeightG);
+    const tagUid = trimDiagnosticFieldValue(fieldFor("tag_uid"));
+    const trayUuid = trimDiagnosticFieldValue(fieldFor("tray_uuid"));
+    const hasIdentity = [trayUuid, tagUid].some(value => value && !/^0+$/.test(value));
     const trayExistBits = trimDiagnosticFieldValue(bitFieldFor("tray_exist_bits"));
     const trayReadDoneBits = trimDiagnosticFieldValue(bitFieldFor("tray_read_done_bits"));
     const trayIsBambuBits = trimDiagnosticFieldValue(bitFieldFor("tray_is_bbl_bits"));
@@ -198,11 +201,10 @@ export function extractDiagnosticTraySnapshots(
     return {
       amsIndex,
       trayIndex,
-      loaded: Boolean(
+      loaded: trayPresentInAms ?? Boolean(
         (filamentType && filamentType.trim()) ||
           (filamentName && filamentName.trim()) ||
-          trayPresentInAms === true ||
-          (fieldFor("tray_uuid")?.valueText && !/^0+$/.test(fieldFor("tray_uuid")?.valueText ?? "")),
+          hasIdentity,
       ),
       filamentType,
       filamentName,
@@ -216,8 +218,8 @@ export function extractDiagnosticTraySnapshots(
       trayExistBits,
       trayReadDoneBits,
       trayIsBambuBits,
-      tagUid: fieldFor("tag_uid")?.valueText ?? null,
-      trayUuid: fieldFor("tray_uuid")?.valueText ?? null,
+      tagUid,
+      trayUuid,
       trayInfoIdx: fieldFor("tray_info_idx")?.valueText ?? null,
       trayIdName: fieldFor("tray_id_name")?.valueText ?? null,
       nozzleTempMinC: saneNozzleSettingTemp(
@@ -265,13 +267,21 @@ export function buildDiagnosticDisplayTrays(
     return observedTrays;
   }
   return extractDiagnosticTraySnapshots(fields).map((tray) => {
+    const bitEvidenceNote = formatDiagnosticTrayBitEvidence(tray);
+    if (tray.trayPresentInAms === false) {
+      return {
+        ams_index: tray.amsIndex,
+        tray_index: tray.trayIndex,
+        loaded: false,
+        match_note: bitEvidenceNote,
+      };
+    }
     const identityNote = [tray.tagUid, tray.trayUuid].filter(Boolean).join(" · ");
     const presetNote = formatBambuSettingsProfileSignal(tray.trayInfoIdx, tray.trayIdName);
     const nozzleRangeNote = formatDiagnosticNozzleRange(
       tray.nozzleTempMinC,
       tray.nozzleTempMaxC,
     );
-    const bitEvidenceNote = formatDiagnosticTrayBitEvidence(tray);
     const amsEstimateNote = formatAmsWeightEstimate({
       locale,
       remainingGrams: tray.remainingGrams,

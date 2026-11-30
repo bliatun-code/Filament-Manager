@@ -83,7 +83,7 @@ const FILTERED_STOCK: &str = "
           AND (?8 IS NULL OR m.material=?8) AND (?9 IS NULL OR m.vendor=?9)
           AND (?10 IS NULL OR ?10=s.location_id OR ?10=s.home_location_id)
           AND (NOT ?11 OR (stock_status(s.status) IN ('IN_STOCK','ASSIGNED') AND
-               stock_is_low(m.material,coalesce(s.remaining_g,CASE WHEN s.initial_weight_g>0 THEN s.initial_weight_g WHEN m.default_weight>0 THEN m.default_weight ELSE 1000 END))))
+               stock_is_low(m.material,coalesce(s.remaining_g,s.current_weight_g,nullif(s.initial_weight_g,0)))))
     )";
 
 const STOCK_CARD_GROUPS: &str = ", numbered AS (
@@ -171,9 +171,9 @@ impl FilamentDatabase {
         })?;
         let thresholds = policy.clone();
         conn.create_scalar_function("stock_is_low", 2, flags, move |ctx| {
-            let grams: f64 = ctx.get(1)?;
-            Ok(grams > 0.0
-                && grams <= thresholds.threshold_for_material(&ctx.get::<String>(0)?) as f64)
+            let grams: Option<f64> = ctx.get(1)?;
+            let threshold = thresholds.threshold_for_material(&ctx.get::<String>(0)?) as f64;
+            Ok(grams.is_some_and(|grams| (0.0..=threshold).contains(&grams)))
         })?;
         let mut page = StockCardPage {
             options,
@@ -388,6 +388,59 @@ mod tests {
                 .id,
             "empty"
         );
+    }
+
+    #[test]
+    fn low_stock_includes_recorded_zero_across_dashboard_and_inventory_pages() {
+        let db = FilamentDatabase::open(":memory:").unwrap();
+        db.apply_schema().unwrap();
+        db.connection().execute_batch(
+            "INSERT INTO filament_master_list(id,vendor,material,filament_name,color_name,default_weight)
+             VALUES ('sample','Sample','PLA','PLA','White',100);
+             INSERT INTO filament_spools(id,master_id,status,ownership_type,remaining_g,current_weight_g,initial_weight_g)
+             VALUES ('a','sample','ASSIGNED','OWNED',0,1000,1000),
+                    ('b','sample','IN_STOCK','BORROWED_IN',NULL,0,1000),
+                    ('empty','sample','EMPTY','OWNED',0,0,1000),
+                    ('negative','sample','IN_STOCK','OWNED',-1,0,1000),
+                    ('unknown','sample','IN_STOCK','OWNED',NULL,NULL,0),
+                    ('backup','sample','ASSIGNED','OWNED',930,930,1000);"
+        ).unwrap();
+        let snapshot = db.local_dashboard_snapshot().unwrap();
+        assert_eq!(snapshot.overview.low_stock, 2);
+        assert_eq!(snapshot.stock.metrics.owned_low_stock, 1);
+        assert_eq!(snapshot.stock.metrics.borrowed_in_low_stock, 1);
+        assert_eq!(snapshot.stock.groups[0].spool_count, 2);
+        let preview: Vec<_> = snapshot
+            .stock
+            .preview
+            .iter()
+            .map(|r| (r.spool_id.as_str(), r.remaining_g))
+            .collect();
+        assert_eq!(preview, [("a", 0), ("b", 0)]);
+
+        for list_rows in [false, true] {
+            let page = db
+                .stock_card_page(&StockCardQuery {
+                    filters: Some(StockCardFilters {
+                        low_stock: true,
+                        list_rows,
+                        ..Default::default()
+                    }),
+                    offset: 0,
+                    search: String::new(),
+                    locale: None,
+                    member_of: None,
+                })
+                .unwrap();
+            let mut ids: Vec<_> = page
+                .cards
+                .iter()
+                .flat_map(|card| card.rows.iter().map(|r| r.spool.id.as_str()))
+                .collect();
+            ids.sort();
+            assert_eq!(page.visible, 2);
+            assert_eq!(ids, ["a", "b"]);
+        }
     }
 
     #[test]

@@ -16,7 +16,7 @@ export function buildDashboardLowStockPreview(
       currentWeightGrams: row.spool.current_weight_g,
       initialWeightGrams: row.spool.initial_weight_g,
     });
-    if (!isSpoolLowStock(
+    if (remainingG === null || !isSpoolLowStock(
       { status: row.spool.normalized_status, remainingGrams: remainingG },
       resolveSpoolLowStockThreshold(row).thresholdGrams,
     )) return [];

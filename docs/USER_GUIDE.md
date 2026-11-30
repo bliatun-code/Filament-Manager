@@ -38,6 +38,14 @@ Select the roll count beside a location to see which rolls are there or have it 
 
 Assign, replace or remove spools in each printer slot. Link an observed roll to an inventory candidate, or add it from the catalog. Weigh outgoing rolls without registered Bambu RFID.
 
+After an automatic refill, the AMS may still estimate that the spent roll has filament left, for example 10 g. When Bambu Live receives the printer’s automatic refill message for a known feeding slot, the roll stays assigned with its last recorded weight. If that message is missing, the app can also recognize the handover when the slot runs out and an RFID-identified roll of the same catalog variant takes over within three minutes of the slot emptying in the same print. The assignment survives a restart.
+
+![Printer slots after an AMS refill. Slot 2 retains the registered roll at 0 g and shows the live reading as empty or unknown. Slot 3 shows the replacement roll at 930 g with live RFID.](images/ams-refill-slots.png)
+
+If a slot reports no identity or filament details while the last AMS presence mask still shows filament there, the app keeps the assignment and shows the live reading as empty or unknown. An assigned roll at 0 g also stays in its slot when the AMS confirms it is empty, even if the handover went unobserved.
+
+The roll appears under low stock when its weight meets your threshold. Once you remove it, you can clear the slot under **Printers** or choose **Mark as used up (empty)** in Inventory. If the AMS reads a different RFID there first, a registered roll takes the slot. An unregistered RFID releases the old assignment.
+
 ## Statistics
 
 ![Statistics](images/v0.35.0/statistics.png)

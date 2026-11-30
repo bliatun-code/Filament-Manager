@@ -9,14 +9,58 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import AxeBuilder from "@axe-core/playwright";
 
-// The complete 21-locale screenshot/axe matrix needs headroom on shared CI runners.
-// Individual interactions still fail within the eight-second page timeout below.
-test("balanced printers show all slots, rank manual candidates and require measured unload before writes", {timeout:600_000}, async testContext => {
+async function buildPrintersPreview() {
  const built=await build({root:fileURLToPath(new URL("../../",import.meta.url)),configFile:false,logLevel:"error",define:{"process.env.NODE_ENV":JSON.stringify("production")},plugins:[tailwindcss(),react()],build:{write:false,minify:false,cssCodeSplit:false,lib:{entry:fileURLToPath(new URL("../../test-fixtures/printers_balanced_workspace_entry.tsx",import.meta.url)),formats:["iife"],name:"PrintersPreview"}}});
  const output=(Array.isArray(built)?built:[built]).flatMap(r=>r.output);
  const script=output.find(o=>o.type==="chunk"&&o.isEntry);assert.ok(script?.type==="chunk");
  const css=output.filter(o=>o.type==="asset"&&o.fileName.endsWith(".css")).map(o=>o.source).join("\n");
  const out=resolve("release-artifacts/visual-qa/printers-balanced");await mkdir(out,{recursive:true});
+ return { script, css, out };
+}
+
+test("AMS runout keeps the recorded roll and distinguishes the live refill on desktop and mobile", async () => {
+ const {script, css, out} = await buildPrintersPreview();
+ const browser = await chromium.launch();
+ try {
+  for (const width of [1440, 390]) {
+   const page = await browser.newPage({viewport: {width, height: 1050}});
+   try {
+    await page.route("http://printers-preview.local/**", route => route.fulfill({
+     contentType: "text/html", body: '<html lang="en"><head><title>AMS runout</title></head><body><div id="root"></div></body></html>',
+    }));
+    await page.goto("http://printers-preview.local/");
+    await page.addStyleTag({content: css});
+    await page.addScriptTag({content: script.code});
+    await page.evaluate(() => (window as unknown as {PrintersPreview: {
+     mountPrintersWorkspace: (locale: string, theme: string, mode: string, client: boolean) => Promise<void>;
+    }}).PrintersPreview.mountPrintersWorkspace("en", "dark", "runout", false));
+
+    const printer = page.getByRole("table").filter({hasText: "#aa0002"});
+    const usedUp = printer.locator("tbody").filter({has: page.getByRole("rowheader", {name: /Slot 2$/})});
+    const refill = printer.locator("tbody").filter({has: page.getByRole("rowheader", {name: /Slot 3$/})});
+    await usedUp.waitFor();
+    assert.match(await usedUp.locator(".printer-reference-cell").innerText(), /#aa0002\s+RFID registered\s+AMS · Empty \/ unknown/);
+    assert.match(await refill.locator(".printer-reference-cell").innerText(), /#aa0003\s+Live RFID/);
+    assert.equal(await usedUp.locator(".printer-weight-cell").innerText(), "0 g");
+    assert.equal(await refill.locator(".printer-weight-cell").innerText(), "930 g");
+    assert.match(await usedUp.locator(".printer-filament-title").innerText(), /PLA Tough\+.*White/);
+    assert.equal(await usedUp.locator(".printer-filament-title").innerText(), await refill.locator(".printer-filament-title").innerText());
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await page.locator(".printer-balanced-card").first().screenshot({path: resolve(out, `ams-runout-${width}.png`)});
+
+    await usedUp.locator("summary").click();
+    await usedUp.getByRole("button", {name: "Remove current roll from this slot"}).click();
+    await page.getByRole("dialog").waitFor();
+    assert.deepEqual(await page.evaluate(() => (window as unknown as {printerWrites: unknown[]}).printerWrites), []);
+   } finally { await page.close(); }
+  }
+ } finally { await browser.close(); }
+});
+
+// The complete 21-locale screenshot/axe matrix needs headroom on shared CI runners.
+// Individual interactions still fail within the eight-second page timeout below.
+test("balanced printers show all slots, rank manual candidates and require measured unload before writes", {timeout:600_000}, async testContext => {
+ const {script, css, out} = await buildPrintersPreview();
  const browser=await chromium.launch();
  try {
   for(const locale of ["nb","en","de","cs-CZ","da-DK","es","fi-FI","fr","hu-HU","it-IT","ja-JP","ko-KR","nl-NL","pl-PL","pt-BR","ru-RU","sv-SE","tr-TR","uk-UA","zh-CN","zh-TW"]) for(const width of [1440,390]) for(const theme of ["dark","light"]) {

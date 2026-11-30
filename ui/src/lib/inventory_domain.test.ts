@@ -74,7 +74,12 @@ test("inventory domain centralizes low-stock boundaries and weight precedence", 
     initialWeightGrams: 1000,
   });
 
-  assert.equal(isSpoolLowStock(stock(0)), false);
+  assert.equal(isSpoolLowStock(stock(0)), true);
+  assert.equal(isSpoolLowStock({ ...stock(0), status: "ASSIGNED" }), true);
+  assert.equal(isSpoolLowStock({ ...stock(0), status: "EMPTY" }), false);
+  assert.equal(isSpoolLowStock(stock(-1)), false);
+  assert.equal(isSpoolLowStock({ status: "IN_STOCK" }), false);
+  assert.equal(isSpoolLowStock({ status: "IN_STOCK", initialWeightGrams: 0 }), false);
   assert.equal(isSpoolLowStock(stock(1)), true);
   assert.equal(isSpoolLowStock(stock(199)), true);
   assert.equal(isSpoolLowStock(stock(200)), true);
@@ -95,7 +100,7 @@ test("inventory domain centralizes low-stock boundaries and weight precedence", 
     }),
     175,
   );
-  assert.equal(resolveSpoolStockGrams({ remainingGrams: Number.NaN }), 0);
+  assert.equal(resolveSpoolStockGrams({ remainingGrams: Number.NaN }), null);
 });
 
 test("inventory domain normalizers preserve loan direction and status semantics", () => {

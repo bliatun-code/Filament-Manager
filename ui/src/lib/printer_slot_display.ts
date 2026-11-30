@@ -109,6 +109,7 @@ export function derivePrinterSlotDisplayState(options: {
   const liveActiveSignalFresh = !isOlderThanMinutes(lastLiveActiveAt, 10);
   const liveSlotInUse =
     liveSignalEnabled &&
+    (isExtSlot || effectiveLiveTray?.loaded !== false) &&
     ((activeTrayMatchesSlot && activePrintContext && liveActiveSignalFresh) ||
       (slot.live_is_active === true && liveIdentityFresh));
   const savedRfidTag = slot.spool_rfid_tag?.trim() ?? "";
@@ -136,9 +137,12 @@ export function derivePrinterSlotDisplayState(options: {
   const liveInventoryMatch = inventoryDecision.strictInventoryMatch;
   const duplicateRfidRolls = liveInventoryMatch.kind === "rfid_exact" && liveInventoryMatch.candidates.length > 1
     ? liveInventoryMatch.candidates : [];
+  const liveExactMatch =
+    liveSignalEnabled && liveIdentityFresh && effectiveLiveTray?.loaded &&
+    effectiveLiveTray.matched_inventory_mode === "exact_rfid" &&
+    effectiveLiveTray.matched_inventory_spool_id === slot.spool_id;
   const liveIdentityLabel =
-    duplicateRfidRolls.length ? null : liveIdentityFresh && effectiveLiveTray?.matched_inventory_mode === "exact_rfid" &&
-      effectiveLiveTray.matched_inventory_spool_id === slot.spool_id
+    duplicateRfidRolls.length ? null : liveExactMatch
       ? t("printers.liveRfid", "Live RFID")
       : savedRfidTag
         ? t("inventory.rfidRegistered", "RFID registered")

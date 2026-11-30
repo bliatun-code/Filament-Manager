@@ -130,6 +130,20 @@ mod tests {
         let legacy = PreparedFullBackup::from_json(&truncated.to_string()).unwrap();
         assert_eq!(legacy.stats().missing_tables, ["printer_live_events"]);
 
+        let mut prior = empty_backup();
+        prior["schema_version"] = json!(9);
+        prior["tables"]
+            .as_object_mut()
+            .unwrap()
+            .remove("bambu_live_slot_feeders");
+        assert!(PreparedFullBackup::from_json(&prior.to_string()).is_ok());
+        prior["schema_version"] = json!(10);
+        assert!(PreparedFullBackup::from_json(&prior.to_string())
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("bambu_live_slot_feeders"));
+
         for (table, field, row) in [
             ("printers", "id", json!({"model":"P1S","name":"Test"})),
             ("settings", "key", json!({"value":"dark"})),

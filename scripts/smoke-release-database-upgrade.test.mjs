@@ -763,7 +763,7 @@ setTimeout(() => {
 }, 1500);
 `, { mode: 0o700 });
     await assert.rejects(smokeReleaseDatabaseUpgrade({
-      allowCurrentSchema: true, sourceRelease: "v0.29.0-test", databasePath, executablePath,
+      allowCurrentSchema: true, sourceRelease: "v0.30.0", databasePath, executablePath,
       logDirectory: path.join(directory, "logs"), requireVisibleWindow: false, launchTimeoutMs: 10_000,
     }), /catalog_spool_batches row count/);
   } finally {

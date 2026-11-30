@@ -8,6 +8,7 @@ import {
 } from "./formatters.js";
 import { t } from "./companion_i18n.js";
 import { isBorrowedInOwnership } from "./companion_domain.js";
+import { parsePrinterObservationTime } from "./companion_spool_weight.js";
 import {
   printerBrandCssVars,
   styleObjectToString,
@@ -107,12 +108,7 @@ function buildAmsHumidityTelemetry(value, locale) {
 
 function buildPrinterLiveTelemetry(activePrinter, locale) {
   const slots = Array.isArray(activePrinter?.slots) ? activePrinter.slots : [];
-  const liveSlots = slots.filter(
-    (slot) =>
-      Boolean(slot?.live_mqtt_connected) ||
-      Boolean(slot?.live_printer_last_seen_at) ||
-      Boolean(slot?.live_loaded),
-  );
+  const liveSlots = slots.filter(hasLivePrinterSignal);
   if (liveSlots.length === 0) {
     return null;
   }
@@ -516,11 +512,19 @@ export function renderPrinterRoster(printers, activePrinterId, escapeHtml, local
     .join("");
 }
 
-function hasLivePrinterSignal(activePrinter) {
-  const slots = Array.isArray(activePrinter?.slots) ? activePrinter.slots : [];
-  return slots.some(
-    (slot) => Boolean(slot?.live_mqtt_connected) || Boolean(slot?.live_printer_last_seen_at) || Boolean(slot?.live_loaded),
-  );
+function hasLivePrinterSignal(slot) {
+  return slot?.live_mqtt_connected !== false &&
+    Boolean(slot?.live_mqtt_connected || slot?.live_printer_last_seen_at || slot?.live_loaded);
+}
+
+function observedTrayLoaded(slot) {
+  if (slot.live_mqtt_connected === false) return null;
+  if (slot.live_cache_cleared_at) {
+    const clearedAt = parsePrinterObservationTime(slot.live_cache_cleared_at);
+    const trayReadings = [slot.live_last_identity_seen_at, slot.live_weight_seen_at];
+    if (!trayReadings.some((value) => parsePrinterObservationTime(value) > clearedAt)) return null;
+  }
+  return slot.live_loaded ?? (liveSlotObservedRfid(slot) ? true : null);
 }
 
 function formatLiveSlotStatus(slot, locale) {
@@ -659,7 +663,9 @@ function renderSlotCards(options) {
         : slot.live_color_hex ||
           suggestSwatchHex(slot.live_filament_name, slot.live_filament_type, "", slot.live_filament_type) ||
           "#ced8e3";
-      const slotHasLiveLoaded = !slot.spool_id && Boolean(slot.live_loaded || slot.live_tray_uuid || slot.live_match_status);
+      const observedLoaded = observedTrayLoaded(slot);
+      const loaded = observedLoaded ?? Boolean(slot.spool_id);
+      const slotHasLiveLoaded = !slot.spool_id && loaded;
       const slotUsesSwatchSurface = slot.spool_id || slotHasLiveLoaded;
       const liveMaterialBits = formatInventoryDisplayTitle(
         slot.live_filament_type,
@@ -695,16 +701,16 @@ function renderSlotCards(options) {
         : slotIsPendingTarget
           ? t(locale, "printers.chooseBelow", "Choose filament below.")
           : t(locale, "printers.loadHere", "Load a spool here.");
-      const candidateRows = renderLiveInventoryCandidateRows(
+      const candidateRows = observedLoaded ? renderLiveInventoryCandidateRows(
         slot,
         printerSpoolOptions,
         activePrinter,
         locale,
         escapeHtml,
         formatGrams,
-      );
+      ) : "";
       const slotStateLabel = slot.spool_id
-        ? t(locale, "printers.loaded", "Loaded")
+        ? (loaded ? t(locale, "printers.loaded", "Loaded") : t(locale, "detail.notLoaded", "Not loaded"))
         : slotHasLiveLoaded
           ? t(locale, "printers.liveBadge", "Live")
           : t(locale, "printers.empty", "Empty");
@@ -717,7 +723,7 @@ function renderSlotCards(options) {
         attributes: {
           "data-slot-selected": "false",
           "data-slot-targeted": slotIsPendingTarget ? "true" : "false",
-          "data-slot-loaded": slotUsesSwatchSurface ? "true" : "false",
+          "data-slot-loaded": loaded ? "true" : "false",
         },
         escapeHtml,
         swatch: slotUsesSwatchSurface ? slotSwatch : "",
@@ -825,9 +831,9 @@ export function renderPrinterBoard(options) {
   }
 
   const activePrinterSlots = Array.isArray(activePrinter?.slots) ? activePrinter.slots : [];
-  const loadedSlots = activePrinterSlots.filter((slot) => Boolean(slot?.spool_id)).length;
-  const emptySlots = Math.max(activePrinterSlots.length - loadedSlots, 0);
-  const printerHasLiveSignal = hasLivePrinterSignal(activePrinter);
+  const loadedSlots = activePrinterSlots.filter((slot) => observedTrayLoaded(slot) ?? Boolean(slot.spool_id)).length;
+  const openSlots = activePrinterSlots.filter((slot) => !slot.spool_id && !observedTrayLoaded(slot)).length;
+  const printerHasLiveSignal = activePrinterSlots.some(hasLivePrinterSignal);
   const liveTelemetry = buildPrinterLiveTelemetry(activePrinter, locale);
 
   return `
@@ -838,7 +844,7 @@ export function renderPrinterBoard(options) {
         <p class="section-copy">${escapeHtml(activePrinter.printer.model)}</p>
         <div class="meta-line printer-board-meta">
           ${printerHasLiveSignal ? `<span class="printer-live-dot" aria-hidden="true"></span>${escapeHtml(t(locale, "printers.liveBadge", "Live"))} · ` : ""}
-          ${escapeHtml(t(locale, "printers.loadedSummary", "{loaded} loaded · {open} open", { loaded: loadedSlots, open: emptySlots }))}
+          ${escapeHtml(t(locale, "printers.loadedSummary", "{loaded} loaded · {open} open", { loaded: loadedSlots, open: openSlots }))}
         </div>
         ${renderPrinterLiveTelemetry(liveTelemetry, locale, escapeHtml)}
       </div>

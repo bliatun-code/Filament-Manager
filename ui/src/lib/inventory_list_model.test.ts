@@ -202,7 +202,8 @@ test("inventory spool status predicates centralize list visibility and low-stock
   assert.equal(isInventorySpoolLowStockCandidate(spool({ status: "BORROWED", remainingGrams: 90 })), false);
   assert.equal(isInventorySpoolLowStockCandidate(spool({ status: "EMPTY", remainingGrams: 90 })), false);
   assert.equal(isInventorySpoolLowStockCandidate(spool({ status: "LOST", remainingGrams: 90 })), false);
-  assert.equal(isInventorySpoolLowStockCandidate(spool({ remainingGrams: 0 })), false);
+  assert.equal(isInventorySpoolLowStockCandidate(spool({ remainingGrams: 0 })), true);
+  assert.equal(isInventorySpoolLowStockCandidate(spool({ remainingGrams: null, currentWeightGrams: 0 })), true);
   assert.equal(isInventorySpoolLowStockCandidate(spool({ remainingGrams: 200 })), true);
   assert.equal(isInventorySpoolLowStockCandidate(spool({ remainingGrams: 201 })), false);
 });
@@ -267,7 +268,7 @@ test("search, status and low-stock filters compose without widening results", ()
       ...defaultFilterOptions,
       lowStockOnly: true,
     }).map((row) => row.id),
-    ["ocean-low", "assigned-low"],
+    ["ocean-low", "assigned-low", "zero-stock"],
   );
   assert.deepEqual(
     filterInventorySpools(rows, {

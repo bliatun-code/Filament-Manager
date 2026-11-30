@@ -512,6 +512,40 @@ test("diagnostic tray helpers treat AMS bitfields as physical slot evidence", ()
   assert.equal(snapshot?.trayIsBambu, true);
 });
 
+test("captured AMS absence overrides roll fields retained from before a runout", () => {
+  const session = updateDiagnosticCaptureSessionFromPayload({
+    session: null,
+    rawPayload: { ams: { tray_exist_bits: "f", ams: [{ tray: [
+      { id: "1", tray_type: "PLA", tray_uuid: "PREVIOUS", remain: 1, tray_weight: 1000 },
+    ] }] } },
+    observedAt: "2026-05-15T10:00:00Z",
+  });
+  const afterRunout = updateDiagnosticCaptureSessionFromPayload({
+    session,
+    rawPayload: { ams: { tray_exist_bits: "d" } },
+    observedAt: "2026-05-15T10:01:00Z",
+  });
+  assert.ok(afterRunout);
+  const [rawTray] = extractDiagnosticTraySnapshots(afterRunout.fields);
+  assert.equal(rawTray.trayUuid, "PREVIOUS");
+  assert.equal(rawTray.loaded, false);
+  const [displayTray] = buildDiagnosticDisplayTrays([], afterRunout.fields);
+  assert.equal(displayTray.tray_index, 1);
+  assert.equal(displayTray.loaded, false);
+  assert.match(displayTray.match_note ?? "", /slot absent/);
+  assert.doesNotMatch(displayTray.match_note ?? "", /PREVIOUS|AMS estimate/);
+});
+
+test("a tag UID alone identifies a loaded tray in a capture without presence bits", () => {
+  const session = updateDiagnosticCaptureSessionFromPayload({
+    session: null,
+    rawPayload: { ams: { ams: [{ tray: [{ id: "1", tag_uid: "UID-A" }, { id: "2", tag_uid: "0000" }] }] } },
+    observedAt: "2026-05-15T10:00:00Z",
+  });
+  assert.ok(session);
+  assert.deepEqual(extractDiagnosticTraySnapshots(session.fields).map(tray => tray.loaded), [true, false]);
+});
+
 test("diagnostic tray helpers keep same tray index separate across AMS units", () => {
   const session = updateDiagnosticCaptureSessionFromPayload({
     session: null,

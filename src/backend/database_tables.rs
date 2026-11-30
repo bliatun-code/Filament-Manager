@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-pub const FULL_BACKUP_TABLES: [&str; 24] = [
+pub const FULL_BACKUP_TABLES: [&str; 25] = [
     "filament_master_list",
     "filament_spools",
     "spool_history_events",
@@ -9,6 +9,7 @@ pub const FULL_BACKUP_TABLES: [&str; 24] = [
     "printers",
     "ams_units",
     "ams_slots",
+    "bambu_live_slot_feeders",
     "print_jobs",
     "printer_live_events",
     "printer_live_usage_sessions",
@@ -33,17 +34,22 @@ pub const FULL_BACKUP_TABLES: [&str; 24] = [
 /// complete v1 backup created by an older release cannot be distinguished by
 /// metadata alone. Keep these additions optional when checking the minimum
 /// safe table set, while still reporting them as missing in validation stats.
-pub(crate) const LEGACY_OPTIONAL_FULL_BACKUP_TABLES: [&str; 3] = [
+pub(crate) const LEGACY_OPTIONAL_FULL_BACKUP_TABLES: [&str; 4] = [
+    "bambu_live_slot_feeders",
     "printer_live_events",
     "printer_live_usage_sessions",
     "printer_live_usage_session_spools",
 ];
 
-pub(crate) fn is_required_full_backup_table(table: &str) -> bool {
-    !LEGACY_OPTIONAL_FULL_BACKUP_TABLES.contains(&table)
+pub(crate) fn is_required_full_backup_table(table: &str, schema_version: Option<i64>) -> bool {
+    match (schema_version, table) {
+        (None, _) => !LEGACY_OPTIONAL_FULL_BACKUP_TABLES.contains(&table),
+        (Some(version), "bambu_live_slot_feeders") => version >= 10,
+        (Some(_), _) => true,
+    }
 }
 
-pub const RESET_APP_STATE_TABLES: [&str; 26] = [
+pub const RESET_APP_STATE_TABLES: [&str; 27] = [
     "catalog_refresh_jobs",
     "printer_trust_versions",
     "catalog_spool_batches",
@@ -59,6 +65,7 @@ pub const RESET_APP_STATE_TABLES: [&str; 26] = [
     "printer_live_events",
     "printer_live_usage_session_spools",
     "printer_live_usage_sessions",
+    "bambu_live_slot_feeders",
     "ams_slots",
     "ams_units",
     "filament_spools",
@@ -85,6 +92,11 @@ pub(crate) fn portable_backup_row(
                 .is_some_and(is_portable_backup_setting_key) =>
         {
             return None
+        }
+        // Keep confirmed slot assignments across a restore. A transient feed
+        // observation from the original host is unsuitable for a new handover.
+        "bambu_live_slot_feeders" if row.get("held_at").and_then(Value::as_str).is_none() => {
+            return None;
         }
         "printers" => {
             // These legacy columns contain device-local connection material and

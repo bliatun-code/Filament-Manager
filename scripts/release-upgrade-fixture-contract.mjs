@@ -50,6 +50,7 @@ export const RELEASE_UPGRADE_EMPTY_TABLES = Object.freeze([
   "trusted_lan_paired_browsers",
   "trusted_lan_pairings",
   "wishlist_receipt_requests",
+  "bambu_live_slot_feeders",
 ]);
 
 const SEED_MANAGED_CATALOG_SOURCES = Object.freeze([

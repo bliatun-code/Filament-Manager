@@ -101,6 +101,36 @@ impl FilamentDatabase {
         )
     }
 
+    /// An empty filament path can also mean a runout with the reel still in place.
+    /// Check its recorded weight, assignment and any confirmed refill together.
+    pub fn clear_observed_printer_slot(
+        &self,
+        printer_id: &str,
+        slot_id: &str,
+        expected_spool_id: &str,
+        empty_signal: bool,
+        release_hold_at: Option<&str>,
+        event: &serde_json::Value,
+    ) -> InventoryResult<()> {
+        self.with_inventory_transaction(|conn| {
+            let can_clear = super::database_bambu_live_feeders::observed_slot_can_change(
+                conn,
+                printer_id,
+                slot_id,
+                Some(expected_spool_id),
+                empty_signal,
+                release_hold_at,
+            )?;
+            if can_clear {
+                super::database_printer_slot_assignment::assign_spool_to_ams_slot_in_transaction(
+                    conn, printer_id, slot_id, None, None, None, false,
+                )?;
+                self.insert_printer_live_event(printer_id, "LIVE_AUTO_SLOT_EMPTIED", event)?;
+            }
+            Ok(())
+        })
+    }
+
     /// Atomically resolve an observed candidate and assign it only to an empty
     /// destination. Candidate resolution runs in the same write snapshot.
     pub fn assign_observed_spool_to_empty_slot(
