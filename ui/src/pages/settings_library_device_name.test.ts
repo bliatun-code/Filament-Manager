@@ -2,15 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { LibrarySyncSettings } from "../lib/tauri_client";
+import { saveLibraryDeviceName, saveLibraryLowStockPolicy, saveLibrarySyncSettings } from "../lib/tauri_library_settings_client";
 import {
   isLibrarySyncDeviceNameDirty,
-  persistLibrarySyncDeviceName,
 } from "./settings_library_device_name";
 
 function clientSettings(): LibrarySyncSettings {
   return {
     mode: "CLIENT",
     device_name: "Workshop Mac",
+    target_generation: 3,
     library_id: "library-1",
     host_base_url: "http://host.local",
     host_device_name: "Main host",
@@ -20,26 +21,31 @@ function clientSettings(): LibrarySyncSettings {
   };
 }
 
-test("device-name save writes once without changing the saved library role", async () => {
-  const writes: LibrarySyncSettings[] = [];
-  const current = clientSettings();
-
-  const saved = await persistLibrarySyncDeviceName({
-    current,
-    deviceName: "Workshop iMac",
-    writeSettings: async (settings) => {
-      writes.push(settings);
-      return settings;
-    },
-  });
-
-  assert.equal(writes.length, 1);
-  assert.equal(saved.mode, "CLIENT");
-  assert.equal(saved.device_name, "Workshop iMac");
-  assert.equal(saved.host_base_url, current.host_base_url);
-  assert.equal(saved.client_auth_paired, true);
-  assert.equal(saved.client_auth_paired_at, current.client_auth_paired_at);
-  assert.equal(saved.client_auth_expires_at, current.client_auth_expires_at);
+test("preference and role writes do not serialize the offline inventory", async () => {
+  const calls: { command: string; payload: unknown }[] = [];
+  const previous = globalThis.window;
+  globalThis.window = { __TAURI__: { invoke: async (command: string, payload: unknown) => {
+    calls.push({command, payload});
+    return "Workshop iMac";
+  } } } as unknown as Window & typeof globalThis;
+  try {
+    const policy = { default_threshold_g: 200, material_overrides: [] };
+    for (const count of [0, 10_000]) {
+      const settings = {...clientSettings(), low_stock_policy: policy,
+        cached_spools: { captured_at: "now", rows: Array.from({length: count}, () => ({id:"offline"})) }} as LibrarySyncSettings;
+      await saveLibraryDeviceName(settings, "Workshop iMac");
+      await saveLibraryLowStockPolicy({...settings, mode:"HOST", host_base_url:null}, {...policy, default_threshold_g:250});
+      await saveLibrarySyncSettings({...settings, mode:"HOST", host_base_url:null}, settings);
+    }
+    assert.deepEqual(calls.slice(0,3), calls.slice(3));
+    assert.deepEqual(calls[0], {command:"save_library_device_name", payload:{
+      review:{mode:"CLIENT", library_id:"library-1", target_generation:3, host_base_url:"http://host.local"},
+      expected:"Workshop Mac", name:"Workshop iMac",
+    }});
+    assert.ok(!JSON.stringify(calls).includes("cached_spools"));
+  } finally {
+    globalThis.window = previous;
+  }
 });
 
 test("device-name dirty state compares the draft with persisted settings", () => {
@@ -50,19 +56,7 @@ test("device-name dirty state compares the draft with persisted settings", () =>
   assert.equal(isLibrarySyncDeviceNameDirty(current, "Workshop iMac"), true);
 });
 
-test("device-name save refuses to normalize an unknown role as a side effect", async () => {
-  let writeCalled = false;
-
-  await assert.rejects(
-    persistLibrarySyncDeviceName({
-      current: { ...clientSettings(), mode: "LEGACY_CLIENT" },
-      deviceName: "Workshop iMac",
-      writeSettings: async (settings) => {
-        writeCalled = true;
-        return settings;
-      },
-    }),
-    /persisted library role is unknown/,
-  );
-  assert.equal(writeCalled, false);
+test("preferences require a known role and generation", () => {
+  assert.throws(() => saveLibraryDeviceName({...clientSettings(), mode:"UNKNOWN"}, "Desk"), /identity/);
+  assert.throws(() => saveLibraryDeviceName({...clientSettings(), target_generation:undefined}, "Desk"), /identity/);
 });

@@ -7,7 +7,7 @@ use crate::library_sync_host_client::{
 use crate::library_sync_models::{LibrarySyncHostValidationResult, ValidateLibrarySyncHostInput};
 use crate::library_sync_target_guard::{
     capture_current_library_sync_target_if_matching, with_current_library_sync_target_if_current,
-    LibrarySyncTargetGuard,
+    LibrarySettingsReview, LibrarySyncTargetGuard,
 };
 use crate::state::AppState;
 use std::time::Duration;
@@ -16,21 +16,30 @@ use std::time::Duration;
 pub(crate) async fn validate_library_sync_host(
     state: tauri::State<'_, AppState>,
     input: ValidateLibrarySyncHostInput,
+    review: Option<LibrarySettingsReview>,
 ) -> Result<LibrarySyncHostValidationResult, String> {
     let state = state.inner().clone();
-    run_library_sync_blocking(move || validate_library_sync_host_blocking(&state, input)).await
+    run_library_sync_blocking(move || validate_library_sync_host_blocking(&state, input, review))
+        .await
 }
 
 fn validate_library_sync_host_blocking(
     state: &AppState,
     input: ValidateLibrarySyncHostInput,
+    review: Option<LibrarySettingsReview>,
 ) -> Result<LibrarySyncHostValidationResult, String> {
     let normalized_base_url = normalize_library_sync_base_url(&input.base_url)?;
-    let validation_target = capture_current_library_sync_target_if_matching(
-        state,
-        &normalized_base_url,
-        input.expected_library_id.as_deref(),
-    )?;
+    let validation_target = {
+        let _guard = crate::secure_credential_mutation::lock_secure_credential_mutation()?;
+        if let Some(review) = review {
+            review.check_under_gate(state)?;
+        }
+        capture_current_library_sync_target_if_matching(
+            state,
+            &normalized_base_url,
+            input.expected_library_id.as_deref(),
+        )?
+    };
 
     let response = match request_library_sync_health(
         &normalized_base_url,
@@ -338,6 +347,7 @@ mod tests {
                 base_url,
                 expected_library_id: None,
             },
+            None,
         )
         .unwrap();
         server.join().unwrap();

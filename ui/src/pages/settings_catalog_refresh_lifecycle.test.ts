@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import type { Dispatch, SetStateAction } from "react";
+import { createElement, type Dispatch, type SetStateAction } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import type {
   CatalogRefreshJobSnapshot,
@@ -30,14 +31,6 @@ type LibrarySyncActionsInput = Parameters<
   typeof useSettingsLibrarySyncActions
 >[0];
 
-type ReactClientInternals = {
-  H: unknown;
-};
-
-const reactClientInternals = (
-  await import("react")
-).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE as unknown as ReactClientInternals;
-
 function SettingsCatalogRefreshStateMount(input: CatalogRefreshStateInput) {
   return useSettingsCatalogRefreshState(input);
 }
@@ -46,20 +39,14 @@ function SettingsCatalogRefreshActionsMount(input: CatalogRefreshActionsInput) {
   return useSettingsCatalogRefreshActions(input);
 }
 
-function SettingsLibrarySyncActionsMount(input: LibrarySyncActionsInput) {
-  return useSettingsLibrarySyncActions(input);
-}
-
 function renderLibrarySyncActions(input: LibrarySyncActionsInput) {
-  const previousDispatcher = reactClientInternals.H;
-  reactClientInternals.H = {
-    useCallback: <Value>(callback: Value) => callback,
-  };
-  try {
-    return SettingsLibrarySyncActionsMount(input);
-  } finally {
-    reactClientInternals.H = previousDispatcher;
+  const actions = Promise.withResolvers<ReturnType<typeof useSettingsLibrarySyncActions>>();
+  function Mount() {
+    actions.resolve(useSettingsLibrarySyncActions(input));
+    return null;
   }
+  renderToStaticMarkup(createElement(Mount));
+  return actions.promise;
 }
 
 function deferred<Value>() {
@@ -246,7 +233,7 @@ test("an App-owned long catalog refresh survives a Settings remount and blocks c
     );
     await remountedCatalogActions.handleRefreshVendorCatalog("Bambu");
 
-    const libraryActions = renderLibrarySyncActions({
+    const libraryActions = await renderLibrarySyncActions({
       librarySyncActionMessageLabels: () =>
         ({}) as ReturnType<
           LibrarySyncActionsInput["librarySyncActionMessageLabels"]

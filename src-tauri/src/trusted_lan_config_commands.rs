@@ -1,6 +1,8 @@
-use crate::active_library_gateway::with_authoritative_local_library;
+use crate::active_library_gateway::require_authoritative_local_library_under_gate;
 use crate::backend::filament_database::TrustedLanSettingsRow;
 use crate::companion_api;
+use crate::library_sync_target_guard::LibrarySettingsReview;
+use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::state::{AppState, TrustedLanCompanionRuntimeSnapshot};
 use crate::trusted_lan_interfaces::{
     ensure_private_trusted_lan_interface, normalize_trusted_lan_interface_selection,
@@ -20,6 +22,7 @@ pub(crate) struct UpdateTrustedLanCompanionConfigInput {
 pub(crate) async fn update_trusted_lan_companion_config(
     state: tauri::State<'_, AppState>,
     input: UpdateTrustedLanCompanionConfigInput,
+    review: Option<LibrarySettingsReview>,
 ) -> Result<TrustedLanCompanionRuntimeSnapshot, String> {
     let selected_interface = normalize_trusted_lan_interface_selection(
         input.selected_interface_name.as_deref(),
@@ -59,24 +62,20 @@ pub(crate) async fn update_trusted_lan_companion_config(
             .filter(|value| *value > 0)
             .unwrap_or(companion_api::COMPANION_DEFAULT_PORT),
     };
-    if settings.enabled {
-        with_authoritative_local_library(&state, || {
-            with_db(&state, |db| db.save_trusted_lan_settings(&settings))?;
-            state.companion.trusted_lan.apply_config(
-                true,
-                selected_interface.clone(),
-                settings.listen_port,
-            );
-            Ok(())
-        })?;
-    } else {
-        // Disabling the local server is always safe and remains available as a
-        // recovery action even when this device is already a Client.
+    {
+        let _guard = lock_secure_credential_mutation()?;
+        if let Some(review) = review {
+            review.check_under_gate(&state)?;
+        }
+        if settings.enabled {
+            require_authoritative_local_library_under_gate(&state)?;
+        }
         with_db(&state, |db| db.save_trusted_lan_settings(&settings))?;
-        state
-            .companion
-            .trusted_lan
-            .apply_config(false, selected_interface, settings.listen_port);
+        state.companion.trusted_lan.apply_config(
+            settings.enabled,
+            selected_interface,
+            settings.listen_port,
+        );
     }
     companion_api::reconcile_trusted_lan_server_locked(state.inner()).await?;
     Ok(state.companion.trusted_lan.snapshot())

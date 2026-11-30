@@ -20,13 +20,13 @@ test("rendered filament standards saves retain their library and operation", asy
     const t=(key,fallback,params={})=>formatMessage(lookup(enDictionary,key)??fallback,params,'en');
     const row={spoolId:'s1',masterId:'m1',groupKey:'pla',vendor:'Bambu',material:'PLA',filamentName:'PLA Basic',colorName:'Blue',nominalWeightG:1000,purchasePrice:null,purchaseCurrency:null,purchasePriceSource:null,batchPriceLocked:false,ownershipType:'OWNED',status:'IN_STOCK'};
     let input={scope:'a',readOnly:false,rows:[row]}, calls=[], pending=[], receipt=null, mounted=true, lowSave, lowFeedback=[];
-    let lowSettings={mode:'STANDALONE', low_stock_policy:{schema_version:1,default_threshold_g:200,material_overrides:[]}};
+    let lowSettings={mode:'STANDALONE',library_id:'local',target_generation:0, low_stock_policy:{schema_version:1,default_threshold_g:200,material_overrides:[]}};
     window.__TAURI__={invoke:(command,payload)=>defer('threshold',payload)};
-    function defer(kind,payload,onCommitted){calls.push({kind,payload});return new Promise((resolve,reject)=>pending.push({kind,resolve,reject,onCommitted}));}
+    function defer(kind,payload,onCommitted){calls.push({kind,payload});return new Promise((resolve,reject)=>pending.push({kind,payload,resolve,reject,onCommitted}));}
     function Harness(){
       const [busy,setBusy]=React.useState(false);
       lowSave=useSettingsLowStockSave({scopeKey:input.scope,settings:input.readOnly?{...lowSettings,mode:'CLIENT'}:lowSettings,tauri:true,busy,setBusy,
-        onSaved:s=>{lowSettings=s;lowFeedback.push('saved')},onSuccess:()=>lowFeedback.push('success'),onError:()=>lowFeedback.push('error'),clearFeedback:()=>{}});
+        onSaved:policy=>{lowSettings={...lowSettings,low_stock_policy:policy};lowFeedback.push('saved')},onSuccess:()=>lowFeedback.push('success'),onError:()=>lowFeedback.push('error'),clearFeedback:()=>{}});
       return React.createElement(SettingsFilamentDefaultsRoute,{tab:{mutationScopeKey:input.scope,busy,readOnly:input.readOnly,
         hostUnsupported:false,hostTargetMissing:false,loadFailed:false,locale:'en',t,defaultCurrency:'NOK',persistedGroupPrices:[{groupKey:'pla',price:199,currency:'NOK'}],spoolRows:input.rows,
         batchReceipt:receipt,onBatchReceiptChange:r=>{receipt=r;render()},onReload:()=>{},onOpenSpoolDetail:()=>{},
@@ -39,7 +39,7 @@ test("rendered filament standards saves retain their library and operation", asy
       lowHandler:()=>lowSave,
       result:()=>({batchId:'batch-1',scopeKey:input.scope,groupKey:'pla',mode:'OVERWRITE',price:199,currency:'NOK',committed:true,updated:[{spoolId:'s1',spoolLabel:'Blue'}],skipped:[]}),
       commit:()=>{const p=pending.find(p=>p.kind==='batch');p.onCommitted?.(standards.result())},
-      resolve:()=>{const p=pending.shift();p.resolve(p.kind==='batch'?standards.result():p.kind==='threshold'?lowSettings:undefined)},
+      resolve:()=>{const p=pending.shift();p.resolve(p.kind==='batch'?standards.result():p.kind==='threshold'?p.payload.policy:undefined)},
       reject:()=>pending.shift().reject(new Error('Synthetic save failure')),
       changeRows:()=>{input={...input,rows:[{...row,purchasePrice:99,purchaseCurrency:'NOK'}]};render()}};
     render();

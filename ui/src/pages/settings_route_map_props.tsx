@@ -9,7 +9,7 @@ import {
   SettingsMaintenanceRoute,
   SettingsPrintersRoute,
 } from "./settings_lazy_routes";
-import type { SettingsLibraryTabProps } from "./settings_library_tab";
+import type { SettingsLibraryRouteInput } from "./settings_library_route_bundle";
 import type { SettingsFilamentDefaultsRouteProps } from "./settings_filament_defaults_route";
 import type { SettingsMaintenanceRouteProps } from "./settings_maintenance_route";
 import type { SettingsTabKey } from "./settings_page_model";
@@ -19,7 +19,7 @@ type BuildSettingsRouteMapPropsInput = {
   catalog: SettingsCatalogTabProps;
   filamentDefaults: SettingsFilamentDefaultsRouteProps;
   general: SettingsGeneralRouteProps;
-  library: SettingsLibraryTabProps;
+  library: SettingsLibraryRouteInput;
   maintenance: SettingsMaintenanceRouteProps;
   printers: SettingsPrintersRouteProps;
 };

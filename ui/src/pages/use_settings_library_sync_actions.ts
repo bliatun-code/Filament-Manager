@@ -2,9 +2,6 @@ import { useCallback, type Dispatch, type SetStateAction } from "react";
 import { clearDashboardPageSnapshot } from "../lib/dashboard_page_snapshot_cache";
 import { toErrorMessage } from "../lib/error_text";
 import {
-  clearLibrarySyncClientAuth,
-  pairLibrarySyncHost,
-  saveLibrarySyncSettings,
   validateLibrarySyncHost,
   type LibrarySyncHostValidationResult,
   type LibrarySyncRemoteSnapshot,
@@ -14,7 +11,7 @@ import {
 } from "../lib/tauri_client";
 import { refreshLibrarySyncSnapshot, settingsAfterHostCheck } from "../lib/settings_data_source";
 import { extractBaseUrlFromPairingInput } from "../lib/settings_utils";
-import { persistLibrarySyncDeviceName } from "./settings_library_device_name";
+import { useLibrarySyncOperation } from "./use_library_sync_operation";
 import {
   buildLibrarySyncActionMessage,
   buildLibrarySyncErrorMessage,
@@ -52,6 +49,8 @@ type UseSettingsLibrarySyncActionsInput = LibrarySyncActionLabels & {
     nextEnabled: boolean,
     successMessage: string,
     selectedInterfaceOverride?: TrustedLanInterfaceOption | null,
+    reviewed?: LibrarySyncSettings,
+    isCurrent?: () => boolean,
   ) => Promise<boolean>;
   setError: Dispatch<SetStateAction<string | null>>;
   setInfo: Dispatch<SetStateAction<string | null>>;
@@ -111,11 +110,13 @@ export function useSettingsLibrarySyncActions({
   trustedLanStatus,
   trustedLanValidationMessageLabels,
 }: UseSettingsLibrarySyncActionsInput) {
+  const begin = useLibrarySyncOperation(librarySyncSettings, setLibrarySyncBusy);
   const handleSaveLibrarySyncSettings = useCallback(async (nextMode = librarySyncModeDraft) => {
     if (!tauri || librarySyncBusy || !librarySyncSettings) {
       return false;
     }
-    setLibrarySyncBusy(true);
+    const operation = begin();
+    if (!operation) return false;
     setError(null);
     setInfo(null);
     try {
@@ -133,22 +134,28 @@ export function useSettingsLibrarySyncActions({
         const disabled = await persistTrustedLanConfig(
           false,
           buildTrustedLanConfigMessage("disabled", trustedLanConfigMessageLabels()),
+          undefined, librarySyncSettings, () => operation.ownsView(librarySyncSettings),
         );
+        if (!operation.current()) return false;
         if (!disabled) {
           setTrustedLanEnabledDraft(Boolean(trustedLanStatus?.enabled));
           return false;
         }
       }
 
+      const { saveLibrarySyncSettings } = await import("../lib/tauri_library_settings_client");
+      if (!operation.current()) return false;
       const saved = await saveLibrarySyncSettings(
         buildLibrarySyncSaveSettingsInput({
           current: librarySyncSettings,
           targetMode: nextMode,
           deviceName: librarySyncDeviceNameDraft,
           hostBaseUrlDraft: librarySyncHostBaseUrlDraft,
-        }),
+        }), librarySyncSettings,
       );
 
+      if (!operation.current()) return false;
+      operation.adopt(saved);
       clearDashboardPageSnapshot();
       setLibrarySyncSettings(saved);
       setLibrarySyncModeDraft((saved.mode as LibrarySyncMode) ?? "STANDALONE");
@@ -165,8 +172,9 @@ export function useSettingsLibrarySyncActions({
         const hostEnabled = await persistTrustedLanConfig(
           true,
           buildTrustedLanConfigMessage("enabled", trustedLanConfigMessageLabels()),
-          selectedInterface,
+          selectedInterface, saved, () => operation.ownsView(saved),
         );
+        if (!operation.current()) return false;
         if (!hostEnabled) {
           // The authoritative role change has already succeeded. Keep that
           // durable result and surface the web-app startup failure separately
@@ -178,6 +186,7 @@ export function useSettingsLibrarySyncActions({
       setInfo(buildLibrarySyncActionMessage("settingsSaved", librarySyncActionMessageLabels()));
       return true;
     } catch (saveError) {
+      if (!operation.current()) return false;
       console.error(saveError);
       setError(
         toErrorMessage(
@@ -187,7 +196,7 @@ export function useSettingsLibrarySyncActions({
       );
       return false;
     } finally {
-      setLibrarySyncBusy(false);
+      operation.finish();
     }
   }, [
     librarySyncActionMessageLabels,
@@ -200,7 +209,7 @@ export function useSettingsLibrarySyncActions({
     persistTrustedLanConfig,
     setError,
     setInfo,
-    setLibrarySyncBusy,
+    begin,
     setLibrarySyncDeviceNameDraft,
     setLibrarySyncHostBaseUrlDraft,
     setLibrarySyncModeDraft,
@@ -221,22 +230,27 @@ export function useSettingsLibrarySyncActions({
     if (!tauri || librarySyncBusy || !librarySyncSettings) {
       return false;
     }
-    setLibrarySyncBusy(true);
-    setLibrarySyncDeviceNameSaveBusy(true);
+    const operation = begin(setLibrarySyncDeviceNameSaveBusy);
+    if (!operation) return false;
     setError(null);
     setInfo(null);
     try {
-      const saved = await persistLibrarySyncDeviceName({
-        current: librarySyncSettings,
-        deviceName: librarySyncDeviceNameDraft,
-      });
-      setLibrarySyncSettings(saved);
-      setLibrarySyncDeviceNameDraft(saved.device_name ?? "");
+      const { saveLibraryDeviceName } = await import("../lib/tauri_library_settings_client");
+      if (!operation.current()) return false;
+      const name = await saveLibraryDeviceName(librarySyncSettings, librarySyncDeviceNameDraft);
+      if (!operation.current()) return false;
+      setLibrarySyncSettings(current =>
+        current?.library_id === librarySyncSettings.library_id &&
+        current.target_generation === librarySyncSettings.target_generation
+          ? { ...current, device_name: name }
+          : current);
+      setLibrarySyncDeviceNameDraft(draft => draft === librarySyncDeviceNameDraft ? name : draft);
       setInfo(
         buildLibrarySyncActionMessage("deviceNameSaved", librarySyncActionMessageLabels()),
       );
       return true;
     } catch (saveError) {
+      if (!operation.current()) return false;
       console.error(saveError);
       setError(
         toErrorMessage(
@@ -249,8 +263,7 @@ export function useSettingsLibrarySyncActions({
       );
       return false;
     } finally {
-      setLibrarySyncDeviceNameSaveBusy(false);
-      setLibrarySyncBusy(false);
+      operation.finish();
     }
   }, [
     librarySyncActionMessageLabels,
@@ -260,9 +273,9 @@ export function useSettingsLibrarySyncActions({
     librarySyncSettings,
     setError,
     setInfo,
-    setLibrarySyncBusy,
-    setLibrarySyncDeviceNameDraft,
+    begin,
     setLibrarySyncDeviceNameSaveBusy,
+    setLibrarySyncDeviceNameDraft,
     setLibrarySyncSettings,
     tauri,
   ]);
@@ -270,16 +283,19 @@ export function useSettingsLibrarySyncActions({
   const handleValidateLibrarySyncHost = useCallback(async () => {
     const baseUrl = librarySyncHostBaseUrlDraft.trim() || settingsClientHostBaseUrl || "";
     const expectedLibraryId = librarySyncSettings?.library_id ?? null;
-    if (!tauri || librarySyncBusy || !baseUrl) {
+    if (!tauri || librarySyncBusy || !baseUrl || !librarySyncSettings) {
       return;
     }
-    setLibrarySyncValidationBusy(true);
+    const operation = begin(setLibrarySyncValidationBusy);
+    if (!operation) return;
     setError(null);
     setInfo(null);
     try {
-      const result = await validateLibrarySyncHost(baseUrl, expectedLibraryId);
+      const result = await validateLibrarySyncHost(baseUrl, expectedLibraryId, librarySyncSettings);
+      if (!operation.current()) return;
       const refreshed = await settingsAfterHostCheck(librarySyncSettings,
         result.ok && result.matches_library_id && (!result.pairing_checked || result.pairing_valid));
+      if (!operation.current()) return;
       setLibrarySyncValidation(result);
       setLibrarySyncSettings(refreshed);
       setLibrarySyncSnapshot(refreshed.cached_snapshot ?? null);
@@ -292,6 +308,7 @@ export function useSettingsLibrarySyncActions({
         );
       }
     } catch (validationError) {
+      if (!operation.current()) return;
       console.error(validationError);
       setError(
         toErrorMessage(
@@ -300,7 +317,7 @@ export function useSettingsLibrarySyncActions({
         ),
       );
     } finally {
-      setLibrarySyncValidationBusy(false);
+      operation.finish();
     }
   }, [
     librarySyncActionMessageLabels,
@@ -313,6 +330,7 @@ export function useSettingsLibrarySyncActions({
     setLibrarySyncSettings,
     setLibrarySyncSnapshot,
     setLibrarySyncValidation,
+    begin,
     setLibrarySyncValidationBusy,
     settingsClientHostBaseUrl,
     showTransientInfo,
@@ -322,7 +340,7 @@ export function useSettingsLibrarySyncActions({
   const handlePairLibrarySyncHost = useCallback(async () => {
     const pairingInput = librarySyncPairingDraft.trim();
     const derivedBaseUrl = extractBaseUrlFromPairingInput(pairingInput);
-    if (!tauri || librarySyncBusy || !pairingInput || !derivedBaseUrl) {
+    if (!tauri || librarySyncBusy || !librarySyncSettings || !pairingInput || !derivedBaseUrl) {
       if (tauri && pairingInput && !derivedBaseUrl) {
         setError(
           buildLibrarySyncPairingMessage(
@@ -333,12 +351,14 @@ export function useSettingsLibrarySyncActions({
       }
       return;
     }
-    setLibrarySyncBusy(true);
+    const operation = begin();
+    if (!operation) return;
     setError(null);
     setInfo(null);
     let validation: LibrarySyncHostValidationResult | null = null;
     try {
-      validation = await validateLibrarySyncHost(derivedBaseUrl, null);
+      validation = await validateLibrarySyncHost(derivedBaseUrl, null, librarySyncSettings);
+      if (!operation.current()) return;
       setLibrarySyncValidation(validation);
       if (!validation.ok || !validation.library_id) {
         throw new Error(validation.message);
@@ -346,18 +366,23 @@ export function useSettingsLibrarySyncActions({
       const disabled = await persistTrustedLanConfig(
         false,
         buildTrustedLanConfigMessage("disabled", trustedLanConfigMessageLabels()),
+        undefined, librarySyncSettings, () => operation.ownsView(librarySyncSettings),
       );
-      if (!disabled) {
+      if (!operation.current() || !disabled) {
         return;
       }
+      const { saveLibrarySyncSettings, pairLibrarySyncHost } = await import("../lib/tauri_library_settings_client");
+      if (!operation.current()) return;
       const targetSettings = await saveLibrarySyncSettings(
         buildLibrarySyncPairingSettingsInput({
           deviceName: librarySyncDeviceNameDraft,
           libraryId: validation.library_id,
           hostBaseUrl: validation.base_url,
           hostDeviceName: validation.device_name,
-        }),
+        }), librarySyncSettings,
       );
+      if (!operation.current()) return;
+      operation.adopt(targetSettings);
       clearDashboardPageSnapshot();
       // The target is already persisted even if exchanging the one-use token
       // fails. Show that actual, unpaired target instead of stale Host data.
@@ -366,7 +391,8 @@ export function useSettingsLibrarySyncActions({
       setLibrarySyncModeDraft("CLIENT");
       setLibrarySyncHostBaseUrlDraft(targetSettings.host_base_url ?? validation.base_url);
       setInfo(null);
-      const saved = await pairLibrarySyncHost(validation.base_url, pairingInput);
+      const saved = await pairLibrarySyncHost(validation.base_url, pairingInput, targetSettings);
+      if (!operation.current()) return;
       setLibrarySyncSettings(saved);
       setLibrarySyncModeDraft("CLIENT");
       setLibrarySyncDeviceNameDraft(saved.device_name ?? librarySyncDeviceNameDraft);
@@ -374,6 +400,7 @@ export function useSettingsLibrarySyncActions({
       setLibrarySyncPairingDraft("");
       setInfo(buildLibrarySyncActionMessage("clientPaired", librarySyncActionMessageLabels()));
     } catch (pairError) {
+      if (!operation.current()) return;
       console.error(pairError);
       setInfo(null);
       if (validation) {
@@ -404,18 +431,19 @@ export function useSettingsLibrarySyncActions({
         );
       }
     } finally {
-      setLibrarySyncBusy(false);
+      operation.finish();
     }
   }, [
     librarySyncActionMessageLabels,
     librarySyncDeviceNameDraft,
     librarySyncBusy,
     librarySyncPairingDraft,
+    librarySyncSettings,
     librarySyncPairingMessageLabels,
     persistTrustedLanConfig,
     setError,
     setInfo,
-    setLibrarySyncBusy,
+    begin,
     setLibrarySyncDeviceNameDraft,
     setLibrarySyncHostBaseUrlDraft,
     setLibrarySyncModeDraft,
@@ -427,20 +455,26 @@ export function useSettingsLibrarySyncActions({
     trustedLanConfigMessageLabels,
   ]);
 
-  const handleClearLibrarySyncClientAuth = useCallback(async () => {
-    if (!tauri || librarySyncBusy) {
+  const clearPairing = useCallback(async (renew: boolean) => {
+    if (!tauri || librarySyncBusy || !librarySyncSettings) {
       return;
     }
-    setLibrarySyncBusy(true);
+    const operation = begin();
+    if (!operation) return;
     setError(null);
     setInfo(null);
     try {
-      const cleared = await clearLibrarySyncClientAuth();
+      const { clearLibrarySyncClientAuth } = await import("../lib/tauri_library_settings_client");
+      if (!operation.current()) return;
+      const cleared = await clearLibrarySyncClientAuth(librarySyncSettings);
+      if (!operation.current()) return;
       clearDashboardPageSnapshot();
       setLibrarySyncSettings(cleared);
+      if (renew) setLibrarySyncValidation(null);
       setLibrarySyncPairingDraft("");
-      setInfo(buildLibrarySyncActionMessage("clientAuthCleared", librarySyncActionMessageLabels()));
+      setInfo(buildLibrarySyncActionMessage(renew ? "renewPairing" : "clientAuthCleared", librarySyncActionMessageLabels()));
     } catch (clearError) {
+      if (!operation.current()) return;
       console.error(clearError);
       setError(
         toErrorMessage(
@@ -449,73 +483,44 @@ export function useSettingsLibrarySyncActions({
         ),
       );
     } finally {
-      setLibrarySyncBusy(false);
+      operation.finish();
     }
   }, [
     librarySyncActionMessageLabels,
     librarySyncBusy,
+    librarySyncSettings,
     librarySyncErrorMessageLabels,
     setError,
     setInfo,
-    setLibrarySyncBusy,
+    begin,
+    setLibrarySyncValidation,
     setLibrarySyncPairingDraft,
     setLibrarySyncSettings,
     tauri,
   ]);
 
-  const handleRenewLibrarySyncClientAuth = useCallback(async () => {
-    if (!tauri || librarySyncBusy) {
-      return;
-    }
-    setLibrarySyncBusy(true);
-    setError(null);
-    setInfo(null);
-    try {
-      const cleared = await clearLibrarySyncClientAuth();
-      clearDashboardPageSnapshot();
-      setLibrarySyncSettings(cleared);
-      setLibrarySyncValidation(null);
-      setLibrarySyncPairingDraft("");
-      setInfo(buildLibrarySyncActionMessage("renewPairing", librarySyncActionMessageLabels()));
-    } catch (clearError) {
-      console.error(clearError);
-      setError(
-        toErrorMessage(
-          clearError,
-          buildLibrarySyncErrorMessage("clearClientAuthFailed", librarySyncErrorMessageLabels()),
-        ),
-      );
-    } finally {
-      setLibrarySyncBusy(false);
-    }
-  }, [
-    librarySyncActionMessageLabels,
-    librarySyncBusy,
-    librarySyncErrorMessageLabels,
-    setError,
-    setInfo,
-    setLibrarySyncBusy,
-    setLibrarySyncPairingDraft,
-    setLibrarySyncSettings,
-    setLibrarySyncValidation,
-    tauri,
-  ]);
+  const handleClearLibrarySyncClientAuth = useCallback(() => clearPairing(false), [clearPairing]);
+  const handleRenewLibrarySyncClientAuth = useCallback(() => clearPairing(true), [clearPairing]);
 
   const handleFetchLibrarySyncSnapshot = useCallback(async () => {
     if (!tauri || !librarySyncSettings || librarySyncBusy) {
       return;
     }
-    setLibrarySyncSnapshotBusy(true);
+    const operation = begin(setLibrarySyncSnapshotBusy);
+    if (!operation) return;
     setError(null);
     setInfo(null);
     try {
       const validation = await validateLibrarySyncHost(
         librarySyncHostBaseUrlDraft,
         librarySyncSettings.library_id,
+        librarySyncSettings,
       );
+      if (!operation.current()) return;
       if (!validation.ok || !validation.matches_library_id ||
           (validation.pairing_checked && !validation.pairing_valid)) {
         const refreshed = await settingsAfterHostCheck(librarySyncSettings, false);
+        if (!operation.current()) return;
         setLibrarySyncValidation(validation);
         setLibrarySyncSettings(refreshed);
         setLibrarySyncSnapshot(refreshed.cached_snapshot ?? null);
@@ -526,12 +531,14 @@ export function useSettingsLibrarySyncActions({
         librarySyncSettings.library_id,
         librarySyncSettings.target_generation,
       );
+      if (!operation.current()) return;
       setLibrarySyncValidation(validation);
       setLibrarySyncSettings(refreshed.syncSettings);
       setLibrarySyncSnapshot(refreshed.snapshot);
       if (!refreshed.ok) throw refreshed.error;
       setInfo(buildLibrarySyncActionMessage("snapshotRefreshed", librarySyncActionMessageLabels()));
     } catch (snapshotError) {
+      if (!operation.current()) return;
       console.error(snapshotError);
       setError(
         toErrorMessage(
@@ -540,7 +547,7 @@ export function useSettingsLibrarySyncActions({
         ),
       );
     } finally {
-      setLibrarySyncSnapshotBusy(false);
+      operation.finish();
     }
   }, [
     librarySyncActionMessageLabels,
@@ -552,6 +559,7 @@ export function useSettingsLibrarySyncActions({
     setInfo,
     setLibrarySyncSettings,
     setLibrarySyncSnapshot,
+    begin,
     setLibrarySyncSnapshotBusy,
     setLibrarySyncValidation,
     tauri,

@@ -11,6 +11,7 @@ use crate::library_sync_host_client::{
     verify_library_sync_target, LibrarySyncAuthenticatedSessionState,
 };
 use crate::library_sync_models::PairLibrarySyncHostInput;
+use crate::library_sync_target_guard::LibrarySettingsReview;
 use crate::library_sync_target_guard::{
     capture_library_sync_target, ensure_library_sync_target_current,
 };
@@ -22,14 +23,16 @@ use crate::with_inventory;
 pub(crate) async fn pair_library_sync_host(
     state: tauri::State<'_, AppState>,
     input: PairLibrarySyncHostInput,
+    review: LibrarySettingsReview,
 ) -> Result<LibrarySyncSettingsRow, String> {
     let state = state.inner().clone();
-    run_library_sync_blocking(move || pair_library_sync_host_blocking(&state, input)).await
+    run_library_sync_blocking(move || pair_library_sync_host_blocking(&state, input, review)).await
 }
 
 fn pair_library_sync_host_blocking(
     state: &AppState,
     input: PairLibrarySyncHostInput,
+    review: LibrarySettingsReview,
 ) -> Result<LibrarySyncSettingsRow, String> {
     let host_input = library_sync_host_input(&input.base_url, None);
     let (normalized_base_url, _) = normalize_library_sync_host_input(&host_input)?;
@@ -37,15 +40,17 @@ fn pair_library_sync_host_blocking(
     let pairing_token = extract_library_sync_pairing_token(&input.pairing_token_or_url)
         .ok_or_else(|| "Pairing token or URL is required.".to_string())?;
 
-    pair_library_sync_host_at_current_target(state, &normalized_base_url, &pairing_token)
+    pair_library_sync_host_at_current_target(state, &normalized_base_url, &pairing_token, &review)
 }
 
 fn pair_library_sync_host_at_current_target(
     state: &AppState,
     normalized_base_url: &str,
     pairing_token: &str,
+    review: &LibrarySettingsReview,
 ) -> Result<LibrarySyncSettingsRow, String> {
     let _credential_mutation = lock_secure_credential_mutation()?;
+    review.check_under_gate(state)?;
     let target = capture_library_sync_target(state, normalized_base_url, None)?;
 
     let (health, target) = verify_library_sync_target(target)?;
@@ -428,13 +433,39 @@ mod tests {
     }
 
     #[test]
+    fn pairing_rejects_an_old_review_before_contacting_the_same_host_again() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let host = format!("http://{}", listener.local_addr().unwrap());
+        let state = test_state();
+        configure_pairing_target(&state, &host);
+        let review = super::LibrarySettingsReview::current(&state);
+        configure_pairing_target(&state, "http://host-b.local");
+        configure_pairing_target(&state, &host);
+        assert!(
+            pair_library_sync_host_at_current_target(&state, &host, "pairing-token", &review)
+                .is_err()
+        );
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        std::fs::remove_file(&state.db_path).unwrap();
+    }
+
+    #[test]
     fn pairing_rejects_a_different_remote_library_before_sending_the_token() {
         let (base_url, server) = test_pairing_host("library-b");
         let state = test_state();
         configure_pairing_target(&state, &base_url);
 
-        let error = pair_library_sync_host_at_current_target(&state, &base_url, "pairing-token")
-            .expect_err("pairing must reject a different remote library");
+        let error = pair_library_sync_host_at_current_target(
+            &state,
+            &base_url,
+            "pairing-token",
+            &super::LibrarySettingsReview::current(&state),
+        )
+        .expect_err("pairing must reject a different remote library");
         assert!(error.contains("different library"), "{error}");
         server.join().expect("join mismatched pairing Host");
         assert!(load_library_sync_device_token_optional(&state, &base_url)
@@ -457,8 +488,13 @@ mod tests {
         let state = test_state();
         configure_pairing_target(&state, &base_url);
 
-        let settings = pair_library_sync_host_at_current_target(&state, &base_url, "pairing-token")
-            .expect("pair with the verified Host");
+        let settings = pair_library_sync_host_at_current_target(
+            &state,
+            &base_url,
+            "pairing-token",
+            &super::LibrarySettingsReview::current(&state),
+        )
+        .expect("pair with the verified Host");
         server.join().expect("join pairing Host");
         assert!(settings.client_auth_paired);
         assert_eq!(

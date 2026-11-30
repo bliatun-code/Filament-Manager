@@ -244,15 +244,33 @@ export async function fetchLibrarySyncDomainRevisions(
   });
 }
 
-export async function saveLibrarySyncSettings(input: LibrarySyncSettings) {
-  return invoke<LibrarySyncSettings>("save_library_sync_settings", { input });
+export type LibrarySettingsReview = {
+  mode: string;
+  library_id: string;
+  target_generation: number;
+  host_base_url: string | null;
+};
+
+export function librarySettingsReview(settings: LibrarySyncSettings): LibrarySettingsReview {
+  if (!["STANDALONE", "HOST", "CLIENT"].includes(settings.mode) ||
+      !settings.library_id || settings.target_generation == null) {
+    throw new Error("The current library identity is unavailable.");
+  }
+  return {
+    mode: settings.mode,
+    library_id: settings.library_id,
+    target_generation: settings.target_generation,
+    host_base_url: settings.host_base_url ?? null,
+  };
 }
 
 export async function validateLibrarySyncHost(
   baseUrl: string,
   expectedLibraryId?: string | null,
+  current?: LibrarySyncSettings,
 ) {
   return invoke<LibrarySyncHostValidationResult>("validate_library_sync_host", {
+    review: current ? librarySettingsReview(current) : null,
     input: {
       base_url: baseUrl,
       expected_library_id: expectedLibraryId ?? null,
@@ -486,32 +504,17 @@ export async function fetchCachedLibrarySyncWishlist(
   );
 }
 
-export async function pairLibrarySyncHost(
-  baseUrl: string,
-  pairingTokenOrUrl: string,
-) {
-  return invoke<LibrarySyncSettings>("pair_library_sync_host", {
-    input: {
-      base_url: baseUrl,
-      pairing_token_or_url: pairingTokenOrUrl,
-    },
-  });
-}
-
-export async function clearLibrarySyncClientAuth() {
-  return invoke<LibrarySyncSettings>("clear_library_sync_client_auth");
-}
-
 export async function listTrustedLanInterfaces() {
   return invoke<TrustedLanInterfaceOption[]>("list_trusted_lan_interfaces");
 }
 
 export async function updateTrustedLanCompanionConfig(
   input: UpdateTrustedLanCompanionConfigInput,
+  current?: LibrarySyncSettings,
 ) {
   return invoke<TrustedLanCompanionStatus>(
     "update_trusted_lan_companion_config",
-    { input },
+    { input, review: current ? librarySettingsReview(current) : null },
   );
 }
 

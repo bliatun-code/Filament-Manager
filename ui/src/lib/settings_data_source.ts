@@ -234,7 +234,8 @@ export async function refreshLibrarySyncSnapshot(
     "Host snapshot requires a configured host and library id.",
   );
 
-  const [read] = await Promise.allSettled([fetchHostSnapshot(hostTarget.baseUrl, hostTarget.libraryId)]);
+  const [read] = await Promise.allSettled([fetchHostSnapshot(hostTarget.baseUrl, hostTarget.libraryId,
+    { dashboard: false, expectedGeneration: expectedTargetGeneration })]);
   const fetched = read.status === "fulfilled" ? read.value : null;
   const syncSettings = await loadSyncSettings(
     fetched ? [] : ["snapshot"], expectedTargetGeneration, fetched?.captured_at,

@@ -8,6 +8,43 @@ use crate::state::AppState;
 use crate::{with_db, with_inventory};
 
 #[derive(Clone, serde::Deserialize)]
+pub(crate) struct LibrarySettingsReview {
+    pub(crate) mode: String,
+    pub(crate) library_id: String,
+    pub(crate) target_generation: u64,
+    pub(crate) host_base_url: Option<String>,
+}
+
+impl LibrarySettingsReview {
+    pub(crate) fn check_under_gate(
+        &self,
+        state: &AppState,
+    ) -> Result<LibrarySyncPageStatusRow, String> {
+        let status = with_db(state, FilamentDatabase::get_library_sync_page_status)?;
+        if self.library_id.is_empty()
+            || self.mode != status.mode
+            || self.library_id != status.library_id
+            || self.target_generation != status.target_generation
+            || self.host_base_url != status.host_base_url
+        {
+            return Err(target_changed_error());
+        }
+        Ok(status)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn current(state: &AppState) -> Self {
+        let status = with_db(state, FilamentDatabase::get_library_sync_page_status).unwrap();
+        Self {
+            mode: status.mode,
+            library_id: status.library_id,
+            target_generation: status.target_generation,
+            host_base_url: status.host_base_url,
+        }
+    }
+}
+
+#[derive(Clone, serde::Deserialize)]
 pub(crate) struct LibraryReadTarget {
     pub(crate) base_url: Option<String>,
     pub(crate) expected_library_id: String,

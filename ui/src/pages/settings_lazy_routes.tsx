@@ -20,7 +20,7 @@ export const SettingsFilamentDefaultsRoute = lazy(() =>
 
 export const SettingsLibraryTab = lazy(() =>
   import("./settings_library_tab").then((module) => ({
-    default: module.SettingsLibraryTab,
+    default: module.SettingsLibraryRoute,
   })),
 );
 

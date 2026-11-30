@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { useSettingsMutationScope } from "../lib/use_settings_mutation_scope";
-import { saveLibrarySyncSettings, type LibrarySyncSettings, type LowStockPolicy } from "../lib/tauri_client";
+import type { LibrarySyncSettings, LowStockPolicy } from "../lib/tauri_client";
 
 type Input = {
   scopeKey: string;
@@ -8,7 +8,7 @@ type Input = {
   tauri: boolean;
   busy: boolean;
   setBusy: (busy: boolean) => void;
-  onSaved: (settings: LibrarySyncSettings) => void;
+  onSaved: (policy: LowStockPolicy, reviewed: LibrarySyncSettings) => void;
   onSuccess: () => void;
   onError: (error: unknown) => void;
   clearFeedback: () => void;
@@ -25,10 +25,11 @@ export function useSettingsLowStockSave(input: Input) {
     if (!operation) return;
     input.clearFeedback();
     try {
-      const saved = await saveLibrarySyncSettings({ ...settings, low_stock_policy: policy });
+      const { saveLibraryLowStockPolicy } = await import("../lib/tauri_library_settings_client");
       if (!operation.isCurrent()) return;
-      settingsRef.current = saved;
-      input.onSaved(saved);
+      const saved = await saveLibraryLowStockPolicy(settings, policy);
+      if (!operation.isCurrent()) return;
+      input.onSaved(saved, settings);
       input.onSuccess();
     } catch (error) {
       if (operation.isCurrent()) input.onError(error);

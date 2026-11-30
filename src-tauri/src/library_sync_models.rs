@@ -1,6 +1,6 @@
 use crate::backend::filament_database::{
-    LibraryDomainRevisions, LowStockPolicy, PrinterOverviewRow, SpoolLoanDetailsRow,
-    SpoolWithMasterRow, WishlistItemRow,
+    LibraryDomainRevisions, PrinterOverviewRow, SpoolLoanDetailsRow, SpoolWithMasterRow,
+    WishlistItemRow,
 };
 use crate::backend::purchase_receipt_metadata::PurchaseReceiptMetadata;
 use crate::backend::statistics::{InventoryOverview, StatisticsPeriod, StatisticsTrace};
@@ -8,14 +8,13 @@ use crate::optional_update::OptionalUpdate;
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct SaveLibrarySyncSettingsInput {
     pub(crate) mode: String,
     pub(crate) device_name: String,
     pub(crate) library_id: String,
     pub(crate) host_base_url: Option<String>,
     pub(crate) host_device_name: Option<String>,
-    #[serde(default)]
-    pub(crate) low_stock_policy: Option<LowStockPolicy>,
 }
 
 #[derive(Deserialize)]

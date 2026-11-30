@@ -261,19 +261,7 @@ fn main() {
                     None,
                 );
             })?;
-            let credential_profile_id = backend::filament_database::FilamentDatabase::open(&db_path)
-                .and_then(|db| db.get_or_create_credential_store_profile_id())
-                .map_err(|error| {
-                    std::io::Error::other(format!(
-                        "Credential profile identity could not be loaded: {error}"
-                    ))
-                })?;
-            let credentials =
-                credential_store::CredentialStore::system(&credential_profile_id).map_err(|error| {
-                std::io::Error::other(format!(
-                    "Secure credential storage could not be initialized: {error}"
-                ))
-            })?;
+            let credentials = app_storage::open_system_credentials(&db_path)?;
             let library_sync_auth = library_sync_runtime_auth::LibrarySyncRuntimeAuth::new();
             let pending_credential_cleanup_completed =
                 inventory_maintenance_commands::retry_pending_credential_cleanup(
@@ -440,6 +428,8 @@ fn main() {
             library_revision_commands::get_library_domain_revisions,
             library_revision_commands::fetch_library_sync_domain_revisions,
             library_sync_settings_commands::save_library_sync_settings,
+            library_sync_settings_commands::save_library_device_name,
+            library_sync_settings_commands::save_library_low_stock_policy,
             library_sync_validation_commands::validate_library_sync_host,
             library_sync_snapshot_commands::fetch_library_sync_snapshot,
             library_sync_read_commands::fetch_library_sync_spool_detail,

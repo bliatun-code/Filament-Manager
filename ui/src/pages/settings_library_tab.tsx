@@ -1,3 +1,4 @@
+import { buildSettingsLibraryPanels, type SettingsLibraryRouteInput } from "./settings_library_route_bundle";
 import type { ComponentProps } from "react";
 import { SettingsTrustedLanBrowsersPanel } from "../components/settings_trusted_lan_browsers_panel";
 import { SettingsTrustedLanPairingPanel } from "../components/settings_trusted_lan_pairing_panel";
@@ -20,6 +21,10 @@ export type SettingsLibraryTabProps = {
   title: string;
   webappControl: ComponentProps<typeof SettingsLibraryWebappControl>;
 };
+
+export function SettingsLibraryRoute(input: SettingsLibraryRouteInput) {
+  return <SettingsLibraryTab {...buildSettingsLibraryPanels(input)} />;
+}
 
 export function SettingsLibraryTab({
   browsersPanel,
