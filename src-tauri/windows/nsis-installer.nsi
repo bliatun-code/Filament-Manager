@@ -511,25 +511,53 @@ Function un.onInit
   ${EndIf}
 FunctionEnd
 
+; Remove only named package files. On a retry some files may already be gone.
+Function un.FmDeletePackageFile
+  Pop $R0
+  StrCpy $R1 20
+retry:
+  System::Call 'kernel32::DeleteFileW(w R0)i.R2 ?e'
+  Pop $R3
+  StrCmp $R2 1 done
+  StrCmp $R3 2 done  ; ERROR_FILE_NOT_FOUND
+  StrCmp $R3 3 done  ; ERROR_PATH_NOT_FOUND
+  StrCmp $R3 32 busy ; ERROR_SHARING_VIOLATION
+  StrCmp $R3 33 busy failed ; ERROR_LOCK_VIOLATION
+busy:
+  IntCmp $R1 0 failed
+  IntOp $R1 $R1 - 1
+  Sleep 250
+  Goto retry
+failed:
+  !insertmacro FmAbortInstall "Could not remove $R0 (Windows error $R3). Resolve the file access problem, then run uninstall again."
+done:
+FunctionEnd
+
 Section Uninstall
 
   !ifmacrodef NSIS_HOOK_PREUNINSTALL
     !insertmacro NSIS_HOOK_PREUNINSTALL
   !endif
 
-  ; Delete the app directory and its content from disk
-  ; Copy main executable
-  Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+  ; Keep the uninstall entry and shortcuts available if a file cannot be removed.
+  Push "$INSTDIR\${MAINBINARYNAME}.exe"
+  Call un.FmDeletePackageFile
 
   ; Delete resources
   {{#each resources}}
-    Delete "$INSTDIR\\{{this.[1]}}"
+    Push "$INSTDIR\\{{this.[1]}}"
+    Call un.FmDeletePackageFile
   {{/each}}
 
   ; Delete external binaries
   {{#each binaries}}
-    Delete "$INSTDIR\\{{this}}"
+    Push "$INSTDIR\\{{this}}"
+    Call un.FmDeletePackageFile
   {{/each}}
+
+  ; Delete uninstaller
+  Push "$INSTDIR\uninstall.exe"
+  Call un.FmDeletePackageFile
 
   ; Delete app associations
   {{#each file_associations as |association| ~}}
@@ -546,9 +574,6 @@ Section Uninstall
     ${EndIf}
   {{/each}}
 
-
-  ; Delete uninstaller
-  Delete "$INSTDIR\uninstall.exe"
 
   {{#each resources_ancestors}}
   RMDir /REBOOTOK "$INSTDIR\\{{this}}"
