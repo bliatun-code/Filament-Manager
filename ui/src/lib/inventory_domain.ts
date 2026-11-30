@@ -97,10 +97,11 @@ export type SpoolStockLevelInput = {
   initialWeightGrams?: number | null;
 };
 
-export function resolveSpoolStockGrams(input: SpoolStockLevelInput): number {
+export function resolveSpoolStockGrams(input: SpoolStockLevelInput): number | null {
+  // A zero nominal capacity supplies no estimate. A zero weight reading does.
   const raw =
-    input.remainingGrams ?? input.currentWeightGrams ?? input.initialWeightGrams ?? 0;
-  return Number.isFinite(raw) ? Math.max(0, raw) : 0;
+    input.remainingGrams ?? input.currentWeightGrams ?? (input.initialWeightGrams || null);
+  return raw != null && Number.isFinite(raw) && raw >= 0 ? raw : null;
 }
 
 export function isSpoolLowStock(
@@ -110,7 +111,7 @@ export function isSpoolLowStock(
   const remaining = resolveSpoolStockGrams(input);
   return (
     isSpoolStatusOnHand(input.status) &&
-    remaining > 0 &&
+    remaining !== null &&
     remaining <= Math.max(0, thresholdGrams)
   );
 }
@@ -119,9 +120,11 @@ export function isSpoolStockHealthy(
   input: SpoolStockLevelInput,
   thresholdGrams = LOW_STOCK_GRAMS,
 ): boolean {
+  const remaining = resolveSpoolStockGrams(input);
   return (
     isSpoolStatusOnHand(input.status) &&
-    resolveSpoolStockGrams(input) > Math.max(0, thresholdGrams)
+    remaining !== null &&
+    remaining > Math.max(0, thresholdGrams)
   );
 }
 

@@ -15,9 +15,10 @@ use crate::bambu_live_matching::{
 };
 use crate::bambu_live_observation::{
     is_credible_finished_print_state, is_probable_completed_carried_print_state,
-    observed_field_is_fresh, observed_recorded_field_is_recent, parse_flexible_timestamp,
-    tray_exist_bits_slot_present,
+    last_reported_tray_presence, observed_field_is_fresh, observed_recorded_field_is_recent,
+    parse_ams_mask, parse_flexible_timestamp,
 };
+use crate::bambu_live_refill::{is_new_refill_slot_rfid, LiveRefill};
 use crate::bambu_thermal::{
     is_below_extrusion_temp, is_print_capable_temp, nozzle_thermal_state_name,
 };
@@ -115,12 +116,12 @@ fn auto_sync_live_slots(
         .ams_reading_bits
         .as_deref()
         .map(str::trim)
-        .filter(|value| !value.is_empty() && *value != "0")
-        .is_some()
+        .is_some_and(|value| !value.is_empty() && parse_ams_mask(Some(value)) != Some(0))
     {
         return Ok(());
     }
 
+    let refill = LiveRefill::observe(db, overview, observed)?;
     for tray in &observed.trays {
         let slot = overview.slots.iter().find(|slot| {
             bambu_live_slot_matches_tray(
@@ -134,11 +135,21 @@ fn auto_sync_live_slots(
         let slot_present_from_exist_bits = tray_auto_clear_presence_from_state(observed, tray);
         let auto_clear_empty_signal =
             should_auto_clear_live_slot(tray, slot_present_from_exist_bits);
-        let auto_clear_unknown_replacement = slot
-            .map(|configured_slot| {
-                should_auto_clear_live_unknown_replacement(tray, configured_slot)
-            })
-            .unwrap_or(false);
+        if auto_clear_empty_signal && slot.is_some_and(|s| refill.defers_empty(s)) {
+            continue;
+        }
+        let held = slot.and_then(|slot| refill.held(slot));
+        if held.is_some_and(|held| !is_new_refill_slot_rfid(observed, tray, held)) {
+            continue;
+        }
+        let release_hold_at = held.and_then(|held| held.held_at.as_deref());
+        let auto_clear_unknown_replacement = (held.is_some()
+            && tray.matched_inventory_mode.as_deref() != Some("exact_rfid"))
+            || slot
+                .map(|configured_slot| {
+                    should_auto_clear_live_unknown_replacement(tray, configured_slot)
+                })
+                .unwrap_or(false);
         let auto_clear_color_replacement = slot
             .map(|configured_slot| {
                 should_auto_clear_live_color_replacement(
@@ -178,22 +189,18 @@ fn auto_sync_live_slots(
         if auto_clear_empty_signal || auto_clear_unknown_replacement || auto_clear_color_replacement
         {
             if let Some(slot) = slot
-                && slot.spool_id.is_some()
+                && let Some(outgoing) = slot.spool_id.as_deref()
             {
-                db.assign_spool_to_ams_slot(
+                db.clear_observed_printer_slot(
                     &overview.printer.id,
                     &slot.slot_id,
-                    None,
-                    None,
-                    None,
-                    false,
-                )?;
-                db.insert_printer_live_event(
-                    &overview.printer.id,
-                    "LIVE_AUTO_SLOT_EMPTIED",
+                    outgoing,
+                    auto_clear_empty_signal,
+                    release_hold_at,
                     &json!({
                         "slot_id": slot.slot_id,
                         "slot_index": slot.slot_index,
+                        "spool_id": outgoing,
                         "reason": if auto_clear_empty_signal {
                             "empty_signal"
                         } else if auto_clear_color_replacement {
@@ -202,6 +209,7 @@ fn auto_sync_live_slots(
                             "unknown_rfid_replacement"
                         },
                         "observed_tray_uuid": tray.tray_uuid,
+                        "observed_tag_uid": tray.observed_rfid_tag,
                         "observed_color_hex": tray.color_hex,
                         "observed_at": if auto_clear_empty_signal {
                             tray.last_empty_seen_at.clone()
@@ -314,14 +322,15 @@ fn auto_sync_live_slots(
             continue;
         }
         if slot.spool_id.as_deref() != Some(spool_id) {
-            db.assign_spool_to_ams_slot(
+            if !db.assign_observed_printer_slot(
                 &overview.printer.id,
                 &slot.slot_id,
-                Some(spool_id),
-                None,
-                None,
-                false,
-            )?;
+                slot.spool_id.as_deref(),
+                spool_id,
+                release_hold_at,
+            )? {
+                continue;
+            }
             db.insert_printer_live_event(
                 &overview.printer.id,
                 "LIVE_AUTO_SLOT_MATCHED",
@@ -347,17 +356,21 @@ fn auto_sync_live_slots(
         }
     }
 
-    Ok(())
+    refill.record_active(db, &overview.printer.id)
 }
 
 fn tray_auto_clear_presence_from_state(
     observed: &BambuLiveObservedStateRow,
     tray: &BambuLiveObservedTrayRow,
 ) -> Option<bool> {
-    if tray.ams_index.is_some() {
+    if tray.loaded && tray.ams_index.is_some() {
+        // A new loaded report can precede the updated mask. Its normal live
+        // matching must still run after a previous report marked this slot absent.
         return None;
     }
-    tray_exist_bits_slot_present(observed.ams_exist_bits.as_deref(), tray.tray_index)
+    // The empty row clears live identity and weight. A previously reported
+    // positive sensor bit still prevents that weak row from unassigning a roll.
+    last_reported_tray_presence(observed, tray)
 }
 
 pub(crate) fn should_auto_clear_live_slot(
@@ -443,14 +456,6 @@ fn live_tray_has_physical_roll_signal(tray: &BambuLiveObservedTrayRow) -> bool {
         || live_identity_text(tray.observed_rfid_tag.as_deref()).is_some()
         || live_identity_text(tray.tray_uuid.as_deref()).is_some()
         || live_identity_text(tray.chip_id.as_deref()).is_some()
-}
-
-fn live_weight_spool_status(remaining_grams: i64, tray: &BambuLiveObservedTrayRow) -> &'static str {
-    if remaining_grams == 0 && !live_tray_has_physical_roll_signal(tray) {
-        "EMPTY"
-    } else {
-        "ASSIGNED"
-    }
 }
 
 fn should_rebase_live_weight_from_loaded_zero(
@@ -605,9 +610,8 @@ fn sync_live_weight_in_transaction(
                     },
                 )?
             {
-                let next_status = live_weight_spool_status(remaining_grams, tray);
                 db.update_spool_weight(spool_id, Some(remaining_grams), Some(remaining_grams))?;
-                db.update_spool_status(spool_id, next_status)?;
+                db.update_spool_status(spool_id, "ASSIGNED")?;
                 db.ensure_scale("bambu-ams", "Bambu AMS", "VIRTUAL")?;
                 db.insert_weight_reading("bambu-ams", spool_id, remaining_grams, "BAMBU_AMS")?;
                 db.insert_spool_history_event(
@@ -756,9 +760,9 @@ fn sync_live_weight_in_transaction(
         return Ok(());
     }
 
-    let next_status = live_weight_spool_status(remaining_grams, tray);
     db.update_spool_weight(spool_id, Some(remaining_grams), Some(remaining_grams))?;
-    db.update_spool_status(spool_id, next_status)?;
+    // The AMS estimate can reach zero while the operator still has filament on the roll.
+    db.update_spool_status(spool_id, "ASSIGNED")?;
     db.ensure_scale("bambu-ams", "Bambu AMS", "VIRTUAL")?;
     db.insert_weight_reading("bambu-ams", spool_id, remaining_grams, "BAMBU_AMS")?;
     let mut usage_attached_to_recent_completed_session = false;
@@ -1009,13 +1013,12 @@ fn rebase_live_weight_from_observed_increase(
     db: &FilamentDatabase,
     input: LiveWeightRebaseInput<'_>,
 ) -> Result<(), InventoryError> {
-    let next_status = live_weight_spool_status(input.remaining_grams, input.tray);
     db.update_spool_weight(
         input.spool_id,
         Some(input.remaining_grams),
         Some(input.remaining_grams),
     )?;
-    db.update_spool_status(input.spool_id, next_status)?;
+    db.update_spool_status(input.spool_id, "ASSIGNED")?;
     db.ensure_scale("bambu-ams", "Bambu AMS", "VIRTUAL")?;
     db.insert_weight_reading(
         "bambu-ams",

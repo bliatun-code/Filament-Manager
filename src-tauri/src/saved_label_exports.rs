@@ -16,7 +16,7 @@ pub(crate) enum SavedLabelKind {
 }
 
 impl SavedLabelKind {
-    fn extension(self) -> &'static str {
+    pub(crate) fn extension(self) -> &'static str {
         match self {
             Self::Png => "png",
             Self::Pdf => "pdf",
@@ -30,6 +30,7 @@ impl SavedLabelKind {
     }
 }
 
+#[derive(Clone)]
 struct RegisteredExport {
     returned_path: PathBuf,
     canonical_path: PathBuf,
@@ -42,7 +43,7 @@ struct RegisteredExport {
 
 #[derive(Default)]
 pub(crate) struct SavedLabelExports {
-    exports: VecDeque<RegisteredExport>,
+    exports: Mutex<VecDeque<RegisteredExport>>,
 }
 
 fn unavailable() -> String {
@@ -92,7 +93,7 @@ fn identity(file: &File) -> io::Result<(u64, u64)> {
 
 impl SavedLabelExports {
     pub(crate) fn register(
-        &mut self,
+        &self,
         downloads: &Path,
         path: &Path,
         contents: &[u8],
@@ -118,11 +119,11 @@ impl SavedLabelExports {
             length: metadata.len(),
             digest: Sha256::digest(contents).into(),
         };
-        self.exports
-            .retain(|previous| previous.returned_path != record.returned_path);
-        self.exports.push_back(record);
-        while self.exports.len() > MAX_REGISTERED_LABEL_EXPORTS {
-            self.exports.pop_front();
+        let mut exports = self.exports.lock().map_err(|_| unavailable())?;
+        exports.retain(|previous| previous.returned_path != record.returned_path);
+        exports.push_back(record);
+        while exports.len() > MAX_REGISTERED_LABEL_EXPORTS {
+            exports.pop_front();
         }
         Ok(())
     }
@@ -135,8 +136,11 @@ impl SavedLabelExports {
     ) -> Result<(), String> {
         let record = self
             .exports
+            .lock()
+            .map_err(|_| unavailable())?
             .iter()
             .find(|record| record.returned_path == path)
+            .cloned()
             .ok_or_else(unavailable)?;
         let downloads = downloads.canonicalize().map_err(|_| unavailable())?;
         if downloads != record.downloads {
@@ -181,9 +185,9 @@ impl SavedLabelExports {
     }
 }
 
-pub(crate) fn registry() -> &'static Mutex<SavedLabelExports> {
-    static REGISTRY: OnceLock<Mutex<SavedLabelExports>> = OnceLock::new();
-    REGISTRY.get_or_init(|| Mutex::new(SavedLabelExports::default()))
+pub(crate) fn registry() -> &'static SavedLabelExports {
+    static REGISTRY: OnceLock<SavedLabelExports> = OnceLock::new();
+    REGISTRY.get_or_init(SavedLabelExports::default)
 }
 
 #[cfg(test)]
@@ -217,7 +221,7 @@ mod tests {
     #[test]
     fn exact_registered_png_and_pdf_open_as_canonical_native_paths() {
         let fixture = Fixture::new();
-        let mut exports = SavedLabelExports::default();
+        let exports = SavedLabelExports::default();
         for (name, contents, kind) in [
             ("label with spaces.png", PNG, SavedLabelKind::Png),
             ("etikett-blå.pdf", PDF, SavedLabelKind::Pdf),
@@ -238,7 +242,7 @@ mod tests {
     #[test]
     fn arbitrary_paths_urls_unsupported_extensions_and_unregistered_files_are_rejected() {
         let fixture = Fixture::new();
-        let mut exports = SavedLabelExports::default();
+        let exports = SavedLabelExports::default();
         let unknown = fixture.save("unregistered.pdf", PDF);
         for path in [
             unknown,
@@ -267,7 +271,7 @@ mod tests {
     #[test]
     fn missing_changed_replaced_and_relocated_exports_fail_without_launching() {
         let fixture = Fixture::new();
-        let mut exports = SavedLabelExports::default();
+        let exports = SavedLabelExports::default();
         for (name, change) in [("deleted.pdf", 0), ("changed.pdf", 1), ("replaced.pdf", 2)] {
             let path = fixture.save(name, PDF);
             exports
@@ -306,7 +310,7 @@ mod tests {
     fn symlinks_cannot_be_registered_or_substituted_for_a_saved_label() {
         use std::os::unix::fs::symlink;
         let fixture = Fixture::new();
-        let mut exports = SavedLabelExports::default();
+        let exports = SavedLabelExports::default();
         let target = fixture.save("target.pdf", PDF);
         let link = fixture.0.join("link.pdf");
         symlink(&target, &link).unwrap();
@@ -323,9 +327,30 @@ mod tests {
             .is_err());
     }
     #[test]
+    fn opening_a_label_leaves_the_registry_available_for_other_exports() {
+        let fixture = Fixture::new();
+        let exports = SavedLabelExports::default();
+        let first = fixture.save("first.pdf", PDF);
+        let second = fixture.save("second.png", PNG);
+        exports
+            .register(&fixture.0, &first, PDF, SavedLabelKind::Pdf)
+            .unwrap();
+        exports
+            .open_with(&fixture.0, &first, |_| {
+                assert!(exports.exports.try_lock().is_ok());
+                exports
+                    .register(&fixture.0, &second, PNG, SavedLabelKind::Png)
+                    .unwrap();
+                Ok(())
+            })
+            .unwrap();
+        exports.open_with(&fixture.0, &second, |_| Ok(())).unwrap();
+    }
+
+    #[test]
     fn registry_is_bounded_and_opener_errors_are_safe_codes() {
         let fixture = Fixture::new();
-        let mut exports = SavedLabelExports::default();
+        let exports = SavedLabelExports::default();
         let mut first = None;
         for index in 0..=MAX_REGISTERED_LABEL_EXPORTS {
             let path = fixture.save(&format!("label-{index}.pdf"), PDF);
@@ -334,13 +359,23 @@ mod tests {
                 .register(&fixture.0, &path, PDF, SavedLabelKind::Pdf)
                 .unwrap();
         }
-        assert_eq!(exports.exports.len(), MAX_REGISTERED_LABEL_EXPORTS);
+        assert_eq!(
+            exports.exports.lock().unwrap().len(),
+            MAX_REGISTERED_LABEL_EXPORTS
+        );
         assert!(exports
             .open_with(&fixture.0, &first.unwrap(), |_| panic!("expired export"))
             .is_err());
-        let last = &exports.exports.back().unwrap().returned_path;
+        let last = exports
+            .exports
+            .lock()
+            .unwrap()
+            .back()
+            .unwrap()
+            .returned_path
+            .clone();
         let error = exports
-            .open_with(&fixture.0, last, |_| {
+            .open_with(&fixture.0, &last, |_| {
                 Err(io::Error::other("private path must not leak"))
             })
             .unwrap_err();

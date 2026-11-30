@@ -165,23 +165,32 @@ export function buildSettingsBambuLiveCatalogCandidateCards({
   }));
 }
 
+function usableRfid(value?: string | null): string | null {
+  const rfid = value?.trim();
+  return rfid && !/^0+$/.test(rfid) ? rfid : null;
+}
+
 export function buildSettingsBambuLiveObservedRfid(
   capturedTraySnapshot: DiagnosticTraySnapshot | null,
   tray?: Pick<BambuLiveObservedTray, "observed_rfid_tag" | "tray_uuid"> | null,
 ): string | null {
-  const candidates = [
-    tray?.tray_uuid,
-    tray?.observed_rfid_tag,
-    capturedTraySnapshot?.trayUuid,
-    capturedTraySnapshot?.tagUid,
-  ];
-  for (const candidate of candidates) {
-    const observedRfid = candidate?.trim() ?? "";
-    if (observedRfid && !/^0+$/.test(observedRfid)) {
-      return observedRfid;
-    }
+  return usableRfid(tray?.tray_uuid) ?? usableRfid(tray?.observed_rfid_tag) ??
+    usableRfid(capturedTraySnapshot?.trayUuid) ?? usableRfid(capturedTraySnapshot?.tagUid);
+}
+
+function currentTrayCapture(tray: BambuLiveObservedTray, capture: DiagnosticTraySnapshot | null) {
+  if (!tray.loaded || !capture || capture.trayPresentInAms === false) return null;
+  // UUID and tag UID are separate identifiers. Compare the strongest common field.
+  for (const [liveField, capturedField] of [
+    [tray.tray_uuid, capture.trayUuid],
+    [tray.observed_rfid_tag, capture.tagUid],
+  ]) {
+    const live = usableRfid(liveField);
+    const captured = usableRfid(capturedField);
+    if (live && captured) return live.toLowerCase() === captured.toLowerCase() ? capture : null;
   }
-  return null;
+  // An unidentified new roll cannot inherit fields from before a known unload.
+  return tray.last_empty_seen_at ? null : capture;
 }
 
 export type SettingsBambuLivePresetNameParts = BambuSettingsProfileNameParts;
@@ -362,16 +371,21 @@ export function buildSettingsBambuLiveTrayReviewState({
     tray.match_status &&
     tray.match_status !== "clear_match" &&
     tray.match_status !== "unknown_from_printer";
+  // Older Hosts attached a last-known-identity note even to trays without an identity.
+  const note =
+    tray.match_status === "unknown_from_printer" && !buildSettingsBambuLiveObservedRfid(null, tray)
+      ? null
+      : tray.match_note;
 
   return {
     hasReview: Boolean(hasReview),
     matchNote:
-      tray.match_note && !amsReadInProgress
-        ? translateObservedMatchNote(tray.match_note, (key, fallback, params) =>
+      note && !amsReadInProgress
+        ? translateObservedMatchNote(note, (key, fallback, params) =>
             t(key, fallback ?? "", params),
           )
         : null,
-    reviewTitle: tray.match_note ?? "",
+    reviewTitle: note ?? "",
   };
 }
 
@@ -458,57 +472,41 @@ export function resolveSettingsBambuLiveCapturedTraySnapshot({
   tray: BambuLiveObservedTray;
 }): DiagnosticTraySnapshot | null {
   const exactKey = diagnosticTraySnapshotKey(tray.ams_index, tray.tray_index);
-  const sameAmsPreviousKey =
-    tray.tray_index > 0 ? diagnosticTraySnapshotKey(tray.ams_index, tray.tray_index - 1) : null;
-  const firstAmsKey =
-    tray.ams_index == null ? diagnosticTraySnapshotKey(0, tray.tray_index) : null;
-  const firstAmsPreviousKey =
-    tray.ams_index == null && tray.tray_index > 0
-      ? diagnosticTraySnapshotKey(0, tray.tray_index - 1)
-      : null;
-  const legacyKey = diagnosticTraySnapshotKey(null, tray.tray_index);
-  const legacyPreviousKey =
-    tray.tray_index > 0 ? diagnosticTraySnapshotKey(null, tray.tray_index - 1) : null;
-  return (
-    captureTrayByKey.get(exactKey) ??
-    (sameAmsPreviousKey ? captureTrayByKey.get(sameAmsPreviousKey) : null) ??
-    (firstAmsKey ? captureTrayByKey.get(firstAmsKey) : null) ??
-    (firstAmsPreviousKey ? captureTrayByKey.get(firstAmsPreviousKey) : null) ??
-    captureTrayByKey.get(legacyKey) ??
-    (legacyPreviousKey ? captureTrayByKey.get(legacyPreviousKey) : null) ??
-    null
-  );
+  const exact = captureTrayByKey.get(exactKey);
+  if (exact || (tray.ams_index != null && tray.ams_index !== 0)) {
+    return exact ?? null;
+  }
+  // Legacy unscoped captures describe the first AMS. Both formats use MQTT tray IDs.
+  const alternateKey = diagnosticTraySnapshotKey(tray.ams_index == null ? 0 : null, tray.tray_index);
+  return captureTrayByKey.get(alternateKey) ?? null;
 }
 
 export function buildSettingsBambuLiveDiagnosticTrayCard({
   amsReadInProgress,
   catalogRows = [],
-  capturedTraySnapshot,
+  capturedTraySnapshot: capturedTray,
   locale = "en",
   printerSlots = [],
   spoolRows,
   t,
   tray,
 }: BuildSettingsBambuLiveDiagnosticTrayCardInput) {
+  const capturedTraySnapshot = currentTrayCapture(tray, capturedTray);
   const observedRfid = buildSettingsBambuLiveObservedRfid(capturedTraySnapshot, tray);
   const preferredSlot = printerSlots.find((slot) => liveTrayMatchesSlot(slot, tray));
   const observedMatchInput =
-    buildBambuLiveObservedInventoryMatchInput(tray, {
+    buildBambuLiveObservedInventoryMatchInput(tray.loaded ? tray : null, {
       rfid: observedRfid,
       material: capturedTraySnapshot?.filamentType ?? null,
       filamentName: capturedTraySnapshot?.filamentName ?? null,
       colorHex: capturedTraySnapshot?.colorHex ?? null,
-    }) ?? {
-      rfid: observedRfid,
-      material: null,
-      filamentName: null,
-      colorHex: null,
-    };
-  const inventoryDecision = buildBambuUnknownRfidInventoryDecision(spoolRows, observedMatchInput, {
-    enableMetadataCandidates: Boolean(observedRfid),
-    preferredSpoolId: preferredSlot?.spool_id ?? null,
-  });
-  const inventoryMatch = inventoryDecision.suggestedInventoryMatch;
+    }) ?? (observedRfid ? { rfid: observedRfid } : null);
+  const inventoryMatch = observedMatchInput
+    ? buildBambuUnknownRfidInventoryDecision(spoolRows, observedMatchInput, {
+        enableMetadataCandidates: Boolean(observedRfid),
+        preferredSpoolId: preferredSlot?.spool_id ?? null,
+      }).suggestedInventoryMatch
+    : { kind: "none" as const, candidates: [] };
   const primaryInventoryMatch = inventoryMatch.candidates[0] ?? null;
   const catalogTray: BambuLiveObservedTray = {
     ...tray,

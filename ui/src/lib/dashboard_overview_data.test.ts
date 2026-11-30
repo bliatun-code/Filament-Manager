@@ -17,7 +17,7 @@ function spool(id: string, remaining: number | null, overrides: Partial<SpoolWit
 test("dashboard low-stock preview uses inclusive per-roll policy and actual remaining-weight fallback", () => {
   const rows = [spool("exact", 200), spool("over", 201), spool("fallback", null), spool("high-policy", 300, { low_stock_threshold_g: 300 }), spool("low-policy", 150, { low_stock_threshold_g: 100 }), spool("zero", 0), spool("legacy", 175, { low_stock_threshold_g: undefined })];
   const preview = buildDashboardLowStockPreview(normalizeSpoolWithMasterRows(rows));
-  assert.deepEqual(preview.map((row) => [row.spoolId, row.remainingG]), [["legacy", 175], ["fallback", 190], ["exact", 200], ["high-policy", 300]]);
+  assert.deepEqual(preview.map((row) => [row.spoolId, row.remainingG]), [["zero", 0], ["legacy", 175], ["fallback", 190], ["exact", 200]]);
   assert.equal(preview[0].hexColor, "#F97316");
   assert.equal(preview[0].locationLabel, "Shelf A");
 });

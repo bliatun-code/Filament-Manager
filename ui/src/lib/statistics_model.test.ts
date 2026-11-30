@@ -163,14 +163,17 @@ test("derived low-stock counts use recorded weights in order and preserve zero",
     spoolRow({ status: "ASSIGNED", remainingGrams: null, ownershipType: "BORROWED_IN" }),
     spoolRow({ status: "IN_STOCK" }),
     spoolRow({ status: "IN_STOCK", remainingGrams: 0 }),
+    spoolRow({ status: "IN_STOCK", remainingGrams: null }),
   ];
   rows[0].spool.current_weight_g = 150;
   rows[1].spool.initial_weight_g = 200;
   rows[2].spool.current_weight_g = 100;
   const result = deriveInventoryOverviewFromRows(rows, []);
-  assert.equal(result.low_stock, 2);
+  assert.equal(result.low_stock, 3);
   assert.equal(result.borrowed_in_low_stock, 1);
-  assert.equal(result.owned_low_stock, 1);
+  assert.equal(result.owned_low_stock, 2);
+  assert.equal(result.total_owned_spools, 3);
+  assert.equal(result.owned_on_hand_grams, 200);
 });
 
 test("consumption filters build stable options and apply search, ownership and sort", () => {

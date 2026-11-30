@@ -49,15 +49,33 @@ fn pair_library_sync_host_at_current_target(
     pairing_token: &str,
     review: &LibrarySettingsReview,
 ) -> Result<LibrarySyncSettingsRow, String> {
-    let _credential_mutation = lock_secure_credential_mutation()?;
-    review.check_under_gate(state)?;
-    let target = capture_library_sync_target(state, normalized_base_url, None)?;
+    let requests = state.library_sync_auth.requests();
+    let _pairing = requests.begin_pairing()?;
+    let target = {
+        let _guard = lock_secure_credential_mutation()?;
+        state
+            .library_sync_auth
+            .require_current_requests(&requests)?;
+        review.check_under_gate(state)?;
+        capture_library_sync_target(state, normalized_base_url, None)?
+    };
 
     let (health, target) = verify_library_sync_target(target)?;
-    ensure_library_sync_target_current(state, &target)?;
+    {
+        let _guard = lock_secure_credential_mutation()?;
+        state
+            .library_sync_auth
+            .require_current_requests(&requests)?;
+        ensure_library_sync_target_current(state, &target)?;
+    }
+    // This one-use token goes only to the peer verified above. A lost reply
+    // or a target change after dispatch must never trigger a second POST.
     let auth_state = pair_library_sync_host_session(target.verified_peer()?, pairing_token)?;
+    let _guard = lock_secure_credential_mutation()?;
+    state
+        .library_sync_auth
+        .require_current_requests(&requests)?;
     ensure_library_sync_target_current(state, &target)?;
-
     persist_library_sync_pairing_under_gate(
         state,
         normalized_base_url,
@@ -92,6 +110,7 @@ fn persist_library_sync_pairing_under_gate(
         load_library_sync_device_token_bytes_optional(state, normalized_base_url)?;
     let previous_runtime_auth = state.library_sync_auth.current()?;
 
+    state.library_sync_auth.invalidate_requests();
     if let Err(error) =
         store_library_sync_device_token(state, normalized_base_url, &auth_state.device_token)
     {
@@ -383,6 +402,13 @@ mod tests {
     }
 
     fn test_pairing_host(library_id: &'static str) -> (String, thread::JoinHandle<()>) {
+        test_pairing_host_with(library_id, || {})
+    }
+
+    fn test_pairing_host_with(
+        library_id: &'static str,
+        before_pair_reply: impl FnOnce() + Send + 'static,
+    ) -> (String, thread::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind pairing Host");
         let address = listener.local_addr().expect("read pairing Host address");
         let server = thread::spawn(move || {
@@ -411,6 +437,7 @@ mod tests {
                     serde_json::from_str::<serde_json::Value>(&body).unwrap(),
                     serde_json::json!({"pairing_token": "pairing-token"}),
                 );
+                before_pair_reply();
                 write_test_response(
                     &mut stream,
                     "Set-Cookie: bfm_companion_session=session-secret; Path=/; HttpOnly\r\nSet-Cookie: bfm_trusted_lan_device=device-secret; Path=/; HttpOnly\r\n",
@@ -503,6 +530,69 @@ mod tests {
         );
 
         let _ = std::fs::remove_file(&state.db_path);
+    }
+
+    #[test]
+    fn late_pairing_reply_cannot_replace_new_credentials_for_the_same_target() {
+        use std::sync::mpsc::channel;
+        let (sent, received) = channel();
+        let (release, wait) = channel();
+        let (host, server) = test_pairing_host_with("library-a", move || {
+            sent.send(()).unwrap();
+            wait.recv_timeout(Duration::from_secs(12))
+                .expect("release pairing response");
+        });
+        let state = test_state();
+        configure_pairing_target(&state, &host);
+        let review = super::LibrarySettingsReview::current(&state);
+        let worker_state = state.clone();
+        let worker_host = host.clone();
+        let worker = thread::spawn(move || {
+            pair_library_sync_host_at_current_target(
+                &worker_state,
+                &worker_host,
+                "pairing-token",
+                &review,
+            )
+        });
+        received
+            .recv_timeout(Duration::from_secs(10))
+            .expect("Host received token");
+        let duplicate = pair_library_sync_host_at_current_target(
+            &state,
+            &host,
+            "pairing-token",
+            &super::LibrarySettingsReview::current(&state),
+        );
+        assert!(duplicate.unwrap_err().contains("already in progress"));
+        persist_library_sync_pairing(
+            &state,
+            &host,
+            LibrarySyncAuthenticatedSessionState {
+                device_token: "replacement-device".into(),
+                session_id: "replacement-session".into(),
+                csrf_token: "replacement-csrf".into(),
+            },
+            None,
+        )
+        .expect("replace pairing while the first Host reply is pending");
+        release.send(()).unwrap();
+        assert!(worker.join().unwrap().is_err());
+        server.join().unwrap();
+        assert_eq!(
+            load_library_sync_device_token(&state, &host).unwrap(),
+            "replacement-device"
+        );
+        assert_eq!(
+            state
+                .library_sync_auth
+                .current()
+                .unwrap()
+                .unwrap()
+                .session_id,
+            "replacement-session"
+        );
+        std::fs::remove_file(&state.db_path).unwrap();
     }
 
     #[test]

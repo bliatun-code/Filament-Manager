@@ -161,7 +161,7 @@ export function PrinterSlotCard({
   const duplicateRfidWarning = slotDisplay.duplicateRfidRolls.length > 1
     ? t("settings.bambuLiveMatchNoteDuplicateIdentity", "Multiple inventory rolls share this saved RFID/AMS identity.") : null;
   const observationLabel = duplicateRfidWarning ?? (reviewRemoval
-    ? t("printers.outgoingWeightPromptTitle", "Set outgoing roll weight")
+    ? `${t("settings.bambuLiveAmsLabel", "AMS")} · ${t("settings.bambuLiveTrayEmptyUnknown", "Empty / unknown")}`
     : t("printers.linkObserved", "Link observed roll"));
   const hasDetails = Boolean(duplicateRfidWarning) || showObserved || reviewRemoval || slotDisplay.rfidOverridden;
   const needsWeightReview = (slot.live_weight_review_samples ?? 0) >= 3 && !slotDisplay.duplicateRfidRolls.length &&
@@ -218,7 +218,9 @@ export function PrinterSlotCard({
       </tr>
       {hasDetails ? <tr className="printer-observation-row"><td colSpan={5}>
         <details className="printer-observation-details">
-          <summary>{observationLabel}</summary>
+          <summary>{reviewRemoval && !duplicateRfidWarning
+            ? t("printers.outgoingWeightPromptTitle", "Set outgoing roll weight")
+            : observationLabel}</summary>
           {reviewRemoval && !duplicateRfidWarning ? <button type="button" className="printer-row-action" disabled={!tauri || busy}
             onClick={() => openEmptySlotWeightDialog(printer.printer.id, slot)}>
             {t("printers.clearSlotOptionHint", "Remove current roll from this slot")}

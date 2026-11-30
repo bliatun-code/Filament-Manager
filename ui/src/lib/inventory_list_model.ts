@@ -11,6 +11,7 @@ import {
   normalizeSpoolStatus,
   type ActiveSpoolStatus,
   type OwnershipType,
+  type SpoolStockLevelInput,
   type SpoolStatus,
 } from "./inventory_domain";
 
@@ -38,6 +39,7 @@ export type InventorySpool = {
   colorName: string;
   hexColor?: string | null;
   initialWeightGrams: number;
+  lowStock?: boolean;
   lowStockThresholdGrams?: number;
   lowStockThresholdLegacyFallback?: boolean;
   status: SpoolStatus;
@@ -311,19 +313,9 @@ export function isInventorySpoolVisibleForStatusFilter(
 }
 
 export function isInventorySpoolLowStockCandidate(
-  spool: Pick<
-    InventorySpool,
-    "initialWeightGrams" | "lowStockThresholdGrams" | "remainingGrams" | "status"
-  >,
+  spool: SpoolStockLevelInput & Pick<InventorySpool, "lowStock" | "lowStockThresholdGrams">,
 ): boolean {
-  return isSpoolLowStock(
-    {
-      status: normalizeStatus(spool.status),
-      remainingGrams: spool.remainingGrams,
-      initialWeightGrams: spool.initialWeightGrams,
-    },
-    spool.lowStockThresholdGrams,
-  );
+  return spool.lowStock ?? isSpoolLowStock(spool, spool.lowStockThresholdGrams);
 }
 
 export function isInventorySpoolLoanTrackingCandidate(

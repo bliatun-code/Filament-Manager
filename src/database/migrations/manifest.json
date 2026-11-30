@@ -54,7 +54,7 @@
       }
     ]
   },
-  "currentSchemaVersion": 9,
+  "currentSchemaVersion": 10,
   "publishedThroughSequence": 9,
   "publishedReference": {
     "ref": "v0.36.3",
@@ -136,6 +136,14 @@
       "role": "schema-migration",
       "fromSchemaVersion": 8,
       "toSchemaVersion": 9
+    },
+    {
+      "sequence": 11,
+      "file": "011_bambu_live_slot_feeders.sql",
+      "sha256": "b2357f8b4fa7cb3bf93482b38c806a70354051830764943d346ff7a51af90b69",
+      "role": "schema-migration",
+      "fromSchemaVersion": 9,
+      "toSchemaVersion": 10
     }
   ]
 }

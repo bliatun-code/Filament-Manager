@@ -18,6 +18,10 @@ and copied diagnostic fields must satisfy the contract. The copy still
 preserves business data such as catalog materials and record IDs; this is not
 an anonymization of the entire library.
 
+For schema 10 and later, fixture preparation removes the job and RFID evidence in
+`bambu_live_slot_feeders`. The slot-to-spool assignments in `ams_slots` are
+preserved for the upgrade checks.
+
 ## Catalog jobs from schema 6
 
 Migration `007` introduces `catalog_refresh_jobs`. Schema 6 and later must have

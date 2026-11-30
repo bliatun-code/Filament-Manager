@@ -9,6 +9,7 @@ mod database_backup_export;
 pub mod database_backup_facade;
 pub mod database_backup_import;
 pub mod database_bambu_live_facade;
+pub mod database_bambu_live_feeders;
 pub mod database_bambu_live_settings;
 pub mod database_borrowed_schema;
 pub mod database_catalog_esun;

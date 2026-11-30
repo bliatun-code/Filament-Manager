@@ -293,7 +293,7 @@ export function deriveInventoryOverviewFromRows(
         totalBorrowedInSpools += 1;
       } else {
         totalOwnedSpools += 1;
-        ownedGrams += resolveSpoolStockGrams(stock);
+        ownedGrams += resolveSpoolStockGrams(stock) ?? 0;
       }
     }
 

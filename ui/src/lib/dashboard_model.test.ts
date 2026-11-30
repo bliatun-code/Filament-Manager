@@ -189,12 +189,12 @@ test("dashboard counts every low-stock spool and keeps the 200g boundary unhealt
     t,
   });
 
-  assert.equal(result.stats.find((stat) => stat.id === "lowStock")?.value, "6");
+  assert.equal(result.stats.find((stat) => stat.id === "lowStock")?.value, "7");
   assert.equal(
     result.health.metrics.find((metric) => metric.id === "lowStock")?.value,
-    "6",
+    "7",
   );
-  assert.equal(result.ownershipLowStock.owned, 6);
+  assert.equal(result.ownershipLowStock.owned, 7);
   assert.equal(result.health.score, 13);
 });
 
@@ -248,8 +248,8 @@ test("dashboard lowest weight uses the same measurement as the low-stock count",
     t,
   });
   const stat = result.stats.find((entry) => entry.id === "lowStock");
-  assert.equal(stat?.value, "2");
-  assert.equal(stat?.trend, "80 g lowest");
+  assert.equal(stat?.value, "3");
+  assert.equal(stat?.trend, "0 g lowest");
 });
 
 test("dashboard labels and applies the explicit older-Host 200 g fallback", () => {

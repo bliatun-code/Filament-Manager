@@ -248,6 +248,40 @@ test("printer workspace ignores a stale filament color on a truly empty external
   assert.doesNotMatch(html, /swatch-surface|swatch-dot|#D45D84|--swatch-rgb:212 93 132/);
 });
 
+test("a tray reporting no filament shows its saved assignment and weight until cleared", () => {
+  const tray = {
+    slot_id: "slot-2",
+    ams_id: "ams_1",
+    slot_index: 2,
+    live_loaded: false,
+    live_match_status: "unknown_from_printer",
+    live_filament_name: "Stale tray material",
+    live_color_hex: "#EFEFEF",
+  };
+  const assigned = renderBoard({
+    activePrinter: createPrinterRow({ slots: [{
+      ...tray,
+      spool_id: "spool-aa0002",
+      spool_material: "PLA",
+      spool_filament_name: "Tough+",
+      spool_color_name: "White",
+      spool_remaining_g: 0,
+    }] }),
+  });
+  assert.match(assigned, /Assigned · #aa0002/);
+  assert.match(assigned, />0 g</);
+  assert.match(assigned, />Not loaded</);
+  assert.match(assigned, /data-slot-loaded="false"/);
+  assert.match(assigned, /0 loaded · 0 open/);
+  assert.doesNotMatch(assigned, /Stale tray material|Showing last known identity/);
+
+  const cleared = renderBoard({ activePrinter: createPrinterRow({ slots: [{ ...tray, spool_id: null }] }) });
+  assert.match(cleared, />Empty</);
+  assert.match(cleared, /0 loaded · 1 open/);
+  assert.match(cleared, /Load a spool here/);
+  assert.doesNotMatch(cleared, /Stale tray material|No clear inventory match|>Live<|slot-card-loaded/);
+});
+
 test("printer workspace shows a live badge when host live data is present", () => {
   const html = renderBoard({
     activePrinter: createPrinterRow({
@@ -267,6 +301,42 @@ test("printer workspace shows a live badge when host live data is present", () =
   assert.match(html, /Live ·/);
   assert.doesNotMatch(html, /printer-live-strip/);
   assert.match(html, /0 loaded · 1 open/);
+});
+
+test("a disconnected printer uses the saved assignment instead of a cached tray absence", () => {
+  const html = renderBoard({ activePrinter: createPrinterRow({ slots: [{
+    slot_id: "slot-2", ams_id: "ams_1", slot_index: 2,
+    spool_id: "spool-aa0002", spool_remaining_g: 0,
+    live_loaded: false, live_mqtt_connected: false, live_printer_last_seen_at: "2026-05-01T10:20:00Z",
+  }] }) });
+  assert.match(html, /Assigned · #aa0002/);
+  assert.match(html, />0 g</);
+  assert.match(html, /1 loaded · 0 open/);
+  assert.doesNotMatch(html, />Not loaded<|printer-live-dot/);
+});
+
+test("manual clear requires a newer tray reading before showing live filament again", () => {
+  const slot = {
+    slot_id: "slot-2", ams_id: "ams_1", slot_index: 2, spool_id: null,
+    live_loaded: true, live_mqtt_connected: true, live_filament_name: "Cached PLA",
+    live_tray_uuid: "TEST-RFID", live_match_status: "unknown_rfid",
+    live_cache_cleared_at: "2026-05-01 10:00:00",
+    live_weight_seen_at: "2026-05-01T09:59:59Z",
+    live_last_identity_seen_at: "2026-05-01T10:00:00Z",
+    live_printer_last_seen_at: "2026-05-01T10:01:00Z",
+  };
+  const board = (updates) => renderBoard({ activePrinter: createPrinterRow({ slots: [{ ...slot, ...updates }] }) });
+  const cleared = board({});
+  assert.match(cleared, /0 loaded · 1 open/);
+  assert.doesNotMatch(cleared, /Cached PLA|RFID not registered|add-live-catalog-spool/);
+  const assigned = board({ spool_id: "spool-aa0002", spool_remaining_g: 0, live_loaded: false });
+  assert.match(assigned, /Assigned · #aa0002/);
+  assert.doesNotMatch(assigned, />Not loaded</);
+  for (const field of ["live_weight_seen_at", "live_last_identity_seen_at"]) {
+    const refreshed = board({ [field]: "2026-05-01T10:00:01Z" });
+    assert.match(refreshed, /1 loaded · 0 open/);
+    assert.match(refreshed, /Cached PLA/);
+  }
 });
 
 test("printer workspace renders live telemetry from host MQTT snapshots", () => {
@@ -853,6 +923,7 @@ test("printer workspace hides implausible live remaining percentages", () => {
   });
 
   assert.doesNotMatch(html, /105%/);
+  assert.match(html, /1 loaded · 0 open/);
   assert.match(html, /PLA · Basic/);
   assert.match(html, /slot-card-loaded swatch-surface/);
 });

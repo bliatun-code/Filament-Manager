@@ -260,7 +260,11 @@ pub(crate) fn insert_portable_full_backup_rows(
 
             // SQLite accepts NULL in ordinary TEXT PRIMARY KEY columns. Every
             // portable row needs an identity that the application can address.
-            let identity = if table == "settings" { "key" } else { "id" };
+            let identity = match table {
+                "settings" => "key",
+                "bambu_live_slot_feeders" => "slot_id",
+                _ => "id",
+            };
             if !row
                 .get(identity)
                 .and_then(Value::as_str)
@@ -333,7 +337,7 @@ pub(crate) fn ensure_full_backup_is_safe_to_import(
     let missing_required_tables: Vec<&str> = FULL_BACKUP_TABLES
         .iter()
         .copied()
-        .filter(|table| parsed.schema_version.is_some() || is_required_full_backup_table(table))
+        .filter(|table| is_required_full_backup_table(table, parsed.schema_version))
         .filter(|table| !parsed.tables.contains_key(*table))
         .collect();
 

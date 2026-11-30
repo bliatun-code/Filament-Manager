@@ -35,6 +35,14 @@ same pull request:
 3. updated executable tests and documentation; and
 4. approval from the named performance gate owner.
 
+## Desktop label exports
+
+Native document tests exercise concurrent saves with identical names, cleanup
+after interrupted writes, PDF end markers, PNG chunk integrity and 300 DPI metadata. PNG labels
+and PDF sheets are staged in Downloads and published without replacing an
+existing file. The saved-label registry tests cover opening the exact exported
+file and rejecting changed, missing or relocated files.
+
 ## Host/Client resilience authority
 
 Desktop Settings binds role changes, pairing, credential clearing, and the
@@ -46,6 +54,11 @@ only the normalized field. A paired Client can rename itself. Only a Host or
 standalone library can change the low-stock policy. The Settings browser
 regressions and native command tests cover stale completions, duplicate clicks,
 explicit repair of a corrupt policy, and writes with an unreadable spool cache.
+
+Native pairing and renewal tests hold back Host replies while local credentials
+are cleared or replaced. Duplicate pairing requests must leave the one-use
+token untouched. Late replies and validation metadata may only update the
+pairing and target generation that started the exchange.
 
 The catalog-job suite checks durable request identity, single-job admission,
 lost-response replay, responsive status during fetch, and restart recovery.

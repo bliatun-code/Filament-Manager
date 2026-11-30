@@ -9,6 +9,7 @@ mod bambu_live_matching;
 mod bambu_live_observation;
 mod bambu_live_persistence;
 mod bambu_live_poll_scheduler;
+mod bambu_live_refill;
 mod bambu_live_sync;
 mod bambu_live_usage;
 mod bambu_mqtt;

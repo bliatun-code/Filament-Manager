@@ -4,7 +4,7 @@ use crate::bambu_live_authority::{
 };
 use crate::bambu_live_observation::{
     annotate_capture_poll_metadata, default_offline_state, merge_idle_observation,
-    merge_print_payload, now_iso_string, MQTT_BURST_SETTLE_MS, MQTT_TIMEOUT_SECS,
+    merge_poll_payload, now_iso_string, MQTT_BURST_SETTLE_MS, MQTT_TIMEOUT_SECS,
 };
 use crate::bambu_live_persistence::persist_observation;
 use crate::bambu_live_poll_scheduler::run_bounded_blocking_polls;
@@ -144,6 +144,7 @@ fn poll_single_integration(
         credentials,
         &entry.printer_id,
         entry.config.access_code_binding_id.as_deref(),
+        previous_state.as_ref(),
     ) {
         Ok((raw, tls_identity)) => {
             record_observed_tls_identity(&mut entry, &tls_identity);
@@ -247,6 +248,7 @@ fn observe_printer_state(
     credentials: &CredentialStore,
     printer_id: &str,
     access_code_binding_id: Option<&str>,
+    previous: Option<&BambuLiveObservedStateRow>,
 ) -> Result<(BambuLiveObservedStateRow, tls_identity::BambuTlsIdentity), BambuLivePollError> {
     let tcp_stream =
         connect_printer_mqtt_tcp(host).map_err(BambuLivePollError::without_identity)?;
@@ -376,7 +378,7 @@ fn observe_printer_state(
             let received_at = now_iso_string();
             let previous_last_seen_at = merged.last_seen_at.clone();
             merged.last_seen_at = Some(received_at.clone());
-            if merge_print_payload(&mut merged, &message) {
+            if merge_poll_payload(&mut merged, &message, previous) {
                 supported_message_count += 1;
                 if first_payload_at.is_none() {
                     first_payload_at = Some(received_at.clone());
@@ -443,7 +445,7 @@ fn resolve_printer_mqtt_addresses(host: &str) -> Result<Vec<SocketAddr>, String>
 
 #[cfg(test)]
 use crate::bambu_live_observation::{
-    is_live_print_running, merge_tray_payload, merge_tray_snapshots,
+    is_live_print_running, merge_print_payload, merge_tray_payload, merge_tray_snapshots,
 };
 #[cfg(test)]
 use crate::bambu_live_persistence::log_state_changes;

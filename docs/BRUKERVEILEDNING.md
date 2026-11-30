@@ -38,6 +38,12 @@ Klikk på antallet ruller ved en lokasjon for å se hva som står der eller har 
 
 Plasser, bytt eller fjern ruller i printersporene. Koble en observert rull via kandidatlisten, eller legg den til fra katalogen. Vei utgående ruller uten registrert Bambu-RFID.
 
+Ved automatisk rullbytte kan AMS anslå at den oppbrukte rullen fortsatt har for eksempel 10 g igjen. Når Bambu Live mottar printerens melding om automatisk bytte fra et kjent spor, beholder rullen plassen sin med sist registrerte vekt. Hvis meldingen uteblir, kan appen også kjenne igjen byttet når sporet går tomt og en RFID-identifisert rull av samme katalogvariant overtar innen tre minutter i samme utskrift. Plasseringen bevares etter omstart.
+
+Hvis en avlesning viser tomt eller ukjent spor mens siste AMS-maske fortsatt viser filament der, beholder appen tildelingen til den får tydeligere informasjon. En tildelt rull på 0 g beholder også plassen sin når AMS bekrefter tomt spor, selv om selve byttet ikke ble observert.
+
+Rullen vises under lav beholdning når vekten er innenfor den valgte grensen. Når du tar ut rullen, kan du frigjøre sporet under **Printere** eller velge **Marker som oppbrukt (tom)** i Lager. Leser AMS en annen RFID i sporet først, overtar den nye rullen plassen hvis den er registrert. En ukjent RFID frigjør den gamle tildelingen.
+
 ## Statistikk
 
 ![Statistikk](images/v0.35.0/nb/statistics.png)

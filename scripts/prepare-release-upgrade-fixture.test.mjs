@@ -31,6 +31,7 @@ import {
   RELEASE_UPGRADE_FIXTURE_MARKER_VALUE,
   snapshotReleaseUpgradeProtectedValues,
 } from "./release-upgrade-fixture-contract.mjs";
+import { prepareCompatibilityReleaseUpgradeFixture } from "./prepare-compatibility-release-upgrade-fixture.mjs";
 import {
   assertPreservedReleaseUpgradeData,
   snapshotReleaseUpgradeDatabase,
@@ -949,24 +950,35 @@ test("invalid catalog jobs never publish a fixture or modify the source database
   }
 });
 
-test("release upgrade fixtures remove installation-local wishlist receipt requests", {
+test("release upgrade fixtures remove wishlist receipt requests and AMS feeder identities", {
   skip: process.platform === "win32",
 }, async () => {
   const directory = mkdtempSync(path.join(tmpdir(), "release-wishlist-receipt-fixture-"));
   const sourcePath = path.join(directory, "source.db");
   const outputPath = path.join(directory, "sanitized.db");
   const supplierReference = "private-wishlist-receipt-reference";
+  const trayUuid = "private-refill-rfid";
   try {
-    createLegacyDatabase(sourcePath);
+    await prepareCompatibilityReleaseUpgradeFixture({ outputPath: sourcePath });
     const source = new Database(sourcePath);
     try {
-      source.exec(catalogJobMigration);
-      source.exec(batchMigration);
-      source.exec(readFileSync(new URL(
-        "../src/database/migrations/009_wishlist_receipt_requests.sql",
-        import.meta.url,
-      ), "utf8"));
-      source.pragma("user_version = 8");
+      for (const file of [
+        "009_wishlist_receipt_requests.sql",
+        "010_printer_trust_versions.sql",
+        "011_bambu_live_slot_feeders.sql",
+      ]) {
+        source.exec(readFileSync(new URL(`../src/database/migrations/${file}`, import.meta.url), "utf8"));
+      }
+      source.pragma("user_version = 10");
+      source.exec(`
+        INSERT INTO printers (id, model, name) VALUES ('printer-1', 'P1S', 'Test printer');
+        INSERT INTO ams_units (id, printer_id) VALUES ('ams-1', 'printer-1');
+        INSERT INTO ams_slots (id, ams_id, slot_index, spool_id)
+        VALUES ('slot-1', 'ams-1', 2, 'compat-spool-1');
+      `);
+      source.prepare(`INSERT INTO bambu_live_slot_feeders
+        (slot_id, spool_id, job_key, last_fed_at, tray_uuid, held_at) VALUES (?, ?, ?, ?, ?, ?)`)
+        .run("slot-1", "compat-spool-1", "private-job", "2026-11-30T12:00:00Z", trayUuid, "2026-11-30T12:01:00Z");
       source.prepare(
         "INSERT INTO wishlist_receipt_requests (request_id, library_id, request_json, receipt_json) VALUES (?, ?, ?, ?)",
       ).run(
@@ -983,12 +995,15 @@ test("release upgrade fixtures remove installation-local wishlist receipt reques
     await prepareReleaseUpgradeFixture({ sourcePath, outputPath });
     const fixture = new Database(outputPath, { readonly: true });
     try {
-      assert.equal(fixture.pragma("user_version", { simple: true }), 8);
+      assert.equal(fixture.pragma("user_version", { simple: true }), 10);
       assert.equal(fixture.prepare("SELECT count(*) AS count FROM wishlist_receipt_requests").get().count, 0);
+      assert.equal(fixture.prepare("SELECT count(*) AS count FROM bambu_live_slot_feeders").get().count, 0);
+      assert.equal(fixture.prepare("SELECT spool_id FROM ams_slots WHERE id = 'slot-1'").get().spool_id, "compat-spool-1");
     } finally {
       fixture.close();
     }
     assert.ok(!readFileSync(outputPath).includes(supplierReference));
+    assert.ok(!readFileSync(outputPath).includes(trayUuid));
     assert.deepEqual(readFileSync(sourcePath), original);
   } finally {
     rmSync(directory, { force: true, recursive: true });

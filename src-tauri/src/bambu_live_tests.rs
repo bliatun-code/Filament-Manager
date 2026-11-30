@@ -29,6 +29,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 type LiveUsageSessionRow = (String, String, i64, Option<i64>, Option<String>);
 
+#[path = "bambu_live_refill_tests.rs"]
+mod refill_tests;
+
 #[test]
 fn automatic_address_recovery_attempts_are_rate_limited_per_printer() {
     let printer_id = "cooldown-test-printer";
@@ -537,6 +540,23 @@ fn enrich_with_match_status_finds_exact_rfid_after_first_5000_spools() {
             "enrich_with_match_status_finds_exact_rfid_after_first_5000_spools failed: {message}"
         );
     }
+}
+
+#[test]
+fn unloaded_tray_reports_a_last_known_identity_only_when_one_is_retained() {
+    let overview = make_overview(make_slot());
+    let mut tray = BambuLiveObservedTrayRow {
+        loaded: false,
+        tray_uuid: None,
+        observed_rfid_tag: None,
+        ..make_tray()
+    };
+    apply_tray_match_status(&mut tray, &overview, &[]);
+    assert_eq!(tray.match_status.as_deref(), Some("unknown_from_printer"));
+    assert!(tray.match_note.is_none());
+    tray.tray_uuid = Some("previously-read".into());
+    apply_tray_match_status(&mut tray, &overview, &[]);
+    assert!(tray.match_note.as_deref().unwrap().contains("last known"));
 }
 
 #[test]
@@ -3256,7 +3276,7 @@ fn enrich_with_match_status_keeps_present_bit_slot_assigned_on_empty_payload() {
 }
 
 #[test]
-fn enrich_with_match_status_does_not_apply_global_exist_bits_to_indexed_ams_tray() {
+fn enrich_with_match_status_does_not_use_first_ams_bit_for_second_ams_tray() {
     let db_path = temp_db_path("indexed-ams-empty-payload-clears-assigned");
     let result = (|| -> Result<(), String> {
         let db = FilamentDatabase::open(&db_path).map_err(|error| error.to_string())?;
@@ -3303,7 +3323,7 @@ fn enrich_with_match_status_does_not_apply_global_exist_bits_to_indexed_ams_tray
         .map_err(|error| error.to_string())?;
         db.assign_spool_to_ams_slot(
             "printer_1",
-            "printer_1_ams_1_slot_1",
+            "printer_1_ams_2_slot_1",
             Some("spool_1"),
             None,
             None,
@@ -3318,7 +3338,7 @@ fn enrich_with_match_status_does_not_apply_global_exist_bits_to_indexed_ams_tray
         observed.last_seen_at = Some(observed_at.clone());
         observed.ams_exist_bits = Some("1".to_string());
         observed.trays = vec![BambuLiveObservedTrayRow {
-            ams_index: Some(0),
+            ams_index: Some(1),
             tray_index: 0,
             loaded: false,
             filament_type: None,
@@ -3350,7 +3370,7 @@ fn enrich_with_match_status_does_not_apply_global_exist_bits_to_indexed_ams_tray
         let slot_spool_id: Option<String> = db
             .connection()
             .query_row(
-                "SELECT spool_id FROM ams_slots WHERE id = 'printer_1_ams_1_slot_1'",
+                "SELECT spool_id FROM ams_slots WHERE id = 'printer_1_ams_2_slot_1'",
                 [],
                 |row| row.get(0),
             )
@@ -3373,7 +3393,7 @@ fn enrich_with_match_status_does_not_apply_global_exist_bits_to_indexed_ams_tray
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
         panic!(
-            "enrich_with_match_status_does_not_apply_global_exist_bits_to_indexed_ams_tray failed: {message}"
+            "enrich_with_match_status_does_not_use_first_ams_bit_for_second_ams_tray failed: {message}"
         );
     }
 }
@@ -7704,6 +7724,110 @@ fn four_slot_rfid_delta_fixture() -> (
 }
 
 #[test]
+fn live_runout_keeps_the_zero_gram_assignment_as_filament_switches_slots() {
+    let (db, mut observed) = four_slot_rfid_delta_fixture();
+    let printer_id = "printer_delta";
+    let depleted = "synthetic-roll-1";
+    let refill = "synthetic-roll-2";
+    db.update_spool_weight(depleted, Some(10), Some(10))
+        .unwrap();
+    observed.trays[1].remaining_grams = Some(0);
+    observed.trays[2].remaining_grams = Some(930);
+    observed = crate::bambu_live_sync::enrich_with_match_status(&db, printer_id, observed).unwrap();
+
+    let after_switch = serde_json::json!({"print": {"ams": {
+        "tray_now": "2", "tray_exist_bits": "d", "tray_read_done_bits": "d", "tray_is_bbl_bits": "d",
+        "ams": [{"id": "0", "tray": [
+            {"id": "1"},
+            {"id": "2", "tray_uuid": "synthetic-rfid-2", "remain": 93, "tray_weight": 1000}
+        ]}]
+    }}});
+    for _ in 0..2 {
+        assert!(super::merge_print_payload(&mut observed, &after_switch));
+        observed =
+            crate::bambu_live_sync::enrich_with_match_status(&db, printer_id, observed).unwrap();
+        let absent = observed
+            .trays
+            .iter()
+            .find(|tray| tray.tray_index == 1)
+            .unwrap();
+        assert!(!absent.loaded);
+        assert_eq!(absent.tray_uuid, None);
+        assert_eq!(absent.matched_inventory_spool_id, None);
+        assert_eq!(absent.remaining_grams, None);
+        let overview = db.get_printer_overview(printer_id).unwrap().unwrap();
+        for (slot_index, spool_id, grams) in [(2, depleted, 0), (3, refill, 930)] {
+            let slot = overview
+                .slots
+                .iter()
+                .find(|slot| slot.ams_id.ends_with("_ams_1") && slot.slot_index == slot_index)
+                .unwrap();
+            assert_eq!(slot.spool_id.as_deref(), Some(spool_id));
+            assert_eq!(slot.spool_status.as_deref(), Some("ASSIGNED"));
+            assert_eq!(slot.spool_remaining_g, Some(grams));
+        }
+    }
+
+    let cleared: i64 = db
+        .connection()
+        .query_row(
+            "SELECT count(*) FROM printer_live_events WHERE event_type = 'LIVE_AUTO_SLOT_EMPTIED'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(cleared, 0);
+    db.assign_spool_to_ams_slot(
+        printer_id,
+        "printer_delta_ams_1_slot_2",
+        None,
+        None,
+        None,
+        true,
+    )
+    .unwrap();
+    crate::bambu_live_sync::enrich_with_match_status(&db, printer_id, observed).unwrap();
+    let released = db.get_spool_by_id(depleted).unwrap().unwrap();
+    assert_eq!(released.status, "IN_STOCK");
+    assert_eq!(released.rfid_tag.as_deref(), Some("synthetic-rfid-1"));
+    assert_eq!(released.remaining_g, Some(0));
+}
+
+#[test]
+fn live_empty_signal_checks_effective_remaining_weight_and_current_assignment() {
+    let (db, _) = four_slot_rfid_delta_fixture();
+    let printer = "printer_delta";
+    let slot = "printer_delta_ams_1_slot_2";
+    let spool = "synthetic-roll-1";
+    for (remaining, current, expected_spool, keep) in [
+        (Some(0), Some(50), spool, true),
+        (None, Some(0), spool, true),
+        (Some(50), Some(0), spool, false),
+        (None, None, spool, false),
+        (Some(50), Some(50), "previous-occupant", true),
+    ] {
+        db.assign_spool_to_ams_slot(printer, slot, Some(spool), None, None, false)
+            .unwrap();
+        db.update_spool_weight(spool, current, remaining).unwrap();
+        db.clear_observed_printer_slot(
+            printer,
+            slot,
+            expected_spool,
+            true,
+            None,
+            &serde_json::json!({}),
+        )
+        .unwrap();
+        let status = db.get_spool_by_id(spool).unwrap().unwrap().status;
+        assert_eq!(
+            status,
+            if keep { "ASSIGNED" } else { "IN_STOCK" },
+            "remaining {remaining:?}, current {current:?}, expected {expected_spool}"
+        );
+    }
+}
+
+#[test]
 fn live_slot_four_assigns_exact_rfid_after_fresh_weight_delta() {
     let (db, observed) = four_slot_rfid_delta_fixture();
     let enriched =
@@ -8034,6 +8158,10 @@ fn live_registered_bambu_rolls_can_be_removed_and_replaced_automatically() {
             for (id, tag) in [("outgoing", "old-rfid"), ("incoming", "new-rfid")] {
                 let mut spool = make_inventory_spool(id, Some(tag)).spool;
                 spool.master_id = master.clone();
+                if replacement && id == "outgoing" {
+                    spool.current_weight_g = Some(0);
+                    spool.remaining_g = Some(0);
+                }
                 db.insert_spool(&spool).unwrap();
             }
             db.assign_spool_to_ams_slot(

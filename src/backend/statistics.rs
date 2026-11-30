@@ -574,7 +574,7 @@ fn inventory_stock_from_connection(connection: &Connection) -> rusqlite::Result<
         ..Default::default()
     };
     let mut statement = connection.prepare(
-        "SELECT COALESCE(s.remaining_g, s.current_weight_g, s.initial_weight_g, 0),
+        "SELECT COALESCE(s.remaining_g, s.current_weight_g, NULLIF(s.initial_weight_g, 0)),
                 s.status, s.ownership_type, m.material
          FROM filament_spools s
          JOIN filament_master_list m ON m.id = s.master_id
@@ -591,10 +591,11 @@ fn inventory_stock_from_connection(connection: &Connection) -> rusqlite::Result<
         }
         let borrowed =
             OwnershipType::from_raw(row.get::<_, Option<String>>(2)?.as_deref()).is_borrowed_in();
-        let grams: i64 = row.get(0)?;
+        let grams: Option<i64> = row.get(0)?;
         let assigned = status == "ASSIGNED";
         let material: String = row.get(3)?;
-        let low = grams > 0 && grams <= overview.low_stock_policy.threshold_for_material(&material);
+        let threshold = overview.low_stock_policy.threshold_for_material(&material);
+        let low = grams.is_some_and(|grams| (0..=threshold).contains(&grams));
         overview.in_use += i64::from(assigned);
         overview.low_stock += i64::from(low);
         if borrowed {
@@ -605,7 +606,7 @@ fn inventory_stock_from_connection(connection: &Connection) -> rusqlite::Result<
             overview.total_owned_spools += 1;
             overview.owned_in_use += i64::from(assigned);
             overview.owned_low_stock += i64::from(low);
-            owned_grams = owned_grams.saturating_add(grams.max(0));
+            owned_grams = owned_grams.saturating_add(grams.unwrap_or_default().max(0));
         }
     }
     overview.owned_on_hand_grams = Some(owned_grams);
@@ -1097,12 +1098,14 @@ mod tests {
 
             assert_eq!(LOW_STOCK_THRESHOLD_G, 200);
             for (remaining_g, current_g, initial_g, expected_low_stock) in [
-                (Some(0), Some(50), 1000, 0),
+                (Some(-1), Some(50), 1000, 0),
+                (Some(0), Some(50), 1000, 1),
                 (Some(1), Some(500), 1000, 1),
                 (Some(199), Some(199), 1000, 1),
                 (Some(200), Some(200), 1000, 1),
                 (None, Some(150), 1000, 1),
-                (None, Some(0), 100, 0),
+                (None, Some(0), 100, 1),
+                (None, None, 0, 0),
                 (None, None, 100, 1),
                 (Some(201), Some(201), 1000, 0),
             ] {
@@ -1133,6 +1136,15 @@ mod tests {
                     )
                     .map_err(|error| error.to_string())?;
             }
+            db.connection()
+                .execute(
+                    "INSERT INTO filament_spools (id, master_id, status, remaining_g)
+                     VALUES ('archived_roll', ?1, 'ARCHIVED', 0),
+                            ('empty_roll', ?1, 'EMPTY', 0),
+                            ('unknown_weight', ?1, 'IN_STOCK', NULL)",
+                    params![&master_id],
+                )
+                .map_err(|error| error.to_string())?;
 
             let overview = db.inventory_overview().map_err(|error| error.to_string())?;
             assert_eq!(overview.low_stock, 6);

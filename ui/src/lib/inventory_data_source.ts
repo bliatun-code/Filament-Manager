@@ -11,6 +11,7 @@ import {
   type SpoolWithMasterRow,
 } from "./tauri_client";
 import { type InventorySpool } from "./inventory_list_model";
+import { isSpoolLowStock } from "./inventory_domain";
 import {
   DEFAULT_SPOOL_PAGE_SIZE,
   loadSpoolSnapshot,
@@ -114,6 +115,12 @@ export function mapSpoolRowToInventorySpool(row: SpoolWithMasterRow): InventoryS
         ? normalizedRow.spool.initial_weight_g
         : fallbackInitial,
     lowStockThresholdGrams: lowStockThreshold.thresholdGrams,
+    lowStock: isSpoolLowStock({
+      status: normalizedRow.spool.normalized_status,
+      remainingGrams: normalizedRow.spool.remaining_g,
+      currentWeightGrams: normalizedRow.spool.current_weight_g,
+      initialWeightGrams: normalizedRow.spool.initial_weight_g,
+    }, lowStockThreshold.thresholdGrams),
     lowStockThresholdLegacyFallback: lowStockThreshold.legacyFallback,
     status: normalizedRow.spool.normalized_status ?? "IN_STOCK",
     ownershipType: normalizedRow.spool.ownership_type,

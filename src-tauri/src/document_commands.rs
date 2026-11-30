@@ -397,83 +397,90 @@ pub(crate) async fn preview_data_import(content: String) -> Result<ImportIntent,
 }
 
 #[tauri::command]
-pub(crate) fn export_label_png(
+pub(crate) async fn export_label_png(
     app: tauri::AppHandle,
     png_base64: String,
     filename_stem: String,
 ) -> Result<String, String> {
-    let encoded = png_base64
-        .trim()
-        .strip_prefix("data:image/png;base64,")
-        .unwrap_or(png_base64.trim());
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(encoded)
-        .map_err(|_| coded_command_error("export.invalid_payload"))?;
-    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return Err(coded_command_error("export.invalid_payload"));
-    }
-
-    let downloads_dir = app.path().download_dir().map_err(|error| {
-        document_command_error(
-            "export.downloads_unavailable",
-            "Locate Downloads folder for label export",
-            error,
-        )
-    })?;
-    std::fs::create_dir_all(&downloads_dir).map_err(|error| {
-        document_command_error("export.write_failed", "Create Downloads folder", error)
-    })?;
-    let safe_stem = sanitize_generated_filename_stem(&filename_stem, "filament-label");
-    let path = downloads_dir.join(format!("{safe_stem}-{}.png", chrono_id()));
-    let bytes = png_with_dpi(&bytes, 300)?;
-    write_generated_file(&path, &bytes)?;
-    saved_label_exports()
-        .lock()
-        .map_err(|_| coded_command_error("export.saved_file_unavailable"))?
-        .register(&downloads_dir, &path, &bytes, SavedLabelKind::Png)?;
-    Ok(path.to_string_lossy().into_owned())
+    save_label(app, png_base64, filename_stem, SavedLabelKind::Png).await
 }
 
 #[tauri::command]
-pub(crate) fn export_inventory_label_sheet_pdf(
+pub(crate) async fn export_inventory_label_sheet_pdf(
     app: tauri::AppHandle,
     pdf_base64: String,
     filename_stem: String,
 ) -> Result<String, String> {
-    let bytes = decode_pdf_payload(&pdf_base64)?;
-    let downloads_dir = app.path().download_dir().map_err(|error| {
-        document_command_error(
-            "export.downloads_unavailable",
-            "Locate Downloads folder for PDF export",
-            error,
+    save_label(app, pdf_base64, filename_stem, SavedLabelKind::Pdf).await
+}
+
+async fn save_label(
+    app: tauri::AppHandle,
+    payload: String,
+    filename_stem: String,
+    kind: SavedLabelKind,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let downloads = app.path().download_dir().map_err(|error| {
+            document_command_error(
+                "export.downloads_unavailable",
+                "Locate Downloads folder for label export",
+                error,
+            )
+        })?;
+        let (bytes, fallback) = match kind {
+            SavedLabelKind::Png => {
+                let encoded = payload.trim();
+                let decoded = base64::engine::general_purpose::STANDARD
+                    .decode(
+                        encoded
+                            .strip_prefix("data:image/png;base64,")
+                            .unwrap_or(encoded),
+                    )
+                    .map_err(|_| coded_command_error("export.invalid_payload"))?;
+                (png_with_dpi(&decoded, 300)?, "filament-label")
+            }
+            SavedLabelKind::Pdf => (
+                decode_pdf_payload(&payload)?,
+                "filament-inventory-label-sheet",
+            ),
+        };
+        std::fs::create_dir_all(&downloads).map_err(|error| {
+            document_command_error("export.write_failed", "Create Downloads folder", error)
+        })?;
+        let stem = sanitize_generated_filename_stem(&filename_stem, fallback);
+        let path = write_generated_file(
+            &downloads,
+            &format!("{stem}-{}", chrono_id()),
+            kind,
+            |file| file.write_all(&bytes),
         )
-    })?;
-    std::fs::create_dir_all(&downloads_dir).map_err(|error| {
-        document_command_error("export.write_failed", "Create Downloads folder", error)
-    })?;
-    let safe_stem =
-        sanitize_generated_filename_stem(&filename_stem, "filament-inventory-label-sheet");
-    let path = downloads_dir.join(format!("{safe_stem}-{}.pdf", chrono_id()));
-    write_generated_file(&path, &bytes)?;
-    saved_label_exports()
-        .lock()
-        .map_err(|_| coded_command_error("export.saved_file_unavailable"))?
-        .register(&downloads_dir, &path, &bytes, SavedLabelKind::Pdf)?;
-    Ok(path.to_string_lossy().into_owned())
+        .map_err(|error| {
+            document_command_error("export.write_failed", "Save exported label", error)
+        })?;
+        saved_label_exports().register(&downloads, &path, &bytes, kind)?;
+        Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|error| document_command_error("export.write_failed", "Run label export", error))?
 }
 
 #[tauri::command]
-pub(crate) fn open_exported_label_file(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    let downloads = app
-        .path()
-        .download_dir()
-        .map_err(|_| coded_command_error("export.saved_file_unavailable"))?;
-    saved_label_exports()
-        .lock()
-        .map_err(|_| coded_command_error("export.saved_file_unavailable"))?
-        .open_with(&downloads, Path::new(&path), |validated| {
+pub(crate) async fn open_exported_label_file(
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let downloads = app
+            .path()
+            .download_dir()
+            .map_err(|_| coded_command_error("export.saved_file_unavailable"))?;
+        saved_label_exports().open_with(&downloads, Path::new(&path), |validated| {
             open::that_detached(validated)
         })
+    })
+    .await
+    .map_err(|error| document_command_error("export.open_failed", "Open exported label", error))?
 }
 
 fn decode_pdf_payload(pdf_base64: &str) -> Result<Vec<u8>, String> {
@@ -484,28 +491,35 @@ fn decode_pdf_payload(pdf_base64: &str) -> Result<Vec<u8>, String> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(encoded)
         .map_err(|_| coded_command_error("export.invalid_payload"))?;
-    if !bytes.starts_with(b"%PDF-") {
+    if !bytes.starts_with(b"%PDF-") || !bytes.trim_ascii_end().ends_with(b"%%EOF") {
         return Err(coded_command_error("export.invalid_payload"));
     }
     Ok(bytes)
 }
 
-fn write_generated_file(path: &Path, contents: &[u8]) -> Result<(), String> {
-    let temp_path = path.with_extension(format!("{}.tmp", chrono_id()));
-    let mut file = File::create(&temp_path).map_err(|error| {
-        document_command_error("export.write_failed", "Create temporary export file", error)
-    })?;
-    file.write_all(contents).map_err(|error| {
-        document_command_error("export.write_failed", "Write temporary export file", error)
-    })?;
-    file.sync_all().map_err(|error| {
-        document_command_error("export.write_failed", "Sync temporary export file", error)
-    })?;
-    drop(file);
-    std::fs::rename(&temp_path, path).map_err(|error| {
-        document_command_error("export.write_failed", "Finalize exported file", error)
-    })?;
-    Ok(())
+fn write_generated_file(
+    directory: &Path,
+    stem: &str,
+    kind: SavedLabelKind,
+    write: impl FnOnce(&mut File) -> std::io::Result<()>,
+) -> std::io::Result<std::path::PathBuf> {
+    let mut staged = tempfile::Builder::new()
+        .prefix(".filament-label-")
+        .tempfile_in(directory)?;
+    write(staged.as_file_mut())?;
+    staged.as_file().sync_all()?;
+    let extension = kind.extension();
+    let mut path = directory.join(format!("{stem}.{extension}"));
+    loop {
+        match staged.persist_noclobber(&path) {
+            Ok(_) => return Ok(path),
+            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                staged = error.file;
+                path = directory.join(format!("{stem}-{:016x}.{extension}", rand::random::<u64>()));
+            }
+            Err(error) => return Err(error.error),
+        }
+    }
 }
 
 fn sanitize_generated_filename_stem(value: &str, fallback: &str) -> String {
@@ -520,11 +534,13 @@ fn sanitize_generated_filename_stem(value: &str, fallback: &str) -> String {
             }
         })
         .collect::<String>();
-    let compact = normalized
+    let mut compact = normalized
         .split('-')
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join("-");
+    // Leave room for the timestamp, collision suffix and extension on desktop filesystems.
+    compact.truncate(200); // The normalized stem is ASCII.
     if compact.is_empty() {
         fallback.to_string()
     } else {
@@ -535,7 +551,7 @@ fn sanitize_generated_filename_stem(value: &str, fallback: &str) -> String {
 fn png_with_dpi(bytes: &[u8], dpi: u32) -> Result<Vec<u8>, String> {
     const PNG_SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
     if !bytes.starts_with(PNG_SIGNATURE) {
-        return Err("Label export payload is not a PNG image.".to_string());
+        return Err(coded_command_error("export.invalid_payload"));
     }
 
     let pixels_per_meter = ((dpi as f64) / 0.0254).round() as u32;
@@ -549,6 +565,7 @@ fn png_with_dpi(bytes: &[u8], dpi: u32) -> Result<Vec<u8>, String> {
     output.extend_from_slice(PNG_SIGNATURE);
     let mut offset = PNG_SIGNATURE.len();
     let mut inserted = false;
+    let mut has_image_data = false;
     while offset + 12 <= bytes.len() {
         let length = u32::from_be_bytes(
             bytes[offset..offset + 4]
@@ -560,6 +577,16 @@ fn png_with_dpi(bytes: &[u8], dpi: u32) -> Result<Vec<u8>, String> {
             .filter(|end| *end <= bytes.len())
             .ok_or_else(|| coded_command_error("export.invalid_payload"))?;
         let chunk_type = &bytes[offset + 4..offset + 8];
+        let checksum = png_crc32(&bytes[offset + 4..chunk_end - 4]);
+        if bytes[chunk_end - 4..chunk_end] != checksum.to_be_bytes() {
+            return Err(coded_command_error("export.invalid_payload"));
+        }
+        has_image_data |= chunk_type == b"IDAT" && length > 0;
+        if (!inserted && chunk_type != b"IHDR")
+            || (chunk_type == b"IHDR" && (inserted || length != 13))
+        {
+            return Err(coded_command_error("export.invalid_payload"));
+        }
         if chunk_type != b"pHYs" {
             output.extend_from_slice(&bytes[offset..chunk_end]);
         }
@@ -569,13 +596,13 @@ fn png_with_dpi(bytes: &[u8], dpi: u32) -> Result<Vec<u8>, String> {
         }
         offset = chunk_end;
         if chunk_type == b"IEND" {
+            if has_image_data && length == 0 && offset == bytes.len() {
+                return Ok(output);
+            }
             break;
         }
     }
-    if !inserted {
-        return Err(coded_command_error("export.invalid_payload"));
-    }
-    Ok(output)
+    Err(coded_command_error("export.invalid_payload"))
 }
 
 fn png_chunk(chunk_type: [u8; 4], data: &[u8]) -> Vec<u8> {
@@ -583,23 +610,15 @@ fn png_chunk(chunk_type: [u8; 4], data: &[u8]) -> Vec<u8> {
     chunk.extend_from_slice(&(data.len() as u32).to_be_bytes());
     chunk.extend_from_slice(&chunk_type);
     chunk.extend_from_slice(data);
-    let mut crc_input = Vec::with_capacity(data.len() + 4);
-    crc_input.extend_from_slice(&chunk_type);
-    crc_input.extend_from_slice(data);
-    chunk.extend_from_slice(&png_crc32(&crc_input).to_be_bytes());
+    let checksum = png_crc32(&chunk[4..]);
+    chunk.extend_from_slice(&checksum.to_be_bytes());
     chunk
 }
 
 fn png_crc32(bytes: &[u8]) -> u32 {
-    let mut crc = 0xffff_ffff_u32;
-    for byte in bytes {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            let mask = 0_u32.wrapping_sub(crc & 1);
-            crc = (crc >> 1) ^ (0xedb8_8320 & mask);
-        }
-    }
-    !crc
+    let mut crc = flate2::Crc::new();
+    crc.update(bytes);
+    crc.sum()
 }
 
 pub(crate) fn chrono_id() -> String {
@@ -762,18 +781,66 @@ mod tests {
     }
 
     #[test]
-    fn generated_file_write_persists_contents() {
-        let path = std::env::temp_dir().join(format!("filament-manager-write-{}.txt", chrono_id()));
-        let result = (|| -> Result<(), String> {
-            write_generated_file(&path, b"hello windows rc")?;
-            let contents = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
-            assert_eq!(contents, "hello windows rc");
-            Ok(())
-        })();
+    fn concurrent_label_exports_keep_both_complete_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            let saves: Vec<_> = [b"first".as_slice(), b"second"]
+                .into_iter()
+                .map(|bytes| {
+                    let barrier = &barrier;
+                    let dir = dir.path();
+                    scope.spawn(move || {
+                        let path =
+                            write_generated_file(dir, "same", super::SavedLabelKind::Pdf, |file| {
+                                use std::io::Write;
+                                file.write_all(bytes)?;
+                                barrier.wait();
+                                Ok(())
+                            })
+                            .unwrap();
+                        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+                        path
+                    })
+                })
+                .collect();
+            let paths: Vec<_> = saves.into_iter().map(|save| save.join().unwrap()).collect();
+            assert_ne!(paths[0], paths[1]);
+        });
+        assert_eq!(dir.path().read_dir().unwrap().count(), 2);
+    }
 
-        let _ = std::fs::remove_file(&path);
-        if let Err(error) = result {
-            panic!("{error}");
+    #[test]
+    fn interrupted_label_export_preserves_existing_file_and_cleans_staging() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let existing = dir.path().join("same.png");
+        std::fs::write(&existing, b"original").unwrap();
+        write_generated_file(dir.path(), "same", super::SavedLabelKind::Png, |file| {
+            file.write_all(b"partial")?;
+            Err(std::io::Error::other("interrupted"))
+        })
+        .unwrap_err();
+        assert_eq!(std::fs::read(existing).unwrap(), b"original");
+        assert_eq!(dir.path().read_dir().unwrap().count(), 1);
+    }
+
+    #[test]
+    fn incomplete_or_misordered_label_png_is_rejected() {
+        let header = super::png_chunk(*b"IHDR", &[0; 13]);
+        let end = super::png_chunk(*b"IEND", &[]);
+        for chunks in [
+            header.clone(),
+            end.clone(),
+            [header.clone(), header.clone(), end.clone()].concat(),
+            [header.clone(), end[..6].to_vec()].concat(),
+            [header, end, vec![1]].concat(),
+        ] {
+            let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+            png.extend(chunks);
+            assert!(png_with_dpi(&png, 300)
+                .unwrap_err()
+                .contains("export.invalid_payload"));
         }
     }
 
@@ -1267,27 +1334,38 @@ mod tests {
     }
 
     #[test]
-    fn inventory_label_sheet_pdf_requires_pdf_magic() {
-        let valid = base64::engine::general_purpose::STANDARD.encode(b"%PDF-1.7\ncontent");
-        assert_eq!(
-            decode_pdf_payload(&valid).expect("valid PDF payload should decode"),
-            b"%PDF-1.7\ncontent"
-        );
-
-        let invalid = base64::engine::general_purpose::STANDARD.encode(b"not a pdf");
-        let error = decode_pdf_payload(&invalid).expect_err("non-PDF payload should fail");
-        let parsed: serde_json::Value =
-            serde_json::from_str(&error).expect("structured export error");
-        assert_eq!(parsed["code"], "export.invalid_payload");
-        assert!(!error.contains("not a PDF"));
+    fn inventory_label_sheet_pdf_requires_a_header_and_complete_file_marker() {
+        let document = b"%PDF-1.7\n1 0 obj\nendobj\n%%EOF\r\n";
+        let encoded = base64::engine::general_purpose::STANDARD.encode(document);
+        for payload in [
+            encoded.clone(),
+            format!("data:application/pdf;base64,{encoded}"),
+        ] {
+            assert_eq!(decode_pdf_payload(&payload).unwrap(), document);
+        }
+        for invalid in [
+            b"not a pdf".as_slice(),
+            b"%PDF-1.7\nunfinished",
+            b"%PDF-1.7\n%%EOF\nunexpected",
+        ] {
+            let encoded = base64::engine::general_purpose::STANDARD.encode(invalid);
+            let error = decode_pdf_payload(&encoded).unwrap_err();
+            let parsed: serde_json::Value = serde_json::from_str(&error).unwrap();
+            assert_eq!(parsed["code"], "export.invalid_payload");
+        }
     }
 
     #[test]
     fn label_png_gets_300_dpi_physical_resolution() {
         let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
         png.extend_from_slice(&super::png_chunk(*b"IHDR", &[0; 13]));
+        png.extend_from_slice(&super::png_chunk(*b"IDAT", &[1]));
         png.extend_from_slice(&super::png_chunk(*b"IEND", &[]));
         let result = png_with_dpi(&png, 300).expect("PNG metadata should be written");
+        assert_eq!(png_with_dpi(&result, 300).unwrap(), result);
+        let last = png.len() - 1;
+        png[last] ^= 1;
+        assert!(png_with_dpi(&png, 300).is_err());
         let position = result
             .windows(4)
             .position(|window| window == b"pHYs")
