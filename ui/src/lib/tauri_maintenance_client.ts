@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "./tauri_invoke";
+import type { LibraryReadTarget } from "./tauri_library_sync_client";
 import type { NativeWindowTheme } from "./theme_mode";
 
 export type BackupValidationStats = {
@@ -105,6 +106,10 @@ export async function resetAppData() {
 
 export async function exportFullBackupJson() {
   return invoke<{ content: string }>("export_full_backup_json");
+}
+
+export function exportValidatedBackup(target: LibraryReadTarget) {
+  return invoke<{ content: string; validation: BackupValidationStats }>("export_validated_backup", { target });
 }
 
 export async function fetchLibrarySyncFullBackupJson(

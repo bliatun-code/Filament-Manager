@@ -9,6 +9,7 @@ use crate::inventory_maintenance_commands::{
     clear_pending_credential_cleanup, persist_pending_credential_cleanup,
     retry_pending_credential_cleanup_under_gate, StoredCredentialScopes,
 };
+use crate::library_sync_target_guard::LibraryReadTarget;
 use crate::saved_label_exports::{registry as saved_label_exports, SavedLabelKind};
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::sqlite_recovery::{
@@ -50,6 +51,78 @@ pub(crate) fn export_full_backup_json(
 ) -> Result<ExportPayload, String> {
     let content = with_document_db(&state, |db| db.export_full_backup_json())?;
     Ok(ExportPayload { content })
+}
+
+#[derive(Serialize)]
+pub(crate) struct ValidatedBackupExport {
+    pub(crate) content: String,
+    pub(crate) validation: BackupValidationStats,
+}
+
+#[tauri::command]
+pub(crate) async fn export_validated_backup(
+    state: tauri::State<'_, AppState>,
+    target: LibraryReadTarget,
+) -> Result<ValidatedBackupExport, String> {
+    let state = state.inner().clone();
+    crate::library_sync_blocking_executor::run_library_sync_blocking(move || {
+        export_validated_backup_blocking(&state, target)
+    })
+    .await
+}
+
+pub(crate) fn export_validated_backup_blocking(
+    state: &AppState,
+    target: LibraryReadTarget,
+) -> Result<ValidatedBackupExport, String> {
+    if target.expected_library_id.trim().is_empty() {
+        return Err(coded_command_error("common.invalid_request"));
+    }
+    if let Some(url) = target.base_url {
+        use crate::library_sync_command_support::{
+            library_sync_host_input, prepare_library_sync_host_write_for_generation,
+            save_library_sync_success,
+        };
+        let input = library_sync_host_input(&url, Some(&target.expected_library_id));
+        let (_, _, guard) = prepare_library_sync_host_write_for_generation(
+            state,
+            &input,
+            Some(target.target_generation),
+        )?;
+        let backup: crate::library_sync_models::LibrarySyncFullBackupResponse =
+            crate::library_sync_host_client::get_library_sync_host_json_authenticated_for_target(
+                state,
+                "/api/v1/backup/full",
+                &guard,
+            )?;
+        let result = validate_export(backup.content)?;
+        save_library_sync_success(state, &guard, "Host full backup exported.", None)?;
+        Ok(result)
+    } else {
+        let check = || {
+            let _gate = lock_secure_credential_mutation()?;
+            crate::active_library_gateway::require_reviewed_local_library_under_gate(
+                state,
+                &target.expected_library_id,
+                target.target_generation,
+            )
+        };
+        check()?;
+        let content = with_document_db(state, |db| db.export_full_backup_json())?;
+        let result = validate_export(content)?;
+        check()?;
+        Ok(result)
+    }
+}
+
+fn validate_export(content: String) -> Result<ValidatedBackupExport, String> {
+    let validation = PreparedFullBackup::from_json(&content)
+        .map_err(document_inventory_error_to_command_string)?
+        .stats();
+    Ok(ValidatedBackupExport {
+        content,
+        validation,
+    })
 }
 
 #[tauri::command]

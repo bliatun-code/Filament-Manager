@@ -96,7 +96,7 @@ mod tests {
     use serde_json::json;
 
     use super::PreparedFullBackup;
-    use crate::backend::database_backup::export_full_backup_content;
+    use crate::backend::database_backup_export::export_full_backup_content;
     use crate::backend::database_schema_setup::apply_schema_migrations;
 
     const SCHEMA_SQL: &str = include_str!("../database/schema.sql");

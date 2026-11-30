@@ -142,8 +142,6 @@ use objc2_app_kit::{NSApp, NSImage};
 #[cfg(target_os = "macos")]
 use objc2_foundation::NSData;
 use state::AppState;
-#[cfg(target_os = "macos")]
-use std::ffi::c_void;
 use tauri::Manager;
 
 #[cfg(test)]
@@ -231,7 +229,7 @@ fn apply_macos_dock_icon(app: &tauri::AppHandle, icon_bytes: &'static [u8]) -> R
                 .ok_or_else(|| "Dock icon update must run on main thread".to_string())?;
             let app_instance = NSApp(mtm);
             let icon_data = unsafe {
-                NSData::dataWithBytes_length(icon_bytes.as_ptr().cast::<c_void>(), icon_bytes.len())
+                NSData::dataWithBytes_length(icon_bytes.as_ptr().cast(), icon_bytes.len())
             };
             let image = NSImage::initWithData(NSImage::alloc(), &icon_data)
                 .ok_or_else(|| "Failed to decode dock icon image".to_string())?;
@@ -530,6 +528,7 @@ fn main() {
             document_commands::export_inventory_csv,
             document_commands::export_inventory_json,
             document_commands::export_full_backup_json,
+            document_commands::export_validated_backup,
             document_commands::import_full_backup_json,
             document_commands::import_data_file,
             document_commands::validate_full_backup_json,

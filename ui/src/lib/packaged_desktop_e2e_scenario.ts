@@ -9,9 +9,8 @@ import {
   returnSpoolLoan,
 } from "./tauri_loan_client";
 import {
-  exportFullBackupJson,
+  exportValidatedBackup,
   importFullBackupJson,
-  validateFullBackupJson,
 } from "./tauri_maintenance_client";
 import {
   operatePrinterSlot,
@@ -50,9 +49,8 @@ type ScenarioDependencies = PackagedDesktopBatchDependencies & {
   createPrinter: typeof createPrinter;
   operatePrinterSlot: typeof operatePrinterSlot;
   listPrinterOverview: typeof listPrinterOverview;
-  exportFullBackupJson: typeof exportFullBackupJson;
+  exportValidatedBackup: typeof exportValidatedBackup;
   importFullBackupJson: typeof importFullBackupJson;
-  validateFullBackupJson: typeof validateFullBackupJson;
   sha256: (content: string) => Promise<string>;
   complete: (input: PackagedDesktopE2eCompletion) => Promise<void>;
 };
@@ -96,9 +94,8 @@ const defaultDependencies: ScenarioDependencies = {
   createPrinter,
   operatePrinterSlot,
   listPrinterOverview,
-  exportFullBackupJson,
+  exportValidatedBackup,
   importFullBackupJson,
-  validateFullBackupJson,
   sha256,
   complete: completePackagedDesktopE2e,
 };
@@ -475,8 +472,10 @@ async function exportAndValidateBackup(
   batchEvidence: PackagedDesktopBatchEvidence,
 ) {
   const backupStep = "export-and-validate-full-backup";
-  const { content } = await dependencies.exportFullBackupJson();
-  const validation = await dependencies.validateFullBackupJson(content);
+  const target = await packagedDesktopLocalTarget(dependencies);
+  const { content, validation } = await dependencies.exportValidatedBackup({
+    base_url: null, expected_library_id: target.clientLibraryId, target_generation: target.clientTargetGeneration,
+  });
   if (
     validation.format !== "filament-manager-backup-v1" ||
     validation.expected_tables !== validation.present_tables ||

@@ -142,6 +142,13 @@ twice against a sanitized historical database, verifies migration to the
 current schema, and compares row identities and preserved values before and
 after both launches.
 
+Settings full-backup export serializes portable rows from one SQLite snapshot
+and runs restore preflight on the exact JSON before offering a download. A
+paired Client checks the reviewed Host, library ID and target generation. A
+late export must not download a file or publish validation in a new view,
+including after an A–B–A switch. The Host wire response remains compatible
+with earlier desktop clients.
+
 Both desktop restore commands prepare the portable backup against an isolated
 database with the current structural migrations. Preparation runs the same row
 replacement, legacy repairs, price-lock backfill and integrity checks as the

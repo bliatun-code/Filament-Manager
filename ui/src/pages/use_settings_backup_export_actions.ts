@@ -2,11 +2,8 @@ import type { SettingsBackupValidation } from "./settings_backup_model";
 import { type Dispatch, type SetStateAction } from "react";
 import { downloadTextFile } from "../lib/download_file";
 import { toErrorMessage } from "../lib/error_text";
-import {
-  exportFullBackupJson,
-  fetchLibrarySyncFullBackupJson,
-  validateFullBackupJson,
-} from "../lib/tauri_client";
+import { exportValidatedBackup } from "../lib/tauri_client";
+import { useSettingsMutationScope } from "../lib/use_settings_mutation_scope";
 import type { useI18n } from "../lib/i18n";
 import {
   buildSettingsBackupErrorMessage,
@@ -57,6 +54,11 @@ export function useSettingsBackupExportActions({
   tauri,
   t,
 }: UseSettingsBackupExportActionsInput) {
+  const { begin } = useSettingsMutationScope(JSON.stringify([
+    settingsClientReadOnly, settingsClientHostBaseUrl, settingsClientLibraryId,
+    settingsClientTargetGeneration, settingsClientHostWritePaired,
+  ]), setBusy);
+
   async function handleExportFullBackup() {
     if (!tauri || busy) {
       return;
@@ -73,17 +75,18 @@ export function useSettingsBackupExportActions({
       );
       return;
     }
-    setBusy(true);
+    if (!settingsClientLibraryId || settingsClientTargetGeneration == null) return;
+    const operation = begin();
+    if (!operation) return;
     setError(null);
     setInfo(null);
     try {
-      const payload = settingsClientReadOnly
-        ? await fetchLibrarySyncFullBackupJson(
-            settingsClientHostBaseUrl ?? "",
-            settingsClientLibraryId,
-          )
-        : await exportFullBackupJson();
-      const validationSummary = await validateFullBackupJson(payload.content);
+      const payload = await exportValidatedBackup({
+        base_url: settingsClientReadOnly ? settingsClientHostBaseUrl : null,
+        expected_library_id: settingsClientLibraryId,
+        target_generation: settingsClientTargetGeneration,
+      });
+      if (!operation.isCurrent()) return;
       const fileName = `filament-manager-backup-${Date.now()}.json`;
       downloadTextFile(
         payload.content,
@@ -92,7 +95,7 @@ export function useSettingsBackupExportActions({
       );
       const exportedAt = new Date().toISOString();
       recordFullBackupExport(exportedAt);
-      recordExportedBackupValidation({ ...validationSummary, fileName }, exportedAt);
+      recordExportedBackupValidation({ ...payload.validation, fileName }, exportedAt);
       setInfo(buildSettingsBackupExportSuccessMessage({
         backupExported: t(
           "settings.backupExported",
@@ -104,6 +107,7 @@ export function useSettingsBackupExportActions({
         ),
       }));
     } catch (backupError) {
+      if (!operation.isCurrent()) return;
       console.error(backupError);
       setError(
         toErrorMessage(
@@ -113,24 +117,27 @@ export function useSettingsBackupExportActions({
         ),
       );
     } finally {
-      setBusy(false);
+      operation.finish();
     }
   }
 
   async function exportInventory(format: SettingsInventoryExportFormat) {
     if (!tauri || busy) return;
-    setBusy(true);
+    const operation = begin();
+    if (!operation) return;
     setError(null);
     setInfo(null);
     const csv = format === "csv";
     try {
       const { settingsInventoryExportContent } = await import("./settings_inventory_rows_loader_model");
+      if (!operation.isCurrent()) return;
       const content = await settingsInventoryExportContent(format, {
         clientReadOnly: settingsClientReadOnly,
         clientHostBaseUrl: settingsClientHostBaseUrl,
         clientLibraryId: settingsClientLibraryId,
         clientTargetGeneration: settingsClientTargetGeneration,
       });
+      if (!operation.isCurrent()) return;
       downloadTextFile(
         content,
         `filament-manager-inventory-${Date.now()}.${format}`,
@@ -138,11 +145,12 @@ export function useSettingsBackupExportActions({
       );
       setInfo(buildSettingsInventoryExportSuccessMessage(format, settingsInventoryExportMessageLabels()));
     } catch (exportError) {
+      if (!operation.isCurrent()) return;
       console.error(exportError);
       const key = csv ? "exportInventoryCsvFailed" : "exportInventoryJsonFailed";
       setError(toErrorMessage(exportError, buildSettingsBackupErrorMessage(key, settingsBackupErrorMessageLabels()), t));
     } finally {
-      setBusy(false);
+      operation.finish();
     }
   }
 

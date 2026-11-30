@@ -231,13 +231,10 @@ function mutationHarness(options: {
       events.push("list_printer_overview");
       return assigned ? printerRows(baseConfiguration.spool_id, totalUsedGrams, totalJobs) : [];
     },
-    async exportFullBackupJson() {
+    async exportValidatedBackup() {
       throw new Error("mutation must not export a backup");
     },
     async importFullBackupJson() { throw new Error("this phase must not import a backup"); },
-    async validateFullBackupJson() {
-      throw new Error("mutation must not validate a backup");
-    },
     async sha256() {
       throw new Error("mutation must not hash a backup");
     },
@@ -395,21 +392,13 @@ test("packaged desktop verification reads restarted state and validates full bac
     async listPrinterOverview() {
       return printerRows();
     },
-    async exportFullBackupJson() {
-      return { content: backup };
+    async exportValidatedBackup() {
+      return { content: backup, validation: {
+        format: "filament-manager-backup-v1", expected_tables: 4, present_tables: 4,
+        total_rows: 8, missing_tables: [], extra_tables: [],
+      } };
     },
     async importFullBackupJson() { throw new Error("this phase must not import a backup"); },
-    async validateFullBackupJson(content) {
-      assert.equal(content, backup);
-      return {
-        format: "filament-manager-backup-v1",
-        expected_tables: 4,
-        present_tables: 4,
-        total_rows: 8,
-        missing_tables: [],
-        extra_tables: [],
-      };
-    },
     async sha256(content) {
       assert.equal(content, backup);
       return "a".repeat(64);
@@ -465,7 +454,7 @@ test("packaged desktop verification rejects missing backup preservation", async 
     async listPrinterOverview() {
       return printerRows();
     },
-    async exportFullBackupJson() {
+    async exportValidatedBackup() {
       return {
         content: JSON.stringify({
           format: "filament-manager-backup-v1",
@@ -476,19 +465,11 @@ test("packaged desktop verification rejects missing backup preservation", async 
             ams_slots: [{ id: config.slot_id, spool_id: config.spool_id }],
           },
         }),
+        validation: { format: "filament-manager-backup-v1", expected_tables: 4,
+          present_tables: 4, total_rows: 3, missing_tables: [], extra_tables: [] },
       };
     },
     async importFullBackupJson() { throw new Error("this phase must not import a backup"); },
-    async validateFullBackupJson() {
-      return {
-        format: "filament-manager-backup-v1",
-        expected_tables: 4,
-        present_tables: 4,
-        total_rows: 3,
-        missing_tables: [],
-        extra_tables: [],
-      };
-    },
     async sha256() {
       return "a".repeat(64);
     },
@@ -626,17 +607,16 @@ function restoreHarness(options: {
     async createPrinter() { throw new Error("restore must not create a printer"); },
     async operatePrinterSlot() { throw new Error("restore must not mutate printer slots"); },
     async listPrinterOverview() { return printerRows(); },
-    async exportFullBackupJson() {
+    async exportValidatedBackup() {
       state.exports++;
       const entries = Object.entries(state.tables).map(([table, rows]) => [table, rows.map(row =>
         Object.fromEntries(Object.entries(row).reverse())).reverse()]);
       if (state.exports % 2) entries.reverse();
-      return { content: JSON.stringify({ format: "filament-manager-backup-v1", exported_at: state.exports, tables: Object.fromEntries(entries) }) };
-    },
-    async validateFullBackupJson(content) {
-      const tables = (JSON.parse(content) as { tables: BackupTables }).tables;
-      return { format: "filament-manager-backup-v1", expected_tables: 8, present_tables: 8,
-        total_rows: Object.values(tables).reduce((count, rows) => count + rows.length, 0), missing_tables: [], extra_tables: [] };
+      return {
+        content: JSON.stringify({ format: "filament-manager-backup-v1", exported_at: state.exports, tables: Object.fromEntries(entries) }),
+        validation: { format: "filament-manager-backup-v1", expected_tables: 8, present_tables: 8,
+          total_rows: Object.values(state.tables).reduce((count, rows) => count + rows.length, 0), missing_tables: [], extra_tables: [] },
+      };
     },
     async importFullBackupJson(content) {
       state.imports++;
