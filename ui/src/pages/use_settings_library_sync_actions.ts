@@ -2,10 +2,6 @@ import { useCallback, type Dispatch, type SetStateAction } from "react";
 import { clearDashboardPageSnapshot } from "../lib/dashboard_page_snapshot_cache";
 import { toErrorMessage } from "../lib/error_text";
 import {
-  clearLibrarySyncClientAuth,
-  pairLibrarySyncHost,
-  saveLibrarySyncSettings,
-  saveLibraryDeviceName,
   validateLibrarySyncHost,
   type LibrarySyncHostValidationResult,
   type LibrarySyncRemoteSnapshot,
@@ -147,6 +143,8 @@ export function useSettingsLibrarySyncActions({
         }
       }
 
+      const { saveLibrarySyncSettings } = await import("../lib/tauri_library_settings_client");
+      if (!operation.current()) return false;
       const saved = await saveLibrarySyncSettings(
         buildLibrarySyncSaveSettingsInput({
           current: librarySyncSettings,
@@ -237,6 +235,8 @@ export function useSettingsLibrarySyncActions({
     setError(null);
     setInfo(null);
     try {
+      const { saveLibraryDeviceName } = await import("../lib/tauri_library_settings_client");
+      if (!operation.current()) return false;
       const name = await saveLibraryDeviceName(librarySyncSettings, librarySyncDeviceNameDraft);
       if (!operation.current()) return false;
       setLibrarySyncSettings(current =>
@@ -371,6 +371,8 @@ export function useSettingsLibrarySyncActions({
       if (!operation.current() || !disabled) {
         return;
       }
+      const { saveLibrarySyncSettings, pairLibrarySyncHost } = await import("../lib/tauri_library_settings_client");
+      if (!operation.current()) return;
       const targetSettings = await saveLibrarySyncSettings(
         buildLibrarySyncPairingSettingsInput({
           deviceName: librarySyncDeviceNameDraft,
@@ -462,6 +464,8 @@ export function useSettingsLibrarySyncActions({
     setError(null);
     setInfo(null);
     try {
+      const { clearLibrarySyncClientAuth } = await import("../lib/tauri_library_settings_client");
+      if (!operation.current()) return;
       const cleared = await clearLibrarySyncClientAuth(librarySyncSettings);
       if (!operation.current()) return;
       clearDashboardPageSnapshot();

@@ -15,7 +15,8 @@ import {
 } from "../lib/tauri_client";
 import { useI18n } from "../lib/i18n";
 import { buildSettingsGeneralRouteProps } from "./settings_general_route_props";
-import { buildSettingsLibraryRouteBundle } from "./settings_library_route_bundle";
+import type { SettingsLibraryRouteInput } from "./settings_library_route_bundle";
+import { buildSettingsLibraryRoleModalRouteProps } from "./settings_library_role_modal_route_props";
 import { SettingsPageLayout } from "./settings_page_layout";
 import { SettingsBackupImportConfirmation } from "../components/settings_backup_import_confirmation";
 import { buildSettingsRouteMapProps } from "./settings_route_map_props";
@@ -769,22 +770,32 @@ export default function SettingsPage({
     onRetryDesktopLifecycleLoad: desktopLifecycle.handleRetryLoad,
     onThemeSelection: handleThemeSelection,
   });
-  const {
-    settingsLibraryRoleModalRouteProps,
-    settingsLibraryRouteProps,
-  } = buildSettingsLibraryRouteBundle({
-    appVersion,
-    actionBusy: trustedLanActionBusy,
-    activeBrowsers: activeTrustedLanPairedBrowsers,
-    browserLabelDraft: trustedLanPairingBrowserLabelDraft,
+  const settingsLibraryRoleModalRouteProps = buildSettingsLibraryRoleModalRouteProps({
     busy,
-    companionModel: trustedLanCompanionModel,
-    interfaceAddressDraft: trustedLanInterfaceAddressDraft,
-    interfaces: trustedLanInterfaces,
     lastFullBackupExportedAt,
     lastFullBackupImportedAt,
     lastFullBackupValidatedAt,
     libraryRoleConfirmArmed,
+    librarySyncBusy: librarySyncInteractionBusy,
+    librarySyncSettings,
+    locale,
+    roleChangeState,
+    tauri,
+    t,
+    onClose: closeLibraryRoleChangeModal,
+    onConfirm: handleConfirmLibraryRoleChange,
+    onExportFullBackup: handleExportFullBackup,
+    onOpenBackupValidate: handleOpenBackupValidate,
+    onOpenDataImport: handleOpenDataImport,
+  });
+  const settingsLibraryRouteProps: SettingsLibraryRouteInput = {
+    appVersion,
+    actionBusy: trustedLanActionBusy,
+    activeBrowsers: activeTrustedLanPairedBrowsers,
+    browserLabelDraft: trustedLanPairingBrowserLabelDraft,
+    companionModel: trustedLanCompanionModel,
+    interfaceAddressDraft: trustedLanInterfaceAddressDraft,
+    interfaces: trustedLanInterfaces,
     librarySyncBusy: librarySyncInteractionBusy,
     librarySyncDeviceNameDirty: isLibrarySyncDeviceNameDirty(
       librarySyncSettings,
@@ -813,7 +824,6 @@ export default function SettingsPage({
     pairingQrUnavailable: trustedLanPairingQrUnavailable,
     portDraft: trustedLanPortDraft,
     revokedBrowsers: revokedTrustedLanPairedBrowsers,
-    roleChangeState,
     showClientPanel: librarySyncModeDraft === "CLIENT",
     showHostPanels: librarySyncModeDraft !== "CLIENT",
     showLibraryClientAdvanced,
@@ -835,16 +845,11 @@ export default function SettingsPage({
     trustedLanStatus,
     onBrowserLabelChange: setTrustedLanPairingBrowserLabelDraft,
     onClearClientAuth: handleClearLibrarySyncClientAuth,
-    onClose: closeLibraryRoleChangeModal,
-    onConfirm: handleConfirmLibraryRoleChange,
     onCopyPairingLink: handleCopyTrustedLanPairingLink,
     onCreatePairingLink: handleCreateTrustedLanPairingLink,
     onDeviceNameChange: setLibrarySyncDeviceNameDraft,
-    onExportFullBackup: handleExportFullBackup,
     onFetchSnapshot: handleFetchLibrarySyncSnapshot,
     onInterfaceAddressChange: setTrustedLanInterfaceAddressDraft,
-    onOpenBackupValidate: handleOpenBackupValidate,
-    onOpenDataImport: handleOpenDataImport,
     onPairHost: handlePairLibrarySyncHost,
     onPairingDraftChange: setLibrarySyncPairingDraft,
     onPortChange: setTrustedLanPortDraft,
@@ -859,7 +864,7 @@ export default function SettingsPage({
     onToggleNetworkSummary: () => setShowTrustedLanNetworkSummary((value) => !value),
     onToggleRevokedBrowsers: () => setShowTrustedLanRevokedBrowsers((value) => !value),
     onToggleTrustedLanEnabled: handleToggleTrustedLanEnabled,
-  });
+  };
   const settingsRouteMap = buildSettingsRouteMapProps({
     catalog: settingsCatalogRouteProps,
     filamentDefaults: {

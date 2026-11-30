@@ -1,13 +1,15 @@
 import {
+  pairLibrarySyncHost,
+  clearLibrarySyncClientAuth,
+  saveLibrarySyncSettings,
+} from "./tauri_library_settings_client";
+import {
   createTrustedLanPairing,
   fetchCachedLibrarySyncSpools,
   fetchLibrarySyncSpools,
   getLibrarySyncSettings,
   getTrustedLanCompanionStatus,
   listTrustedLanInterfaces,
-  pairLibrarySyncHost,
-  clearLibrarySyncClientAuth,
-  saveLibrarySyncSettings,
   saveLibrarySyncSpoolCache,
   updateTrustedLanCompanionConfig,
   type LibrarySyncSettings,

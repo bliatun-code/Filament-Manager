@@ -1,7 +1,6 @@
 import { buildSettingsLibraryBrowsersPanelProps } from "./settings_library_browsers_panel_props";
 import { buildSettingsLibraryClientPanelProps } from "./settings_library_client_panel_props";
 import { buildSettingsLibraryPairingPanelProps } from "./settings_library_pairing_panel_props";
-import { buildSettingsLibraryRoleModalRouteProps } from "./settings_library_role_modal_route_props";
 import { buildSettingsLibraryRolePanelProps } from "./settings_library_role_panel_props";
 import { buildSettingsLibraryRouteProps } from "./settings_library_route_props";
 import { buildSettingsLibraryServerPanelProps } from "./settings_library_server_panel_props";
@@ -14,29 +13,23 @@ type LibraryRouteScalars = {
   title: string;
 };
 
-type BuildSettingsLibraryRouteBundleInput =
+export type SettingsLibraryRouteInput =
   Parameters<typeof buildSettingsLibraryRolePanelProps>[0] &
   Parameters<typeof buildSettingsLibraryWebappControlProps>[0] &
   Parameters<typeof buildSettingsLibraryServerPanelProps>[0] &
   Parameters<typeof buildSettingsLibraryPairingPanelProps>[0] &
   Parameters<typeof buildSettingsLibraryBrowsersPanelProps>[0] &
   Parameters<typeof buildSettingsLibraryClientPanelProps>[0] &
-  Parameters<typeof buildSettingsLibraryRoleModalRouteProps>[0] &
   LibraryRouteScalars;
 
-export function buildSettingsLibraryRouteBundle({
+export function buildSettingsLibraryPanels({
   appVersion,
   actionBusy,
   activeBrowsers,
   browserLabelDraft,
-  busy,
   companionModel,
   interfaceAddressDraft,
   interfaces,
-  lastFullBackupExportedAt,
-  lastFullBackupImportedAt,
-  lastFullBackupValidatedAt,
-  libraryRoleConfirmArmed,
   librarySyncBusy,
   librarySyncDeviceNameDirty,
   librarySyncDeviceNameDraft,
@@ -62,7 +55,6 @@ export function buildSettingsLibraryRouteBundle({
   pairingQrUnavailable,
   portDraft,
   revokedBrowsers,
-  roleChangeState,
   showClientPanel,
   showHostPanels,
   showLibraryClientAdvanced,
@@ -84,16 +76,11 @@ export function buildSettingsLibraryRouteBundle({
   trustedLanStatus,
   onBrowserLabelChange,
   onClearClientAuth,
-  onClose,
-  onConfirm,
   onCopyPairingLink,
   onCreatePairingLink,
   onDeviceNameChange,
-  onExportFullBackup,
   onFetchSnapshot,
   onInterfaceAddressChange,
-  onOpenBackupValidate,
-  onOpenDataImport,
   onPairHost,
   onPairingDraftChange,
   onPortChange,
@@ -108,7 +95,7 @@ export function buildSettingsLibraryRouteBundle({
   onToggleNetworkSummary,
   onToggleRevokedBrowsers,
   onToggleTrustedLanEnabled,
-}: BuildSettingsLibraryRouteBundleInput) {
+}: SettingsLibraryRouteInput) {
   const settingsLibraryRolePanelProps = buildSettingsLibraryRolePanelProps({
     librarySyncBusy,
     librarySyncDeviceNameDirty,
@@ -221,27 +208,5 @@ export function buildSettingsLibraryRouteBundle({
     title,
     webappControl: settingsLibraryWebappControlProps,
   });
-  const settingsLibraryRoleModalRouteProps = buildSettingsLibraryRoleModalRouteProps({
-    busy,
-    lastFullBackupExportedAt,
-    lastFullBackupImportedAt,
-    lastFullBackupValidatedAt,
-    libraryRoleConfirmArmed,
-    librarySyncBusy,
-    librarySyncSettings,
-    locale,
-    roleChangeState,
-    tauri,
-    t,
-    onClose,
-    onConfirm,
-    onExportFullBackup,
-    onOpenBackupValidate,
-    onOpenDataImport,
-  });
-
-  return {
-    settingsLibraryRoleModalRouteProps,
-    settingsLibraryRouteProps,
-  };
+  return settingsLibraryRouteProps;
 }

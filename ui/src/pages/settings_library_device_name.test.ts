@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { saveLibraryDeviceName, saveLibraryLowStockPolicy, saveLibrarySyncSettings, type LibrarySyncSettings } from "../lib/tauri_client";
+import type { LibrarySyncSettings } from "../lib/tauri_client";
+import { saveLibraryDeviceName, saveLibraryLowStockPolicy, saveLibrarySyncSettings } from "../lib/tauri_library_settings_client";
 import {
   isLibrarySyncDeviceNameDirty,
 } from "./settings_library_device_name";
