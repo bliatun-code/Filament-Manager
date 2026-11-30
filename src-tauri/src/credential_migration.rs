@@ -188,7 +188,7 @@ pub(crate) fn migrate_legacy_credentials(
     let legacy_expires_at = read_legacy_setting(&db, "library_sync_client_auth_expires_at")?;
     if let Some(device_token) = legacy_device_token.as_deref() {
         let settings = db
-            .get_library_sync_settings()
+            .get_library_sync_page_status()
             .map_err(|error| format!("Failed to inspect desktop client settings: {error}"))?;
         let stored_host_base_url = settings
             .host_base_url

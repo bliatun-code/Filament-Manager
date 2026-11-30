@@ -1,4 +1,4 @@
-import type { ImportIntent, LocalImportReview } from "./tauri_maintenance_client";
+import type { ImportIntent, LocalLibraryReview } from "./tauri_maintenance_client";
 import type { DashboardStock } from "./tauri_library_sync_client";
 import { invoke } from "./tauri_invoke";
 import type { LowStockPolicy } from "./shared_contracts.generated";
@@ -562,6 +562,6 @@ export async function exportInventoryJson() {
   return invoke<{ content: string }>("export_inventory_json");
 }
 
-export async function importDataFile(content: string, review: LocalImportReview, intent: ImportIntent) {
+export async function importDataFile(content: string, review: LocalLibraryReview, intent: ImportIntent) {
   return invoke<ImportDataStats>("import_data_file", { content, review, intent });
 }

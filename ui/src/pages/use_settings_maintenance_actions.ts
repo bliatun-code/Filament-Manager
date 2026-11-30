@@ -1,4 +1,5 @@
 import { type Dispatch, type SetStateAction } from "react";
+import { useSettingsMutationScope } from "../lib/use_settings_mutation_scope";
 import { clearDashboardPageSnapshot } from "../lib/dashboard_page_snapshot_cache";
 import { toErrorMessage } from "../lib/error_text";
 import {
@@ -18,13 +19,17 @@ import type { SettingsResetConfirmAction } from "./use_settings_reset_confirm";
 import type { Locale } from "../lib/i18n";
 
 type UseSettingsMaintenanceActionsInput = {
+  scopeKey: string;
+  settingsClientLibraryId: string | null;
+  settingsClientTargetGeneration: number | null;
+  t: (key: string, fallback: string) => string;
   busy: boolean;
   clearConfirmResetAction: () => void;
   confirmResetAction: SettingsResetConfirmAction | null;
   locale: Locale;
   reloadSettings: () => Promise<void>;
   setBusy: Dispatch<SetStateAction<boolean>>;
-  setConfirmResetAction: Dispatch<SetStateAction<SettingsResetConfirmAction | null>>;
+  setConfirmResetAction: (action: SettingsResetConfirmAction) => void;
   setError: Dispatch<SetStateAction<string | null>>;
   setInfo: Dispatch<SetStateAction<string | null>>;
   setLastCatalogReset: Dispatch<SetStateAction<CatalogResetStats | null>>;
@@ -35,6 +40,7 @@ type UseSettingsMaintenanceActionsInput = {
 };
 
 export function useSettingsMaintenanceActions({
+  scopeKey, settingsClientLibraryId, settingsClientTargetGeneration, t,
   busy,
   clearConfirmResetAction,
   confirmResetAction,
@@ -50,8 +56,13 @@ export function useSettingsMaintenanceActions({
   settingsMaintenanceResetMessageLabels,
   tauri,
 }: UseSettingsMaintenanceActionsInput) {
+  const { begin, isActive } = useSettingsMutationScope(scopeKey, setBusy);
+  const review = settingsClientLibraryId && settingsClientTargetGeneration != null
+    ? { library_id: settingsClientLibraryId, target_generation: settingsClientTargetGeneration }
+    : null;
+
   async function handleResetAppData() {
-    if (!tauri || busy || settingsClientReadOnly) {
+    if (!tauri || busy || settingsClientReadOnly || !review || !isActive()) {
       return;
     }
     if (shouldArmSettingsResetAction(confirmResetAction, "APP")) {
@@ -60,17 +71,24 @@ export function useSettingsMaintenanceActions({
       setInfo(null);
       return;
     }
+    const operation = begin();
+    if (!operation) return;
     clearConfirmResetAction();
-    setBusy(true);
     setError(null);
     setInfo(null);
     try {
-      await resetAppData();
+      await resetAppData(review);
+      if (!operation.isCurrent()) return;
       clearDashboardPageSnapshot();
       setLastCatalogReset(null);
-      await reloadSettings();
       setInfo(buildSettingsAppResetSuccessMessage(settingsMaintenanceResetMessageLabels()));
+      try {
+        await reloadSettings();
+      } catch {
+        if (operation.isCurrent()) setError(t("settings.error.load", "Failed to load settings."));
+      }
     } catch (resetError) {
+      if (!operation.isCurrent()) return;
       console.error(resetError);
       setError(
         toErrorMessage(
@@ -79,12 +97,12 @@ export function useSettingsMaintenanceActions({
         ),
       );
     } finally {
-      setBusy(false);
+      operation.finish();
     }
   }
 
   async function handleResetCatalogs() {
-    if (!tauri || busy || settingsClientReadOnly) {
+    if (!tauri || busy || settingsClientReadOnly || !review || !isActive()) {
       return;
     }
     if (shouldArmSettingsResetAction(confirmResetAction, "CATALOG")) {
@@ -93,12 +111,14 @@ export function useSettingsMaintenanceActions({
       setInfo(null);
       return;
     }
+    const operation = begin();
+    if (!operation) return;
     clearConfirmResetAction();
-    setBusy(true);
     setError(null);
     setInfo(null);
     try {
-      const result = await resetCatalogData();
+      const result = await resetCatalogData(review);
+      if (!operation.isCurrent()) return;
       setLastCatalogReset(result);
       setInfo(
         buildSettingsCatalogResetMessage(
@@ -108,6 +128,7 @@ export function useSettingsMaintenanceActions({
         ),
       );
     } catch (resetError) {
+      if (!operation.isCurrent()) return;
       console.error(resetError);
       setError(
         toErrorMessage(
@@ -119,7 +140,7 @@ export function useSettingsMaintenanceActions({
         ),
       );
     } finally {
-      setBusy(false);
+      operation.finish();
     }
   }
 

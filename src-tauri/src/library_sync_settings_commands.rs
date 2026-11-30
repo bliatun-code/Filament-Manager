@@ -103,7 +103,7 @@ fn save_library_sync_settings_blocking(
     mut input: SaveLibrarySyncSettingsInput,
 ) -> Result<LibrarySyncSettingsRow, String> {
     let _credential_mutation = lock_secure_credential_mutation()?;
-    let previous = with_inventory(state, |engine| engine.get_library_sync_settings())?;
+    let previous = with_db(state, |db| db.get_library_sync_settings_for_domains(&[]))?;
     let library_identity_changed = previous.library_id.trim() != input.library_id.trim();
     let target_mode = match input.mode.trim().to_ascii_uppercase().as_str() {
         "CLIENT" => "CLIENT",
@@ -211,7 +211,7 @@ fn clear_library_sync_client_auth_blocking(
     state: &AppState,
 ) -> Result<LibrarySyncSettingsRow, String> {
     let _credential_mutation = lock_secure_credential_mutation()?;
-    let current = with_inventory(state, |engine| engine.get_library_sync_settings())?;
+    let current = with_db(state, |db| db.get_library_sync_page_status())?;
     let pairing_snapshot = capture_library_sync_pairing(
         state,
         normalized_optional_host(current.host_base_url.as_deref()),

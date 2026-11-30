@@ -19,6 +19,8 @@ async function buildHarness() {
     import {flushSync} from "react-dom";
     import {SettingsBackupActionFeedback} from ${file("../components/settings_backup_action_feedback.tsx")};
     import {useSettingsBackupExportActions} from ${file("./use_settings_backup_export_actions.ts")};
+    import {useSettingsResetConfirm} from ${file("./use_settings_reset_confirm.ts")};
+    import {useSettingsMaintenanceActions} from ${file("./use_settings_maintenance_actions.ts")};
     import {useSettingsBackupFileActions} from ${file("./use_settings_backup_file_actions.ts")};
     import {useSettingsBackupValidationState} from ${file("./use_settings_backup_validation_state.ts")};
     import {SettingsBackupImportConfirmation} from ${file("../components/settings_backup_import_confirmation.tsx")};
@@ -27,7 +29,8 @@ async function buildHarness() {
     const noOp = () => {};
     let config = {tauri:true,client:false,mode:"LOCAL",host:null,library:"library-a",generation:1,
       validation:"valid",importFails:false,reloadChangesIdentity:false,reloadFails:false,mounted:true,tab:"MAINTENANCE"};
-    let actions, exports, state, capturedConfirm;
+    let actions, exports, state, capturedConfirm, resets;
+    const pendingResets = [];
     const calls = {commands:[],reads:0,confirmedByBrowser:0,reloaded:0,recorded:0,validated:0};
     const validation = {format:"filament-manager-backup-v1",expected_tables:24,present_tables:24,
       total_rows:1663,missing_tables:[],extra_tables:[]};
@@ -39,6 +42,9 @@ async function buildHarness() {
     window.confirm = () => {calls.confirmedByBrowser++;throw Error("Native confirm must not be used");};
     window.__TAURI__ = {invoke:async(command,payload)=>{
       calls.commands.push({command,payload});
+      if(command==="reset_app_data" || command==="reset_catalog_data") {
+        return new Promise(resolve=>pendingResets.push(resolve));
+      }
       if(command==="export_validated_backup") {
         if(config.validation==="reject") throw Error("Backup preflight failed");
         return new Promise(resolve=>pendingExports.push(resolve));
@@ -64,6 +70,15 @@ async function buildHarness() {
     }};
     function BackupActions({busy,setBusy,error,setError,info,setInfo}) {
       const validationState=useSettingsBackupValidationState();
+      const scopeKey=JSON.stringify([config.library,config.generation,config.client]);
+      const confirmation=useSettingsResetConfirm(scopeKey);
+      resets=useSettingsMaintenanceActions({
+        ...confirmation,scopeKey,busy,setBusy,setInfo,setError,settingsClientReadOnly:config.client,
+        settingsClientLibraryId:config.library,settingsClientTargetGeneration:config.generation,
+        settingsCatalogResetMessageLabels:()=>({catalogResetDone:"Catalog repaired"}),
+        settingsMaintenanceResetMessageLabels:()=>({appResetDone:"App reset"}),
+        setLastCatalogReset:noOp,reloadSettings:async()=>{calls.reloaded++;},locale:"en",tauri:config.tauri,t,
+      });
       exports=useSettingsBackupExportActions({
         busy,setBusy,setInfo,setError,tauri:config.tauri,t,settingsClientLibraryId:config.library,
         settingsClientTargetGeneration:config.generation,settingsClientReadOnly:config.client,
@@ -125,6 +140,8 @@ async function buildHarness() {
       inspect:()=>({state,calls,config}),
       update:next=>{config={...config,...next};flushSync(render);},
       choose,
+      reset:kind=>{void resets[kind]();},
+      resolveReset:()=>pendingResets.shift()?.({removed_count:0,remaining_count:1,reactivated_count:0}),
       exportBackup:()=>{void exports.handleExportFullBackup();},
       resolveExport:()=>pendingExports.shift()?.({content:"{}",validation}),
       chooseTwice:content=>{void choose(content);void choose("second ignored content");},
@@ -178,6 +195,27 @@ test("backup file import uses explicit app confirmation in a real browser", asyn
           assert.deepEqual(errors,[]);
           assert.equal((await inspect(page)).calls.confirmedByBrowser,0);
         } finally {await page.close();}
+      });
+    }
+
+    for (const [handler, command] of [
+      ["handleResetAppData", "reset_app_data"],
+      ["handleResetCatalogs", "reset_catalog_data"],
+    ]) {
+      await scenario(command + " requires a fresh confirmation and ignores an old completion", async page => {
+        const click = `qa.reset(${JSON.stringify(handler)})`;
+        await page.evaluate(click);
+        await page.evaluate("qa.update({library:'b',generation:2});qa.update({library:'library-a',generation:3})");
+        await page.evaluate(click);
+        assert.equal((await inspect(page)).calls.commands.length, 0);
+        await page.evaluate(click + ";" + click);
+        const snapshot = await inspect(page);
+        assert.deepEqual(snapshot.calls.commands, [{command, payload:{review:{library_id:"library-a", target_generation:3}}}]);
+        await page.evaluate("qa.update({library:'b',generation:4});qa.resolveReset()");
+        await idle(page);
+        const after = await inspect(page);
+        assert.equal(after.calls.reloaded, 0);
+        assert.equal(after.state.info, null);
       });
     }
 

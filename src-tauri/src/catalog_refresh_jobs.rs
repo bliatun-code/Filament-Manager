@@ -54,7 +54,7 @@ fn process_owner() -> &'static str {
 
 fn authority_key(db: &FilamentDatabase) -> Result<String, String> {
     let settings = db
-        .get_library_sync_settings()
+        .get_library_sync_page_status()
         .map_err(inventory_error_to_command_string)?;
     let profile = db
         .get_or_create_credential_store_profile_id()
