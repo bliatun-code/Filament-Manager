@@ -47,6 +47,11 @@ standalone library can change the low-stock policy. The Settings browser
 regressions and native command tests cover stale completions, duplicate clicks,
 explicit repair of a corrupt policy, and writes with an unreadable spool cache.
 
+Native pairing and renewal tests hold back Host replies while local credentials
+are cleared or replaced. Duplicate pairing requests must leave the one-use
+token untouched. Late replies and validation metadata may only update the
+pairing and target generation that started the exchange.
+
 The catalog-job suite checks durable request identity, single-job admission,
 lost-response replay, responsive status during fetch, and restart recovery.
 It rejects stale authority before import, records interrupted work after

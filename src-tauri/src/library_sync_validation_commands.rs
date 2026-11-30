@@ -29,16 +29,17 @@ fn validate_library_sync_host_blocking(
     review: Option<LibrarySettingsReview>,
 ) -> Result<LibrarySyncHostValidationResult, String> {
     let normalized_base_url = normalize_library_sync_base_url(&input.base_url)?;
-    let validation_target = {
+    let (validation_target, requests) = {
         let _guard = crate::secure_credential_mutation::lock_secure_credential_mutation()?;
         if let Some(review) = review {
             review.check_under_gate(state)?;
         }
-        capture_current_library_sync_target_if_matching(
+        let target = capture_current_library_sync_target_if_matching(
             state,
             &normalized_base_url,
             input.expected_library_id.as_deref(),
-        )?
+        )?;
+        (target, state.library_sync_auth.requests())
     };
 
     let response = match request_library_sync_health(
@@ -68,6 +69,7 @@ fn validate_library_sync_host_blocking(
             };
             let _ = save_validation_if_current(
                 state,
+                &requests,
                 validation_target.as_ref(),
                 false,
                 Some(&result.message),
@@ -97,6 +99,7 @@ fn validate_library_sync_host_blocking(
         };
         let _ = save_validation_if_current(
             state,
+            &requests,
             validation_target.as_ref(),
             true,
             Some(&result.message),
@@ -153,7 +156,7 @@ fn validate_library_sync_host_blocking(
             load_library_sync_device_token_optional(state, &normalized_base_url)?
     {
         pairing_checked = true;
-        match renew_and_cache_library_sync_auth(state, target, &device_token) {
+        match renew_and_cache_library_sync_auth(state, target, &requests, &device_token) {
             Ok(_) => {
                 pairing_valid = true;
             }
@@ -200,6 +203,7 @@ fn validate_library_sync_host_blocking(
     };
     result.target_generation = save_validation_if_current(
         state,
+        &requests,
         validation_target.as_ref(),
         result.reachable,
         Some(&result.message),
@@ -210,6 +214,7 @@ fn validate_library_sync_host_blocking(
 
 fn save_validation_if_current(
     state: &AppState,
+    requests: &std::sync::Arc<crate::library_sync_runtime_auth::LibrarySyncAuthRequests>,
     target: Option<&LibrarySyncTargetGuard>,
     reachable: bool,
     message: Option<&str>,
@@ -219,9 +224,17 @@ fn save_validation_if_current(
         return Ok(None);
     };
     with_current_library_sync_target_if_current(state, target, |engine| {
+        if state
+            .library_sync_auth
+            .require_current_requests(requests)
+            .is_err()
+        {
+            return Ok(None);
+        }
         engine.save_library_sync_validation_state(reachable, message, device_name)?;
-        Ok(target.generation())
+        Ok(Some(target.generation()))
     })
+    .map(Option::flatten)
 }
 
 #[cfg(test)]
@@ -269,14 +282,37 @@ mod tests {
     #[test]
     fn host_version_validation_generation_is_withheld_after_an_a_to_b_to_a_target_change() {
         let (state, path) = test_validation_state("http://host-a.local:4278");
+        let requests = state.library_sync_auth.requests();
         let guard =
             capture_library_sync_target(&state, "http://host-a.local:4278", Some("library-a"))
                 .unwrap();
         assert_eq!(
-            save_validation_if_current(&state, Some(&guard), true, Some("matched"), None).unwrap(),
+            save_validation_if_current(
+                &state,
+                &requests,
+                Some(&guard),
+                true,
+                Some("matched"),
+                None
+            )
+            .unwrap(),
             Some(guard.generation())
         );
 
+        state.library_sync_auth.clear().unwrap();
+        assert_eq!(
+            save_validation_if_current(
+                &state,
+                &requests,
+                Some(&guard),
+                true,
+                Some("obsolete pairing"),
+                None
+            )
+            .unwrap(),
+            None
+        );
+        let requests = state.library_sync_auth.requests();
         let db = FilamentDatabase::open(&path).unwrap();
         let mut settings = db.get_library_sync_settings().unwrap();
         settings.host_base_url = Some("http://host-b.local:4278".to_string());
@@ -291,6 +327,7 @@ mod tests {
         assert_eq!(
             save_validation_if_current(
                 &state,
+                &requests,
                 Some(&guard),
                 true,
                 Some("stale version check"),

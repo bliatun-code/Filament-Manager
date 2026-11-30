@@ -1,14 +1,12 @@
-use crate::backend::filament_database::FilamentDatabase;
 use crate::credential_store::{CredentialKey, SecretValue};
 use crate::library_sync_command_support::normalize_library_sync_base_url;
-use crate::library_sync_runtime_auth::LibrarySyncRenewalFailureKind;
+use crate::library_sync_runtime_auth::{LibrarySyncAuthRequests, LibrarySyncRenewalFailureKind};
 use crate::library_sync_target_guard::{
     ensure_library_sync_target_current, LibrarySyncTargetGuard,
 };
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::state::AppState;
 use crate::trusted_lan_health::CompanionHealthCheckResponse;
-use crate::with_db;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, HOST, ORIGIN, SET_COOKIE};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
@@ -1175,72 +1173,39 @@ pub(crate) fn library_sync_device_token_key(base_url: &str) -> Result<Credential
         .map_err(|error| format!("Desktop client credential identity is invalid: {error}"))
 }
 
+enum SessionRequest<'a> {
+    Current,
+    Validate(&'a str),
+    Unauthorized {
+        session: &'a str,
+        device_token: &'a str,
+    },
+}
+
 fn current_or_renewed_library_sync_auth(
     state: &AppState,
     target: &LibrarySyncTargetGuard,
 ) -> Result<LibrarySyncAuthenticatedSessionState, String> {
-    current_or_renewed_library_sync_auth_with(state, target.base_url(), |_, token| {
-        renew_library_sync_target_session(state, target, token)
-    })
-}
-
-fn current_or_renewed_library_sync_auth_with(
-    state: &AppState,
-    base_url: &str,
-    renew: impl FnOnce(&str, &str) -> Result<LibrarySyncAuthenticatedSessionState, String>,
-) -> Result<LibrarySyncAuthenticatedSessionState, String> {
-    let _credential_mutation = lock_secure_credential_mutation()?;
-    current_or_renewed_library_sync_auth_under_gate_with(state, base_url, renew)
-}
-
-fn current_or_renewed_library_sync_auth_under_gate_with(
-    state: &AppState,
-    base_url: &str,
-    renew: impl FnOnce(&str, &str) -> Result<LibrarySyncAuthenticatedSessionState, String>,
-) -> Result<LibrarySyncAuthenticatedSessionState, String> {
-    if let Some(session) = state.library_sync_auth.current()?
-        && session.host_base_url == base_url
-        && let Some(device_token) = session.device_token.as_ref()
-    {
-        return Ok(LibrarySyncAuthenticatedSessionState {
-            csrf_token: session.csrf_token.clone(),
-            session_id: session.session_id.clone(),
-            device_token: device_token.clone(),
-        });
-    }
-    let device_token = validated_library_sync_device_token(state, base_url, None)?;
-    renew_with_failure_cooldown_under_gate_with(state, base_url, &device_token, renew)
+    session_for_request(
+        state,
+        target,
+        &state.library_sync_auth.requests(),
+        SessionRequest::Current,
+    )
 }
 
 pub(crate) fn renew_and_cache_library_sync_auth(
     state: &AppState,
     target: &LibrarySyncTargetGuard,
+    requests: &Arc<LibrarySyncAuthRequests>,
     device_token: &str,
 ) -> Result<LibrarySyncAuthenticatedSessionState, String> {
-    renew_and_cache_library_sync_auth_with(state, target.base_url(), device_token, |_, token| {
-        renew_library_sync_target_session(state, target, token)
-    })
-}
-
-fn renew_library_sync_target_session(
-    state: &AppState,
-    target: &LibrarySyncTargetGuard,
-    device_token: &str,
-) -> Result<LibrarySyncAuthenticatedSessionState, String> {
-    ensure_library_sync_target_current(state, target)?;
-    renew_library_sync_host_session(target.verified_peer()?, device_token)
-}
-
-fn renew_and_cache_library_sync_auth_with(
-    state: &AppState,
-    base_url: &str,
-    device_token: &str,
-    renew: impl FnOnce(&str, &str) -> Result<LibrarySyncAuthenticatedSessionState, String>,
-) -> Result<LibrarySyncAuthenticatedSessionState, String> {
-    let _credential_mutation = lock_secure_credential_mutation()?;
-    let current_device_token =
-        validated_library_sync_device_token(state, base_url, Some(device_token))?;
-    renew_with_failure_cooldown_under_gate_with(state, base_url, &current_device_token, renew)
+    session_for_request(
+        state,
+        target,
+        requests,
+        SessionRequest::Validate(device_token),
+    )
 }
 
 fn renew_or_reuse_library_sync_auth(
@@ -1249,78 +1214,113 @@ fn renew_or_reuse_library_sync_auth(
     failed_session_id: &str,
     expected_device_token: &str,
 ) -> Result<LibrarySyncAuthenticatedSessionState, String> {
-    renew_or_reuse_library_sync_auth_with(
+    session_for_request(
         state,
-        target.base_url(),
-        failed_session_id,
-        expected_device_token,
-        |_, token| renew_library_sync_target_session(state, target, token),
+        target,
+        &state.library_sync_auth.requests(),
+        SessionRequest::Unauthorized {
+            session: failed_session_id,
+            device_token: expected_device_token,
+        },
     )
 }
 
-fn renew_or_reuse_library_sync_auth_with(
+fn session_for_request(
     state: &AppState,
-    base_url: &str,
-    failed_session_id: &str,
-    expected_device_token: &str,
-    renew: impl FnOnce(&str, &str) -> Result<LibrarySyncAuthenticatedSessionState, String>,
+    target: &LibrarySyncTargetGuard,
+    requests: &Arc<LibrarySyncAuthRequests>,
+    request: SessionRequest<'_>,
 ) -> Result<LibrarySyncAuthenticatedSessionState, String> {
-    let _credential_mutation = lock_secure_credential_mutation()?;
-    if let Some(kind) = state
-        .library_sync_auth
-        .recent_renewal_failure(base_url, expected_device_token)
-    {
-        return Err(shared_renewal_error(kind));
-    }
-    let current_device_token =
-        validated_library_sync_device_token(state, base_url, Some(expected_device_token))?;
-
-    // A dashboard wave can receive several 401 responses for the same expired session. The first
-    // waiter renews it while holding the credential gate; later waiters reuse that newer runtime
-    // session instead of serially rotating it again. Matching the durable device token preserves
-    // the pairing/host/reset invariant while the gate is held.
-    if let Some(session) = state.library_sync_auth.current()?
-        && session.host_base_url == base_url
-        && session.session_id != failed_session_id
-        && session.device_token.as_deref() == Some(current_device_token.as_str())
-    {
-        return Ok(LibrarySyncAuthenticatedSessionState {
-            csrf_token: session.csrf_token.clone(),
-            session_id: session.session_id.clone(),
-            device_token: current_device_token,
-        });
-    }
-
-    renew_with_failure_cooldown_under_gate_with(state, base_url, &current_device_token, renew)
+    session_for_request_with(state, target, requests, request, |_, token| {
+        renew_library_sync_host_session(target.verified_peer()?, token)
+    })
 }
 
-fn renew_with_failure_cooldown_under_gate_with(
+fn session_for_request_with(
     state: &AppState,
-    base_url: &str,
-    device_token: &str,
+    target: &LibrarySyncTargetGuard,
+    requests: &Arc<LibrarySyncAuthRequests>,
+    request: SessionRequest<'_>,
     renew: impl FnOnce(&str, &str) -> Result<LibrarySyncAuthenticatedSessionState, String>,
 ) -> Result<LibrarySyncAuthenticatedSessionState, String> {
-    if let Some(kind) = state
-        .library_sync_auth
-        .recent_renewal_failure(base_url, device_token)
-    {
-        return Err(shared_renewal_error(kind));
-    }
+    let auth = &state.library_sync_auth;
+    // Only renewals for this pairing queue here. Never wait on this mutex
+    // with the shared credential gate held.
+    let _renewal = requests.serialize_renewal()?;
+    let host = target.base_url();
+    let device_token = {
+        let _guard = lock_secure_credential_mutation()?;
+        auth.require_current_requests(requests)?;
+        ensure_library_sync_target_current(state, target)?;
+        let session = auth
+            .current()?
+            .filter(|session| session.host_base_url == host);
+        if matches!(request, SessionRequest::Current)
+            && let Some(session) = session.as_ref()
+            && let Some(token) = session.device_token.as_ref()
+        {
+            return Ok(LibrarySyncAuthenticatedSessionState {
+                csrf_token: session.csrf_token.clone(),
+                session_id: session.session_id.clone(),
+                device_token: token.clone(),
+            });
+        }
 
-    match renew_and_cache_library_sync_auth_under_gate_with(state, base_url, device_token, renew) {
+        let token = Zeroizing::new(load_library_sync_device_token(state, host)?);
+        let expected = match request {
+            SessionRequest::Current => None,
+            SessionRequest::Validate(token)
+            | SessionRequest::Unauthorized {
+                device_token: token,
+                ..
+            } => Some(token),
+        };
+        if expected.is_some_and(|expected| expected != token.as_str()) {
+            return Err(
+                "Desktop client pairing changed before authentication could be renewed.".into(),
+            );
+        }
+        if let Some(kind) = auth.recent_renewal_failure(host, &token) {
+            return Err(shared_renewal_error(kind));
+        }
+        if let SessionRequest::Unauthorized {
+            session: failed, ..
+        } = request
+            && let Some(session) = session
+            && session.session_id != failed
+            && session.device_token.as_deref() == Some(token.as_str())
+        {
+            return Ok(LibrarySyncAuthenticatedSessionState {
+                csrf_token: session.csrf_token.clone(),
+                session_id: session.session_id.clone(),
+                device_token: token.to_string(),
+            });
+        }
+        token
+    };
+
+    let result = renew(host, &device_token);
+    let _guard = lock_secure_credential_mutation()?;
+    auth.require_current_requests(requests)?;
+    ensure_library_sync_target_current(state, target)?;
+    match result {
         Ok(renewed) => {
-            state.library_sync_auth.clear_renewal_failure();
+            auth.replace_authenticated(
+                host,
+                renewed.session_id.clone(),
+                renewed.csrf_token.clone(),
+                renewed.device_token.clone(),
+            )?;
             Ok(renewed)
         }
         Err(error) => {
+            auth.discard_session()?;
             let kind = if error.starts_with("Host session renewal request returned 401 ") {
                 LibrarySyncRenewalFailureKind::Unauthorized
             } else {
                 LibrarySyncRenewalFailureKind::Transient
             };
-            state
-                .library_sync_auth
-                .record_renewal_failure(base_url, device_token, kind);
+            auth.record_renewal_failure(host, &device_token, kind);
             Err(shared_renewal_error(kind))
         }
     }
@@ -1337,55 +1337,6 @@ fn shared_renewal_error(kind: LibrarySyncRenewalFailureKind) -> String {
 
 pub(crate) fn is_library_sync_pairing_unauthorized_error(error: &str) -> bool {
     error == SHARED_RENEWAL_UNAUTHORIZED_ERROR
-}
-
-fn renew_and_cache_library_sync_auth_under_gate_with(
-    state: &AppState,
-    base_url: &str,
-    device_token: &str,
-    renew: impl FnOnce(&str, &str) -> Result<LibrarySyncAuthenticatedSessionState, String>,
-) -> Result<LibrarySyncAuthenticatedSessionState, String> {
-    let renewed = match renew(base_url, device_token) {
-        Ok(renewed) => renewed,
-        Err(error) => {
-            let _ = state.library_sync_auth.clear();
-            return Err(error);
-        }
-    };
-    state.library_sync_auth.replace_authenticated(
-        base_url,
-        renewed.session_id.clone(),
-        renewed.csrf_token.clone(),
-        renewed.device_token.clone(),
-    )?;
-    Ok(renewed)
-}
-
-fn validated_library_sync_device_token(
-    state: &AppState,
-    base_url: &str,
-    expected_device_token: Option<&str>,
-) -> Result<String, String> {
-    let settings = with_db(state, FilamentDatabase::get_library_sync_page_status)?;
-    let current_host = settings
-        .host_base_url
-        .as_deref()
-        .map(str::trim)
-        .map(|host| host.trim_end_matches('/'))
-        .filter(|host| !host.is_empty());
-    if settings.mode != "CLIENT" || current_host != Some(base_url) {
-        return Err(
-            "Desktop client settings changed before authentication could be renewed.".to_string(),
-        );
-    }
-
-    let current_device_token = load_library_sync_device_token(state, base_url)?;
-    if expected_device_token.is_some_and(|expected| expected != current_device_token) {
-        return Err(
-            "Desktop client pairing changed before authentication could be renewed.".to_string(),
-        );
-    }
-    Ok(current_device_token)
 }
 
 pub(crate) fn get_library_sync_host_json_authenticated_for_target<T: DeserializeOwned>(
@@ -1917,19 +1868,18 @@ pub(crate) fn build_library_sync_cookie_header(
 #[cfg(test)]
 mod tests {
     use super::{
-        build_library_sync_cookie_header, current_or_renewed_library_sync_auth_with,
-        ensure_library_sync_credential_transport_with_policy, extract_cookie_value_from_set_cookie,
-        extract_library_sync_pairing_token, library_sync_host_header_value,
-        library_sync_http_client_builder, library_sync_http_client_builder_with_total_timeout,
-        load_library_sync_device_token, load_library_sync_device_token_optional,
-        parse_library_sync_health_response, remaining_library_sync_request_timeout,
-        renew_and_cache_library_sync_auth_with, renew_or_reuse_library_sync_auth_with,
-        send_library_sync_auth_request_with_timeout, send_mdns_local_request_with,
-        send_mdns_local_request_with_fallback_candidate, send_verified_library_sync_request,
-        stable_local_host_and_port, store_library_sync_device_token,
-        validated_library_sync_host_error, verify_and_confirm_library_sync_host_identity,
-        LibrarySyncAuthenticatedSessionState, MdnsTransport, VerifiedLibrarySyncPeer,
-        LIBRARY_SYNC_AUTH_REQUEST_TIMEOUT, LIBRARY_SYNC_HTTP_TOTAL_TIMEOUT, MDNS_HOST_CACHE_LIMIT,
+        build_library_sync_cookie_header, ensure_library_sync_credential_transport_with_policy,
+        extract_cookie_value_from_set_cookie, extract_library_sync_pairing_token,
+        library_sync_host_header_value, library_sync_http_client_builder,
+        library_sync_http_client_builder_with_total_timeout, load_library_sync_device_token,
+        load_library_sync_device_token_optional, parse_library_sync_health_response,
+        remaining_library_sync_request_timeout, send_library_sync_auth_request_with_timeout,
+        send_mdns_local_request_with, send_mdns_local_request_with_fallback_candidate,
+        send_verified_library_sync_request, session_for_request_with, stable_local_host_and_port,
+        store_library_sync_device_token, validated_library_sync_host_error,
+        verify_and_confirm_library_sync_host_identity, LibrarySyncAuthenticatedSessionState,
+        MdnsTransport, SessionRequest, VerifiedLibrarySyncPeer, LIBRARY_SYNC_AUTH_REQUEST_TIMEOUT,
+        LIBRARY_SYNC_HTTP_TOTAL_TIMEOUT, MDNS_HOST_CACHE_LIMIT,
         MDNS_RETAINED_ROUTE_REVALIDATION_BACKOFF, MDNS_ROUTE_FRESH_TTL,
         SHARED_RENEWAL_FAILED_ERROR, SHARED_RENEWAL_UNAUTHORIZED_ERROR,
     };
@@ -1937,7 +1887,6 @@ mod tests {
     use crate::credential_store::CredentialStore;
     use crate::inventory_maintenance_commands::reset_app_data_inner;
     use crate::library_sync_runtime_auth::LibrarySyncRuntimeAuth;
-    use crate::secure_credential_mutation::lock_secure_credential_mutation;
     use crate::state::{
         AppState, CompanionRuntimeState, TrustedLanCompanionRuntime, TRUSTED_LAN_DEFAULT_PORT,
     };
@@ -2030,6 +1979,13 @@ mod tests {
             device_name: Some("Test Host".to_string()),
             sync_mode: Some("HOST".to_string()),
         }
+    }
+
+    fn test_target(
+        state: &AppState,
+        host: &str,
+    ) -> crate::library_sync_target_guard::LibrarySyncTargetGuard {
+        crate::library_sync_target_guard::capture_library_sync_target(state, host, None).unwrap()
     }
 
     #[test]
@@ -2228,7 +2184,7 @@ mod tests {
     }
 
     #[test]
-    fn stalled_auth_request_times_out_and_releases_the_credential_gate() {
+    fn stalled_auth_request_times_out_without_exposing_transport_details() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind stalled auth Host");
         let address = listener.local_addr().expect("read stalled auth address");
         let host = format!("http://{address}");
@@ -2261,10 +2217,11 @@ mod tests {
         let (renewal_result_tx, renewal_result_rx) = mpsc::channel();
         let (transport_error_tx, transport_error_rx) = mpsc::channel();
         let renewal = thread::spawn(move || {
-            let result = renew_and_cache_library_sync_auth_with(
+            let result = session_for_request_with(
                 &renewal_state,
-                &renewal_host,
-                "device-token",
+                &test_target(&renewal_state, &renewal_host),
+                &renewal_state.library_sync_auth.requests(),
+                SessionRequest::Validate("device-token"),
                 |base_url, _| {
                     let request_url = format!("{base_url}/api/v1/auth/renew");
                     match send_library_sync_auth_request_with_timeout(
@@ -2294,23 +2251,11 @@ mod tests {
         request_accepted_rx
             .recv_timeout(Duration::from_secs(1))
             .expect("auth request reached the stalled Host");
-        let (gate_acquired_tx, gate_acquired_rx) = mpsc::channel();
-        let gate_waiter = thread::spawn(move || {
-            let _gate = lock_secure_credential_mutation().expect("reacquire credential gate");
-            gate_acquired_tx
-                .send(())
-                .expect("report credential gate acquisition");
-        });
-        let gate_acquired_early = gate_acquired_rx
-            .recv_timeout(Duration::from_millis(50))
-            .is_ok();
-
         let renewal_result = match renewal_result_rx.recv_timeout(Duration::from_secs(2)) {
             Ok(result) => result,
             Err(error) => {
                 let _ = release_response_tx.send(());
                 let _ = renewal.join();
-                let _ = gate_waiter.join();
                 let _ = server.join();
                 panic!("stalled auth request did not respect its deadline: {error}");
             }
@@ -2318,24 +2263,13 @@ mod tests {
         let transport_error = transport_error_rx
             .recv_timeout(Duration::from_secs(1))
             .expect("auth transport reported its timeout");
-        if !gate_acquired_early {
-            gate_acquired_rx
-                .recv_timeout(Duration::from_secs(1))
-                .expect("credential gate was released after auth timeout");
-        }
-
         release_response_tx
             .send(())
             .expect("release stalled Host response");
         renewal.join().expect("join stalled renewal");
-        gate_waiter.join().expect("join credential gate waiter");
         server.join().expect("join stalled auth Host");
         let _ = std::fs::remove_file(&state.db_path);
 
-        assert!(
-            !gate_acquired_early,
-            "credential gate was released before the auth request completed"
-        );
         let error = match renewal_result {
             Ok(_) => panic!("stalled auth request must time out"),
             Err(error) => error,
@@ -3794,9 +3728,13 @@ mod tests {
         // No device token exists in the credential store. A successful read therefore proves
         // the warm path stayed entirely in the zeroized runtime session instead of reopening
         // Keychain or Credential Manager.
-        let auth = current_or_renewed_library_sync_auth_with(&state, host, |_, _| {
-            panic!("warm session must not renew")
-        })
+        let auth = session_for_request_with(
+            &state,
+            &test_target(&state, host),
+            &state.library_sync_auth.requests(),
+            SessionRequest::Current,
+            |_, _| panic!("warm session must not renew"),
+        )
         .expect("read warm runtime authentication");
         assert_eq!(auth.session_id, "session-id");
         assert_eq!(auth.csrf_token, "csrf-token");
@@ -3825,11 +3763,14 @@ mod tests {
             let request_renewal_count = Arc::clone(&renewal_count);
             requests.push(thread::spawn(move || {
                 request_start.wait();
-                renew_or_reuse_library_sync_auth_with(
+                session_for_request_with(
                     &request_state,
-                    host,
-                    "failed-session",
-                    "device-token",
+                    &test_target(&request_state, host),
+                    &request_state.library_sync_auth.requests(),
+                    SessionRequest::Unauthorized {
+                        session: "failed-session",
+                        device_token: "device-token",
+                    },
                     move |base_url, device_token| {
                         request_renewal_count.fetch_add(1, Ordering::SeqCst);
                         assert_eq!(base_url, host);
@@ -3886,11 +3827,14 @@ mod tests {
             let request_renewal_count = Arc::clone(&renewal_count);
             requests.push(thread::spawn(move || {
                 request_start.wait();
-                renew_or_reuse_library_sync_auth_with(
+                session_for_request_with(
                     &request_state,
-                    host,
-                    "failed-session",
-                    "device-token",
+                    &test_target(&request_state, host),
+                    &request_state.library_sync_auth.requests(),
+                    SessionRequest::Unauthorized {
+                        session: "failed-session",
+                        device_token: "device-token",
+                    },
                     move |_, _| {
                         request_renewal_count.fetch_add(1, Ordering::SeqCst);
                         thread::sleep(Duration::from_millis(100));
@@ -3920,22 +3864,29 @@ mod tests {
         // already cleared runtime auth. It must share the same short failure cooldown instead of
         // starting another network renewal in the same wave.
         let cold_renewal_count = Arc::clone(&renewal_count);
-        let cold_error =
-            match current_or_renewed_library_sync_auth_with(&state, host, move |_, _| {
+        let cold_error = match session_for_request_with(
+            &state,
+            &test_target(&state, host),
+            &state.library_sync_auth.requests(),
+            SessionRequest::Current,
+            move |_, _| {
                 cold_renewal_count.fetch_add(1, Ordering::SeqCst);
                 Err("late cold renewal should not run".to_string())
-            }) {
-                Ok(_) => panic!("late cold request must share the failed wave"),
-                Err(error) => error,
-            };
+            },
+        ) {
+            Ok(_) => panic!("late cold request must share the failed wave"),
+            Err(error) => error,
+        };
         assert_eq!(cold_error, SHARED_RENEWAL_FAILED_ERROR);
         assert_eq!(renewal_count.load(Ordering::SeqCst), 1);
 
         thread::sleep(Duration::from_millis(1_050));
         let retry_renewal_count = Arc::clone(&renewal_count);
-        let renewed = current_or_renewed_library_sync_auth_with(
+        let renewed = session_for_request_with(
             &state,
-            host,
+            &test_target(&state, host),
+            &state.library_sync_auth.requests(),
+            SessionRequest::Current,
             move |base_url, device_token| {
                 retry_renewal_count.fetch_add(1, Ordering::SeqCst);
                 assert_eq!(base_url, host);
@@ -3964,11 +3915,14 @@ mod tests {
             .replace_authenticated(host, "failed-session", "failed-csrf", "device-token")
             .expect("seed failed runtime session");
 
-        let first_error = match renew_or_reuse_library_sync_auth_with(
+        let first_error = match session_for_request_with(
             &state,
-            host,
-            "failed-session",
-            "device-token",
+            &test_target(&state, host),
+            &state.library_sync_auth.requests(),
+            SessionRequest::Unauthorized {
+                session: "failed-session",
+                device_token: "device-token",
+            },
             |_, _| {
                 Err(
                     "Host session renewal request returned 401 Unauthorized. sensitive detail"
@@ -3983,9 +3937,13 @@ mod tests {
         assert!(first_error.contains("401"));
         assert!(!first_error.contains("sensitive"));
 
-        let cold_error = match current_or_renewed_library_sync_auth_with(&state, host, |_, _| {
-            panic!("cooldown must suppress a late cold renewal")
-        }) {
+        let cold_error = match session_for_request_with(
+            &state,
+            &test_target(&state, host),
+            &state.library_sync_auth.requests(),
+            SessionRequest::Current,
+            |_, _| panic!("cooldown must suppress a late cold renewal"),
+        ) {
             Ok(_) => panic!("revoked pairing cooldown must remain failed"),
             Err(error) => error,
         };
@@ -4005,11 +3963,14 @@ mod tests {
             .replace_authenticated(host, "failed-session", "failed-csrf", "device-token")
             .expect("seed failed runtime session");
 
-        let error = match renew_or_reuse_library_sync_auth_with(
+        let error = match session_for_request_with(
             &state,
-            host,
-            "failed-session",
-            "device-token",
+            &test_target(&state, host),
+            &state.library_sync_auth.requests(),
+            SessionRequest::Unauthorized {
+                session: "failed-session",
+                device_token: "device-token",
+            },
             |_, _| {
                 Err("Host session renewal request failed while connecting to http://host401.local:4010/api/v1/auth/renew"
                     .to_string())
@@ -4025,7 +3986,77 @@ mod tests {
     }
 
     #[test]
-    fn reset_waits_for_in_flight_renewal_and_clears_the_renewed_session() {
+    fn late_unauthorized_reply_preserves_the_replacement_pairing_and_its_renewal() {
+        let host = "https://host.local:4278";
+        let state = credential_test_state(host);
+        store_library_sync_device_token(&state, host, "old-device").unwrap();
+        let target = test_target(&state, host);
+        let old_state = state.clone();
+        let old_target = target.clone();
+        let (started, waiting) = mpsc::channel();
+        let (release, resume) = mpsc::channel();
+        let old = thread::spawn(move || {
+            session_for_request_with(
+                &old_state,
+                &old_target,
+                &old_state.library_sync_auth.requests(),
+                SessionRequest::Validate("old-device"),
+                |_, _| {
+                    started.send(()).unwrap();
+                    resume
+                        .recv_timeout(Duration::from_secs(12))
+                        .expect("release old renewal");
+                    Err("Host session renewal request returned 401 Unauthorized.".into())
+                },
+            )
+        });
+        waiting
+            .recv_timeout(Duration::from_secs(10))
+            .expect("old renewal started");
+        {
+            let _gate = super::lock_secure_credential_mutation().unwrap();
+            state.library_sync_auth.clear().unwrap();
+            store_library_sync_device_token(&state, host, "new-device").unwrap();
+        }
+        session_for_request_with(
+            &state,
+            &target,
+            &state.library_sync_auth.requests(),
+            SessionRequest::Validate("new-device"),
+            |_, token| {
+                Ok(LibrarySyncAuthenticatedSessionState {
+                    session_id: "new-session".into(),
+                    csrf_token: "new-csrf".into(),
+                    device_token: token.into(),
+                })
+            },
+        )
+        .expect("new pairing can renew before the old Host responds");
+        release.send(()).unwrap();
+        let error = old
+            .join()
+            .unwrap()
+            .err()
+            .expect("stale renewal was rejected");
+        assert!(error.contains("pairing changed"));
+        assert_eq!(
+            state
+                .library_sync_auth
+                .current()
+                .unwrap()
+                .unwrap()
+                .session_id,
+            "new-session"
+        );
+        assert!(state
+            .library_sync_auth
+            .recent_renewal_failure(host, "old-device")
+            .is_none());
+        std::fs::remove_file(&state.db_path).unwrap();
+    }
+
+    #[test]
+    fn reset_completes_during_renewal_and_rejects_its_late_reply() {
         let host = "https://host.local:4278";
         let state = credential_test_state(host);
         store_library_sync_device_token(&state, host, "device-token").expect("store device token");
@@ -4037,10 +4068,11 @@ mod tests {
         let renew_state = state.clone();
         let (renewed_tx, renewed_rx) = mpsc::channel();
         let renew = std::thread::spawn(move || {
-            let result = renew_and_cache_library_sync_auth_with(
+            let result = session_for_request_with(
                 &renew_state,
-                host,
-                "device-token",
+                &test_target(&renew_state, host),
+                &renew_state.library_sync_auth.requests(),
+                SessionRequest::Validate("device-token"),
                 move |base_url, device_token| {
                     assert_eq!(base_url, host);
                     assert_eq!(device_token, "device-token");
@@ -4068,21 +4100,16 @@ mod tests {
                 .expect("report reset result");
         });
         reset_start.wait();
-        assert!(
-            reset_rx.recv_timeout(Duration::from_millis(200)).is_err(),
-            "reset completed while renewal still held the credential mutation gate"
-        );
-
+        let reset_result = reset_rx.recv_timeout(Duration::from_secs(10));
         release_remote.wait();
-        renewed_rx
-            .recv_timeout(Duration::from_secs(2))
-            .expect("renewal completed")
-            .expect("renewal result");
-        renew.join().expect("join renewal");
-        reset_rx
-            .recv_timeout(Duration::from_secs(2))
-            .expect("reset completed")
+        reset_result
+            .expect("reset completed before remote response")
             .expect("reset result");
+        assert!(renewed_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("renewal completed")
+            .is_err());
+        renew.join().expect("join renewal");
         reset.join().expect("join reset");
 
         assert!(state
