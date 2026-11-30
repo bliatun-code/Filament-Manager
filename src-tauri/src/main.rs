@@ -518,7 +518,6 @@ fn main() {
             inventory_read_commands::find_spool_by_qr,
             document_commands::export_inventory_csv,
             document_commands::export_inventory_json,
-            document_commands::export_full_backup_json,
             document_commands::export_validated_backup,
             document_commands::import_full_backup_json,
             document_commands::import_data_file,

@@ -132,6 +132,44 @@ function assertLoansOnly(calls) {
   assert.deepEqual(calls.filter(call => forbidden.includes(call.command)), []);
 }
 
+async function checkLoanExport({ page, fallback, state }) {
+  const current = fallback("get_library_sync_page_status", {});
+  const started = deferred();
+  const reply = deferred();
+  let exports = 0;
+  state.invoke = (command, payload) => {
+    if (command !== "export_loans_csv") return fallback(command, payload);
+    assert.deepEqual(payload.review, { library_id: current.library_id, target_generation: current.target_generation });
+    assert.equal(payload.includeReturned, true);
+    assert.equal(payload.direction, "ALL");
+    if (++exports === 1) return { content: "first CSV" };
+    started.resolve();
+    return reply.promise;
+  };
+  await page.evaluate(() => {
+    window.loanDownloads = [];
+    HTMLAnchorElement.prototype.click = function () { window.loanDownloads.push(this.download); };
+    const invoke = window.__bfmAccessibilityInvoke;
+    window.__bfmAccessibilityInvoke = async (command, payload) => {
+      const result = await invoke(command, payload);
+      if (command === "export_loans_csv" && result.content === "late CSV") {
+        setTimeout(() => { window.lateLoanReplyDelivered = true; }, 0);
+      }
+      return result;
+    };
+  });
+  const button = page.getByRole("button", { name: "Export loans CSV" });
+  await button.click();
+  await page.getByText("Loan CSV exported.", { exact: true }).waitFor();
+  await button.click();
+  await waitForStart(started);
+  await page.locator("#inventory-stock-tab").click();
+  await button.waitFor({ state: "detached" });
+  reply.resolve({ content: "late CSV" });
+  await page.waitForFunction(() => window.lateLoanReplyDelivered);
+  assert.equal(await page.evaluate(() => window.loanDownloads.length), 1);
+}
+
 async function checkWorkspaceOffline({ page, state, fixture, calls, fallback, openWorkspace }) {
   const host = {mode: "CLIENT", library_id: "library-a", host_base_url: "https://host-a.invalid",
     client_auth_paired: true, target_generation: 7};
@@ -168,6 +206,17 @@ async function checkWorkspaceOffline({ page, state, fixture, calls, fallback, op
   await page.getByRole("button", {name: /^Return ·/}).waitFor();
   await page.getByRole("button", {name: /^Hand back ·/}).waitFor();
   assert.equal(await page.getByText("Old generation", {exact: true}).count(), 0);
+  await page.evaluate(() => {
+    window.loanDownloads = [];
+    HTMLAnchorElement.prototype.click = function () { window.loanDownloads.push(this.download); };
+  });
+  const exportButton = page.getByRole("button", { name: "Export loans CSV" });
+  await exportButton.click();
+  await page.getByText("Loan CSV exported.", { exact: true }).waitFor();
+  current = { ...current, target_generation: current.target_generation + 2 };
+  await exportButton.click();
+  await page.getByText("Failed to export loans CSV.", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.loanDownloads.length), 1);
   assertLoansOnly(calls);
 }
 
@@ -1223,6 +1272,7 @@ async function main() {
       ["Stock pages search beyond previews, discard stale results and filter the offline copy", checkStockCards, true],
       ["An older Host supplies the complete stock for the selected location on demand", checkLegacyLocation, true],
       ["offline loan rows and badges reject a late A–B–A read", checkWorkspaceOffline, true],
+      ["loan CSV uses the reviewed library and only downloads in the open workspace", checkLoanExport],
       ["inventory selection, paged search, changing stock and interrupted reads", checkPagedLoanPicker],
       ["loan form remains scrollable with 42 rolls and a short window", checkScrollableLoanForm],
       ["paired loan dialogs keep the reviewed target through A–B–A and recover on reopen", checkPairedDialogTargets],

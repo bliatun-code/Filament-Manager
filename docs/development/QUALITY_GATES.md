@@ -165,6 +165,12 @@ twice against a sanitized historical database, verifies migration to the
 current schema, and compares row identities and preserved values before and
 after both launches.
 
+Desktop inventory CSV/JSON, loan CSV and full-backup exports check the local
+library identity, role and generation before reading and before returning the
+file. Client loan exports check the saved Host target before download. Leaving
+the loan workspace discards a pending download. Native and browser tests cover
+these boundaries, including a local–Client–local cycle.
+
 Settings full-backup export serializes portable rows from one SQLite snapshot
 and runs restore preflight on the exact JSON before offering a download. A
 paired Client checks the reviewed Host, library ID and target generation. A
