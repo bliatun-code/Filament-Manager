@@ -59,7 +59,13 @@ setup again.
 Migration preserves the launch-at-login choice. The MSI uninstaller removes
 the program directory it added to the user `PATH`. NSIS creates a Start Menu
 shortcut and offers a desktop shortcut. Ordinary NSIS uninstall removes the
-program and its launch-at-login entries and retains the library.
+program and its launch-at-login entries and retains the library. Uninstall
+retries sharing and lock violations for up to five seconds per package file.
+If removal still fails, the error identifies the file and Windows error code.
+Correct the access problem and retry from Windows Settings. Files already
+removed are skipped. The interactive migration test exercises refusal on a
+read-only executable, retention of the uninstall entry and library, and a
+successful retry while a temporary lock on the installed uninstaller clears.
 
 ## Automated installer smoke test
 

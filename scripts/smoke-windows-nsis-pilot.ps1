@@ -407,7 +407,63 @@ function Wait-PilotUninstall {
         Start-Sleep -Milliseconds 100
     } while ($clock.ElapsedMilliseconds -lt $TimeoutMilliseconds)
 
-    Assert-Absent $Paths
+    $remaining = @($Paths | Where-Object { Test-Path -LiteralPath $_ })
+    if ($remaining.Count -gt 0) {
+        throw "Uninstall did not finish within ${TimeoutMilliseconds}ms. Remaining paths: $($remaining -join '; ')"
+    }
+}
+
+function Test-RetryableUninstall {
+    # NSIS normally forwards uninstall to a temporary child. Running a copy with
+    # _?= makes its exit code observable and lets the installed copy be removed.
+    $worker = Join-Path $env:RUNNER_TEMP "filament-manager-uninstall-worker.exe"
+    Copy-Item -LiteralPath $uninstaller -Destination $worker -ErrorAction Stop
+    $arguments = @("/S", "_?=$installDirectory")
+    try {
+        Write-Host "Checking that an undeletable application preserves the uninstall entry and library."
+        $attributes = [IO.File]::GetAttributes($installedApp)
+        try {
+            [IO.File]::SetAttributes($installedApp, ($attributes -bor [IO.FileAttributes]::ReadOnly))
+            Invoke-PilotInstaller $worker $arguments -ExpectedExitCode 1
+        }
+        finally {
+            [IO.File]::SetAttributes($installedApp, $attributes)
+        }
+        Assert-CandidateInstalled $ExpectedNsisVersion $candidateHash
+        Assert-Autostart $false
+        & node $databaseCheck verify $database $snapshot
+        if ($LASTEXITCODE -ne 0) { throw "Refused uninstall changed the library." }
+
+        # Hold the installed uninstaller open without delete sharing. The
+        # removal of the main binary signals that the retry reached the file phase.
+        Write-Host "Retrying uninstall with a temporary sharing violation on the installed uninstaller."
+        $lock = [IO.File]::Open($uninstaller, 'Open', 'Read', 'Read')
+        $process = $null
+        try {
+            $process = Start-Process -FilePath $worker -ArgumentList $arguments -PassThru -NoNewWindow
+            $deadline = [Diagnostics.Stopwatch]::StartNew()
+            while (Test-Path -LiteralPath $installedApp) {
+                if ($process.HasExited -or $deadline.Elapsed.TotalSeconds -ge 30) {
+                    throw "Retry did not remove the application before releasing the file lock."
+                }
+                Start-Sleep -Milliseconds 50
+            }
+            Start-Sleep -Milliseconds 350
+        }
+        finally {
+            $lock.Dispose()
+            if ($null -ne $process) {
+                try {
+                    if (-not $process.WaitForExit(30000)) { throw "Uninstall worker timed out." }
+                    if ($process.ExitCode -ne 0) { throw "Uninstall retry exited with code $($process.ExitCode)." }
+                }
+                finally { $process.Dispose() }
+            }
+        }
+    }
+    finally {
+        Remove-Item -LiteralPath $worker
+    }
 }
 
 function Test-InstalledApp {
@@ -642,7 +698,7 @@ try {
         Assert-CandidateInstalled $ExpectedNsisVersion $candidateHash
         Assert-Autostart $false
         Test-InstalledApp "NSIS-clean-install"
-        Invoke-PilotInstaller $uninstaller @("/S")
+        Test-RetryableUninstall
         Wait-PilotUninstall @($installedApp, $uninstaller, $nsisEntry, $startMenuShortcut, $desktopShortcut, $roamingDirectory)
         & node $databaseCheck verify $database $snapshot
         if ($LASTEXITCODE -ne 0) { throw "Clean NSIS install and uninstall changed the library." }
