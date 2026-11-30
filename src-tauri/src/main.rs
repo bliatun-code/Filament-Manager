@@ -531,6 +531,7 @@ fn main() {
             document_commands::export_validated_backup,
             document_commands::import_full_backup_json,
             document_commands::import_data_file,
+            document_commands::preview_data_import,
             document_commands::validate_full_backup_json,
             inventory_stats_commands::inventory_overview,
             inventory_stats_commands::local_dashboard_snapshot,

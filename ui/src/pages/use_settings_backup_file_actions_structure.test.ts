@@ -8,9 +8,9 @@ const source = readFileSync(
 );
 
 test("full backup file import validates and confirms before restore", () => {
-  const validationIndex = source.indexOf("validateFullBackupJson(content)");
+  const validationIndex = source.indexOf("previewDataImport(content)");
   const confirmationIndex = source.indexOf("await new Promise<boolean>");
-  const importIndex = source.indexOf("importDataFile(content)");
+  const importIndex = source.indexOf("importDataFile(content,");
 
   assert.ok(validationIndex >= 0, "full backup preflight validation must remain present");
   assert.ok(confirmationIndex > validationIndex, "confirmation must follow validation");

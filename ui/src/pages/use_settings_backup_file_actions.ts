@@ -13,7 +13,7 @@ import { settingsBackupFileError } from "./settings_backup_errors";
 import {
   importDataFile,
   validateFullBackupJson,
-  type BackupValidationStats,
+  previewDataImport,
   type CatalogResetStats,
   type LibrarySyncHostValidationResult,
   type LibrarySyncRemoteSnapshot,
@@ -67,17 +67,6 @@ type BackupImportConfirmation = {
   scope: BackupFileActionScope;
   resolve: (confirmed: boolean) => void;
 };
-
-function declaresFullBackupFormat(content: string): boolean {
-  try {
-    const parsed: unknown = JSON.parse(content.replace(/^\uFEFF+/, "").trim());
-    return typeof parsed === "object" && parsed !== null &&
-      "format" in parsed && typeof parsed.format === "string" &&
-      parsed.format.startsWith("filament-manager-backup-");
-  } catch {
-    return false;
-  }
-}
 
 export function useSettingsBackupFileActions({
   busy,
@@ -144,7 +133,7 @@ export function useSettingsBackupFileActions({
     const file = event.target.files?.[0];
     event.target.value = "";
     const scope = scopeRef.current;
-    if (!file || !tauri || busy || settingsClientReadOnly || !scope || scope.key !== scopeKey || scope.active) {
+    if (!file || !tauri || busy || settingsClientReadOnly || !settingsClientLibraryId || settingsClientTargetGeneration == null || !scope || scope.key !== scopeKey || scope.active) {
       return;
     }
     scope.active = true;
@@ -161,19 +150,9 @@ export function useSettingsBackupFileActions({
     try {
       const content = await file.text();
       if (!isCurrent()) return;
-      let fullBackupValidation: BackupValidationStats | null = null;
-      try {
-        fullBackupValidation = await validateFullBackupJson(content);
-      } catch (validationError) {
-        // Match the backend's declared-backup recognition. A failed preflight
-        // must never turn a restore into an unconfirmed import attempt.
-        if (declaresFullBackupFormat(content)) throw validationError;
-        // Inventory CSV/JSON imports are not full-library restores and continue
-        // through the non-destructive merge path below. Malformed input is
-        // rejected by the command-side preflight before any write occurs.
-      }
+      const intent = await previewDataImport(content);
       if (!isCurrent()) return;
-      if (fullBackupValidation) {
+      if (intent === "RESTORE") {
         const confirmed = await new Promise<boolean>((resolve) => {
           const pending = { fileName: file.name, returnFocusElement, scope, resolve };
           confirmationRef.current = pending;
@@ -181,9 +160,9 @@ export function useSettingsBackupFileActions({
         });
         if (!confirmed || !isCurrent()) return;
       }
-      const result = await importDataFile(content);
+      const result = await importDataFile(content, { library_id: settingsClientLibraryId, target_generation: settingsClientTargetGeneration }, intent);
       if (!isCurrent()) return;
-      if (fullBackupValidation) {
+      if (intent === "RESTORE") {
         clearDashboardPageSnapshot();
       }
       setLastCatalogReset(null);

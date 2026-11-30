@@ -6,6 +6,9 @@ use super::database_backup::{
     parse_full_backup_content, BackupValidationStats, ParsedFullBackup,
 };
 use super::database_borrowed_schema::ensure_borrowed_in_schema;
+use super::database_library_sync_settings::{
+    next_library_sync_target_generation, set_library_sync_target_generation,
+};
 use super::database_printer_schema::{
     ensure_printer_external_slot_schema, ensure_printer_slot_live_cache_schema,
     ensure_printer_slot_rfid_override_schema,
@@ -62,10 +65,12 @@ fn replace_portable_library(
         )));
     }
     tx.execute_batch("PRAGMA defer_foreign_keys = ON;")?;
+    let next_generation = next_library_sync_target_generation(&tx)?;
     delete_all_rows(&tx, &FULL_BACKUP_TABLES)?;
     delete_all_rows(&tx, &["catalog_refresh_jobs"])?;
     // Pending retries can outlive a restore. Preserve installation-local receipts.
     insert_portable_full_backup_rows(&tx, parsed)?;
+    set_library_sync_target_generation(&tx, next_generation)?;
     ensure_post_import_schema(&tx)?;
     backfill_historical_spool_price_locks_in_transaction(&tx, "FULL_BACKUP_RESTORE")?;
     ensure_no_foreign_key_violations(&tx, operation)?;
@@ -201,6 +206,41 @@ mod tests {
             .unwrap();
         assert_eq!(value, "dark");
         assert!(destination.is_autocommit());
+    }
+
+    #[test]
+    fn reset_and_restore_advance_the_destination_generation_only_on_commit() {
+        let conn = Connection::open_in_memory().unwrap();
+        apply_schema_migrations(&conn, SCHEMA_SQL).unwrap();
+        let mut input = empty_backup();
+        input["tables"]["settings"] = json!([
+            {"key":"library_sync_target_generation","value":"999"},
+            {"key":"theme_mode","value":"light"}
+        ]);
+        let restore = || {
+            PreparedFullBackup::from_json(&input.to_string())
+                .unwrap()
+                .restore(&conn)
+        };
+        let generation = || {
+            crate::backend::database_settings::get_setting(&conn, "library_sync_target_generation")
+                .unwrap()
+                .unwrap()
+        };
+        conn.execute_batch("INSERT INTO settings(key,value) VALUES ('library_sync_target_generation','17'),('theme_mode','dark');
+            CREATE TRIGGER fail_restore BEFORE INSERT ON settings WHEN NEW.value='light'
+            BEGIN SELECT RAISE(ABORT,'injected failure'); END;").unwrap();
+        assert!(restore().is_err());
+        assert_eq!(generation(), "17");
+        conn.execute_batch("DROP TRIGGER fail_restore").unwrap();
+        restore().unwrap();
+        assert_eq!(generation(), "18");
+        crate::backend::database_reset::reset_app_state_data(&conn).unwrap();
+        assert_eq!(generation(), "19");
+        restore().unwrap();
+        assert_eq!(generation(), "20");
+        let exported = export_full_backup_content(&conn).unwrap();
+        assert!(!exported.contains("library_sync_target_generation"));
     }
 
     #[test]

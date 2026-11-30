@@ -75,6 +75,7 @@ export function inspectDesktopRestoreState(databasePath) {
       printerVersions.set(id, version.toString("hex"));
     }
     return {
+      targetGeneration: BigInt(database.prepare("SELECT value FROM settings WHERE key = 'library_sync_target_generation'").get()?.value ?? "0"),
       printerVersions,
       portableStateSha256: createHash("sha256").update(JSON.stringify(tables)).digest("hex"),
       restartStateSha256: createHash("sha256").update(JSON.stringify(restartTables)).digest("hex"),
@@ -148,6 +149,7 @@ export function assertDesktopRestorePreserved(before, after) {
     requireEvidence(after.printerVersions.get(id) !== version,
       "did not regenerate the local printer trust version");
   }
+  requireEvidence(after.targetGeneration === before.targetGeneration + 1n, "did not advance the local target generation exactly once");
 }
 
 export function validateDesktopRestoreEvidence(evidence, phase) {

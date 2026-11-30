@@ -1,4 +1,6 @@
-use crate::active_library_gateway::require_authoritative_local_library_under_gate;
+use crate::active_library_gateway::{
+    require_reviewed_local_library_under_gate, LocalLibraryReview,
+};
 use crate::app_error::{
     coded_command_error, document_command_error, document_inventory_error_to_command_string,
 };
@@ -126,19 +128,27 @@ fn validate_export(content: String) -> Result<ValidatedBackupExport, String> {
 }
 
 #[tauri::command]
-pub(crate) fn import_full_backup_json(
+pub(crate) async fn import_full_backup_json(
     state: tauri::State<'_, AppState>,
     content: String,
+    review: LocalLibraryReview,
 ) -> Result<(), String> {
-    import_full_backup_json_inner(&state, content)
+    let state = state.inner().clone();
+    crate::library_sync_blocking_executor::run_library_sync_blocking(move || {
+        import_full_backup_json_inner(&state, content, &review)
+    })
+    .await
 }
 
-fn import_full_backup_json_inner(state: &AppState, content: String) -> Result<(), String> {
-    let _credential_mutation = lock_secure_credential_mutation()?;
-    require_authoritative_local_library_under_gate(state)?;
-    let backup = PreparedFullBackup::from_json(&content)
-        .map_err(document_inventory_error_to_command_string)?;
-    restore_prepared_backup_under_gate(state, backup).map(|_| ())
+fn import_full_backup_json_inner(
+    state: &AppState,
+    content: String,
+    review: &LocalLibraryReview,
+) -> Result<(), String> {
+    import_reviewed_document(state, review, ImportIntent::Restore, || {
+        PreparedFullBackup::from_json(&content).map(PreparedDataImport::FullBackup)
+    })
+    .map(|_| ())
 }
 
 fn restore_prepared_backup_under_gate(
@@ -172,21 +182,64 @@ fn restore_prepared_backup_under_gate(
 }
 
 #[tauri::command]
-pub(crate) fn import_data_file(
+pub(crate) async fn import_data_file(
     state: tauri::State<'_, AppState>,
     content: String,
+    review: LocalLibraryReview,
+    intent: ImportIntent,
 ) -> Result<ImportDataStats, String> {
-    import_data_file_inner(&state, content)
+    let state = state.inner().clone();
+    crate::library_sync_blocking_executor::run_library_sync_blocking(move || {
+        import_data_file_inner(&state, content, &review, intent)
+    })
+    .await
 }
 
-fn import_data_file_inner(state: &AppState, content: String) -> Result<ImportDataStats, String> {
-    let _credential_mutation = lock_secure_credential_mutation()?;
-    require_authoritative_local_library_under_gate(state)?;
-    match prepare_data_import(&content).map_err(document_inventory_error_to_command_string)? {
-        PreparedDataImport::FullBackup(backup) => restore_prepared_backup_under_gate(state, backup),
-        PreparedDataImport::Inventory(inventory) => {
+#[derive(serde::Deserialize, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum ImportIntent {
+    Merge,
+    Restore,
+}
+
+fn import_data_file_inner(
+    state: &AppState,
+    content: String,
+    review: &LocalLibraryReview,
+    intent: ImportIntent,
+) -> Result<ImportDataStats, String> {
+    import_reviewed_document(state, review, intent, || prepare_data_import(&content))
+}
+
+fn import_reviewed_document(
+    state: &AppState,
+    review: &LocalLibraryReview,
+    intent: ImportIntent,
+    prepare: impl FnOnce() -> crate::backend::database_result::InventoryResult<PreparedDataImport>,
+) -> Result<ImportDataStats, String> {
+    let check_review = || {
+        require_reviewed_local_library_under_gate(
+            state,
+            &review.library_id,
+            review.target_generation,
+        )
+    };
+    {
+        let _gate = lock_secure_credential_mutation()?;
+        check_review()?;
+    }
+    // Rehearse and parse in isolation. Role changes can proceed while this runs.
+    let document = prepare().map_err(document_inventory_error_to_command_string)?;
+    let _gate = lock_secure_credential_mutation()?;
+    check_review()?;
+    match (intent, document) {
+        (ImportIntent::Restore, PreparedDataImport::FullBackup(backup)) => {
+            restore_prepared_backup_under_gate(state, backup)
+        }
+        (ImportIntent::Merge, PreparedDataImport::Inventory(inventory)) => {
             with_document_db(state, |db| db.import_prepared_inventory(inventory))
         }
+        _ => Err(coded_command_error("common.invalid_request")),
     }
 }
 
@@ -321,11 +374,26 @@ fn finish_full_restore_and_purge_credentials<T>(
 }
 
 #[tauri::command]
-pub(crate) fn validate_full_backup_json(
-    state: tauri::State<'_, AppState>,
+pub(crate) async fn validate_full_backup_json(
     content: String,
 ) -> Result<BackupValidationStats, String> {
-    with_document_db(&state, |db| db.validate_full_backup_json(&content))
+    crate::library_sync_blocking_executor::run_library_sync_blocking(move || {
+        PreparedFullBackup::from_json(&content)
+            .map(|backup| backup.stats())
+            .map_err(document_inventory_error_to_command_string)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn preview_data_import(content: String) -> Result<ImportIntent, String> {
+    crate::library_sync_blocking_executor::run_library_sync_blocking(move || {
+        match prepare_data_import(&content).map_err(document_inventory_error_to_command_string)? {
+            PreparedDataImport::FullBackup(_) => Ok(ImportIntent::Restore),
+            PreparedDataImport::Inventory(_) => Ok(ImportIntent::Merge),
+        }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -547,7 +615,7 @@ mod tests {
     use super::{
         chrono_id, create_full_restore_recovery_snapshot, decode_pdf_payload, finish_full_restore,
         import_data_file_inner, import_full_backup_json_inner, png_with_dpi,
-        sanitize_generated_filename_stem, write_generated_file,
+        sanitize_generated_filename_stem, write_generated_file, ImportIntent, LocalLibraryReview,
     };
     use crate::backend::filament_database::{BambuLiveIntegrationRow, FilamentDatabase};
     use crate::credential_store::{CredentialKey, CredentialStore, SecretValue};
@@ -580,6 +648,15 @@ mod tests {
             )),
             credentials,
             library_sync_auth: LibrarySyncRuntimeAuth::new(),
+        }
+    }
+
+    fn current_review(state: &AppState) -> LocalLibraryReview {
+        let db = FilamentDatabase::open(&state.db_path).unwrap();
+        let status = db.get_library_sync_page_status().unwrap();
+        LocalLibraryReview {
+            library_id: status.library_id,
+            target_generation: status.target_generation,
         }
     }
 
@@ -919,7 +996,7 @@ mod tests {
         let state = credential_test_state("restore-credential-cleanup");
         let (bambu_key, library_key) = seed_machine_local_credentials(&state);
         let result = (|| -> Result<(), String> {
-            import_full_backup_json_inner(&state, empty_full_backup())?;
+            import_full_backup_json_inner(&state, empty_full_backup(), &current_review(&state))?;
 
             assert!(state
                 .credentials
@@ -953,6 +1030,83 @@ mod tests {
     }
 
     #[test]
+    fn stale_imports_and_mismatched_intents_preserve_the_destination() {
+        let state = credential_test_state("reviewed-import");
+        let (printer_key, host_key) = seed_machine_local_credentials(&state);
+        let backup = empty_full_backup();
+        let inventory = r#"{"spools":[]}"#;
+        let db = FilamentDatabase::open(&state.db_path).unwrap();
+        db.set_setting("theme_mode", "dark").unwrap();
+        drop(db);
+        let review = current_review(&state);
+
+        for (content, intent) in [
+            (&backup[..], ImportIntent::Merge),
+            (inventory, ImportIntent::Restore),
+        ] {
+            let error =
+                import_data_file_inner(&state, content.into(), &review, intent).unwrap_err();
+            assert!(error.contains("common.invalid_request"));
+        }
+
+        for (content, intent) in [
+            (&backup[..], ImportIntent::Restore),
+            (inventory, ImportIntent::Merge),
+        ] {
+            let reviewed = current_review(&state);
+            let error = super::import_reviewed_document(&state, &reviewed, intent, || {
+                let prepared = super::prepare_data_import(content)?;
+                // A real target switch can acquire the authority gate during preparation.
+                let _gate = super::lock_secure_credential_mutation().unwrap();
+                let db = FilamentDatabase::open(&state.db_path)?;
+                let original = db.get_library_sync_settings()?;
+                let mut other = original.clone();
+                other.library_id = "intervening-library".into();
+                db.save_library_sync_settings(&other)?;
+                db.save_library_sync_settings(&original)?;
+                Ok(prepared)
+            })
+            .unwrap_err();
+            assert!(error.contains("common.invalid_request"));
+        }
+
+        let error = import_full_backup_json_inner(&state, backup, &review).unwrap_err();
+        assert!(error.contains("common.invalid_request"));
+        assert!(state.credentials.get(&printer_key).unwrap().is_some());
+        assert!(state.credentials.get(&host_key).unwrap().is_some());
+        assert!(state.library_sync_auth.current().unwrap().is_some());
+        assert_eq!(
+            FilamentDatabase::open(&state.db_path)
+                .unwrap()
+                .get_setting("theme_mode")
+                .unwrap()
+                .as_deref(),
+            Some("dark")
+        );
+        remove_test_database_and_snapshots(&state);
+    }
+
+    #[test]
+    fn same_library_restore_cannot_be_replayed_with_the_previous_confirmation() {
+        let state = credential_test_state("reviewed-repeat-restore");
+        let review = current_review(&state);
+        let content = FilamentDatabase::open(&state.db_path)
+            .unwrap()
+            .export_full_backup_json()
+            .unwrap();
+        import_full_backup_json_inner(&state, content.clone(), &review).unwrap();
+        let replacement = current_review(&state);
+        assert_eq!(replacement.library_id, review.library_id);
+        assert_eq!(replacement.target_generation, review.target_generation + 1);
+        assert!(import_data_file_inner(&state, content, &review, ImportIntent::Restore).is_err());
+        assert_eq!(
+            current_review(&state).target_generation,
+            replacement.target_generation
+        );
+        remove_test_database_and_snapshots(&state);
+    }
+
+    #[test]
     fn client_role_rejects_full_and_lightweight_imports_before_local_mutation() {
         let state = credential_test_state("client-import-authority-guard");
         let db = FilamentDatabase::open(&state.db_path).expect("open db");
@@ -967,8 +1121,14 @@ mod tests {
         drop(db);
 
         for result in [
-            import_full_backup_json_inner(&state, empty_full_backup()),
-            import_data_file_inner(&state, r#"{"spools":[]}"#.to_string()).map(|_| ()),
+            import_full_backup_json_inner(&state, empty_full_backup(), &current_review(&state)),
+            import_data_file_inner(
+                &state,
+                r#"{"spools":[]}"#.to_string(),
+                &current_review(&state),
+                ImportIntent::Merge,
+            )
+            .map(|_| ()),
         ] {
             let error = result.expect_err("Client import must fail closed");
             assert!(error.contains("common.forbidden"));
@@ -986,7 +1146,12 @@ mod tests {
         let state = credential_test_state("data-file-credential-cleanup");
         let (bambu_key, library_key) = seed_machine_local_credentials(&state);
         let result = (|| -> Result<(), String> {
-            let stats = import_data_file_inner(&state, empty_full_backup())?;
+            let stats = import_data_file_inner(
+                &state,
+                empty_full_backup(),
+                &current_review(&state),
+                ImportIntent::Restore,
+            )?;
             assert_eq!(stats.detected_format, "FULL_BACKUP");
             assert!(state
                 .credentials
@@ -1022,7 +1187,7 @@ mod tests {
                 TRUSTED_LAN_DEFAULT_PORT,
                 "filament-manager-old-runtime.local",
             );
-            import_full_backup_json_inner(&state, empty_full_backup())
+            import_full_backup_json_inner(&state, empty_full_backup(), &current_review(&state))
                 .expect_err("injected credential deletion must fail restore cleanup");
 
             let restored_db =
@@ -1077,6 +1242,7 @@ mod tests {
             let error = import_full_backup_json_inner(
                 &state,
                 r#"{"format":"filament-manager-backup-v1","tables":{}}"#.to_string(),
+                &current_review(&state),
             )
             .expect_err("incomplete backup must be rejected");
             assert!(!error.is_empty());

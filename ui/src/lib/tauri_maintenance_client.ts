@@ -124,8 +124,15 @@ export async function fetchLibrarySyncFullBackupJson(
   });
 }
 
-export async function importFullBackupJson(content: string) {
-  return invoke<void>("import_full_backup_json", { content });
+export type LocalImportReview = { library_id: string; target_generation: number };
+export type ImportIntent = "MERGE" | "RESTORE";
+
+export function previewDataImport(content: string) {
+  return invoke<ImportIntent>("preview_data_import", { content });
+}
+
+export async function importFullBackupJson(content: string, review: LocalImportReview) {
+  return invoke<void>("import_full_backup_json", { content, review });
 }
 
 export async function validateFullBackupJson(content: string) {

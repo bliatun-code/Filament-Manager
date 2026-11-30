@@ -105,7 +105,7 @@ test("desktop pairing retains actionable host-validation feedback", () => {
 test("full restores and app resets invalidate the dashboard snapshot", () => {
   assert.match(
     backupActionsSource,
-    /if \(fullBackupValidation\) \{\s*clearDashboardPageSnapshot\(\);/,
+    /if \(intent === "RESTORE"\) \{\s*clearDashboardPageSnapshot\(\);/,
   );
   const resetSource = maintenanceActionsSource.slice(
     maintenanceActionsSource.indexOf("async function handleResetAppData"),

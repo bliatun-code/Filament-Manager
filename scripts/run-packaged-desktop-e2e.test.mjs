@@ -106,6 +106,7 @@ function createMutatedDatabase(databasePath, runId = "packaged-e2e-contract-run"
           ('manual_packaged_e2e_spool','PLA','Packaged desktop E2E','QA blue','Filament Manager QA');
         INSERT INTO settings(key,value) VALUES
           ('library_sync_library_id','local-qa-library'),
+          ('library_sync_target_generation','7'),
           ('theme_mode','light'),
           ('low_stock_policy_json','{"threshold":100}'),
           ('secure_credential_storage_migration_v1','complete'),
@@ -156,6 +157,7 @@ function simulateRestore(databasePath) {
     assert.equal(database.prepare("SELECT COUNT(*) AS count FROM catalog_refresh_jobs WHERE status = 'FAILED'").get().count, 1);
     database.exec(`
       DELETE FROM catalog_refresh_jobs;
+      UPDATE settings SET value = CAST(value AS INTEGER) + 1 WHERE key = 'library_sync_target_generation';
       UPDATE printer_trust_versions SET version = randomblob(16);
       DELETE FROM settings WHERE key IN ('library_sync_cache', 'secure_credential_storage_migration_v1');
       UPDATE library_domain_revisions SET revision = revision + 1;
@@ -499,6 +501,7 @@ test("backup restore cannot pass without clearing a persisted run-bound catalog 
 
 test("restore preserves exact installation journal bytes, identity and original business history", async () => {
   for (const [label, sql, error] of [
+    ["reused target generation", "UPDATE settings SET value = '7' WHERE key = 'library_sync_target_generation'", /advance the local target generation/],
     ["missing printer trust version", "DELETE FROM printer_trust_versions", /missing a valid local printer trust version/],
     ["missing receipt", "DELETE FROM catalog_spool_batches", /durable journal receipt/],
     ["receipt timestamp", "UPDATE catalog_spool_batches SET created_at = '2099-01-01T00:00:00Z'", /installation batch journal/],
