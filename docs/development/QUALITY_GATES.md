@@ -112,7 +112,10 @@ must remain row-for-row identical.
 
 Host health and library snapshots read only the public library identity fields.
 The snapshot counts printers and active outbound loans within the same SQLite
-read transaction as inventory. API tests cover legacy loan directions, returned
+read transaction as inventory. Paired Clients order successful summary reads by
+request. An overlapping Dashboard read updates its own projection independently
+of ordinary summaries. Tests complete requests out of order with equal Host
+timestamps and exercise the fallback for older Hosts. API tests cover legacy loan directions, returned
 loans, deleted spools and unreadable fields outside the response.
 
 The [packaged multiprocess runner](../../scripts/run-packaged-host-client-e2e.mjs)

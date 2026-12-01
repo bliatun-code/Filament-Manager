@@ -27,7 +27,7 @@ pub(crate) async fn fetch_library_sync_snapshot(
     .await
 }
 
-fn fetch_library_sync_snapshot_blocking(
+pub(crate) fn fetch_library_sync_snapshot_blocking(
     state: &AppState,
     input: ValidateLibrarySyncHostInput,
     dashboard: bool,
@@ -35,6 +35,8 @@ fn fetch_library_sync_snapshot_blocking(
 ) -> Result<LibrarySyncCachedSnapshotRow, String> {
     let (_, _, target) =
         prepare_library_sync_host_write_for_generation(state, &input, expected_generation)?;
+    let request =
+        with_current_library_sync_target(state, &target, |engine| engine.begin_summary_request())?;
     let parsed: LibrarySyncSnapshotResponse = get_library_sync_host_json_authenticated_for_target(
         state,
         if dashboard {
@@ -71,9 +73,8 @@ fn fetch_library_sync_snapshot_blocking(
         printers: parsed.printers,
     };
 
-    with_current_library_sync_target(state, &target, |engine| {
-        engine.save_library_sync_host_snapshot(snapshot.clone(), dashboard)?;
-        Ok(())
+    let snapshot = with_current_library_sync_target(state, &target, |engine| {
+        engine.finish_summary_request(snapshot, dashboard, request)
     })?;
     save_library_sync_success(
         state,

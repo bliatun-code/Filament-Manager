@@ -14,7 +14,10 @@ use super::database_settings::{delete_setting, get_setting, set_setting};
 use super::library_sync_defaults::{default_library_sync_device_name, normalize_library_sync_mode};
 
 const LIBRARY_SYNC_HOST_CACHE_KEYS: &[&str] = &[
-    "library_sync_cached_snapshot_json",
+    super::database_library_sync_cache::SUMMARY_KEY,
+    super::database_library_sync_cache::SUMMARY_REQUEST,
+    super::database_library_sync_cache::SAVED_SUMMARY_REQUEST,
+    super::database_library_sync_cache::SAVED_DASHBOARD_REQUEST,
     super::database_loan_workspace::CACHED_COUNTS,
     super::database_library_sync_cache::LOAN_SPOOL_EPOCH,
     super::database_library_sync_cache::COMPACTED_LOAN_SPOOL_EPOCH,
@@ -476,6 +479,98 @@ mod tests {
         assert!(get_setting(db.connection(), DASHBOARD_SNAPSHOT_KEY)
             .unwrap()
             .is_none());
+    }
+
+    #[test]
+    fn overlapping_summary_responses_keep_each_views_latest_successful_request() {
+        use super::super::database_library_sync_models::LibrarySyncCachedSnapshotRow;
+        use LibrarySyncCacheDomain::{DashboardStock, Snapshot};
+        let db = FilamentDatabase::open(":memory:").unwrap();
+        db.apply_schema().unwrap();
+        let library_id = db.get_library_sync_library_id().unwrap();
+        let base = LibrarySyncCachedSnapshotRow {
+            captured_at: "2026-12-01 12:00:00".into(),
+            app_version: None,
+            library_id,
+            device_name: "Host".into(),
+            sync_mode: "HOST".into(),
+            inventory: Default::default(),
+            total_spools: 0,
+            in_use: 0,
+            low_stock: 0,
+            active_loans: 0,
+            printers: 0,
+            dashboard_stock: None,
+        };
+        let reply = |order: i64, with_stock: bool| LibrarySyncCachedSnapshotRow {
+            active_loans: order,
+            dashboard_stock: with_stock.then(Default::default),
+            ..base.clone()
+        };
+        let begin = || db.begin_summary_request().unwrap();
+        let finish = |id, dashboard, stock| {
+            db.finish_summary_request(reply(id, stock), dashboard, id)
+                .unwrap()
+        };
+        let cached = |domain| {
+            db.get_library_sync_settings_for_domains(&[domain])
+                .unwrap()
+                .cached_snapshot
+                .unwrap()
+        };
+        let old_dashboard = begin();
+        let new_dashboard = begin();
+        let plain = begin();
+        let _failed = begin();
+        finish(plain, false, false);
+        let compact = finish(new_dashboard, true, true);
+        assert_eq!(finish(old_dashboard, true, false), compact);
+        assert_eq!(cached(DashboardStock), compact);
+        assert_eq!(cached(Snapshot), reply(plain, false));
+
+        // A legacy Dashboard response has no projection of its own.
+        let old_legacy = begin();
+        let newer_plain = begin();
+        let plain_reply = finish(newer_plain, false, false);
+        assert_eq!(finish(old_legacy, true, false), plain_reply);
+        assert_eq!(cached(DashboardStock), plain_reply);
+
+        let older_plain = begin();
+        let delayed_compact = begin();
+        let legacy = begin();
+        let legacy_snapshot = finish(legacy, true, false);
+        assert_eq!(finish(delayed_compact, true, true), legacy_snapshot);
+        assert_eq!(finish(older_plain, false, false), legacy_snapshot);
+        assert_eq!(cached(DashboardStock), legacy_snapshot);
+        assert_eq!(cached(Snapshot), legacy_snapshot);
+        assert!(get_setting(db.connection(), DASHBOARD_SNAPSHOT_KEY)
+            .unwrap()
+            .is_none());
+
+        let pending = begin();
+        let failed_save = begin();
+        db.connection().execute_batch(
+            "CREATE TEMP TRIGGER reject_summary BEFORE INSERT ON settings
+             WHEN NEW.key='library_sync_cached_snapshot_json' BEGIN SELECT RAISE(ABORT,'test'); END;"
+        ).unwrap();
+        assert!(db
+            .finish_summary_request(reply(failed_save, true), true, failed_save)
+            .is_err());
+        assert_eq!(cached(DashboardStock), legacy_snapshot);
+        db.connection()
+            .execute_batch("DROP TRIGGER reject_summary")
+            .unwrap();
+        let recovered = finish(pending, true, true);
+        assert_eq!(cached(DashboardStock), recovered);
+        assert_eq!(cached(Snapshot), reply(pending, false));
+
+        let mut settings = db.get_library_sync_settings().unwrap();
+        settings.mode = "CLIENT".into();
+        settings.host_base_url = Some("http://replacement.local".into());
+        db.save_library_sync_settings(&settings).unwrap();
+        let fresh = begin();
+        assert_eq!(finish(fresh, true, true), reply(fresh, true));
+        assert_eq!(cached(DashboardStock), reply(fresh, true));
     }
 
     #[test]

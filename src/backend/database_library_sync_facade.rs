@@ -233,7 +233,22 @@ impl FilamentDatabase {
         snapshot: LibrarySyncCachedSnapshotRow,
         dashboard: bool,
     ) -> InventoryResult<()> {
-        save_library_sync_cached_snapshot_row(self.connection(), snapshot, dashboard)
+        let request = self.begin_summary_request()?;
+        self.finish_summary_request(snapshot, dashboard, request)
+            .map(|_| ())
+    }
+
+    pub fn begin_summary_request(&self) -> InventoryResult<i64> {
+        super::database_library_sync_cache::begin_summary_request(self.connection())
+    }
+
+    pub fn finish_summary_request(
+        &self,
+        snapshot: LibrarySyncCachedSnapshotRow,
+        dashboard: bool,
+        request: i64,
+    ) -> InventoryResult<LibrarySyncCachedSnapshotRow> {
+        save_library_sync_cached_snapshot_row(self.connection(), snapshot, dashboard, request)
     }
 
     pub fn save_library_sync_cached_spools(
