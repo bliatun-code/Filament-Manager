@@ -56,6 +56,7 @@ pub(crate) fn save_library_sync_cached_snapshot(
     let encode = |snapshot: &LibrarySyncCachedSnapshotRow| {
         serde_json::to_string(snapshot).map_err(|error| InventoryError::Db(error.to_string()))
     };
+    snapshot.client_request = Some(request);
     let publish_summary = advance_saved_request(&tx, SAVED_SUMMARY_REQUEST, request)?;
     let publish_dashboard =
         dashboard && advance_saved_request(&tx, SAVED_DASHBOARD_REQUEST, request)?;

@@ -59,6 +59,7 @@ pub(crate) fn fetch_library_sync_snapshot_blocking(
     }
 
     let snapshot = LibrarySyncCachedSnapshotRow {
+        client_request: None,
         dashboard_stock: parsed.dashboard_stock,
         captured_at: parsed.captured_at,
         app_version: parsed.app_version,

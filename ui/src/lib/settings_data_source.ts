@@ -114,26 +114,28 @@ function sameSettingsTarget(left: LibrarySyncSettings, right: LibrarySyncSetting
 
 function latestSettingsSnapshot(settings: LibrarySyncSettings, fetched: LibrarySyncRemoteSnapshot | null) {
   const saved = settings.cached_snapshot;
-  if (saved?.library_id === settings.library_id.trim() && saved.captured_at &&
-      (!fetched || saved.captured_at >= fetched.captured_at)) {
-    return saved;
+  if (!saved?.captured_at || saved.library_id !== settings.library_id.trim()) return fetched;
+  if (!fetched) return saved;
+  if (saved.client_request !== undefined && fetched.client_request !== undefined) {
+    return saved.client_request >= fetched.client_request ? saved : fetched;
   }
-  return fetched;
+  return saved.captured_at && saved.captured_at >= fetched.captured_at ? saved : fetched;
 }
 
-// Checking reachability does not fetch a new summary. Keep the displayed
-// summary for a successful check and consult its cache only on failure.
+// A reachability check can finish after another view publishes a summary.
 export async function settingsAfterHostCheck(
   previous: LibrarySyncSettings | null,
   succeeded: boolean,
   loadSettings = getLibrarySyncSettings,
 ) {
-  const current = await loadSettings(succeeded ? [] : ["snapshot"], previous?.target_generation);
+  const visible = succeeded ? previous?.cached_snapshot : null;
+  const current = await loadSettings(succeeded ? [] : ["snapshot"], previous?.target_generation,
+    visible?.captured_at, visible?.client_request);
   if (!previous) return current;
   if (!sameSettingsTarget(previous, current)) {
     throw new Error("Host connection changed while validating.");
   }
-  return succeeded ? { ...current, cached_snapshot: previous.cached_snapshot } : current;
+  return succeeded ? { ...current, cached_snapshot: latestSettingsSnapshot(current, visible ?? null) } : current;
 }
 
 async function loadClientSettings(
@@ -180,7 +182,7 @@ async function loadClientSettings(
   if (includeSpoolRows && spools?.status !== "fulfilled") fallback.push("spools");
   if (snapshot?.status !== "fulfilled") fallback.push("snapshot");
   const fetched = snapshot?.status === "fulfilled" ? snapshot.value : null;
-  const current = await loadSyncSettings(fallback, settings.target_generation, fetched?.captured_at);
+  const current = await loadSyncSettings(fallback, settings.target_generation, fetched?.captured_at, fetched?.client_request);
   const librarySyncSnapshot = latestSettingsSnapshot(current, fetched);
   return {
     snapshot: neutralPrinterSettingsSnapshot(),
@@ -238,7 +240,7 @@ export async function refreshLibrarySyncSnapshot(
     { dashboard: false, expectedGeneration: expectedTargetGeneration })]);
   const fetched = read.status === "fulfilled" ? read.value : null;
   const syncSettings = await loadSyncSettings(
-    fetched ? [] : ["snapshot"], expectedTargetGeneration, fetched?.captured_at,
+    fetched ? [] : ["snapshot"], expectedTargetGeneration, fetched?.captured_at, fetched?.client_request,
   );
   const refreshedTarget =
     syncSettings.mode === "CLIENT"

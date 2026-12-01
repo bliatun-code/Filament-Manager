@@ -114,7 +114,10 @@ Host health and library snapshots read only the public library identity fields.
 The snapshot counts printers and active outbound loans within the same SQLite
 read transaction as inventory. Paired Clients order successful summary reads by
 request. An overlapping Dashboard read updates its own projection independently
-of ordinary summaries. Tests complete requests out of order with equal Host
+of ordinary summaries. Settings compares the displayed request number with the
+latest saved request after opening, refreshing or checking the Host. It reads
+the saved summary only when needed. Unversioned summaries use Host timestamps.
+Tests complete requests out of order with equal Host
 timestamps and exercise the fallback for older Hosts. API tests cover legacy loan directions, returned
 loans, deleted spools and unreadable fields outside the response.
 
