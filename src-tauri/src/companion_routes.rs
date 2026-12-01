@@ -73,6 +73,7 @@ fn build_router_with_security_config(
             get(handle_library_filament_standards),
         )
         .route("/library/loans", get(handle_library_loans))
+        .route("/library/loans/export", get(handle_library_loan_export))
         .route(
             "/library/statistics/filament-consumption",
             get(handle_library_filament_consumption),

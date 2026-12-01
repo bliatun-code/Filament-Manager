@@ -170,6 +170,52 @@ async function checkLoanExport({ page, fallback, state }) {
   assert.equal(await page.evaluate(() => window.loanDownloads.length), 1);
 }
 
+async function checkPairedLoanExport({ page, state, fixture, fallback, openWorkspace }) {
+  const host = { mode: "CLIENT", library_id: "library-a", host_base_url: "https://loans.invalid",
+    client_auth_paired: true, target_generation: 5 };
+  let legacy = false;
+  state.invoke = (command, payload) => {
+    switch (command) {
+      case "get_library_sync_page_status": return host;
+      case "fetch_library_sync_loans":
+      case "fetch_library_sync_active_loans": return fixture.loanRows;
+      case "export_host_loans_csv":
+        assert.deepEqual(payload, { direction: "ALL", target: {
+          base_url: host.host_base_url, expected_library_id: host.library_id, target_generation: 5,
+        } });
+        return legacy ? null : "loan_id\nrow-outside-visible-history\n";
+      case "export_loans_csv": assert.fail("Client requested a local export"); break;
+      default: return fallback(command, payload);
+    }
+  };
+  await openWorkspace();
+  await page.getByRole("button", { name: /^Return ·/ }).waitFor();
+  await page.evaluate(() => {
+    window.csvDownloads = [];
+    const create = URL.createObjectURL.bind(URL);
+    const blobs = new Map();
+    URL.createObjectURL = (blob) => {
+      const url = create(blob); blobs.set(url, blob); return url;
+    };
+    HTMLAnchorElement.prototype.click = function () {
+      window.csvDownloads.push({ name: this.download, text: blobs.get(this.href).text() });
+    };
+  });
+  const button = page.getByRole("button", { name: "Export loans CSV" });
+  await button.click();
+  await page.getByText("Loan CSV exported.", { exact: true }).waitFor();
+  legacy = true;
+  await button.click();
+  await page.getByText("Loan CSV exported. · Live host snapshot", { exact: true }).waitFor();
+  const [full, snapshot] = await page.evaluate(() => Promise.all(window.csvDownloads.map(async (file) => ({
+    name: file.name, text: await file.text,
+  }))));
+  assert.match(full.name, /^bambu-loans-\d+\.csv$/);
+  assert.equal(full.text, "loan_id\nrow-outside-visible-history\n");
+  assert.match(snapshot.name, /-snapshot-/);
+  assert.match(snapshot.text, /dialog-loan-OUTBOUND/);
+}
+
 async function checkWorkspaceOffline({ page, state, fixture, calls, fallback, openWorkspace }) {
   const host = {mode: "CLIENT", library_id: "library-a", host_base_url: "https://host-a.invalid",
     client_auth_paired: true, target_generation: 7};
@@ -212,7 +258,8 @@ async function checkWorkspaceOffline({ page, state, fixture, calls, fallback, op
   });
   const exportButton = page.getByRole("button", { name: "Export loans CSV" });
   await exportButton.click();
-  await page.getByText("Loan CSV exported.", { exact: true }).waitFor();
+  await page.getByText("Loan CSV exported. · Cached host snapshot", { exact: true }).waitFor();
+  assert.match(await page.evaluate(() => window.loanDownloads[0]), /-snapshot-/);
   current = { ...current, target_generation: current.target_generation + 2 };
   await exportButton.click();
   await page.getByText("Failed to export loans CSV.", { exact: true }).waitFor();
@@ -1272,6 +1319,7 @@ async function main() {
       ["Stock pages search beyond previews, discard stale results and filter the offline copy", checkStockCards, true],
       ["An older Host supplies the complete stock for the selected location on demand", checkLegacyLocation, true],
       ["offline loan rows and badges reject a late A–B–A read", checkWorkspaceOffline, true],
+      ["paired loan CSV downloads the full Host export or names the older Host snapshot", checkPairedLoanExport, true],
       ["loan CSV uses the reviewed library and only downloads in the open workspace", checkLoanExport],
       ["inventory selection, paged search, changing stock and interrupted reads", checkPagedLoanPicker],
       ["loan form remains scrollable with 42 rolls and a short window", checkScrollableLoanForm],

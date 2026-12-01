@@ -171,6 +171,11 @@ file. Client loan exports check the saved Host target before download. Leaving
 the loan workspace discards a pending download. Native and browser tests cover
 these boundaries, including a local–Client–local cycle.
 
+Paired loan-history CSV uses the protected Host export when supported. A
+current Host returns all matching loans from one database snapshot. Older Hosts
+and cached history export the displayed history as a snapshot CSV. Tests cover
+empty and 10,000-row histories, both directions, and stale replies.
+
 Settings full-backup export serializes portable rows from one SQLite snapshot
 and runs restore preflight on the exact JSON before offering a download. A
 paired Client checks the reviewed Host, library ID and target generation. A

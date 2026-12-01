@@ -1,9 +1,9 @@
 use crate::app_services::CompanionService;
 use crate::backend::database_result::InventoryError;
 use crate::state::AppState;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 pub(crate) struct ExportPayload {
     pub(crate) content: String,
 }

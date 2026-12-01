@@ -42,7 +42,7 @@ import {
 import { useClientWriteGuards } from "../lib/use_client_write_guards";
 import { parseNonNegativeWeight } from "../lib/weight_display";
 import type { LibrarySyncUiState } from "./use_library_sync_state";
-import { getLoanWorkspaceCounts, type LoanWorkspaceCounts } from "../lib/tauri_loan_client";
+import { exportHostLoansCsv, getLoanWorkspaceCounts, type LoanWorkspaceCounts } from "../lib/tauri_loan_client";
 import { loadLibrarySyncPageState } from "../lib/library_sync_state";
 
 type LoansPageProps = {
@@ -239,29 +239,43 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
     setError(null);
     setInfo(null);
     try {
-      const content = clientReadOnly
-        ? buildLoansCsv(loanHistory?.rows ?? [], directionFilter)
-        : (
-            await exportLoansCsv(
-              { library_id: clientLibraryId, target_generation: clientTargetGeneration },
-              true, directionFilter,
-            )
-          ).content;
+      let content: string;
+      let snapshot = false;
       if (clientReadOnly) {
+        if (!loanHistory || loanHistory.source === "OFFLINE" || !clientHostBaseUrl) return;
+        const csv = loanHistory.source === "LIVE" ? await exportHostLoansCsv({
+          base_url: clientHostBaseUrl, expected_library_id: clientLibraryId,
+          target_generation: clientTargetGeneration,
+        }, directionFilter) : null;
+        snapshot = csv === null;
+        content = csv ?? buildLoansCsv(loanHistory.rows, directionFilter);
         const current = await loadLibrarySyncPageState();
         if (!current.clientReadOnly || current.clientLibraryId !== clientLibraryId ||
             current.clientTargetGeneration !== clientTargetGeneration || current.clientHostBaseUrl !== clientHostBaseUrl) {
           if (mounted.current) setError(t("loans.error.export", "Failed to export loans CSV."));
           return;
         }
+      } else {
+        content = (await exportLoansCsv(
+          { library_id: clientLibraryId, target_generation: clientTargetGeneration },
+          true, directionFilter,
+        )).content;
       }
       if (!mounted.current) return;
       downloadTextFile(
         content,
-        `bambu-loans-${Date.now()}.csv`,
+        `bambu-loans-${snapshot ? "snapshot-" : ""}${Date.now()}.csv`,
         "text/csv;charset=utf-8",
       );
-      setInfo(t("loans.csvExported", "Loan CSV exported."));
+      const success = t("loans.csvExported", "Loan CSV exported.");
+      if (snapshot) {
+        const source = loanHistory?.source === "CACHED"
+          ? t("dashboard.clientSnapshotSyncedCached", "Cached host snapshot")
+          : t("dashboard.clientSnapshotSyncedLive", "Live host snapshot");
+        setInfo(`${success} · ${source}`);
+      } else {
+        setInfo(success);
+      }
     } catch (exportError) {
       if (!mounted.current) return;
       console.error(exportError);
@@ -455,7 +469,7 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
             </PageHeaderButton>
             <PageHeaderButton
               onClick={() => void handleExportCsv()}
-              disabled={!tauri || busy || !librarySyncReady || !clientLibraryId || clientTargetGeneration == null || (clientReadOnly && !loanHistory?.rows.length)}
+              disabled={!tauri || busy || !librarySyncReady || !clientLibraryId || clientTargetGeneration == null || (clientReadOnly && (!loanHistory || loanHistory.source === "OFFLINE"))}
             >
               {t("loans.exportCsv", "Export loans CSV")}
             </PageHeaderButton>

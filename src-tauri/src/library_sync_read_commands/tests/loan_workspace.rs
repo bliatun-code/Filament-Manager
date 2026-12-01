@@ -108,3 +108,62 @@ fn legacy_loan_workspace_shows_only_counts_its_host_can_prove() {
         std::fs::remove_file(path).unwrap();
     }
 }
+
+#[test]
+fn loan_history_csv_legacy_and_late_responses_remain_scoped_to_the_original_host() {
+    use crate::companion_models::{LoanExportDirection, LOAN_HISTORY_CSV};
+    use crate::loan_workspace_commands::host_loan_csv;
+    let mut health: serde_json::Value = serde_json::from_str(&fake_health()).unwrap();
+    health["capabilities"] = json!([LOAN_HISTORY_CSV]);
+    let health_get = "GET /api/v1/health ";
+    let csv_get = "GET /api/v1/library/loans/export?library_id=library-test&direction=INBOUND ";
+    let reply = |prefix, body| FakeHostResponse {
+        expected_request_prefix: prefix,
+        status: "200 OK",
+        body,
+    };
+    let (tx, rx) = std::sync::mpsc::channel::<Option<std::path::PathBuf>>();
+    let (url, server) = spawn_fake_host_with(
+        vec![
+            reply(health_get, fake_health()),
+            reply(health_get, health.to_string()),
+            reply(csv_get, json!({"content":"CSV"}).to_string()),
+            reply(health_get, health.to_string()),
+            reply(csv_get, json!({"content":"obsolete"}).to_string()),
+        ],
+        move |request| {
+            if request.starts_with(csv_get) {
+                assert!(request.to_ascii_lowercase().contains("\r\ncookie:"));
+                if let Some(path) = rx.recv().unwrap() {
+                    let db = FilamentDatabase::open(path).unwrap();
+                    let original = db.get_library_sync_settings().unwrap();
+                    let mut other = original.clone();
+                    other.library_id = "switched".into();
+                    db.save_library_sync_settings(&other).unwrap();
+                    db.save_library_sync_settings(&original).unwrap();
+                }
+            }
+        },
+    );
+    let (state, path) = fake_host_state(&url);
+    let db = FilamentDatabase::open(&path).unwrap();
+    let generation = db.get_library_sync_page_status().unwrap().target_generation;
+    let read = || {
+        host_loan_csv(
+            &state,
+            serde_json::from_value(json!({"base_url":url,
+        "expected_library_id":"library-test","target_generation":generation}))
+            .unwrap(),
+            LoanExportDirection::Inbound,
+        )
+    };
+    assert_eq!(read().unwrap(), None);
+    tx.send(None).unwrap();
+    assert_eq!(read().unwrap().as_deref(), Some("CSV"));
+    tx.send(Some(path.clone())).unwrap();
+    assert!(read().is_err());
+    server.join().unwrap();
+    assert!(read().is_err());
+    drop(db);
+    std::fs::remove_file(path).unwrap();
+}
