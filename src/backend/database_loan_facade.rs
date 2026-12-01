@@ -116,6 +116,10 @@ impl FilamentDatabase {
         return_inbound_spool_loan_row(self.connection(), loan_id, returned_grams, return_note)
     }
 
+    pub fn count_active_outbound_loans(&self) -> InventoryResult<i64> {
+        super::database_loan_queries::count_active_outbound_loans(self.connection())
+    }
+
     pub fn list_active_spool_loans(&self) -> InventoryResult<Vec<ActiveSpoolLoanRow>> {
         list_active_spool_loan_rows(self.connection())
     }

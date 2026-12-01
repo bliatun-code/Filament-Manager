@@ -23,6 +23,13 @@ pub enum LibrarySyncCacheDomain {
     Wishlist,
 }
 
+#[derive(Clone, Debug)]
+pub struct LibrarySyncIdentity {
+    pub library_id: String,
+    pub mode: String,
+    pub device_name: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct LibrarySyncPageStatusRow {
     pub mode: String,

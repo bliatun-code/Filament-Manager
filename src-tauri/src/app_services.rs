@@ -63,7 +63,7 @@ pub struct CompanionSpoolDetail {
 #[derive(Clone, Debug)]
 pub struct CompanionLibrarySnapshot {
     pub dashboard_stock: Option<crate::backend::dashboard_stock::DashboardStock>,
-    pub sync_settings: crate::backend::filament_database::LibrarySyncSettingsRow,
+    pub identity: crate::backend::database_library_sync_models::LibrarySyncIdentity,
     pub inventory: InventoryOverview,
     pub active_loans: i64,
     pub printers: i64,
@@ -229,10 +229,10 @@ impl CompanionService {
                 .transpose()?;
             Ok(CompanionLibrarySnapshot {
                 dashboard_stock,
-                sync_settings: snapshot.get_library_sync_settings_for_domains(&[])?,
+                identity: snapshot.library_sync_identity()?,
                 inventory,
-                active_loans: snapshot.list_active_spool_loans()?.len() as i64,
-                printers: snapshot.list_printer_overview()?.len() as i64,
+                active_loans: snapshot.count_active_outbound_loans()?,
+                printers: snapshot.count_printers()?,
                 captured_at: snapshot.sqlite_now()?,
             })
         })

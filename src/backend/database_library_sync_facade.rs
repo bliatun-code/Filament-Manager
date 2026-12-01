@@ -21,7 +21,8 @@ use super::database_library_sync_cache::{
 };
 use super::database_library_sync_models::{
     LibrarySyncCacheDomain, LibrarySyncCachedLocationListRow, LibrarySyncCachedSnapshotRow,
-    LibrarySyncClientAuthState, LibrarySyncPageStatusRow, LibrarySyncSettingsRow,
+    LibrarySyncClientAuthState, LibrarySyncIdentity, LibrarySyncPageStatusRow,
+    LibrarySyncSettingsRow,
 };
 use super::database_library_sync_settings::{
     get_library_sync_library_id as get_library_sync_library_id_row, get_library_sync_page_status,
@@ -40,6 +41,12 @@ use super::statistics::FilamentConsumptionRow;
 impl FilamentDatabase {
     pub fn get_library_sync_library_id(&self) -> InventoryResult<String> {
         get_library_sync_library_id_row(self.connection())
+    }
+
+    pub fn library_sync_identity(&self) -> InventoryResult<LibrarySyncIdentity> {
+        self.with_read_transaction(|db| {
+            super::database_library_sync_settings::library_sync_identity(db.connection())
+        })
     }
 
     pub fn get_library_sync_page_status(&self) -> InventoryResult<LibrarySyncPageStatusRow> {

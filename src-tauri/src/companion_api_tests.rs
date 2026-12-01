@@ -2275,6 +2275,73 @@ async fn companion_api_library_revisions_require_auth_and_advance_after_writes()
 }
 
 #[tokio::test]
+async fn host_health_and_summary_are_independent_of_client_settings_and_detail_rows() {
+    let path = temp_db_path("host-summary-counts");
+    seed_db(&path).unwrap();
+    let db = FilamentDatabase::open(&path).unwrap();
+    let router = build_router(test_state(&path));
+    let session = pair_test_session(&router, &path).await.unwrap();
+    let library_id = db.get_library_sync_library_id().unwrap();
+    db.set_setting("library_sync_device_name", "  Test host  ")
+        .unwrap();
+    db.connection().execute_batch("
+        INSERT INTO filament_spools(id,master_id,status,deleted_at)
+        SELECT 'deleted',master_id,'LOANED',datetime('now') FROM filament_spools WHERE id='spool_1';
+        INSERT INTO spool_loans(id,spool_id,borrower_name,grams_out,loan_direction,loan_status,returned_at)
+        VALUES ('out','spool_1','First',100,' out-bound ','active',NULL),
+               ('in','spool_2','Second',100,'in-bound','active',NULL),
+               ('closed','spool_1','First',100,'OUTBOUND','ACTIVE',datetime('now')),
+               ('deleted','deleted','Third',100,'OUTBOUND','ACTIVE',NULL);
+    ").unwrap();
+    assert_eq!(db.list_active_spool_loans().unwrap().len(), 1);
+    assert_eq!(db.list_printer_overview().unwrap().len(), 1);
+    // None of these detail fields is part of a health or summary response.
+    db.connection().execute_batch("
+        INSERT OR REPLACE INTO settings(key,value) VALUES ('library_sync_last_validation_message',X'ff');
+        UPDATE printers SET name=X'ff';
+        UPDATE spool_loans SET borrower_name=X'ff' WHERE id='out';
+    ").unwrap();
+    for route in [
+        "/api/v1/health",
+        "/api/v1/library/snapshot",
+        "/api/v1/library/snapshot?dashboard=true",
+    ] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(route)
+                    .header("host", "127.0.0.1:4278")
+                    .header(
+                        "cookie",
+                        format!("bfm_companion_session={}", session.session_cookie),
+                    )
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{route}");
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        assert_eq!(body["library_id"], library_id);
+        assert_eq!(body["device_name"], "Test host");
+        assert_eq!(body["sync_mode"], "STANDALONE");
+        if route.contains("snapshot") {
+            assert_eq!(body["active_loans"], 1);
+            assert_eq!(body["printers"], 1);
+            assert_eq!(
+                body.get("dashboard_stock").is_some(),
+                route.ends_with("dashboard=true")
+            );
+        }
+    }
+    drop(db);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[tokio::test]
 async fn companion_api_library_snapshot_exposes_host_summary() {
     let db_path = temp_db_path("trusted-lan-library-snapshot");
     let result = async {

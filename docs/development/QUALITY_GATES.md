@@ -110,6 +110,11 @@ must leave the committed offline copy intact.
 The Client-local spool and history snapshot
 must remain row-for-row identical.
 
+Host health and library snapshots read only the public library identity fields.
+The snapshot counts printers and active outbound loans within the same SQLite
+read transaction as inventory. API tests cover legacy loan directions, returned
+loans, deleted spools and unreadable fields outside the response.
+
 The [packaged multiprocess runner](../../scripts/run-packaged-host-client-e2e.mjs)
 launches the installed candidate as isolated Host and Client processes. It
 checks offline failure, same-Host restart and session renewal, credential

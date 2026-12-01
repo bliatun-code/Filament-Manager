@@ -27,6 +27,12 @@ use super::database_printer_usage_sessions::{
 use super::database_result::InventoryResult;
 
 impl FilamentDatabase {
+    pub fn count_printers(&self) -> InventoryResult<i64> {
+        Ok(self
+            .connection()
+            .query_row("SELECT COUNT(*) FROM printers", [], |row| row.get(0))?)
+    }
+
     pub fn list_printers(&self) -> InventoryResult<Vec<PrinterRow>> {
         list_printer_rows(self.connection())
     }
