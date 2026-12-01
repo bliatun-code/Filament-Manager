@@ -435,6 +435,19 @@ impl InventoryEngine {
         self.db.save_library_sync_host_snapshot(snapshot, dashboard)
     }
 
+    pub fn begin_summary_request(&self) -> InventoryResult<i64> {
+        self.db.begin_summary_request()
+    }
+
+    pub fn finish_summary_request(
+        &self,
+        snapshot: LibrarySyncCachedSnapshotRow,
+        dashboard: bool,
+        request: i64,
+    ) -> InventoryResult<LibrarySyncCachedSnapshotRow> {
+        self.db.finish_summary_request(snapshot, dashboard, request)
+    }
+
     pub fn cached_location_spool_page(
         &self,
         query: &super::database_location_spools::LocationSpoolQuery,

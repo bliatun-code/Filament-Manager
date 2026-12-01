@@ -21,28 +21,79 @@ pub(crate) const DASHBOARD_SNAPSHOT_KEY: &str = "library_sync_cached_dashboard_s
 pub(crate) const SNAPSHOT_CAPTURED_AT_KEY: &str = "library_sync_snapshot_captured_at";
 pub(crate) const CACHED_ACTIVE_LOANS_KEY: &str = "library_sync_cached_active_loans_json";
 
+pub(crate) const SUMMARY_REQUEST: &str = "library_sync_summary_request";
+pub(crate) const SAVED_SUMMARY_REQUEST: &str = "library_sync_saved_summary_request";
+pub(crate) const SAVED_DASHBOARD_REQUEST: &str = "library_sync_saved_dashboard_request";
+pub(crate) const SUMMARY_KEY: &str = "library_sync_cached_snapshot_json";
+
+pub(crate) fn begin_summary_request(conn: &Connection) -> InventoryResult<i64> {
+    Ok(conn.query_row(
+        "INSERT INTO settings(key,value) VALUES (?1,1)
+         ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1
+         RETURNING CAST(value AS INTEGER)",
+        [SUMMARY_REQUEST],
+        |row| row.get(0),
+    )?)
+}
+
+// Advance only on a successful response. A later request that failed or is
+// still pending must not prevent this one from refreshing the offline copy.
+fn advance_saved_request(conn: &Connection, key: &str, request: i64) -> InventoryResult<bool> {
+    Ok(conn.execute(
+        "INSERT INTO settings(key,value) VALUES (?1,?2)
+         ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE CAST(settings.value AS INTEGER) < ?2",
+        rusqlite::params![key, request],
+    )? == 1)
+}
+
 pub(crate) fn save_library_sync_cached_snapshot(
     conn: &Connection,
     mut snapshot: LibrarySyncCachedSnapshotRow,
     dashboard: bool,
-) -> InventoryResult<()> {
+    request: i64,
+) -> InventoryResult<LibrarySyncCachedSnapshotRow> {
     let tx = conn.unchecked_transaction()?;
     let encode = |snapshot: &LibrarySyncCachedSnapshotRow| {
         serde_json::to_string(snapshot).map_err(|error| InventoryError::Db(error.to_string()))
     };
-    if dashboard {
+    let publish_summary = advance_saved_request(&tx, SAVED_SUMMARY_REQUEST, request)?;
+    let publish_dashboard =
+        dashboard && advance_saved_request(&tx, SAVED_DASHBOARD_REQUEST, request)?;
+    if publish_dashboard {
         if snapshot.dashboard_stock.is_some() {
             set_setting(&tx, DASHBOARD_SNAPSHOT_KEY, &encode(&snapshot)?)?;
         } else {
             super::database_settings::delete_setting(&tx, DASHBOARD_SNAPSHOT_KEY)?;
         }
     }
-    snapshot.dashboard_stock = None;
-    let serialized = encode(&snapshot)?;
-    set_setting(&tx, "library_sync_cached_snapshot_json", &serialized)?;
-    set_setting(&tx, SNAPSHOT_CAPTURED_AT_KEY, &snapshot.captured_at)?;
+    if publish_summary {
+        let stock = snapshot.dashboard_stock.take();
+        set_setting(&tx, SUMMARY_KEY, &encode(&snapshot)?)?;
+        set_setting(&tx, SNAPSHOT_CAPTURED_AT_KEY, &snapshot.captured_at)?;
+        snapshot.dashboard_stock = stock;
+    }
+    let use_response = if dashboard && snapshot.dashboard_stock.is_some() {
+        publish_dashboard
+    } else {
+        publish_summary
+    };
+    if !use_response {
+        // Only a superseded reply needs the saved payload. Legacy Hosts have
+        // no dedicated Dashboard projection, so return the ordinary summary.
+        let compact = if dashboard {
+            get_setting(&tx, DASHBOARD_SNAPSHOT_KEY)?
+        } else {
+            None
+        };
+        let saved = match compact {
+            Some(compact) => compact,
+            None => get_setting(&tx, SUMMARY_KEY)?.ok_or(InventoryError::NotFound)?,
+        };
+        snapshot =
+            serde_json::from_str(&saved).map_err(|error| InventoryError::Db(error.to_string()))?;
+    }
     tx.commit()?;
-    Ok(())
+    Ok(snapshot)
 }
 
 pub(crate) fn save_library_sync_cached_spools(

@@ -738,6 +738,7 @@ mod tests {
     mod spool_detail;
     mod spool_snapshot;
     mod stock_cards;
+    mod summary_snapshot;
     mod wishlist_purchase;
 
     fn not_found_envelope() -> String {
