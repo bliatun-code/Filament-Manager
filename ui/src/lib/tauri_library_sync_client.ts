@@ -397,22 +397,6 @@ export async function fetchCachedLibrarySyncSpools(
   );
 }
 
-export async function saveLibrarySyncSpoolCache(
-  rows: SpoolWithMasterRow[],
-  baseUrl: string,
-  expectedLibraryId: string,
-  targetGeneration: number,
-) {
-  return invoke<string>("save_library_sync_spool_cache", {
-    input: {
-      base_url: baseUrl,
-      expected_library_id: expectedLibraryId,
-      target_generation: targetGeneration,
-      rows,
-    },
-  });
-}
-
 export async function fetchCachedLibrarySyncPrinterOverview(
   baseUrl: string,
   expectedLibraryId: string,

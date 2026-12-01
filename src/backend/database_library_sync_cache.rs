@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use super::database_library_sync_models::{
     LibrarySyncCachedFilamentConsumptionListRow, LibrarySyncCachedLocationListRow,
     LibrarySyncCachedPrinterOverviewRow, LibrarySyncCachedSnapshotRow,
-    LibrarySyncCachedSpoolListRow, LibrarySyncCachedWishlistListRow,
+    LibrarySyncCachedWishlistListRow,
 };
 use super::database_loan_models::SpoolLoanDetailsRow;
 use super::database_location_models::InventoryLocationRow;
@@ -49,22 +49,35 @@ pub(crate) fn save_library_sync_cached_spools(
     conn: &Connection,
     rows: &[SpoolWithMasterRow],
 ) -> InventoryResult<String> {
-    let payload = LibrarySyncCachedSpoolListRow {
-        captured_at: sqlite_now(conn)?,
-        rows: rows.to_vec(),
+    #[derive(serde::Serialize)]
+    struct SpoolList<'a> {
+        captured_at: &'a str,
+        rows: &'a [SpoolWithMasterRow],
+    }
+    let captured_at = sqlite_now(conn)?;
+    let payload = SpoolList {
+        captured_at: &captured_at,
+        rows,
     };
     let serialized =
         serde_json::to_string(&payload).map_err(|error| InventoryError::Db(error.to_string()))?;
     let tx = conn.unchecked_transaction()?;
     set_setting(&tx, "library_sync_cached_spools_json", &serialized)?;
+    // Once these changes are removed, older in-flight lists can no longer be
+    // reconciled. Publish that boundary atomically with the full snapshot.
+    tx.execute(
+        "INSERT OR REPLACE INTO settings(key, value) SELECT ?1, value FROM settings WHERE key = ?2",
+        [COMPACTED_LOAN_SPOOL_EPOCH, LOAN_SPOOL_EPOCH],
+    )?;
     clear_cached_loan_spool_changes(&tx)?;
     tx.commit()?;
-    Ok(payload.captured_at)
+    Ok(captured_at)
 }
 
 // Store only the changed Host row on acknowledgement. Materialize these changes
 // when Inventory actually reads its complete snapshot, retaining its capture time.
 pub(crate) const LOAN_SPOOL_EPOCH: &str = "library_sync_loan_spool_epoch";
+pub(crate) const COMPACTED_LOAN_SPOOL_EPOCH: &str = "library_sync_compacted_loan_spool_epoch";
 pub(crate) const LOAN_SPOOL_PREFIX: &str = "library_sync_cached_loan_spool:";
 
 pub(crate) fn clear_cached_loan_spool_changes(conn: &Connection) -> InventoryResult<()> {
@@ -100,9 +113,20 @@ pub(crate) fn save_cached_loan_spool_change(
 }
 
 pub(crate) fn cached_loan_spool_epoch(conn: &Connection) -> InventoryResult<i64> {
+    loan_spool_epoch(conn, LOAN_SPOOL_EPOCH)
+}
+
+pub(crate) fn can_apply_cached_loan_spool_changes(
+    conn: &Connection,
+    since: i64,
+) -> InventoryResult<bool> {
+    Ok(since >= loan_spool_epoch(conn, COMPACTED_LOAN_SPOOL_EPOCH)?)
+}
+
+fn loan_spool_epoch(conn: &Connection, key: &str) -> InventoryResult<i64> {
     Ok(conn.query_row(
         "SELECT coalesce((SELECT CAST(value AS INTEGER) FROM settings WHERE key=?1),0)",
-        [LOAN_SPOOL_EPOCH],
+        [key],
         |row| row.get(0),
     )?)
 }

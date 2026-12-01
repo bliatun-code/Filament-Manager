@@ -6,11 +6,10 @@ import {
 import {
   createTrustedLanPairing,
   fetchCachedLibrarySyncSpools,
-  fetchLibrarySyncSpools,
+  fetchLibrarySyncSpoolSnapshot,
   getLibrarySyncSettings,
   getTrustedLanCompanionStatus,
   listTrustedLanInterfaces,
-  saveLibrarySyncSpoolCache,
   updateTrustedLanCompanionConfig,
   type LibrarySyncSettings,
   type TrustedLanCompanionStatus,
@@ -59,8 +58,7 @@ type ScenarioDependencies = PackagedCatalogJobDependencies & PackagedCatalogBatc
   getTrustedLanCompanionStatus: typeof getTrustedLanCompanionStatus;
   createTrustedLanPairing: typeof createTrustedLanPairing;
   pairLibrarySyncHost: typeof pairLibrarySyncHost;
-  fetchLibrarySyncSpools: typeof fetchLibrarySyncSpools;
-  saveLibrarySyncSpoolCache: typeof saveLibrarySyncSpoolCache;
+  fetchLibrarySyncSpoolSnapshot: typeof fetchLibrarySyncSpoolSnapshot;
   fetchCachedLibrarySyncSpools: typeof fetchCachedLibrarySyncSpools;
   updateLibrarySyncHostSpoolWeight: typeof updateLibrarySyncHostSpoolWeight;
   clearLibrarySyncClientAuth: typeof clearLibrarySyncClientAuth;
@@ -86,8 +84,7 @@ const defaultDependencies: ScenarioDependencies = {
   getTrustedLanCompanionStatus,
   createTrustedLanPairing,
   pairLibrarySyncHost,
-  fetchLibrarySyncSpools,
-  saveLibrarySyncSpoolCache,
+  fetchLibrarySyncSpoolSnapshot,
   fetchCachedLibrarySyncSpools,
   updateLibrarySyncHostSpoolWeight,
   clearLibrarySyncClientAuth,
@@ -245,11 +242,14 @@ async function readHostRows(
   config: PackagedHostClientE2eConfiguration,
   dependencies: ScenarioDependencies,
   baseUrl: string,
+  targetGeneration: number,
   step: string,
 ) {
-  return safeStep(step, "The Host inventory request failed.", () =>
-    dependencies.fetchLibrarySyncSpools(baseUrl, config.library_id, 1_000, 0),
+  const snapshot = await safeStep(step, "The Host inventory request failed.", () =>
+    dependencies.fetchLibrarySyncSpoolSnapshot(baseUrl, config.library_id, targetGeneration),
   );
+  if (!snapshot.captured_at) scenarioFailure(step, "The Client could not persist the Host inventory.");
+  return snapshot.rows;
 }
 
 function readExactHostWeight(
@@ -627,13 +627,14 @@ async function runClientPair(
     config,
     dependencies,
     baseUrl,
+    targetGeneration,
     "read-paired-host",
   );
   const batchReceipt = await safeStep("create-host-batch", "The paired Host batch could not be verified.", () =>
     runPackagedCatalogBatch({ runId: config.run_id, libraryId: config.library_id,
       spoolId: config.spool_id, baseUrl, targetGeneration, hostRows: beforeBatchRows }, dependencies),
   );
-  const hostRows = await readHostRows(config, dependencies, baseUrl, "read-paired-batch");
+  const hostRows = await readHostRows(config, dependencies, baseUrl, targetGeneration, "read-paired-batch");
   await safeStep("read-paired-batch", "The paired Host batch rows are invalid.", async () =>
     requirePackagedBatchRows(hostRows, batchReceipt),
   );
@@ -642,14 +643,6 @@ async function runClientPair(
     config,
     config.paired_weight_g,
     "read-paired-host",
-  );
-  await safeStep("save-paired-cache", "The paired Client cache could not be saved.", () =>
-    dependencies.saveLibrarySyncSpoolCache(
-      hostRows,
-      baseUrl,
-      config.library_id,
-      targetGeneration,
-    ),
   );
   const cacheWeight = await readCachedWeight(
     config,
@@ -713,7 +706,7 @@ async function runClientOffline(
 
   let liveReadFailed = false;
   try {
-    await dependencies.fetchLibrarySyncSpools(baseUrl, config.library_id, 1_000, 0);
+    await dependencies.fetchLibrarySyncSpoolSnapshot(baseUrl, config.library_id, targetGeneration);
   } catch {
     liveReadFailed = true;
   }
@@ -799,6 +792,7 @@ async function runClientRecover(
     config,
     dependencies,
     baseUrl,
+    targetGeneration,
     "renew-client-session",
   );
   readExactHostWeight(
@@ -824,6 +818,7 @@ async function runClientRecover(
     config,
     dependencies,
     baseUrl,
+    targetGeneration,
     "read-recovered-host",
   );
   await safeStep("read-recovered-batch", "The restarted Host batch rows are invalid.", async () =>
@@ -834,17 +829,6 @@ async function runClientRecover(
     config,
     config.recovered_weight_g,
     "read-recovered-host",
-  );
-  await safeStep(
-    "save-recovered-cache",
-    "The recovered Client cache could not be saved.",
-    () =>
-      dependencies.saveLibrarySyncSpoolCache(
-        finalHostRows,
-        baseUrl,
-        config.library_id,
-        targetGeneration,
-      ),
   );
   const cacheWeight = await readCachedWeight(
     config,

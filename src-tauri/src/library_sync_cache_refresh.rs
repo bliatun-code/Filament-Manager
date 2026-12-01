@@ -15,9 +15,32 @@ pub(crate) fn fetch_and_cache_library_sync_spools(
     target: &LibrarySyncTargetGuard,
     page_size: usize,
 ) -> Result<LibrarySyncSpoolSnapshot, String> {
-    let epoch =
-        with_current_library_sync_target(state, target, |engine| engine.cached_loan_spool_epoch())?;
-    let mut rows = read_consistent_pages(
+    for _ in 0..2 {
+        let epoch = with_current_library_sync_target(state, target, |engine| {
+            engine.cached_loan_spool_epoch()
+        })?;
+        let mut rows = read_library_sync_spools(state, target, page_size)?;
+        let snapshot = with_current_library_sync_target(state, target, |engine| {
+            if !engine.reconcile_cached_loan_spool_changes(&mut rows, epoch)? {
+                return Ok(None);
+            }
+            // A failed local save does not invalidate reconciled live rows.
+            let captured_at = engine.save_library_sync_cached_spools(&rows).ok();
+            Ok(Some(LibrarySyncSpoolSnapshot { captured_at, rows }))
+        })?;
+        if let Some(snapshot) = snapshot {
+            return Ok(snapshot);
+        }
+    }
+    Err("Inventory changed during refresh.".into())
+}
+
+fn read_library_sync_spools(
+    state: &AppState,
+    target: &LibrarySyncTargetGuard,
+    page_size: usize,
+) -> Result<Vec<SpoolWithMasterRow>, String> {
+    let rows = read_consistent_pages(
         page_size,
         500_000 / page_size,
         |offset| {
@@ -36,15 +59,7 @@ pub(crate) fn fetch_and_cache_library_sync_spools(
     if !rows.iter().all(|row| ids.insert(&row.spool.id)) {
         return Err("Host spool pagination repeated a spool id.".into());
     }
-    // A local cache write failure still leaves a complete live read. A target
-    // change rejects the entire result outside the save, including its rows.
-    let captured_at = with_current_library_sync_target(state, target, |engine| {
-        // A loan can commit while the Host pages are in flight. Keep that
-        // acknowledged change in both the live result and the complete cache.
-        engine.apply_cached_loan_spool_changes(&mut rows, epoch)?;
-        Ok(engine.save_library_sync_cached_spools(&rows).ok())
-    })?;
-    Ok(LibrarySyncSpoolSnapshot { captured_at, rows })
+    Ok(rows)
 }
 
 fn read_consistent_pages<T>(

@@ -446,16 +446,17 @@ impl InventoryEngine {
         self.db.cached_loan_spool_epoch()
     }
 
-    pub fn apply_cached_loan_spool_changes(
+    pub fn reconcile_cached_loan_spool_changes(
         &self,
         rows: &mut Vec<SpoolWithMasterRow>,
         since: i64,
-    ) -> InventoryResult<()> {
-        super::database_library_sync_cache::apply_cached_loan_spool_changes(
-            self.db.connection(),
-            rows,
-            since,
-        )
+    ) -> InventoryResult<bool> {
+        let conn = self.db.connection();
+        if !super::database_library_sync_cache::can_apply_cached_loan_spool_changes(conn, since)? {
+            return Ok(false);
+        }
+        super::database_library_sync_cache::apply_cached_loan_spool_changes(conn, rows, since)?;
+        Ok(true)
     }
 
     pub fn save_cached_loan_spool_change(

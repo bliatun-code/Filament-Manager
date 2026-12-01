@@ -1,7 +1,7 @@
 use crate::backend::filament_database::LibrarySyncCacheDomain;
 use crate::library_sync_models::{
     LibrarySyncCacheTargetInput, LibrarySyncCachedLoanList, LibrarySyncCachedPrinterOverview,
-    LibrarySyncCachedSpoolList, LibrarySyncCachedWishlistList, SaveLibrarySyncSpoolCacheInput,
+    LibrarySyncCachedSpoolList, LibrarySyncCachedWishlistList,
 };
 use crate::library_sync_target_guard::{
     capture_library_sync_target, with_current_library_sync_target,
@@ -248,23 +248,6 @@ mod tests {
         assert!(super::fetch_cached_library_sync_active_loans_blocking(&state, &input).is_err());
         let _ = std::fs::remove_file(db_path);
     }
-}
-
-#[tauri::command]
-pub(crate) fn save_library_sync_spool_cache(
-    state: tauri::State<'_, AppState>,
-    input: SaveLibrarySyncSpoolCacheInput,
-) -> Result<String, String> {
-    let target =
-        capture_library_sync_target(&state, &input.base_url, Some(&input.expected_library_id))?;
-    if target.generation() != input.target_generation {
-        return Err(crate::app_error::coded_command_error(
-            "common.invalid_request",
-        ));
-    }
-    with_current_library_sync_target(&state, &target, |engine| {
-        engine.save_library_sync_cached_spools(&input.rows)
-    })
 }
 
 #[tauri::command]

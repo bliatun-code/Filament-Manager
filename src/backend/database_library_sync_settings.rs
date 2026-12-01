@@ -17,6 +17,7 @@ const LIBRARY_SYNC_HOST_CACHE_KEYS: &[&str] = &[
     "library_sync_cached_snapshot_json",
     super::database_loan_workspace::CACHED_COUNTS,
     super::database_library_sync_cache::LOAN_SPOOL_EPOCH,
+    super::database_library_sync_cache::COMPACTED_LOAN_SPOOL_EPOCH,
     SNAPSHOT_CAPTURED_AT_KEY,
     DASHBOARD_SNAPSHOT_KEY,
     "library_sync_cached_spools_json",
