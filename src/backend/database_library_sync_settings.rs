@@ -14,6 +14,8 @@ use super::database_settings::{delete_setting, get_setting, set_setting};
 use super::library_sync_defaults::{default_library_sync_device_name, normalize_library_sync_mode};
 
 const LIBRARY_SYNC_HOST_CACHE_KEYS: &[&str] = &[
+    super::database_library_sync_cache::PRINTER_REQUEST,
+    super::database_library_sync_cache::SAVED_PRINTER_REQUEST,
     super::database_library_sync_cache::SUMMARY_KEY,
     super::database_library_sync_cache::SUMMARY_REQUEST,
     super::database_library_sync_cache::SAVED_SUMMARY_REQUEST,

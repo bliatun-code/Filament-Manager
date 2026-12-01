@@ -26,12 +26,15 @@ pub(crate) const SAVED_SUMMARY_REQUEST: &str = "library_sync_saved_summary_reque
 pub(crate) const SAVED_DASHBOARD_REQUEST: &str = "library_sync_saved_dashboard_request";
 pub(crate) const SUMMARY_KEY: &str = "library_sync_cached_snapshot_json";
 
-pub(crate) fn begin_summary_request(conn: &Connection) -> InventoryResult<i64> {
+pub(crate) const PRINTER_REQUEST: &str = "library_sync_printer_request";
+pub(crate) const SAVED_PRINTER_REQUEST: &str = "library_sync_saved_printer_request";
+
+pub(crate) fn begin_cache_request(conn: &Connection, key: &str) -> InventoryResult<i64> {
     Ok(conn.query_row(
         "INSERT INTO settings(key,value) VALUES (?1,1)
          ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1
          RETURNING CAST(value AS INTEGER)",
-        [SUMMARY_REQUEST],
+        [key],
         |row| row.get(0),
     )?)
 }
@@ -239,15 +242,27 @@ pub(crate) fn get_library_sync_cached_locations(
 
 pub(crate) fn save_library_sync_cached_printers(
     conn: &Connection,
-    rows: &[PrinterOverviewRow],
-) -> InventoryResult<()> {
-    let payload = LibrarySyncCachedPrinterOverviewRow {
-        captured_at: sqlite_now(conn)?,
-        rows: rows.to_vec(),
-    };
-    let serialized =
-        serde_json::to_string(&payload).map_err(|error| InventoryError::Db(error.to_string()))?;
-    set_setting(conn, "library_sync_cached_printers_json", &serialized)
+    rows: Vec<PrinterOverviewRow>,
+    request: i64,
+) -> InventoryResult<Vec<PrinterOverviewRow>> {
+    const KEY: &str = "library_sync_cached_printers_json";
+    let tx = conn.unchecked_transaction()?;
+    let payload: LibrarySyncCachedPrinterOverviewRow =
+        if advance_saved_request(&tx, SAVED_PRINTER_REQUEST, request)? {
+            let payload = LibrarySyncCachedPrinterOverviewRow {
+                captured_at: sqlite_now(&tx)?,
+                rows,
+            };
+            let serialized = serde_json::to_string(&payload)
+                .map_err(|error| InventoryError::Db(error.to_string()))?;
+            set_setting(&tx, KEY, &serialized)?;
+            payload
+        } else {
+            let saved = get_setting(&tx, KEY)?.ok_or(InventoryError::NotFound)?;
+            serde_json::from_str(&saved).map_err(|error| InventoryError::Db(error.to_string()))?
+        };
+    tx.commit()?;
+    Ok(payload.rows)
 }
 
 pub(crate) fn save_library_sync_cached_loans(

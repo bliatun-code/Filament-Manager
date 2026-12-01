@@ -513,6 +513,18 @@ impl InventoryEngine {
         self.db.save_library_sync_cached_printers(rows)
     }
 
+    pub fn begin_printer_request(&self) -> InventoryResult<i64> {
+        self.db.begin_printer_request()
+    }
+
+    pub fn finish_printer_request(
+        &self,
+        rows: Vec<PrinterOverviewRow>,
+        request: i64,
+    ) -> InventoryResult<Vec<PrinterOverviewRow>> {
+        self.db.finish_printer_request(rows, request)
+    }
+
     pub fn save_library_sync_cached_loans(
         &self,
         rows: &[SpoolLoanDetailsRow],
