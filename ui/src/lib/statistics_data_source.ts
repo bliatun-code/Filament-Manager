@@ -382,8 +382,8 @@ export async function loadStatisticsData(
     const [stock, [printersResult, loansResult, periodReportResult]] = await Promise.all([
       loadStatisticsHostStock(syncSettings, hostTarget, cacheTarget, dependencies),
       Promise.allSettled([
-        fetchHostPrinterOverview(baseUrl, libraryId),
-        fetchHostLoans(baseUrl, libraryId),
+        fetchHostPrinterOverview(baseUrl, libraryId, syncSettings.target_generation),
+        fetchHostLoans(baseUrl, libraryId, undefined, syncSettings.target_generation),
         fetchHostPeriodReport(baseUrl, libraryId, period, "summary", syncSettings.target_generation),
       ]),
     ]);

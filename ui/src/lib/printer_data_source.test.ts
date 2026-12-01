@@ -386,12 +386,18 @@ test("Client Printers reads only the failed domains from the original library's 
       clientReadOnly: true, clientHostBaseUrl: target[0], clientLibraryId: target[1],
       clientTargetGeneration: target[2], supportedPrinterModels: ["Generic"],
     }, {
-      fetchHostOverview: () => live("printers", [printerOverviewRow("live-printer")]),
+      fetchHostOverview: (...args) => {
+        reads.push(["live-printers", ...args]);
+        return live("printers", [printerOverviewRow("live-printer")]);
+      },
       fetchHostSpoolSnapshot: (...args) => {
         reads.push(["snapshot", ...args]);
         return live("spools", { rows: [spoolRow("live-spool")], captured_at: "live-time" });
       },
-      fetchHostSettings: () => live("settings", printerSettingsSnapshot("live-printer")),
+      fetchHostSettings: (...args) => {
+        reads.push(["live-settings", ...args]);
+        return live("settings", printerSettingsSnapshot("live-printer"));
+      },
       fetchCachedOverview: async (...args) => {
         reads.push(["printers", ...args]);
         return { rows: [printerOverviewRow("saved-printer")], captured_at: "printer-time" };
@@ -403,7 +409,7 @@ test("Client Printers reads only the failed domains from the original library's 
       onLoadError: () => {},
     });
     const cachedDomains = ["printers", "spools"].filter(domain => failed.includes(domain));
-    assert.deepEqual(reads, ["snapshot", ...cachedDomains].map(domain => [domain, ...target]));
+    assert.deepEqual(reads, ["live-printers", "live-settings", "snapshot", ...cachedDomains].map(domain => [domain, ...target]));
     assert.equal(result.source, cachedDomains.length ? "CACHED" : "LIVE");
     assert.equal(result.revisionPollComplete, failed.length === 0);
     assert.equal(result.printers[0].printer.id, failed.includes("printers") ? "saved-printer" : "live-printer");

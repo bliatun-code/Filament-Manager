@@ -150,6 +150,7 @@ export function usePrinterPageData({
             clientReadOnly,
             clientHostBaseUrl,
             clientLibraryId,
+            clientTargetGeneration,
             limit: 5000,
           });
         } catch (catalogLoadError) {

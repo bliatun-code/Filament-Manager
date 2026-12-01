@@ -156,17 +156,22 @@ pub(crate) fn fetch_library_sync_spool_snapshot_blocking(
 pub(crate) async fn fetch_library_sync_printer_overview(
     state: tauri::State<'_, AppState>,
     input: ValidateLibrarySyncHostInput,
+    expected_generation: Option<u64>,
 ) -> Result<Vec<PrinterOverviewRow>, String> {
     let state = state.inner().clone();
-    run_library_sync_blocking(move || fetch_library_sync_printer_overview_blocking(&state, input))
-        .await
+    run_library_sync_blocking(move || {
+        fetch_library_sync_printer_overview_blocking(&state, input, expected_generation)
+    })
+    .await
 }
 
 fn fetch_library_sync_printer_overview_blocking(
     state: &AppState,
     input: ValidateLibrarySyncHostInput,
+    expected_generation: Option<u64>,
 ) -> Result<Vec<PrinterOverviewRow>, String> {
-    let (_, health, target) = prepare_library_sync_host_read(state, &input)?;
+    let (_, health, target) =
+        prepare_library_sync_host_write_for_generation(state, &input, expected_generation)?;
     let rows: Vec<PrinterOverviewRow> = get_library_sync_host_json_authenticated_for_target(
         state,
         "/api/v1/library/printers",
@@ -190,17 +195,22 @@ fn fetch_library_sync_printer_overview_blocking(
 pub(crate) async fn fetch_library_sync_printer_settings(
     state: tauri::State<'_, AppState>,
     input: ValidateLibrarySyncHostInput,
+    expected_generation: Option<u64>,
 ) -> Result<PrinterSettingsSnapshot, String> {
     let state = state.inner().clone();
-    run_library_sync_blocking(move || fetch_library_sync_printer_settings_blocking(&state, input))
-        .await
+    run_library_sync_blocking(move || {
+        fetch_library_sync_printer_settings_blocking(&state, input, expected_generation)
+    })
+    .await
 }
 
 fn fetch_library_sync_printer_settings_blocking(
     state: &AppState,
     input: ValidateLibrarySyncHostInput,
+    expected_generation: Option<u64>,
 ) -> Result<PrinterSettingsSnapshot, String> {
-    let (_, health, target) = prepare_library_sync_host_read(state, &input)?;
+    let (_, health, target) =
+        prepare_library_sync_host_write_for_generation(state, &input, expected_generation)?;
     let snapshot: PrinterSettingsSnapshot = get_library_sync_host_json_authenticated_for_target(
         state,
         "/api/v1/library/printer-settings",
@@ -436,18 +446,23 @@ fn library_sync_filament_consumption_path(limit: i64, printer_id: Option<&str>) 
 pub(crate) async fn fetch_library_sync_catalog_masters(
     state: tauri::State<'_, AppState>,
     input: LibrarySyncCatalogListInput,
+    expected_generation: Option<u64>,
 ) -> Result<Vec<FilamentMasterCatalogRow>, String> {
     let state = state.inner().clone();
-    run_library_sync_blocking(move || fetch_library_sync_catalog_masters_blocking(&state, input))
-        .await
+    run_library_sync_blocking(move || {
+        fetch_library_sync_catalog_masters_blocking(&state, input, expected_generation)
+    })
+    .await
 }
 
 fn fetch_library_sync_catalog_masters_blocking(
     state: &AppState,
     input: LibrarySyncCatalogListInput,
+    expected_generation: Option<u64>,
 ) -> Result<Vec<FilamentMasterCatalogRow>, String> {
     let host_input = library_sync_host_input(&input.base_url, input.expected_library_id.as_deref());
-    let (_, _, target) = prepare_library_sync_host_checked(state, &host_input)?;
+    let (_, _, target) =
+        prepare_library_sync_host_write_for_generation(state, &host_input, expected_generation)?;
 
     let limit = input.limit.unwrap_or(1_000).clamp(1, 5_000);
     let primary_path = library_sync_catalog_masters_path(
@@ -651,6 +666,53 @@ mod tests {
         (state, db_path)
     }
 
+    #[test]
+    fn printer_overview_discards_a_reply_after_a_pairing_cycle() {
+        let (send_path, receive_path) = std::sync::mpsc::channel::<std::path::PathBuf>();
+        let (url, server) = spawn_fake_host_with(
+            vec![
+                FakeHostResponse {
+                    expected_request_prefix: "GET /api/v1/health ",
+                    status: "200 OK",
+                    body: fake_health(),
+                },
+                FakeHostResponse {
+                    expected_request_prefix: "GET /api/v1/library/printers ",
+                    status: "200 OK",
+                    body: "[]".into(),
+                },
+            ],
+            move |request| {
+                if request.starts_with("GET /api/v1/library/printers ") {
+                    let db = FilamentDatabase::open(receive_path.recv().unwrap()).unwrap();
+                    let original = db.get_library_sync_settings().unwrap();
+                    let mut other = original.clone();
+                    other.library_id = "other".into();
+                    db.save_library_sync_settings(&other).unwrap();
+                    db.save_library_sync_settings(&original).unwrap();
+                }
+            },
+        );
+        let (state, path) = fake_host_state(&url);
+        let db = FilamentDatabase::open(&path).unwrap();
+        let status = db.get_library_sync_page_status().unwrap();
+        send_path.send(path.clone()).unwrap();
+        let result = super::fetch_library_sync_printer_overview_blocking(
+            &state,
+            super::library_sync_host_input(&url, Some(&status.library_id)),
+            Some(status.target_generation),
+        );
+        assert!(result.unwrap_err().contains("common.invalid_request"));
+        server.join().unwrap();
+        assert!(db
+            .get_library_sync_settings()
+            .unwrap()
+            .cached_printers
+            .is_none());
+        drop(db);
+        std::fs::remove_file(path).unwrap();
+    }
+
     fn fake_health() -> String {
         json!({
             "ok": true,
@@ -778,6 +840,11 @@ mod tests {
         .expect("legacy period fallback");
         assert!(period.is_none());
 
+        let generation = FilamentDatabase::open(&db_path)
+            .unwrap()
+            .get_library_sync_page_status()
+            .unwrap()
+            .target_generation;
         let masters = fetch_library_sync_catalog_masters_blocking(
             &state,
             LibrarySyncCatalogListInput {
@@ -786,6 +853,7 @@ mod tests {
                 limit: None,
                 search: None,
             },
+            Some(generation),
         )
         .expect("legacy catalog fallback");
         assert!(masters.is_empty());

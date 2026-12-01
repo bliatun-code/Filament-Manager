@@ -122,7 +122,7 @@ export async function loadActiveLoanRowsSnapshot(
     const cacheTarget = resolveClientHostCacheTarget(options);
     if (hostTarget) {
       try {
-        const rows = await fetchHostLoans(hostTarget.baseUrl, hostTarget.libraryId);
+        const rows = await fetchHostLoans(hostTarget.baseUrl, hostTarget.libraryId, cacheTarget?.targetGeneration);
         return {
           rows: mapLoanDetailsToActiveRows(rows),
           source: "LIVE",

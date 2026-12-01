@@ -255,8 +255,10 @@ export async function fetchLibrarySyncCatalogMasters(
   expectedLibraryId: string | null | undefined,
   limit = 5000,
   search?: string | null,
+  expectedGeneration?: number | null,
 ) {
   return invoke<MasterCatalogRow[]>("fetch_library_sync_catalog_masters", {
+    expectedGeneration,
     input: {
       base_url: baseUrl,
       expected_library_id: expectedLibraryId ?? null,

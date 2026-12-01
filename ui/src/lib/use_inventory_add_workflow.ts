@@ -219,6 +219,7 @@ export function useInventoryAddWorkflow({
       applyCatalogDefaults,
       clientHostBaseUrl,
       clientLibraryId,
+      clientTargetGeneration,
       clientReadOnly,
       librarySyncReady,
       reloadWishlist,

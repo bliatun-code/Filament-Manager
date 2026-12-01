@@ -146,7 +146,7 @@ export async function loadPrinterOverviewData(
     }
     try {
       return {
-        printers: await fetchHostOverview(hostTarget.baseUrl, hostTarget.libraryId),
+        printers: await fetchHostOverview(hostTarget.baseUrl, hostTarget.libraryId, cacheTarget?.targetGeneration),
         bambuLiveIntegrations: {},
         source: "LIVE",
         updatedAt: null,
@@ -259,8 +259,8 @@ export async function loadPrinterPageData(
 
     const { baseUrl, libraryId, targetGeneration } = target;
     const fetchSpools = dependencies.fetchHostSpoolSnapshot ?? fetchLibrarySyncSpoolSnapshot;
-    const overviewRead = fetchHostOverview(baseUrl, libraryId);
-    const settingsRead = fetchHostSettings(baseUrl, libraryId);
+    const overviewRead = fetchHostOverview(baseUrl, libraryId, targetGeneration);
+    const settingsRead = fetchHostSettings(baseUrl, libraryId, targetGeneration);
     const results = await Promise.allSettled([
       overviewRead,
       readPrinterSpools(options, overviewRead, settingsRead, () => fetchSpools(baseUrl, libraryId, targetGeneration)),

@@ -47,6 +47,7 @@ type InventoryCatalogReloadInput = {
   applyCatalogDefaults: (catalogMasters: MasterCatalogRow[]) => void;
   clientHostBaseUrl: string | null;
   clientLibraryId: string | null;
+  clientTargetGeneration: number | null;
   clientReadOnly: boolean;
   librarySyncReady: boolean;
   reloadWishlist: () => Promise<void>;
@@ -60,6 +61,7 @@ export function useInventoryCatalogReload({
   applyCatalogDefaults,
   clientHostBaseUrl,
   clientLibraryId,
+  clientTargetGeneration,
   clientReadOnly,
   librarySyncReady,
   reloadWishlist,
@@ -96,6 +98,7 @@ export function useInventoryCatalogReload({
           clientReadOnly,
           clientHostBaseUrl,
           clientLibraryId,
+          clientTargetGeneration,
         }),
       onError: (catalogError) => {
         console.error(catalogError);
@@ -113,6 +116,7 @@ export function useInventoryCatalogReload({
     applyCatalogDefaults,
     clientHostBaseUrl,
     clientLibraryId,
+    clientTargetGeneration,
     clientReadOnly,
     setMasters,
     tauriAvailable,

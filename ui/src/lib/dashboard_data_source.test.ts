@@ -414,6 +414,7 @@ test("loadDashboardData keeps unresolved low stock actionable until a purchase i
 });
 
 test("loadDashboardData prefers live host data for paired clients", async () => {
+  const generations: Array<number | null | undefined> = [];
   const result = await loadDashboardData(
     { previousClientHostNeedsRepair: false, now: dashboardTestNow, t },
     {
@@ -424,6 +425,7 @@ test("loadDashboardData prefers live host data for paired clients", async () => 
           library_id: " library-1 ",
           host_device_name: "Configured Host",
           client_auth_paired: true,
+          target_generation: 17,
         }),
       loadTrustedLanStatus: async () => null,
       loadPrinterSettings: async () => printerSettingsSnapshot(),
@@ -449,22 +451,29 @@ test("loadDashboardData prefers live host data for paired clients", async () => 
         assert.equal(options.clientLibraryId, "library-1");
         return [];
       },
-      fetchHostPrinterSettings: async () => printerSettingsSnapshot(),
-      fetchHostPrinterOverview: async () => [
-        printerOverviewRow("printer-host"),
-      ],
-      fetchHostActiveLoans: async (baseUrl, libraryId) => {
+      fetchHostPrinterSettings: async (_url, _id, generation) => {
+        generations.push(generation);
+        return printerSettingsSnapshot();
+      },
+      fetchHostPrinterOverview: async (_url, _id, generation) => {
+        generations.push(generation);
+        return [printerOverviewRow("printer-host")];
+      },
+      fetchHostActiveLoans: async (baseUrl, libraryId, generation) => {
+        generations.push(generation);
         assert.equal(baseUrl, "http://host");
         assert.equal(libraryId, "library-1");
         return [];
       },
-      fetchHostWishlist: async (_baseUrl, _libraryId, limit) => {
+      fetchHostWishlist: async (_baseUrl, _libraryId, limit, generation) => {
+        generations.push(generation);
         assert.equal(limit, 500);
         return [];
       },
     },
   );
 
+  assert.deepEqual(generations, [17, 17, 17, 17]);
   assert.equal(result.syncSource, "client-live");
   assert.equal(result.printerOverviewAvailable, true);
   assert.deepEqual(result.printerOverview, [printerOverviewRow("printer-host")]);

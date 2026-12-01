@@ -329,17 +329,20 @@ async function readDashboardData(
         fetchHostPrinterOverview(
           clientHostTarget.baseUrl,
           clientHostTarget.libraryId,
+          generation,
         ),
         fetchHostActiveLoans(
           clientHostTarget.baseUrl,
           clientHostTarget.libraryId,
+          generation,
         ),
         fetchHostWishlist(
           clientHostTarget.baseUrl,
           clientHostTarget.libraryId,
           500,
+          generation,
         ),
-        fetchHostPrinterSettings(clientHostTarget.baseUrl, clientHostTarget.libraryId),
+        fetchHostPrinterSettings(clientHostTarget.baseUrl, clientHostTarget.libraryId, generation),
       ])
     : null;
 
