@@ -329,8 +329,10 @@ export async function fetchLibrarySyncSpoolDetail(
 export async function fetchLibrarySyncPrinterOverview(
   baseUrl: string,
   expectedLibraryId?: string | null,
+  expectedGeneration?: number,
 ) {
   return invoke<PrinterOverviewRow[]>("fetch_library_sync_printer_overview", {
+    expectedGeneration,
     input: {
       base_url: baseUrl,
       expected_library_id: expectedLibraryId ?? null,
@@ -341,10 +343,12 @@ export async function fetchLibrarySyncPrinterOverview(
 export async function fetchLibrarySyncPrinterSettings(
   baseUrl: string,
   expectedLibraryId?: string | null,
+  expectedGeneration?: number,
 ) {
   return invoke<PrinterSettingsSnapshot>(
     "fetch_library_sync_printer_settings",
     {
+      expectedGeneration,
       input: {
         base_url: baseUrl,
         expected_library_id: expectedLibraryId ?? null,
@@ -430,8 +434,9 @@ export async function fetchLibrarySyncLoans(
   baseUrl: string,
   expectedLibraryId?: string | null,
   limit = 2000,
+  expectedGeneration?: number,
 ) {
-  return (await fetchLibrarySyncLoanSnapshot(baseUrl, expectedLibraryId, limit, false)).rows;
+  return (await fetchLibrarySyncLoanSnapshot(baseUrl, expectedLibraryId, limit, false, expectedGeneration)).rows;
 }
 
 export function fetchLibrarySyncLoanSnapshot(
@@ -471,8 +476,9 @@ export async function fetchCachedLibrarySyncLoans(
 export async function fetchLibrarySyncActiveLoans(
   baseUrl: string,
   expectedLibraryId?: string | null,
+  expectedGeneration?: number,
 ) {
-  return (await fetchLibrarySyncLoanSnapshot(baseUrl, expectedLibraryId, 2500, true)).rows;
+  return (await fetchLibrarySyncLoanSnapshot(baseUrl, expectedLibraryId, 2500, true, expectedGeneration)).rows;
 }
 
 export async function fetchCachedLibrarySyncActiveLoans(

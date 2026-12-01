@@ -7,7 +7,7 @@ use serde_json::json;
 use std::net::TcpListener;
 
 #[test]
-fn stale_dashboard_generation_sends_neither_wishlist_read_nor_create() {
+fn stale_workspace_generation_sends_no_host_read_or_purchase_request() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -39,7 +39,28 @@ fn stale_dashboard_generation_sends_neither_wishlist_read_nor_create() {
         "target_generation":original.target_generation
     }))
     .unwrap();
+    let generation = Some(original.target_generation);
+    let input = || {
+        crate::library_sync_command_support::library_sync_host_input(
+            &url,
+            Some(&original.library_id),
+        )
+    };
+    let catalog = serde_json::from_value(json!({
+        "base_url":url, "expected_library_id":original.library_id, "search":"PLA"
+    }))
+    .unwrap();
     for error in [
+        super::super::fetch_library_sync_printer_overview_blocking(&state, input(), generation)
+            .expect_err("stale printer overview"),
+        super::super::fetch_library_sync_printer_settings_blocking(&state, input(), generation)
+            .err()
+            .expect("stale printer settings"),
+        super::super::fetch_library_sync_catalog_masters_blocking(&state, catalog, generation)
+            .expect_err("stale catalog"),
+        super::super::fetch_library_sync_active_loans_blocking(&state, input(), generation)
+            .err()
+            .expect("stale active loans"),
         crate::inventory_create_commands::ensure_dashboard_purchase_blocking(
             &state,
             suggestion(),

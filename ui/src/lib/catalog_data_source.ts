@@ -9,6 +9,7 @@ export type CatalogDataSourceOptions = {
   clientReadOnly?: boolean;
   clientHostBaseUrl?: string | null;
   clientLibraryId?: string | null;
+  clientTargetGeneration?: number | null;
   limit?: number;
   search?: string | null;
 };
@@ -33,7 +34,7 @@ export async function loadCatalogMasters(
   const hostTarget = clientReadOnly ? resolveClientHostTarget(options) : null;
 
   if (hostTarget) {
-    return fetchHostCatalog(hostTarget.baseUrl, hostTarget.libraryId, limit, search ?? null);
+    return fetchHostCatalog(hostTarget.baseUrl, hostTarget.libraryId, limit, search ?? null, options.clientTargetGeneration);
   }
 
   if (clientReadOnly) {

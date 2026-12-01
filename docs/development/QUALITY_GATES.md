@@ -286,6 +286,10 @@ full inventory or filament-standard reads on current Hosts. On a paired Client,
 active loans and history each return rows and their persisted timestamp in one
 desktop call. Only a failed list reads its offline copy. Loopback tests cover
 a disconnect after refresh and a Host switch while either list is in flight.
+Dashboard and the inventory, printer, settings and statistics workspaces pass
+the pairing generation into their printer, catalog, purchase and loan reads.
+A loopback regression cycles A–B–A before dispatch and checks that the old
+workspace sends no HTTP request, including the initial health check.
 
 The desktop and Companion screenshot gates accept `auto`, `light`, `dark`,
 `dark-deep`, and `blue`. A theme-model or palette change must exercise a

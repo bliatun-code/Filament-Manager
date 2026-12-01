@@ -168,10 +168,10 @@ async function loadClientSettings(
   }
   const results = target ? await Promise.allSettled([
     loadCatalogRows({ ...options, limit: 5000 }),
-    fetchHostPrinterOverview(target.baseUrl, target.libraryId),
-    fetchHostPrinterSettings(target.baseUrl, target.libraryId),
+    fetchHostPrinterOverview(target.baseUrl, target.libraryId, settings.target_generation),
+    fetchHostPrinterSettings(target.baseUrl, target.libraryId, settings.target_generation),
     spoolRequest,
-    fetchHostSnapshot(target.baseUrl, target.libraryId),
+    fetchHostSnapshot(target.baseUrl, target.libraryId, { dashboard: false, expectedGeneration: settings.target_generation }),
   ]) : null;
   if (results) notifySettledErrors(results, onHostLoadError);
   const [catalog, printers, printerSettings, spools, snapshot] = results ?? [];

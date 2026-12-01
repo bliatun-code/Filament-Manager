@@ -27,9 +27,10 @@ function catalogRow(
 test("loadCatalogMasters uses host catalog in client mode", async () => {
   const calls: Array<{ baseUrl: string; libraryId: string | null | undefined; limit: number }> = [];
   const rows = await loadCatalogMasters(
-    { clientReadOnly: true, clientHostBaseUrl: "http://host", clientLibraryId: "library-1" },
+    { clientReadOnly: true, clientHostBaseUrl: "http://host", clientLibraryId: "library-1", clientTargetGeneration: 4 },
     {
-      fetchHostCatalog: async (baseUrl, libraryId, limit) => {
+      fetchHostCatalog: async (baseUrl, libraryId, limit, _search, generation) => {
+        assert.equal(generation, 4);
         calls.push({ baseUrl, libraryId, limit });
         return [catalogRow("host-bambu", "Bambu")];
       },
