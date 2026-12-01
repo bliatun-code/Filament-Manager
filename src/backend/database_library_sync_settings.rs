@@ -77,7 +77,7 @@ pub(crate) fn get_library_sync_page_status(
 pub(crate) fn get_library_sync_settings(
     conn: &Connection,
 ) -> InventoryResult<LibrarySyncSettingsRow> {
-    read_library_sync_settings(conn, None, None, None)
+    read_library_sync_settings(conn, None, None, None, None)
 }
 
 pub(crate) fn read_library_sync_settings(
@@ -85,6 +85,7 @@ pub(crate) fn read_library_sync_settings(
     domains: Option<&[LibrarySyncCacheDomain]>,
     expected_generation: Option<u64>,
     fetched_snapshot_at: Option<&str>,
+    fetched_request: Option<i64>,
 ) -> InventoryResult<LibrarySyncSettingsRow> {
     use LibrarySyncCacheDomain::*;
     let LibrarySyncPageStatusRow {
@@ -115,12 +116,23 @@ pub(crate) fn read_library_sync_settings(
         Err(rusqlite::Error::FromSqlConversionFailure(_, _, _)) => (Default::default(), false),
         Err(error) => return Err(error.into()),
     };
-    // Overlapping Host reads can commit a newer summary before the page paints.
-    // Compare the small timestamp and only recover the payload for a stale reply.
-    let newer_snapshot = match fetched_snapshot_at {
-        Some(fetched) if target_matches => get_setting(conn, SNAPSHOT_CAPTURED_AT_KEY)?
-            .is_some_and(|saved| saved.as_str() > fetched),
-        _ => false,
+    // Read the full summary only if another successful request overtook this
+    // view. Pre-sequence snapshots keep the timestamp fallback.
+    let newer_snapshot = if !target_matches {
+        false
+    } else if let Some(request) = fetched_request {
+        conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1 AND CAST(value AS INTEGER)>?2)",
+            rusqlite::params![
+                super::database_library_sync_cache::SAVED_SUMMARY_REQUEST,
+                request
+            ],
+            |row| row.get(0),
+        )?
+    } else if let Some(fetched) = fetched_snapshot_at {
+        get_setting(conn, SNAPSHOT_CAPTURED_AT_KEY)?.is_some_and(|saved| saved.as_str() > fetched)
+    } else {
+        false
     };
     let dashboard = domains.is_some_and(|selected| selected.contains(&DashboardStock));
     let compact = selected_cache(conn, dashboard, DASHBOARD_SNAPSHOT_KEY)?;
@@ -421,6 +433,7 @@ mod tests {
             .unwrap()
             .target_generation;
         let mut summary = LibrarySyncCachedSnapshotRow {
+            client_request: None,
             captured_at: "time-a".into(),
             app_version: None,
             library_id: target.library_id.clone(),
@@ -489,6 +502,7 @@ mod tests {
         db.apply_schema().unwrap();
         let library_id = db.get_library_sync_library_id().unwrap();
         let base = LibrarySyncCachedSnapshotRow {
+            client_request: None,
             captured_at: "2026-12-01 12:00:00".into(),
             app_version: None,
             library_id,
@@ -503,6 +517,7 @@ mod tests {
             dashboard_stock: None,
         };
         let reply = |order: i64, with_stock: bool| LibrarySyncCachedSnapshotRow {
+            client_request: Some(order),
             active_loans: order,
             dashboard_stock: with_stock.then(Default::default),
             ..base.clone()
@@ -605,6 +620,23 @@ mod tests {
         assert!(read(&[Spools], generation, None).is_err());
         // A stale Host summary is the only successful read that needs the saved summary.
         assert!(read(&[], generation, Some("2026-11-01 11:59:59")).is_err());
+        set_setting(
+            conn,
+            super::super::database_library_sync_cache::SAVED_SUMMARY_REQUEST,
+            "10",
+        )
+        .unwrap();
+        let after = |expected, request, captured_at| {
+            db.get_library_sync_settings_after_summary(
+                &[],
+                Some(expected),
+                Some(captured_at),
+                Some(request),
+            )
+        };
+        assert!(after(generation, 10, "2000-01-01").is_ok());
+        assert!(after(generation, 9, "2099-01-01").is_err());
+        assert!(after(generation - 1, 9, "2099-01-01").is_ok());
         let replacement = read(&[Spools], generation - 1, Some("older")).unwrap();
         assert_eq!(replacement.target_generation, generation);
         assert!(replacement.cached_spools.is_none());

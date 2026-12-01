@@ -551,6 +551,33 @@ test("snapshot refresh accepts a newer saved summary only from the same library"
   }
 });
 
+test("Settings refresh and Host checks use Client request order across Host clock changes", async () => {
+  const visible = remoteSnapshot({ client_request: 10 });
+  for (const [saved, expected] of [
+    [remoteSnapshot({ client_request: 11 }), "saved"],
+    [remoteSnapshot({ client_request: 11, captured_at: "2000-01-01" }), "saved"],
+    [remoteSnapshot({ client_request: 9, captured_at: "2099-01-01" }), "visible"],
+    [remoteSnapshot({ client_request: 11, library_id: "other" }), "visible"],
+  ] as const) {
+    const settings = { ...pairedSettings, cached_snapshot: saved };
+    const read: NonNullable<Parameters<typeof settingsAfterHostCheck>[2]> = async (domains, generation, at, request) => {
+      assert.deepEqual(domains, []);
+      assert.equal(generation, 7);
+      assert.equal(at, visible.captured_at);
+      assert.equal(request, 10);
+      return settings;
+    };
+    const refresh = await refreshLibrarySyncSnapshot("http://host", visible.library_id, 7, {
+      fetchHostSnapshot: async () => visible,
+      loadSyncSettings: read,
+    });
+    assert.ok(refresh.ok);
+    const checked = await settingsAfterHostCheck({ ...pairedSettings, cached_snapshot: visible }, true, read);
+    assert.equal(refresh.snapshot, expected === "saved" ? saved : visible);
+    assert.equal(checked.cached_snapshot, refresh.snapshot);
+  }
+});
+
 test("refreshLibrarySyncSnapshot rejects incomplete host targets before fetching", async () => {
   await assert.rejects(
     () =>
@@ -583,7 +610,7 @@ test("refreshLibrarySyncSnapshot rejects a response after the client target gene
 
 test("Settings requests only failed cache domains, including a disconnected Host", async () => {
   const cachedSummary = remoteSnapshot({ device_name: "cached" });
-  const liveSummary = remoteSnapshot({ device_name: "live" });
+  const liveSummary = remoteSnapshot({ device_name: "live", client_request: 8 });
   for (const failed of [[], ["printers"], ["spools"], ["snapshot"], ["catalog", "printerSettings"],
     ["catalog", "printerSettings", "printers", "spools", "snapshot"]]) {
     const calls: string[][] = [];
@@ -593,11 +620,12 @@ test("Settings requests only failed cache domains, including a disconnected Host
     };
     const result = await loadSettingsPageData({
       includeSpoolRows: true,
-      loadSyncSettings: async (domains, generation, fetchedAt) => {
+      loadSyncSettings: async (domains, generation, fetchedAt, request) => {
         assert.ok(domains);
         calls.push([...domains]);
         if (calls.length === 2) {
           assert.equal(generation, 7);
+          assert.equal(request, failed.includes("snapshot") ? undefined : liveSummary.client_request);
           assert.equal(fetchedAt, failed.includes("snapshot") ? undefined : liveSummary.captured_at);
         }
         return {

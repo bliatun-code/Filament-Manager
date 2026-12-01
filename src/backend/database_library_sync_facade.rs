@@ -70,12 +70,28 @@ impl FilamentDatabase {
         expected_generation: Option<u64>,
         fetched_snapshot_at: Option<&str>,
     ) -> InventoryResult<LibrarySyncSettingsRow> {
+        self.get_library_sync_settings_after_summary(
+            domains,
+            expected_generation,
+            fetched_snapshot_at,
+            None,
+        )
+    }
+
+    pub fn get_library_sync_settings_after_summary(
+        &self,
+        domains: &[LibrarySyncCacheDomain],
+        expected_generation: Option<u64>,
+        fetched_snapshot_at: Option<&str>,
+        fetched_request: Option<i64>,
+    ) -> InventoryResult<LibrarySyncSettingsRow> {
         self.with_read_transaction(|db| {
             super::database_library_sync_settings::read_library_sync_settings(
                 db.connection(),
                 Some(domains),
                 expected_generation,
                 fetched_snapshot_at,
+                fetched_request,
             )
         })
     }

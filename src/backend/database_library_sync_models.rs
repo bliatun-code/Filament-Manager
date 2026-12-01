@@ -68,6 +68,9 @@ pub struct LibrarySyncSettingsRow {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LibrarySyncCachedSnapshotRow {
+    /// Assigned by the paired Client when publishing this response.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_request: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dashboard_stock: Option<super::dashboard_stock::DashboardStock>,
     pub captured_at: String,

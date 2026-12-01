@@ -156,6 +156,7 @@ export type DashboardStock = {
 };
 
 export type LibrarySyncRemoteSnapshot = {
+  client_request?: number;
   dashboard_stock?: DashboardStock | null;
   captured_at: string;
   /** Missing on older Hosts and their cached snapshots. */
@@ -224,8 +225,9 @@ export async function getLibrarySyncSettings(
   cacheDomains?: readonly LibrarySyncCacheDomain[],
   expectedGeneration?: number,
   fetchedSnapshotAt?: string,
+  fetchedRequest?: number,
 ) {
-  return invoke<LibrarySyncSettings>("get_library_sync_settings", cacheDomains && { cacheDomains, expectedGeneration, fetchedSnapshotAt });
+  return invoke<LibrarySyncSettings>("get_library_sync_settings", cacheDomains && { cacheDomains, expectedGeneration, fetchedSnapshotAt, fetchedRequest });
 }
 
 export async function getLibraryDomainRevisions() {

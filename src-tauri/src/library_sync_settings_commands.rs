@@ -57,6 +57,7 @@ pub(crate) async fn get_library_sync_settings(
     cache_domains: Option<Vec<LibrarySyncCacheDomain>>,
     expected_generation: Option<u64>,
     fetched_snapshot_at: Option<String>,
+    fetched_request: Option<i64>,
 ) -> Result<LibrarySyncSettingsRow, String> {
     let state = state.inner().clone();
     run_library_sync_blocking(move || {
@@ -65,6 +66,7 @@ pub(crate) async fn get_library_sync_settings(
             cache_domains.as_deref(),
             expected_generation,
             fetched_snapshot_at.as_deref(),
+            fetched_request,
         )
     })
     .await
@@ -75,14 +77,16 @@ fn get_library_sync_settings_blocking(
     cache_domains: Option<&[LibrarySyncCacheDomain]>,
     expected_generation: Option<u64>,
     fetched_snapshot_at: Option<&str>,
+    fetched_request: Option<i64>,
 ) -> Result<LibrarySyncSettingsRow, String> {
     if let Some(domains) = cache_domains {
         let _target_guard = lock_secure_credential_mutation()?;
         let settings = with_db(state, |db| {
-            db.get_library_sync_settings_at_generation(
+            db.get_library_sync_settings_after_summary(
                 domains,
                 expected_generation,
                 fetched_snapshot_at,
+                fetched_request,
             )
         })?;
         return settings_with_secure_pairing_state(state, settings);
@@ -662,7 +666,7 @@ mod tests {
             db.set_setting("low_stock_policy_json", "not-json")
         });
 
-        let damaged = get_library_sync_settings_blocking(&state, None, None, None)
+        let damaged = get_library_sync_settings_blocking(&state, None, None, None, None)
             .expect("settings remain available for policy repair");
         assert!(!damaged.low_stock_policy_valid);
 
@@ -687,7 +691,7 @@ mod tests {
     #[test]
     fn host_settings_bump_inventory_only_when_normalized_low_stock_policy_changes() {
         let state = test_state();
-        let initial = get_library_sync_settings_blocking(&state, None, None, None)
+        let initial = get_library_sync_settings_blocking(&state, None, None, None, None)
             .expect("load initial settings");
         let initial_revision =
             with_test_database(&state, |db| db.library_domain_revisions()).inventory;
@@ -868,7 +872,7 @@ mod tests {
             .expect("read runtime")
             .is_none());
         assert!(
-            !get_library_sync_settings_blocking(&state, None, None, None)
+            !get_library_sync_settings_blocking(&state, None, None, None, None)
                 .expect("read settings")
                 .client_auth_paired
         );
@@ -918,7 +922,7 @@ mod tests {
             .expect("read runtime")
             .is_none());
         assert!(
-            !get_library_sync_settings_blocking(&state, None, None, None)
+            !get_library_sync_settings_blocking(&state, None, None, None, None)
                 .expect("read settings")
                 .client_auth_paired
         );
@@ -1196,7 +1200,7 @@ mod tests {
         store_library_sync_device_token_bytes(&state, host, &[0xff, 0xfe])
             .expect("store corrupt token fixture");
 
-        let settings = get_library_sync_settings_blocking(&state, None, None, None)
+        let settings = get_library_sync_settings_blocking(&state, None, None, None, None)
             .expect("settings remain available for repair");
         assert!(settings.client_auth_paired);
         assert!(load_library_sync_device_token_optional(&state, host).is_err());

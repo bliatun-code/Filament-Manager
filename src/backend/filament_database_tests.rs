@@ -38,6 +38,7 @@ fn seed_all_library_sync_host_caches(
 ) -> Result<(), String> {
     db.save_library_sync_host_snapshot(
         LibrarySyncCachedSnapshotRow {
+            client_request: None,
             dashboard_stock: Some(Default::default()),
             captured_at: "2026-08-26 10:00:00".to_string(),
             app_version: Some("0.32.1".to_string()),
@@ -4404,6 +4405,7 @@ fn library_sync_settings_default_and_persist_cleanly() {
                 low_stock_policy: Default::default(),
                 low_stock_policy_valid: true,
                 cached_snapshot: Some(LibrarySyncCachedSnapshotRow {
+                    client_request: None,
                     dashboard_stock: None,
                     captured_at: "2026-04-09 10:00:00".to_string(),
                     app_version: None,

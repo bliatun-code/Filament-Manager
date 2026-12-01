@@ -12,6 +12,7 @@ fn delayed_summary_returns_the_committed_rows_and_rejects_an_old_pairing() {
     for switch_target in [false, true] {
         let (tx, rx) = std::sync::mpsc::channel::<std::path::PathBuf>();
         let later = LibrarySyncCachedSnapshotRow {
+            client_request: None,
             dashboard_stock: None,
             captured_at: "2026-12-01 12:00:00".into(),
             app_version: None,
