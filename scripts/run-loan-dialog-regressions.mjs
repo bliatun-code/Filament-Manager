@@ -170,7 +170,7 @@ async function checkLoanExport({ page, fallback, state }) {
   assert.equal(await page.evaluate(() => window.loanDownloads.length), 1);
 }
 
-async function checkPairedLoanExport({ page, state, fixture, fallback, openWorkspace }) {
+async function checkPairedLoanExport({ page, state, fixture, fallback, openWorkspace, calls }) {
   const host = { mode: "CLIENT", library_id: "library-a", host_base_url: "https://loans.invalid",
     client_auth_paired: true, target_generation: 5 };
   let legacy = false;
@@ -178,7 +178,9 @@ async function checkPairedLoanExport({ page, state, fixture, fallback, openWorks
     switch (command) {
       case "get_library_sync_page_status": return host;
       case "fetch_library_sync_loans":
-      case "fetch_library_sync_active_loans": return fixture.loanRows;
+      case "fetch_library_sync_active_loans":
+        assert.equal(payload.expectedGeneration, host.target_generation);
+        return { captured_at: "2026-04-02 10:00:00", rows: fixture.loanRows };
       case "export_host_loans_csv":
         assert.deepEqual(payload, { direction: "ALL", target: {
           base_url: host.host_base_url, expected_library_id: host.library_id, target_generation: 5,
@@ -190,6 +192,7 @@ async function checkPairedLoanExport({ page, state, fixture, fallback, openWorks
   };
   await openWorkspace();
   await page.getByRole("button", { name: /^Return ·/ }).waitFor();
+  assert.ok(!calls.some(({ command }) => ["fetch_cached_library_sync_loans", "fetch_cached_library_sync_active_loans"].includes(command)));
   await page.evaluate(() => {
     window.csvDownloads = [];
     const create = URL.createObjectURL.bind(URL);
@@ -233,7 +236,7 @@ async function checkWorkspaceOffline({ page, state, fixture, calls, fallback, op
       case "fetch_library_sync_loans":
       case "fetch_library_sync_active_loans":
         if (offline) throw new Error("[loan-regression] Host offline");
-        return fixture.loanRows.map(row => ({...row, loan: {...row.loan, borrower_name: "Old generation", counterparty_name: "Old generation"}}));
+        return { captured_at: "2026-04-02 10:00:00", rows: fixture.loanRows.map(row => ({...row, loan: {...row.loan, borrower_name: "Old generation", counterparty_name: "Old generation"}})) };
       case "fetch_cached_library_sync_loans":
       case "fetch_cached_library_sync_active_loans":
         return {captured_at: "2024-01-02T12:00:00Z", rows: fixture.loanRows};
@@ -303,7 +306,7 @@ async function checkStockCards({page, state, fixture, calls, fallback, openWorks
       case "fetch_library_sync_catalog_masters": return fixture.catalogRows;
       case "get_loan_workspace_counts": return {stock:10, locations:0, loans:2, purchases:0};
       case "fetch_library_sync_loans":
-      case "fetch_library_sync_active_loans": return fixture.loanRows;
+      case "fetch_library_sync_active_loans": return { captured_at: "2026-04-02 10:00:00", rows: fixture.loanRows };
       case "fetch_library_sync_locations": return {rows:[], mutations_supported:true};
       case "fetch_library_sync_printer_overview":
       case "fetch_library_sync_wishlist_items": return [];
@@ -564,7 +567,7 @@ async function checkLegacyLocation({ page, state, fixture, calls, fallback, open
       case "get_library_sync_page_status": return status;
       case "get_loan_workspace_counts": return { stock: 2, locations: 1, loans: 2, purchases: 0 };
       case "fetch_library_sync_loans":
-      case "fetch_library_sync_active_loans": return fixture.loanRows;
+      case "fetch_library_sync_active_loans": return { captured_at: "2026-04-02 10:00:00", rows: fixture.loanRows };
       case "fetch_library_sync_locations": return { rows: [location], mutations_supported: true };
       case "get_location_spool_page":
         assert.deepEqual(payload.target, target);
@@ -602,7 +605,7 @@ async function checkLinkedLocations({ page, state, fixture, calls, fallback, ope
       case "get_library_sync_page_status": return current;
       case "get_loan_workspace_counts": return { stock: 2, loans: 2, locations: 1, purchases: 0 };
       case "fetch_library_sync_loans":
-      case "fetch_library_sync_active_loans": return fixture.loanRows;
+      case "fetch_library_sync_active_loans": return { captured_at: "2026-04-02 10:00:00", rows: fixture.loanRows };
       case "fetch_library_sync_locations":
         assert.equal(payload.input.expected_target_generation, current.target_generation);
         if (current === host) { started.resolve(); return response.promise; }
@@ -665,7 +668,7 @@ async function checkLocationPages({ page, state, fixture, calls, fallback, openW
       case "get_library_sync_page_status": return current;
       case "get_loan_workspace_counts": return { stock: 10000, loans: 2, locations: 1, purchases: 0 };
       case "fetch_library_sync_loans":
-      case "fetch_library_sync_active_loans": return fixture.loanRows;
+      case "fetch_library_sync_active_loans": return { captured_at: "2026-04-02 10:00:00", rows: fixture.loanRows };
       case "fetch_library_sync_locations": return { rows: [location], mutations_supported: true };
       case "get_location_spool_page": {
         const { query, target } = payload;
@@ -769,7 +772,7 @@ async function checkLocationRollHandoff({ page, state, fixture, calls, fallback,
       case "get_loan_workspace_counts": return { stock: 1, loans: 2, purchases: 0, locations: 1 };
       case "fetch_library_sync_locations": return { rows: [location], mutations_supported: true };
       case "fetch_library_sync_loans":
-      case "fetch_library_sync_active_loans": return fixture.loanRows;
+      case "fetch_library_sync_active_loans": return { captured_at: "2026-04-02 10:00:00", rows: fixture.loanRows };
       case "fetch_library_sync_printer_overview": return [];
       case "fetch_library_sync_wishlist_items": return [];
       case "get_location_spool_page": return { rows: [reviewed], total: 1, matches: 1, revisions: [1, 1] };
@@ -1115,7 +1118,7 @@ async function checkPairedDialogTargets({ page, fixture, calls, state, fallback 
     switch (command) {
       case "get_library_sync_page_status": return current;
       case "fetch_library_sync_loans":
-      case "fetch_library_sync_active_loans": return fixture.loanRows;
+      case "fetch_library_sync_active_loans": return { captured_at: "2026-04-02 10:00:00", rows: fixture.loanRows };
       case "fetch_cached_library_sync_loans":
       case "fetch_cached_library_sync_active_loans": return null;
       case "fetch_library_sync_printer_overview": return fixture.printerRows;

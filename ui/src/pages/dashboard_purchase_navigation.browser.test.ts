@@ -162,8 +162,8 @@ test("Dashboard purchase handoff stays with the reviewed library", async (t) => 
               return {kind:"CREATED", itemId:"host-assigned-id", status:"WISHLIST"};
             }
             case "fetch_library_sync_printer_settings": return { ...fixture.printerSettings, printers: [] };
+            case "fetch_library_sync_active_loans": return { captured_at: snapshot.captured_at, rows: [] };
             case "fetch_library_sync_printer_overview":
-            case "fetch_library_sync_active_loans":
             case "list_companion_access_requests": return [];
             case "fetch_library_sync_locations": return { rows: [], captured_at: snapshot.captured_at };
             case "fetch_library_sync_domain_revisions": return fixture.revisions;

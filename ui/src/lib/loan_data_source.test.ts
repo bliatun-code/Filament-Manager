@@ -218,7 +218,10 @@ test("active-only loan pages retain incoming and outgoing full details live and 
   };
 
   const live = await loadLoanRowsPage(options, {
-    fetchHostLoans: async () => [outbound, inbound],
+    fetchHostLoans: async (...args) => {
+      assert.deepEqual(args, ["http://host", "library-1", 2000, true, 7]);
+      return { captured_at: "now", rows: [outbound, inbound] };
+    },
     fetchCachedLoans: async () => ({ captured_at: "now", rows: [] }),
   });
   assert.equal(live.source, "LIVE");
@@ -252,7 +255,7 @@ test("active snapshot joins history without duplicates or stale closed loans", (
   assert.deepEqual(activeLoanRowsForDisplay(active, history), [old]);
 });
 
-test("loadLoanRowsPage uses live host rows and cached timestamp in client mode", async () => {
+test("loadLoanRowsPage uses rows and timestamp from a single host snapshot in client mode", async () => {
   const hostCalls: Array<{ baseUrl: string; libraryId?: string | null; limit: number }> = [];
   const result = await loadLoanRowsPage(
     {
@@ -265,7 +268,7 @@ test("loadLoanRowsPage uses live host rows and cached timestamp in client mode",
     {
       fetchHostLoans: async (baseUrl, libraryId, limit) => {
         hostCalls.push({ baseUrl, libraryId, limit });
-        return [loanDetailsRow("host-spool")];
+        return { captured_at: "live-at", rows: [loanDetailsRow("host-spool")] };
       },
       fetchCachedLoans: async () => ({
         captured_at: "cached-at",
@@ -278,7 +281,7 @@ test("loadLoanRowsPage uses live host rows and cached timestamp in client mode",
     { baseUrl: "http://host", libraryId: "library-1", limit: 25 },
   ]);
   assert.equal(result.source, "LIVE");
-  assert.equal(result.updatedAt, "cached-at");
+  assert.equal(result.updatedAt, "live-at");
   assert.equal(result.usedFallback, false);
   assert.deepEqual(result.rows.map((row) => row.loan.spool_id), ["host-spool"]);
 });
@@ -291,7 +294,7 @@ test("loadLoanRowsPage normalizes host loan direction and returned status", asyn
       clientLibraryId: "library-1",
     },
     {
-      fetchHostLoans: async () => [
+      fetchHostLoans: async () => ({ captured_at: "now", rows: [
         {
           ...loanDetailsRow("normalized-host-spool"),
           loan: {
@@ -301,7 +304,7 @@ test("loadLoanRowsPage normalizes host loan direction and returned status", asyn
             returned_at: "2026-04-02 10:00:00",
           },
         },
-      ],
+      ] }),
       fetchCachedLoans: async () => {
         throw new Error("cache timestamp unavailable");
       },

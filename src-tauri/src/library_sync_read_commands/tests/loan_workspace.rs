@@ -7,6 +7,68 @@ use crate::loan_workspace_commands::counts_blocking;
 use serde_json::json;
 
 #[test]
+fn late_loan_snapshots_cannot_repopulate_caches_after_a_b_a() {
+    use crate::library_sync_read_commands::fetch_loan_snapshot_blocking;
+    for active_only in [false, true] {
+        let request = if active_only {
+            "GET /api/v1/library/loans?include_returned=false&direction=ALL&limit=2500 "
+        } else {
+            "GET /api/v1/library/loans?include_returned=true&direction=ALL&limit=2500 "
+        };
+        let (tx, rx) = std::sync::mpsc::channel::<std::path::PathBuf>();
+        let (url, server) = spawn_fake_host_with(
+            vec![
+                FakeHostResponse {
+                    expected_request_prefix: "GET /api/v1/health ",
+                    status: "200 OK",
+                    body: fake_health(),
+                },
+                FakeHostResponse {
+                    expected_request_prefix: request,
+                    status: "200 OK",
+                    body: "[]".into(),
+                },
+            ],
+            move |line| {
+                if line.starts_with(request) {
+                    let db = FilamentDatabase::open(rx.recv().unwrap()).unwrap();
+                    let original = db.get_library_sync_settings().unwrap();
+                    let mut other = original.clone();
+                    other.library_id = "other".into();
+                    db.save_library_sync_settings(&other).unwrap();
+                    db.save_library_sync_settings(&original).unwrap();
+                }
+            },
+        );
+        let (state, path) = fake_host_state(&url);
+        let db = FilamentDatabase::open(&path).unwrap();
+        let generation = db.get_library_sync_page_status().unwrap().target_generation;
+        let read = || {
+            fetch_loan_snapshot_blocking(
+                &state,
+                crate::library_sync_command_support::library_sync_host_input(
+                    &url,
+                    Some("library-test"),
+                ),
+                Some(generation),
+                active_only,
+                2500,
+            )
+        };
+        tx.send(path.clone()).unwrap();
+        assert!(read().is_err());
+        server.join().unwrap();
+        assert!(db.get_library_sync_page_status().unwrap().target_generation > generation);
+        assert!(read().err().unwrap().contains("common.invalid_request"));
+        let settings = db.get_library_sync_settings().unwrap();
+        assert!(settings.cached_loans.is_none());
+        assert!(settings.cached_active_loans.is_none());
+        drop(db);
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
 fn loan_workspace_counts_keep_an_offline_copy_and_reject_a_b_a() {
     let mut health: serde_json::Value = serde_json::from_str(&fake_health()).unwrap();
     health["capabilities"] = json!([LOAN_WORKSPACE_COUNTS]);

@@ -282,7 +282,10 @@ one write per confirmation on an unchanged Host. The browser gate also checks
 that a newly opened dialog can submit after a stale confirmation is rejected.
 The Loans workspace cases verify tab counts, offline rows, opening a specific
 roll and A–B–A during a read. Opening, lending and returning require zero
-full inventory or filament-standard reads on current Hosts.
+full inventory or filament-standard reads on current Hosts. On a paired Client,
+active loans and history each return rows and their persisted timestamp in one
+desktop call. Only a failed list reads its offline copy. Loopback tests cover
+a disconnect after refresh and a Host switch while either list is in flight.
 
 The desktop and Companion screenshot gates accept `auto`, `light`, `dark`,
 `dark-deep`, and `blue`. A theme-model or palette change must exercise a

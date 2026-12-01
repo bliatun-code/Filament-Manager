@@ -259,14 +259,14 @@ impl FilamentDatabase {
     pub fn save_library_sync_cached_loans(
         &self,
         rows: &[SpoolLoanDetailsRow],
-    ) -> InventoryResult<()> {
+    ) -> InventoryResult<String> {
         save_library_sync_cached_loan_rows(self.connection(), rows)
     }
 
     pub fn save_library_sync_cached_active_loans(
         &self,
         rows: &[SpoolLoanDetailsRow],
-    ) -> InventoryResult<()> {
+    ) -> InventoryResult<String> {
         save_library_sync_cached_active_loan_rows(self.connection(), rows)
     }
 
