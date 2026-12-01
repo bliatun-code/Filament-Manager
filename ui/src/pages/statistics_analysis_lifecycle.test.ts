@@ -362,9 +362,8 @@ test("Statistics keeps its layout and last report visible while changing periods
               case "list_printer_overview":
               case "fetch_library_sync_printer_overview":
                 return printers;
-              case "list_loan_usage_by_person":
-              case "fetch_library_sync_loans":
-                return [];
+              case "list_loan_usage_by_person": return [];
+              case "fetch_library_sync_loans": return { captured_at: "now", rows: [] };
               case "statistics_period_report":
               case "fetch_library_sync_statistics_period_report": {
                 const period = command === "statistics_period_report"

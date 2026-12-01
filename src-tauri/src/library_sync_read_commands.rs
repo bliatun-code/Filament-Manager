@@ -1,14 +1,14 @@
 use crate::app_services::CompanionSpoolDetail;
 use crate::backend::filament_database::{
-    FilamentMasterCatalogRow, FilamentStandardsSnapshot, PrinterOverviewRow, SpoolLoanDetailsRow,
-    SpoolWithMasterRow, WishlistItemRow,
+    FilamentMasterCatalogRow, FilamentStandardsSnapshot, PrinterOverviewRow, SpoolWithMasterRow,
+    WishlistItemRow,
 };
 use crate::backend::statistics::{
     FilamentConsumptionRow, StatisticsPeriod, StatisticsPeriodReport, StatisticsTrace,
 };
 use crate::library_sync_blocking_executor::run_library_sync_blocking;
 use crate::library_sync_cache_refresh::{
-    fetch_and_cache_library_sync_active_loans, fetch_and_cache_library_sync_spools,
+    fetch_and_cache_library_sync_loans, fetch_and_cache_library_sync_spools,
 };
 use crate::library_sync_command_support::{
     encode_library_sync_path_segment, library_sync_host_input, prepare_library_sync_host_checked,
@@ -19,10 +19,10 @@ use crate::library_sync_host_client::{
     get_library_sync_host_json_authenticated_for_target, library_sync_host_error_code,
 };
 use crate::library_sync_models::{
-    LibrarySyncCacheTargetInput, LibrarySyncCatalogListInput, LibrarySyncFilamentConsumptionInput,
-    LibrarySyncFullBackupResponse, LibrarySyncSpoolDetailInput, LibrarySyncSpoolListInput,
-    LibrarySyncSpoolSnapshot, LibrarySyncStatisticsPeriodInput, LibrarySyncWishlistListInput,
-    ValidateLibrarySyncHostInput,
+    LibrarySyncCacheTargetInput, LibrarySyncCachedLoanList, LibrarySyncCatalogListInput,
+    LibrarySyncFilamentConsumptionInput, LibrarySyncFullBackupResponse,
+    LibrarySyncSpoolDetailInput, LibrarySyncSpoolListInput, LibrarySyncSpoolSnapshot,
+    LibrarySyncStatisticsPeriodInput, LibrarySyncWishlistListInput, ValidateLibrarySyncHostInput,
 };
 use crate::library_sync_target_guard::{
     ensure_library_sync_target_current, with_current_library_sync_target,
@@ -253,59 +253,68 @@ fn fetch_library_sync_filament_standards_blocking(
 pub(crate) async fn fetch_library_sync_loans(
     state: tauri::State<'_, AppState>,
     input: LibrarySyncSpoolListInput,
-) -> Result<Vec<SpoolLoanDetailsRow>, String> {
+    expected_generation: Option<u64>,
+) -> Result<LibrarySyncCachedLoanList, String> {
     let state = state.inner().clone();
-    run_library_sync_blocking(move || fetch_library_sync_loans_blocking(&state, input)).await
+    run_library_sync_blocking(move || {
+        fetch_library_sync_loans_blocking(&state, input, expected_generation)
+    })
+    .await
 }
 
 pub(crate) fn fetch_library_sync_loans_blocking(
     state: &AppState,
     input: LibrarySyncSpoolListInput,
-) -> Result<Vec<SpoolLoanDetailsRow>, String> {
-    let host_input = library_sync_host_input(&input.base_url, input.expected_library_id.as_deref());
-    let (_, health, target) = prepare_library_sync_host_read(state, &host_input)?;
-    let limit = input.limit.unwrap_or(2000).clamp(1, 2_500);
-    let rows: Vec<SpoolLoanDetailsRow> = get_library_sync_host_json_authenticated_for_target(
+    expected_generation: Option<u64>,
+) -> Result<LibrarySyncCachedLoanList, String> {
+    let host = library_sync_host_input(&input.base_url, input.expected_library_id.as_deref());
+    fetch_loan_snapshot_blocking(
         state,
-        format!("/api/v1/library/loans?include_returned=true&direction=ALL&limit={limit}").as_str(),
-        &target,
-    )?;
-
-    with_current_library_sync_target(state, &target, |engine| {
-        engine.save_library_sync_cached_loans(&rows)
-    })?;
-    save_library_sync_success(
-        state,
-        &target,
-        "Host loan list refreshed.",
-        health.device_name.as_deref(),
-    )?;
-
-    Ok(rows)
+        host,
+        expected_generation,
+        false,
+        input.limit.unwrap_or(2000),
+    )
 }
 
 #[tauri::command]
 pub(crate) async fn fetch_library_sync_active_loans(
     state: tauri::State<'_, AppState>,
     input: ValidateLibrarySyncHostInput,
-) -> Result<Vec<SpoolLoanDetailsRow>, String> {
+    expected_generation: Option<u64>,
+) -> Result<LibrarySyncCachedLoanList, String> {
     let state = state.inner().clone();
-    run_library_sync_blocking(move || fetch_library_sync_active_loans_blocking(&state, input)).await
+    run_library_sync_blocking(move || {
+        fetch_library_sync_active_loans_blocking(&state, input, expected_generation)
+    })
+    .await
 }
 
 pub(crate) fn fetch_library_sync_active_loans_blocking(
     state: &AppState,
     input: ValidateLibrarySyncHostInput,
-) -> Result<Vec<SpoolLoanDetailsRow>, String> {
-    let (_, health, target) = prepare_library_sync_host_read(state, &input)?;
-    let rows = fetch_and_cache_library_sync_active_loans(state, &target)?;
-    save_library_sync_success(
-        state,
-        &target,
-        "Host active loan list refreshed.",
-        health.device_name.as_deref(),
-    )?;
-    Ok(rows)
+    expected_generation: Option<u64>,
+) -> Result<LibrarySyncCachedLoanList, String> {
+    fetch_loan_snapshot_blocking(state, input, expected_generation, true, 2500)
+}
+
+fn fetch_loan_snapshot_blocking(
+    state: &AppState,
+    input: ValidateLibrarySyncHostInput,
+    expected_generation: Option<u64>,
+    active_only: bool,
+    limit: i64,
+) -> Result<LibrarySyncCachedLoanList, String> {
+    let (_, health, target) =
+        prepare_library_sync_host_write_for_generation(state, &input, expected_generation)?;
+    let snapshot = fetch_and_cache_library_sync_loans(state, &target, active_only, limit)?;
+    let message = if active_only {
+        "Host active loan list refreshed."
+    } else {
+        "Host loan list refreshed."
+    };
+    save_library_sync_success(state, &target, message, health.device_name.as_deref())?;
+    Ok(snapshot)
 }
 
 #[tauri::command]

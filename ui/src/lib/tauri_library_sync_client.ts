@@ -431,13 +431,23 @@ export async function fetchLibrarySyncLoans(
   expectedLibraryId?: string | null,
   limit = 2000,
 ) {
-  return invoke<SpoolLoanDetailsRow[]>("fetch_library_sync_loans", {
-    input: {
-      base_url: baseUrl,
-      expected_library_id: expectedLibraryId ?? null,
-      limit,
-      offset: 0,
-    },
+  return (await fetchLibrarySyncLoanSnapshot(baseUrl, expectedLibraryId, limit, false)).rows;
+}
+
+export function fetchLibrarySyncLoanSnapshot(
+  baseUrl: string,
+  expectedLibraryId: string | null | undefined,
+  limit: number,
+  activeOnly: boolean,
+  expectedGeneration?: number,
+) {
+  const input = { base_url: baseUrl, expected_library_id: expectedLibraryId ?? null };
+  if (activeOnly) {
+    return invoke<LibrarySyncCachedLoanList>("fetch_library_sync_active_loans", { input, expectedGeneration });
+  }
+  return invoke<LibrarySyncCachedLoanList>("fetch_library_sync_loans", {
+    input: { ...input, limit, offset: 0 },
+    expectedGeneration,
   });
 }
 
@@ -462,12 +472,7 @@ export async function fetchLibrarySyncActiveLoans(
   baseUrl: string,
   expectedLibraryId?: string | null,
 ) {
-  return invoke<SpoolLoanDetailsRow[]>("fetch_library_sync_active_loans", {
-    input: {
-      base_url: baseUrl,
-      expected_library_id: expectedLibraryId ?? null,
-    },
-  });
+  return (await fetchLibrarySyncLoanSnapshot(baseUrl, expectedLibraryId, 2500, true)).rows;
 }
 
 export async function fetchCachedLibrarySyncActiveLoans(

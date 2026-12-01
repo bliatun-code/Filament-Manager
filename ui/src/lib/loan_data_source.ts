@@ -2,7 +2,7 @@ import {
   fetchCachedLibrarySyncActiveLoans,
   fetchCachedLibrarySyncLoans,
   fetchLibrarySyncActiveLoans,
-  fetchLibrarySyncLoans,
+  fetchLibrarySyncLoanSnapshot,
   lendLibrarySyncHostSpool,
   lendSpool,
   listActiveSpoolLoans,
@@ -61,7 +61,7 @@ type ActiveLoanRowsDependencies = {
 };
 
 type LoanRowsPageDependencies = {
-  fetchHostLoans?: typeof fetchLibrarySyncLoans;
+  fetchHostLoans?: typeof fetchLibrarySyncLoanSnapshot;
   fetchCachedLoans?: typeof fetchCachedLibrarySyncLoans;
   listLocalLoans?: typeof listSpoolLoans;
 };
@@ -185,8 +185,7 @@ export async function loadLoanRowsPage(
   dependencies: LoanRowsPageDependencies = {},
 ): Promise<LoanDataLoadResult> {
   const { activeOnly = false, clientReadOnly, limit = 2000 } = options;
-  const fetchHostLoans = dependencies.fetchHostLoans ??
-    (activeOnly ? fetchLibrarySyncActiveLoans : fetchLibrarySyncLoans);
+  const fetchHostLoans = dependencies.fetchHostLoans ?? fetchLibrarySyncLoanSnapshot;
   const fetchCachedLoans = dependencies.fetchCachedLoans ??
     (activeOnly ? fetchCachedLibrarySyncActiveLoans : fetchCachedLibrarySyncLoans);
   const listLocalLoans = dependencies.listLocalLoans ?? listSpoolLoans;
@@ -223,18 +222,13 @@ export async function loadLoanRowsPage(
       };
     }
     try {
-      const rows = await fetchHostLoans(hostTarget.baseUrl, hostTarget.libraryId, limit);
-      const cached = cacheTarget
-        ? await fetchCachedLoans(
-            cacheTarget.baseUrl,
-            cacheTarget.libraryId,
-            cacheTarget.targetGeneration,
-          ).catch(() => null)
-        : null;
+      const snapshot = await fetchHostLoans(
+        hostTarget.baseUrl, hostTarget.libraryId, limit, activeOnly, cacheTarget?.targetGeneration,
+      );
       return {
-        rows: normalizeRows(rows),
+        rows: normalizeRows(snapshot.rows),
         source: "LIVE",
-        updatedAt: cached?.captured_at ?? null,
+        updatedAt: snapshot.captured_at,
         usedFallback: false,
       };
     } catch (loadError) {

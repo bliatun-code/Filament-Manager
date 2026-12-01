@@ -2,9 +2,9 @@ use rusqlite::Connection;
 use std::collections::BTreeMap;
 
 use super::database_library_sync_models::{
-    LibrarySyncCachedFilamentConsumptionListRow, LibrarySyncCachedLoanListRow,
-    LibrarySyncCachedLocationListRow, LibrarySyncCachedPrinterOverviewRow,
-    LibrarySyncCachedSnapshotRow, LibrarySyncCachedSpoolListRow, LibrarySyncCachedWishlistListRow,
+    LibrarySyncCachedFilamentConsumptionListRow, LibrarySyncCachedLocationListRow,
+    LibrarySyncCachedPrinterOverviewRow, LibrarySyncCachedSnapshotRow,
+    LibrarySyncCachedSpoolListRow, LibrarySyncCachedWishlistListRow,
 };
 use super::database_loan_models::SpoolLoanDetailsRow;
 use super::database_location_models::InventoryLocationRow;
@@ -177,14 +177,14 @@ pub(crate) fn save_library_sync_cached_printers(
 pub(crate) fn save_library_sync_cached_loans(
     conn: &Connection,
     rows: &[SpoolLoanDetailsRow],
-) -> InventoryResult<()> {
+) -> InventoryResult<String> {
     save_library_sync_loan_list(conn, "library_sync_cached_loans_json", rows)
 }
 
 pub(crate) fn save_library_sync_cached_active_loans(
     conn: &Connection,
     rows: &[SpoolLoanDetailsRow],
-) -> InventoryResult<()> {
+) -> InventoryResult<String> {
     save_library_sync_loan_list(conn, CACHED_ACTIVE_LOANS_KEY, rows)
 }
 
@@ -192,14 +192,21 @@ fn save_library_sync_loan_list(
     conn: &Connection,
     key: &str,
     rows: &[SpoolLoanDetailsRow],
-) -> InventoryResult<()> {
-    let payload = LibrarySyncCachedLoanListRow {
-        captured_at: sqlite_now(conn)?,
-        rows: rows.to_vec(),
+) -> InventoryResult<String> {
+    #[derive(serde::Serialize)]
+    struct LoanList<'a> {
+        captured_at: &'a str,
+        rows: &'a [SpoolLoanDetailsRow],
+    }
+    let captured_at = sqlite_now(conn)?;
+    let payload = LoanList {
+        captured_at: &captured_at,
+        rows,
     };
     let serialized =
         serde_json::to_string(&payload).map_err(|error| InventoryError::Db(error.to_string()))?;
-    set_setting(conn, key, &serialized)
+    set_setting(conn, key, &serialized)?;
+    Ok(captured_at)
 }
 
 pub(crate) fn save_library_sync_cached_consumption(

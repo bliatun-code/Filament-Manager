@@ -845,21 +845,25 @@ async fn client_active_loan_snapshot_survives_long_history_and_host_outage() {
             fetch_library_sync_loans_blocking(
                 &state,
                 LibrarySyncSpoolListInput {
-                    base_url,
-                    expected_library_id: Some(HOST_LIBRARY_ID.to_string()),
                     limit: Some(2000),
                     offset: None,
+                    base_url,
+                    expected_library_id: Some(HOST_LIBRARY_ID.to_string()),
                 },
+                Some(target_generation),
             )
         })
         .await
     };
-    assert_eq!(history.len(), 2000);
-    assert!(history.iter().all(|row| row.loan.loan_status == "RETURNED"));
+    assert_eq!(history.rows.len(), 2000);
+    assert!(history
+        .rows
+        .iter()
+        .all(|row| row.loan.loan_status == "RETURNED"));
     let legacy_cache = fetch_cached_library_sync_active_loans_blocking(&client, &cache_target)
         .expect("read cache before the first dedicated refresh")
         .expect("an older installation keeps its legacy cache");
-    assert_eq!(legacy_cache.rows.len(), history.len());
+    assert_eq!(legacy_cache.rows.len(), history.rows.len());
 
     let active = {
         let state = client.clone();
@@ -870,6 +874,7 @@ async fn client_active_loan_snapshot_survives_long_history_and_host_outage() {
                     base_url,
                     expected_library_id: Some(HOST_LIBRARY_ID.to_string()),
                 },
+                Some(target_generation),
             )
         })
         .await
@@ -879,22 +884,24 @@ async fn client_active_loan_snapshot_survives_long_history_and_host_outage() {
             .map(|row| row.loan.id.clone())
             .collect::<Vec<_>>()
     };
-    assert_eq!(loan_ids(&active), ["old-outbound", "old-inbound"]);
-    assert_eq!(active[1].loan.loan_direction, "INBOUND");
-    assert_eq!(active[1].spool_tare_weight_g, Some(240));
+    assert_eq!(loan_ids(&active.rows), ["old-outbound", "old-inbound"]);
+    assert_eq!(active.rows[1].loan.loan_direction, "INBOUND");
+    assert_eq!(active.rows[1].spool_tare_weight_g, Some(240));
 
     host.stop().await;
     let cached_active = fetch_cached_library_sync_active_loans_blocking(&client, &cache_target)
         .expect("read active cache with Host down")
         .expect("dedicated active cache exists");
-    assert_eq!(loan_ids(&cached_active.rows), loan_ids(&active));
+    assert_eq!(loan_ids(&cached_active.rows), loan_ids(&active.rows));
     let cached_history = fetch_cached_library_sync_loans_blocking(&client, &cache_target)
         .expect("read history cache with Host down")
         .expect("separate history cache exists");
-    assert_eq!(loan_ids(&cached_history.rows), loan_ids(&history));
+    assert_eq!(history.captured_at, cached_history.captured_at);
+    assert_eq!(active.captured_at, cached_active.captured_at);
+    assert_eq!(loan_ids(&cached_history.rows), loan_ids(&history.rows));
 
     let db = FilamentDatabase::open(&client_db_path).expect("open Client settings database");
-    db.save_library_sync_cached_loans(&active)
+    db.save_library_sync_cached_loans(&active.rows)
         .expect("simulate a stale historical snapshot");
     db.save_library_sync_cached_active_loans(&[])
         .expect("save a confirmed empty active snapshot");
