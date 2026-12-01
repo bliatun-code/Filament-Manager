@@ -104,6 +104,9 @@ target-scoped spool, printer, loan and wishlist caches after the corresponding
 production Client command paths. After a loan, the offline inventory must reflect
 the affected roll while retaining the timestamp of its last complete capture.
 A full inventory read that overlaps an acknowledged loan must preserve the change.
+If another full read has already incorporated and cleared the loan changes, the
+older read retries from page zero once. A disconnect or a second such collision
+must leave the committed offline copy intact.
 The Client-local spool and history snapshot
 must remain row-for-row identical.
 

@@ -443,7 +443,6 @@ fn main() {
             library_sync_cache_commands::fetch_cached_library_sync_spools,
             library_sync_location_commands::fetch_library_sync_locations,
             library_sync_location_commands::fetch_cached_library_sync_locations,
-            library_sync_cache_commands::save_library_sync_spool_cache,
             library_sync_read_commands::fetch_library_sync_printer_overview,
             library_sync_read_commands::fetch_library_sync_printer_settings,
             library_sync_read_commands::fetch_library_sync_filament_standards,

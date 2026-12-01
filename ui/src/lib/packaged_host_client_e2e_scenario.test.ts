@@ -90,8 +90,7 @@ function unusedDependencies(): ScenarioDependencies {
     getTrustedLanCompanionStatus: unexpected,
     createTrustedLanPairing: unexpected,
     pairLibrarySyncHost: unexpected,
-    fetchLibrarySyncSpools: unexpected,
-    saveLibrarySyncSpoolCache: unexpected,
+    fetchLibrarySyncSpoolSnapshot: unexpected,
     fetchCachedLibrarySyncSpools: unexpected,
     updateLibrarySyncHostSpoolWeight: unexpected,
     startLibrarySyncHostCatalogRefreshJob: unexpected,
@@ -379,11 +378,14 @@ test("packaged Client proves pairing, offline cache without fallback, restart re
       };
       return currentSettings;
     },
-    async fetchLibrarySyncSpools() {
+    async fetchLibrarySyncSpoolSnapshot(_url, _library, generation) {
+      assert.equal(generation, targetGeneration);
       if (!online) {
         throw new Error("Host unavailable with private route details");
       }
-      return [spoolRow(hostWeight, "Host"), ...(batchCreated ? batchRows : [])];
+      const rows = [spoolRow(hostWeight, "Host"), ...(batchCreated ? batchRows : [])];
+      cachedRows = structuredClone(rows);
+      return { captured_at: "2026-08-31T12:00:00Z", rows };
     },
     async createCatalogSpoolBatch(request, target) {
       assert.equal(online, true);
@@ -403,10 +405,6 @@ test("packaged Client proves pairing, offline cache without fallback, restart re
       }
       assert.equal(spoolId, baseConfiguration.spool_id);
       hostWeight = grams;
-    },
-    async saveLibrarySyncSpoolCache(rows, _baseUrl, _libraryId, generation) {
-      assert.equal(generation, targetGeneration);
-      cachedRows = structuredClone(rows);
     },
     async fetchCachedLibrarySyncSpools(_baseUrl, _libraryId, generation) {
       assert.equal(generation, targetGeneration);

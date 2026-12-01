@@ -121,6 +121,77 @@ fn loan_acknowledged_during_full_stock_read_survives_in_live_and_offline_invento
 }
 
 #[test]
+fn overlapping_stock_reads_retry_after_another_snapshot_consumes_the_loan_changes() {
+    for (second_collision, offline) in [(false, false), (true, false), (false, true)] {
+        let mut lent = row("lent");
+        lent.spool.status = "BORROWED".into();
+        let stale = json!([row("lent"), row("handed-back")]).to_string();
+        let retry = if offline {
+            FakeHostResponse {
+                expected_request_prefix: FIRST,
+                status: "503 Service Unavailable",
+                body: String::new(),
+            }
+        } else {
+            response(FIRST, json!([lent, row("fresh")]).to_string())
+        };
+        let (tx, rx) = std::sync::mpsc::channel::<std::path::PathBuf>();
+        let mut requests = 0;
+        let (url, server) = spawn_fake_host_with(
+            vec![health(), response(FIRST, stale), retry],
+            move |request| {
+                if !request.starts_with(FIRST) {
+                    return;
+                }
+                requests += 1;
+                if requests == 1 || second_collision {
+                    let db = FilamentDatabase::open(rx.recv().unwrap()).unwrap();
+                    let engine = crate::backend::inventory_engine::InventoryEngine::new(db);
+                    engine
+                        .save_cached_loan_spool_change("lent", Some(&lent), None)
+                        .unwrap();
+                    engine
+                        .save_cached_loan_spool_change("handed-back", None, None)
+                        .unwrap();
+                    // Another full read has already applied the changes and persisted its rows.
+                    engine
+                        .save_library_sync_cached_spools(&[lent.clone(), row("winner")])
+                        .unwrap();
+                }
+            },
+        );
+        let (state, path) = fake_host_state(&url);
+        let db = FilamentDatabase::open(&path).unwrap();
+        tx.send(path.clone()).unwrap();
+        if second_collision {
+            tx.send(path.clone()).unwrap();
+        }
+        let result = fetch_library_sync_spool_snapshot_blocking(&state, target(&db));
+        server.join().unwrap();
+        let cached = fetch_cached_library_sync_spools_blocking(&state, &target(&db))
+            .unwrap()
+            .unwrap();
+        assert_eq!(cached.rows.len(), 2);
+        assert_eq!(cached.rows[0].spool.id, "lent");
+        assert_eq!(cached.rows[0].spool.status, "BORROWED");
+        if offline || second_collision {
+            assert!(result.is_err());
+            assert_eq!(cached.rows[1].spool.id, "winner");
+        } else {
+            let live = result.unwrap();
+            assert_eq!(cached.rows[1].spool.id, "fresh");
+            assert_eq!(json!(live.rows), json!(cached.rows));
+            assert_eq!(
+                live.captured_at.as_deref(),
+                Some(cached.captured_at.as_str())
+            );
+        }
+        drop(db);
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
 fn response_from_a_previous_generation_cannot_replace_the_new_offline_copy() {
     let (send, receive) = std::sync::mpsc::channel::<std::path::PathBuf>();
     let (url, server) = spawn_fake_host_with(
