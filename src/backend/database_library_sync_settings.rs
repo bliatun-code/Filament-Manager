@@ -6,7 +6,7 @@ use super::database_library_sync_cache::{
     CACHED_ACTIVE_LOANS_KEY, DASHBOARD_SNAPSHOT_KEY, SNAPSHOT_CAPTURED_AT_KEY,
 };
 use super::database_library_sync_models::{
-    LibrarySyncCacheDomain, LibrarySyncPageStatusRow, LibrarySyncSettingsRow,
+    LibrarySyncCacheDomain, LibrarySyncIdentity, LibrarySyncPageStatusRow, LibrarySyncSettingsRow,
 };
 use super::database_low_stock_policy::{load_low_stock_policy, save_low_stock_policy};
 use super::database_result::InventoryResult;
@@ -29,10 +29,29 @@ const LIBRARY_SYNC_HOST_CACHE_KEYS: &[&str] = &[
     "library_sync_cached_wishlist_json",
 ];
 
+fn library_mode(conn: &Connection) -> InventoryResult<String> {
+    Ok(normalize_library_sync_mode(
+        get_setting(conn, "library_sync_mode")?.as_deref(),
+    ))
+}
+
+fn library_device_name(conn: &Connection) -> InventoryResult<String> {
+    Ok(trimmed_setting(conn, "library_sync_device_name")?
+        .unwrap_or_else(default_library_sync_device_name))
+}
+
+pub(crate) fn library_sync_identity(conn: &Connection) -> InventoryResult<LibrarySyncIdentity> {
+    Ok(LibrarySyncIdentity {
+        library_id: get_library_sync_library_id(conn)?,
+        mode: library_mode(conn)?,
+        device_name: library_device_name(conn)?,
+    })
+}
+
 pub(crate) fn get_library_sync_page_status(
     conn: &Connection,
 ) -> InventoryResult<LibrarySyncPageStatusRow> {
-    let mode = normalize_library_sync_mode(get_setting(conn, "library_sync_mode")?.as_deref());
+    let mode = library_mode(conn)?;
     let library_id = get_library_sync_library_id(conn)?;
     let host_base_url = get_setting(conn, "library_sync_host_base_url")?
         .map(|value| value.trim().trim_end_matches('/').to_string())
@@ -82,8 +101,7 @@ pub(crate) fn read_library_sync_settings(
         domains
     };
     let includes = |domain| domains.is_none_or(|selected| selected.contains(&domain));
-    let device_name = trimmed_setting(conn, "library_sync_device_name")?
-        .unwrap_or_else(default_library_sync_device_name);
+    let device_name = library_device_name(conn)?;
     let client_auth_paired_at = trimmed_setting(conn, "library_sync_client_auth_paired_at")?;
     let client_auth_expires_at = trimmed_setting(conn, "library_sync_client_auth_expires_at")?;
     let last_checked_at = trimmed_setting(conn, "library_sync_last_checked_at")?;

@@ -60,6 +60,22 @@ pub(crate) fn ensure_spool_not_outbound_loan_locked(
     }
 }
 
+fn active_outbound_loans_from_sql() -> String {
+    format!(
+        "FROM spool_loans l
+         JOIN filament_spools s ON s.id = l.spool_id
+         JOIN filament_master_list m ON m.id = s.master_id
+         WHERE {LOAN_DIRECTION_SELECT_SQL_L} = 'OUTBOUND'
+           AND {ACTIVE_LOAN_PREDICATE_SQL_L}
+           AND s.deleted_at IS NULL"
+    )
+}
+
+pub(crate) fn count_active_outbound_loans(conn: &Connection) -> InventoryResult<i64> {
+    let sql = format!("SELECT COUNT(*) {}", active_outbound_loans_from_sql());
+    Ok(conn.query_row(&sql, [], |row| row.get(0))?)
+}
+
 pub(crate) fn list_active_spool_loans(
     conn: &Connection,
 ) -> InventoryResult<Vec<ActiveSpoolLoanRow>> {
@@ -73,13 +89,9 @@ pub(crate) fn list_active_spool_loans(
             l.expected_return_at, l.returned_at, l.returned_grams, l.consumed_grams, l.return_note,
             s.status, s.remaining_g, s.spool_tare_weight_g,
             m.material, m.filament_name, m.color_name, m.vendor, m.hex_color
-         FROM spool_loans l
-         JOIN filament_spools s ON s.id = l.spool_id
-         JOIN filament_master_list m ON m.id = s.master_id
-         WHERE {LOAN_DIRECTION_SELECT_SQL_L} = 'OUTBOUND'
-           AND {ACTIVE_LOAN_PREDICATE_SQL_L}
-           AND s.deleted_at IS NULL
+         {}
          ORDER BY l.lent_at DESC",
+        active_outbound_loans_from_sql(),
     ))?;
 
     let rows = stmt.query_map([], map_active_spool_loan_row)?;

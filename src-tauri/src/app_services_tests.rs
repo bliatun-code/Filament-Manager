@@ -86,7 +86,10 @@ fn library_snapshot_reads_its_forecast_without_opening_spool_cache() {
     service.require_bound_authority().unwrap();
     let snapshot = service.library_snapshot(false).unwrap();
     assert_eq!(snapshot.inventory.owned_on_hand_grams, Some(0));
-    assert!(snapshot.sync_settings.cached_spools.is_none());
+    assert_eq!(
+        snapshot.identity.library_id,
+        db.get_library_sync_library_id().unwrap()
+    );
     drop(db);
     std::fs::remove_file(path).unwrap();
 }

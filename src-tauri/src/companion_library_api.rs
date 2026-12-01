@@ -3,8 +3,8 @@ use crate::backend::database_location_spools::{LocationSpoolPage, LocationSpoolQ
 use crate::backend::database_printer_picker::{PrinterPickerPage, PrinterPickerQuery};
 use crate::backend::database_stock_cards::StockCardQuery;
 use crate::backend::filament_database::{
-    FilamentDatabase, FilamentMasterCatalogRow, FilamentStandardsSnapshot, LibrarySyncSettingsRow,
-    PrinterOverviewRow, SpoolLoanDetailsRow, SpoolLoanRow, SpoolWithMasterRow, WishlistItemRow,
+    FilamentDatabase, FilamentMasterCatalogRow, FilamentStandardsSnapshot, PrinterOverviewRow,
+    SpoolLoanDetailsRow, SpoolLoanRow, SpoolWithMasterRow, WishlistItemRow,
 };
 use crate::backend::statistics::{
     FilamentConsumptionRow, StatisticsEngine, StatisticsPeriod, StatisticsTrace,
@@ -42,7 +42,7 @@ pub(super) async fn handle_health(
     state
         .run_blocking("health check", move |state| {
             require_allowed_host(&headers, &state.runtime)?;
-            let sync_settings = read_library_sync_settings(&state)?;
+            let identity = FilamentDatabase::open(&state.db_path)?.library_sync_identity()?;
             Ok(Json(CompanionHealthResponse {
                 ok: true,
                 app_version: env!("CARGO_PKG_VERSION"),
@@ -82,9 +82,9 @@ pub(super) async fn handle_health(
                 ],
                 auth_mode: state.runtime.auth_mode().to_string(),
                 access_mode: "trusted-lan",
-                library_id: sync_settings.library_id,
-                device_name: sync_settings.device_name,
-                sync_mode: sync_settings.mode,
+                library_id: identity.library_id,
+                device_name: identity.device_name,
+                sync_mode: identity.mode,
             }))
         })
         .await
@@ -144,9 +144,9 @@ pub(super) async fn handle_library_snapshot(
                 ok: true,
                 app_version: env!("CARGO_PKG_VERSION"),
                 captured_at: snapshot.captured_at,
-                library_id: snapshot.sync_settings.library_id,
-                device_name: snapshot.sync_settings.device_name,
-                sync_mode: snapshot.sync_settings.mode,
+                library_id: snapshot.identity.library_id,
+                device_name: snapshot.identity.device_name,
+                sync_mode: snapshot.identity.mode,
                 inventory: snapshot.inventory,
                 active_loans: snapshot.active_loans,
                 printers: snapshot.printers,
@@ -546,12 +546,4 @@ pub(super) async fn handle_library_wishlist_items(
         })
         .await?;
     Ok(Json(rows))
-}
-
-fn read_library_sync_settings(
-    state: &CompanionApiState,
-) -> Result<LibrarySyncSettingsRow, CompanionApiError> {
-    let db = FilamentDatabase::open(&state.db_path).map_err(CompanionApiError::from)?;
-    db.get_library_sync_settings_for_domains(&[])
-        .map_err(CompanionApiError::from)
 }
