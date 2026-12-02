@@ -59,8 +59,7 @@ fn stale_workspace_generation_sends_no_host_read_or_purchase_request() {
         super::super::fetch_library_sync_catalog_masters_blocking(&state, catalog, generation)
             .expect_err("stale catalog"),
         super::super::fetch_library_sync_active_loans_blocking(&state, input(), generation)
-            .err()
-            .expect("stale active loans"),
+            .expect_err("stale active loans"),
         crate::inventory_create_commands::ensure_dashboard_purchase_blocking(
             &state,
             suggestion(),

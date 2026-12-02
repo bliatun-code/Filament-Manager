@@ -1,6 +1,4 @@
-use crate::backend::filament_database::{
-    PrinterOverviewRow, SpoolLoanDetailsRow, SpoolWithMasterRow, WishlistItemRow,
-};
+use crate::backend::filament_database::{PrinterOverviewRow, SpoolWithMasterRow, WishlistItemRow};
 use crate::library_sync_host_client::get_library_sync_host_json_authenticated_for_target;
 use crate::library_sync_models::{LibrarySyncCachedLoanList, LibrarySyncSpoolSnapshot};
 use crate::library_sync_target_guard::{with_current_library_sync_target, LibrarySyncTargetGuard};
@@ -120,32 +118,41 @@ pub(crate) fn fetch_and_cache_library_sync_printers(
     })
 }
 
+pub(crate) const LOAN_HISTORY_LIMIT: i64 = 2000;
+pub(crate) const ACTIVE_LOAN_LIMIT: i64 = 2500;
+
 pub(crate) fn fetch_and_cache_library_sync_loans(
     state: &AppState,
     target: &LibrarySyncTargetGuard,
     active_only: bool,
     limit: i64,
 ) -> Result<LibrarySyncCachedLoanList, String> {
+    let limit = limit.clamp(1, ACTIVE_LOAN_LIMIT);
+    let cache_limit = if active_only {
+        ACTIVE_LOAN_LIMIT
+    } else {
+        LOAN_HISTORY_LIMIT
+    };
+    let request = if limit == cache_limit {
+        Some(with_current_library_sync_target(state, target, |engine| {
+            engine.begin_loan_request()
+        })?)
+    } else {
+        None
+    };
     let path = format!(
-        "/api/v1/library/loans?include_returned={}&direction=ALL&limit={}",
-        !active_only,
-        limit.clamp(1, 2500)
+        "/api/v1/library/loans?include_returned={}&direction=ALL&limit={limit}",
+        !active_only
     );
-    let rows: Vec<SpoolLoanDetailsRow> =
-        get_library_sync_host_json_authenticated_for_target(state, &path, target)?;
-    let captured_at = with_current_library_sync_target(state, target, |engine| {
-        if active_only {
-            engine.save_library_sync_cached_active_loans(&rows)
-        } else {
-            engine.save_library_sync_cached_loans(&rows)
-        }
-    })?;
-    Ok(LibrarySyncCachedLoanList { captured_at, rows })
+    let rows = get_library_sync_host_json_authenticated_for_target(state, &path, target)?;
+    with_current_library_sync_target(state, target, |engine| {
+        engine.finish_loan_request(rows, active_only, request)
+    })
 }
 
 pub(crate) fn refresh_library_sync_loan_cache(state: &AppState, target: &LibrarySyncTargetGuard) {
-    let _ = fetch_and_cache_library_sync_loans(state, target, true, 2500);
-    let _ = fetch_and_cache_library_sync_loans(state, target, false, 2000);
+    let _ = fetch_and_cache_library_sync_loans(state, target, true, ACTIVE_LOAN_LIMIT);
+    let _ = fetch_and_cache_library_sync_loans(state, target, false, LOAN_HISTORY_LIMIT);
 }
 
 pub(crate) fn refresh_library_sync_wishlist_cache(

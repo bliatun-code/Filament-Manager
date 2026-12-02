@@ -13,7 +13,7 @@ fn late_loan_snapshots_cannot_repopulate_caches_after_a_b_a() {
         let request = if active_only {
             "GET /api/v1/library/loans?include_returned=false&direction=ALL&limit=2500 "
         } else {
-            "GET /api/v1/library/loans?include_returned=true&direction=ALL&limit=2500 "
+            "GET /api/v1/library/loans?include_returned=true&direction=ALL&limit=2000 "
         };
         let (tx, rx) = std::sync::mpsc::channel::<std::path::PathBuf>();
         let (url, server) = spawn_fake_host_with(
@@ -52,7 +52,7 @@ fn late_loan_snapshots_cannot_repopulate_caches_after_a_b_a() {
                 ),
                 Some(generation),
                 active_only,
-                2500,
+                if active_only { 2500 } else { 2000 },
             )
         };
         tx.send(path.clone()).unwrap();
@@ -66,6 +66,157 @@ fn late_loan_snapshots_cannot_repopulate_caches_after_a_b_a() {
         drop(db);
         std::fs::remove_file(path).unwrap();
     }
+}
+
+fn loan_row(status: &str) -> crate::backend::filament_database::SpoolLoanDetailsRow {
+    serde_json::from_value(json!({"loan":{
+        "id":"loan","spool_id":"roll","borrower_name":"Ada","counterparty_name":"Ada",
+        "loan_direction":"OUTBOUND","loan_status":status,"grams_out":500,"lent_at":"2026-04-01"
+    }}))
+    .unwrap()
+}
+
+#[test]
+fn delayed_loan_lists_return_the_committed_snapshot_after_a_return_refresh() {
+    use crate::library_sync_read_commands::fetch_loan_snapshot_blocking;
+    for (active, limit, route) in [
+        (
+            true,
+            2500,
+            "GET /api/v1/library/loans?include_returned=false&direction=ALL&limit=2500 ",
+        ),
+        (
+            false,
+            2000,
+            "GET /api/v1/library/loans?include_returned=true&direction=ALL&limit=2000 ",
+        ),
+    ] {
+        let (tx, rx) = std::sync::mpsc::channel::<std::path::PathBuf>();
+        let (url, server) = spawn_fake_host_with(
+            vec![
+                FakeHostResponse {
+                    expected_request_prefix: "GET /api/v1/health ",
+                    status: "200 OK",
+                    body: fake_health(),
+                },
+                FakeHostResponse {
+                    expected_request_prefix: route,
+                    status: "200 OK",
+                    body: json!([loan_row("ACTIVE")]).to_string(),
+                },
+            ],
+            move |line| {
+                if line.starts_with(route) {
+                    let db = FilamentDatabase::open(rx.recv().unwrap()).unwrap();
+                    if active {
+                        db.save_library_sync_cached_active_loans(&[]).unwrap();
+                    } else {
+                        db.save_library_sync_cached_loans(&[loan_row("RETURNED")])
+                            .unwrap();
+                    }
+                }
+            },
+        );
+        let (state, path) = fake_host_state(&url);
+        let db = FilamentDatabase::open(&path).unwrap();
+        let generation = db.get_library_sync_page_status().unwrap().target_generation;
+        tx.send(path.clone()).unwrap();
+        let live = fetch_loan_snapshot_blocking(
+            &state,
+            crate::library_sync_command_support::library_sync_host_input(
+                &url,
+                Some("library-test"),
+            ),
+            Some(generation),
+            active,
+            limit,
+        )
+        .unwrap();
+        server.join().unwrap();
+        let saved = db.get_library_sync_settings().unwrap();
+        let offline = if active {
+            saved.cached_active_loans
+        } else {
+            saved.cached_loans
+        }
+        .unwrap();
+        assert_eq!(json!(live), json!(offline));
+        if active {
+            assert!(live.rows.is_empty());
+        } else {
+            assert_eq!(live.rows.len(), 1);
+            assert_eq!(live.rows[0].loan.loan_status, "RETURNED");
+        }
+        drop(db);
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
+fn custom_history_read_preserves_the_offline_window() {
+    let (url, server) = spawn_fake_host(vec![
+        FakeHostResponse {
+            expected_request_prefix: "GET /api/v1/health ",
+            status: "200 OK",
+            body: fake_health(),
+        },
+        FakeHostResponse {
+            expected_request_prefix:
+                "GET /api/v1/library/loans?include_returned=true&direction=ALL&limit=1 ",
+            status: "200 OK",
+            body: json!([loan_row("RETURNED")]).to_string(),
+        },
+    ]);
+    let (state, path) = fake_host_state(&url);
+    let db = FilamentDatabase::open(&path).unwrap();
+    let mut older = loan_row("RETURNED");
+    older.loan.id = "older".into();
+    db.save_library_sync_cached_loans(&[loan_row("RETURNED"), older])
+        .unwrap();
+    let initial = db.get_library_sync_settings().unwrap();
+    let read = super::super::fetch_loan_snapshot_blocking(
+        &state,
+        crate::library_sync_command_support::library_sync_host_input(&url, Some("library-test")),
+        Some(initial.target_generation),
+        false,
+        1,
+    )
+    .unwrap();
+    server.join().unwrap();
+    assert_eq!(read.rows.len(), 1);
+    assert_eq!(
+        json!(db.get_library_sync_settings().unwrap().cached_loans),
+        json!(initial.cached_loans)
+    );
+    drop(db);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn active_and_history_windows_publish_independently_and_failed_saves_do_not_advance() {
+    let db = FilamentDatabase::open(":memory:").unwrap();
+    db.apply_schema().unwrap();
+    let active = db.begin_loan_request().unwrap();
+    let history = db.begin_loan_request().unwrap();
+    db.finish_loan_request(vec![loan_row("RETURNED")], false, Some(history))
+        .unwrap();
+    let pending = db.begin_loan_request().unwrap();
+    db.connection().execute_batch("CREATE TEMP TRIGGER fail_active BEFORE INSERT ON settings
+        WHEN NEW.key = 'library_sync_cached_active_loans_json' BEGIN SELECT RAISE(ABORT,'interrupted'); END;").unwrap();
+    assert!(db.finish_loan_request(vec![], true, Some(pending)).is_err());
+    db.connection()
+        .execute_batch("DROP TRIGGER fail_active")
+        .unwrap();
+    let live = db
+        .finish_loan_request(vec![loan_row("ACTIVE")], true, Some(active))
+        .unwrap();
+    assert_eq!(live.rows.len(), 1);
+    let saved = db.get_library_sync_settings().unwrap();
+    assert_eq!(json!(saved.cached_active_loans), json!(live));
+    assert_eq!(
+        saved.cached_loans.unwrap().rows[0].loan.loan_status,
+        "RETURNED"
+    );
 }
 
 #[test]

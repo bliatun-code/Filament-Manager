@@ -525,6 +525,19 @@ impl InventoryEngine {
         self.db.finish_printer_request(rows, request)
     }
 
+    pub fn begin_loan_request(&self) -> InventoryResult<i64> {
+        self.db.begin_loan_request()
+    }
+
+    pub fn finish_loan_request(
+        &self,
+        rows: Vec<SpoolLoanDetailsRow>,
+        active_only: bool,
+        request: Option<i64>,
+    ) -> InventoryResult<super::database_library_sync_models::LibrarySyncCachedLoanListRow> {
+        self.db.finish_loan_request(rows, active_only, request)
+    }
+
     pub fn save_library_sync_cached_loans(
         &self,
         rows: &[SpoolLoanDetailsRow],

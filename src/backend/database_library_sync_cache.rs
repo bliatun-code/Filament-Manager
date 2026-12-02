@@ -2,9 +2,9 @@ use rusqlite::Connection;
 use std::collections::BTreeMap;
 
 use super::database_library_sync_models::{
-    LibrarySyncCachedFilamentConsumptionListRow, LibrarySyncCachedLocationListRow,
-    LibrarySyncCachedPrinterOverviewRow, LibrarySyncCachedSnapshotRow,
-    LibrarySyncCachedWishlistListRow,
+    LibrarySyncCachedFilamentConsumptionListRow, LibrarySyncCachedLoanListRow,
+    LibrarySyncCachedLocationListRow, LibrarySyncCachedPrinterOverviewRow,
+    LibrarySyncCachedSnapshotRow, LibrarySyncCachedWishlistListRow,
 };
 use super::database_loan_models::SpoolLoanDetailsRow;
 use super::database_location_models::InventoryLocationRow;
@@ -20,6 +20,10 @@ use super::statistics::FilamentConsumptionRow;
 pub(crate) const DASHBOARD_SNAPSHOT_KEY: &str = "library_sync_cached_dashboard_snapshot_json";
 pub(crate) const SNAPSHOT_CAPTURED_AT_KEY: &str = "library_sync_snapshot_captured_at";
 pub(crate) const CACHED_ACTIVE_LOANS_KEY: &str = "library_sync_cached_active_loans_json";
+
+pub(crate) const LOAN_REQUEST: &str = "library_sync_loan_request";
+pub(crate) const SAVED_ACTIVE_LOANS_REQUEST: &str = "library_sync_saved_active_loans_request";
+pub(crate) const SAVED_LOAN_HISTORY_REQUEST: &str = "library_sync_saved_loan_history_request";
 
 pub(crate) const SUMMARY_REQUEST: &str = "library_sync_summary_request";
 pub(crate) const SAVED_SUMMARY_REQUEST: &str = "library_sync_saved_summary_request";
@@ -265,39 +269,37 @@ pub(crate) fn save_library_sync_cached_printers(
     Ok(payload.rows)
 }
 
-pub(crate) fn save_library_sync_cached_loans(
+pub(crate) fn finish_loan_request(
     conn: &Connection,
-    rows: &[SpoolLoanDetailsRow],
-) -> InventoryResult<String> {
-    save_library_sync_loan_list(conn, "library_sync_cached_loans_json", rows)
-}
-
-pub(crate) fn save_library_sync_cached_active_loans(
-    conn: &Connection,
-    rows: &[SpoolLoanDetailsRow],
-) -> InventoryResult<String> {
-    save_library_sync_loan_list(conn, CACHED_ACTIVE_LOANS_KEY, rows)
-}
-
-fn save_library_sync_loan_list(
-    conn: &Connection,
-    key: &str,
-    rows: &[SpoolLoanDetailsRow],
-) -> InventoryResult<String> {
-    #[derive(serde::Serialize)]
-    struct LoanList<'a> {
-        captured_at: &'a str,
-        rows: &'a [SpoolLoanDetailsRow],
-    }
-    let captured_at = sqlite_now(conn)?;
-    let payload = LoanList {
-        captured_at: &captured_at,
+    rows: Vec<SpoolLoanDetailsRow>,
+    active_only: bool,
+    request: Option<i64>,
+) -> InventoryResult<LibrarySyncCachedLoanListRow> {
+    let snapshot = LibrarySyncCachedLoanListRow {
+        captured_at: sqlite_now(conn)?,
         rows,
     };
-    let serialized =
-        serde_json::to_string(&payload).map_err(|error| InventoryError::Db(error.to_string()))?;
-    set_setting(conn, key, &serialized)?;
-    Ok(captured_at)
+    // A custom history window belongs to its caller, not the shared offline list.
+    let Some(request) = request else {
+        return Ok(snapshot);
+    };
+    let (key, saved_request) = if active_only {
+        (CACHED_ACTIVE_LOANS_KEY, SAVED_ACTIVE_LOANS_REQUEST)
+    } else {
+        ("library_sync_cached_loans_json", SAVED_LOAN_HISTORY_REQUEST)
+    };
+    let tx = conn.unchecked_transaction()?;
+    let published = if advance_saved_request(&tx, saved_request, request)? {
+        let serialized =
+            serde_json::to_string(&snapshot).map_err(|e| InventoryError::Db(e.to_string()))?;
+        set_setting(&tx, key, &serialized)?;
+        snapshot
+    } else {
+        let saved = get_setting(&tx, key)?.ok_or(InventoryError::NotFound)?;
+        serde_json::from_str(&saved).map_err(|e| InventoryError::Db(e.to_string()))?
+    };
+    tx.commit()?;
+    Ok(published)
 }
 
 pub(crate) fn save_library_sync_cached_consumption(
