@@ -418,6 +418,8 @@ pub(crate) struct LibrarySyncCachedLoanList {
 
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct LibrarySyncCachedWishlistList {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) total: Option<i64>,
     pub(crate) captured_at: String,
     pub(crate) rows: Vec<WishlistItemRow>,
 }

@@ -318,6 +318,7 @@ pub(crate) fn save_library_sync_cached_wishlist(
     rows: &[WishlistItemRow],
 ) -> InventoryResult<()> {
     let payload = LibrarySyncCachedWishlistListRow {
+        total: None,
         captured_at: sqlite_now(conn)?,
         rows: rows.to_vec(),
     };

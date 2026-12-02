@@ -37,7 +37,7 @@ export async function loadPurchaseQueuePage(
     if (!target.base_url) throw error;
     const cached = await fetchCachedLibrarySyncWishlist(target.base_url, target.expected_library_id, target.target_generation).catch(() => null);
     const page = pageOfSavedRows(cached?.rows ?? [], query, options.reviewedItemId);
-    return { rows: page.rows, page, source: cached ? "CACHED" as const : "OFFLINE" as const };
+    return { rows: page.rows, page, total: cached?.total, source: cached ? "CACHED" as const : "OFFLINE" as const };
   }
   const legacy = await loadWishlistItemsSnapshot(options);
   const page = pageOfSavedRows(legacy.rows, query, options.reviewedItemId);

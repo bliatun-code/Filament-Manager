@@ -193,6 +193,7 @@ export type LibrarySyncCachedFilamentConsumptionList = {
 };
 
 export type LibrarySyncCachedWishlistList = {
+  total?: number;
   captured_at: string;
   rows: WishlistItemRow[];
 };

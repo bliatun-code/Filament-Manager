@@ -121,6 +121,11 @@ Tests complete requests out of order with equal Host
 timestamps and exercise the fallback for older Hosts. API tests cover legacy loan directions, returned
 loans, deleted spools and unreadable fields outside the response.
 
+Stock and Purchases keep the Host's total alongside the visited purchase rows.
+Offline pagination and search cover saved rows, while the tab badge uses the
+captured total. Older snapshots fall back to their saved row count until a
+successful Host refresh supplies the total.
+
 Paired printer overview reads share one publication order across page loads,
 post-write refreshes and printer onboarding confirmation. Native tests delay a
 reply while a later request starts, publishes, or the pairing switches A–B–A,

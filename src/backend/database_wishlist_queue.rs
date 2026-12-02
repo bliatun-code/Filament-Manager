@@ -75,7 +75,7 @@ impl FilamentDatabase {
     pub fn cached_stock_purchase_revision(&self) -> InventoryResult<Option<i64>> {
         Ok(self.connection().query_row(
             "SELECT CASE WHEN json_valid(value) THEN CASE WHEN json_extract(value,'$.stock_page')=1
-                   AND json_type(value,'$.rows')='array' THEN json_extract(value,'$.revision') END END
+                   AND json_type(value,'$.rows')='array' AND json_type(value,'$.total')='integer' THEN json_extract(value,'$.revision') END END
              FROM settings WHERE key='library_sync_cached_wishlist_json'", [], |row| row.get(0),
         ).optional()?.flatten())
     }
@@ -132,6 +132,7 @@ struct CachedQueue {
     #[serde(default)]
     stock_page: bool,
     revision: Option<i64>,
+    total: Option<i64>,
     captured_at: String,
     rows: Vec<WishlistItemRow>,
 }
@@ -179,6 +180,7 @@ impl FilamentDatabase {
             let cached = CachedQueue {
                 stock_page,
                 revision: Some(revision),
+                total: Some(total),
                 captured_at: db.sqlite_now()?,
                 rows,
             };
@@ -203,6 +205,12 @@ mod tests {
             })
             .unwrap()
         };
+        db.set_setting(
+            "library_sync_cached_wishlist_json",
+            r#"{"captured_at":"old","revision":0,"stock_page":true,"rows":[]}"#,
+        )
+        .unwrap();
+        assert_eq!(db.cached_stock_purchase_revision().unwrap(), None);
         let empty = read();
         assert_eq!(empty.total, 0);
         let rows = empty.rows.unwrap();
@@ -210,6 +218,14 @@ mod tests {
         db.cache_purchase_rows(&rows, 0, empty.revision, true)
             .unwrap();
         assert!(read().rows.is_none());
+        assert_eq!(
+            db.get_library_sync_settings()
+                .unwrap()
+                .cached_wishlist
+                .unwrap()
+                .total,
+            Some(0)
+        );
 
         db.connection()
             .execute_batch(
@@ -220,7 +236,14 @@ mod tests {
             .unwrap();
         let changed = read();
         assert_eq!(changed.total, 51);
-        assert_eq!(changed.rows.unwrap().len(), 50);
+        let rows = changed.rows.unwrap();
+        assert_eq!(rows.len(), 50);
+        db.cache_purchase_rows(&rows, changed.total, changed.revision, true)
+            .unwrap();
+        assert_eq!(
+            db.cached_loan_workspace_counts().unwrap().purchases,
+            Some(51)
+        );
     }
 
     #[test]
@@ -249,6 +272,12 @@ mod tests {
         );
         assert_eq!(order.rows[0].id, "old");
         db.cache_purchase_queue_page(&order).unwrap();
+        let partial = db
+            .get_library_sync_settings()
+            .unwrap()
+            .cached_wishlist
+            .unwrap();
+        assert_eq!((partial.total, partial.rows.len()), (Some(502), 1));
         query.status = "ALL".into();
         query.search.clear();
         query.reviewed_item_id = Some("old".into());
@@ -291,12 +320,12 @@ mod tests {
         assert_eq!((empty.offset, empty.matched), (0, 0));
         db.cache_purchase_queue_page(&empty).unwrap();
         db.cache_purchase_queue_page(&first).unwrap();
-        assert!(db
+        let saved = db
             .get_library_sync_settings()
             .unwrap()
             .cached_wishlist
-            .unwrap()
-            .rows
-            .is_empty());
+            .unwrap();
+        assert!(saved.rows.is_empty());
+        assert_eq!(saved.total, Some(0));
     }
 }

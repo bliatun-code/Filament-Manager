@@ -350,7 +350,11 @@ async function checkStockCards({page, state, fixture, calls, fallback, openWorks
         return {rows:cachedMembers,captured_at:"2026-01-01"};
       case "get_stock_purchase_count":
         assert.deepEqual(payload.target,target);
+        if (mode === "offline") throw Error("[loan-regression] Host disconnected");
         return purchaseCount;
+      case "fetch_cached_library_sync_wishlist":
+        assert.deepEqual(payload.input, target);
+        return { captured_at: "2026-01-01", total: 502, rows: fixture.wishlistRows.slice(0, 1) };
       case "get_stock_card_page": {
         assert.deepEqual(payload.target,target);
         if (mode === "legacy" || (mode === "cards-only" && payload.query.search) || (mode === "search-only" && payload.query.filters)) return null;
@@ -509,6 +513,7 @@ async function checkStockCards({page, state, fixture, calls, fallback, openWorks
     await panel.getByRole("heading",{name:/Hidden search match/}).waitFor();
     assert.equal(calls.filter(c => c.command === "fetch_library_sync_spool_snapshot").length, spoolReads);
     if (mode === "offline") {
+      await expectBadges(page, {purchases: 502});
       const cachedMenu = panel.locator(".inventory-product-menu");
       const summary = cachedMenu.locator("summary");
       const rollButtons = cachedMenu.getByRole("button", {name: /Open roll/});

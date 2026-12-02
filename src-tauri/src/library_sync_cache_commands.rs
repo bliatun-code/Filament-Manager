@@ -347,6 +347,7 @@ pub(crate) fn fetch_cached_library_sync_wishlist_blocking(
         Ok(settings
             .cached_wishlist
             .map(|cached| LibrarySyncCachedWishlistList {
+                total: cached.total,
                 captured_at: cached.captured_at,
                 rows: cached.rows,
             }))
