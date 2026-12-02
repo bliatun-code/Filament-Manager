@@ -71,8 +71,11 @@ impl FilamentDatabase {
             locations: self.reduce_cached_rows("library_sync_cached_locations_json",
                 "SELECT count(*) FROM json_each((SELECT rows FROM valid_cache)) WHERE upper(trim(value ->> '$.location_type')) IN ('GENERIC','SHELF')
                  AND coalesce(value ->> '$.archived_at','') = ''", |r| r.get(0))?,
-            purchases: self.reduce_cached_rows("library_sync_cached_wishlist_json",
-                "SELECT json_array_length((SELECT rows FROM valid_cache))", |r| r.get(0))?,
+            purchases: self.connection().query_row(
+                "SELECT CASE WHEN json_valid(value) THEN CASE WHEN json_type(value,'$.rows')='array'
+                    THEN coalesce(json_extract(value,'$.total'),json_array_length(value,'$.rows')) END END
+                 FROM settings WHERE key='library_sync_cached_wishlist_json'", [], |row| row.get(0),
+            ).optional()?.flatten(),
         };
         if counts != LoanWorkspaceCounts::default() {
             self.save_loan_workspace_counts(&counts)?;

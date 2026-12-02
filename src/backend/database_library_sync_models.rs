@@ -119,6 +119,8 @@ pub struct LibrarySyncCachedFilamentConsumptionListRow {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LibrarySyncCachedWishlistListRow {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
     pub captured_at: String,
     pub rows: Vec<WishlistItemRow>,
 }
