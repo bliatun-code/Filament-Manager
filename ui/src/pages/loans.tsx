@@ -211,15 +211,14 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
     () => activeLoanRowsForDisplay(activeLoanSnapshot, loanHistory),
     [activeLoanSnapshot, loanHistory],
   );
+  const getAllRows = useCallback(
+    () => mergeLoanHistoryAndActiveRows(loanHistory?.rows ?? [], activeRows),
+    [loanHistory, activeRows],
+  );
   const filteredLoans = useMemo(() => {
-    const historyRows = loanHistory?.rows ?? [];
-    const rows = filter === "ACTIVE"
-      ? activeRows
-      : filter === "ALL"
-        ? mergeLoanHistoryAndActiveRows(historyRows, activeRows)
-        : historyRows;
+    const rows = filter === "ACTIVE" ? activeRows : filter === "ALL" ? getAllRows() : loanHistory?.rows ?? [];
     return filterLoans(rows, directionFilter, filter, deferredSearch);
-  }, [activeRows, deferredSearch, directionFilter, filter, loanHistory]);
+  }, [activeRows, getAllRows, deferredSearch, directionFilter, filter, loanHistory]);
   const displayedSnapshot = filter === "ACTIVE" || (
     filter === "ALL" && loanHistory?.source === "LIVE" && activeLoanSnapshot?.source !== "LIVE"
   ) ? activeLoanSnapshot : loanHistory;
@@ -248,7 +247,7 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
           target_generation: clientTargetGeneration,
         }, directionFilter) : null;
         snapshot = csv === null;
-        content = csv ?? buildLoansCsv(loanHistory.rows, directionFilter);
+        content = csv ?? buildLoansCsv(getAllRows(), directionFilter);
         const current = await loadLibrarySyncPageState();
         if (!current.clientReadOnly || current.clientLibraryId !== clientLibraryId ||
             current.clientTargetGeneration !== clientTargetGeneration || current.clientHostBaseUrl !== clientHostBaseUrl) {
@@ -268,7 +267,7 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
         "text/csv;charset=utf-8",
       );
       const success = t("loans.csvExported", "Loan CSV exported.");
-      if (snapshot) {
+      if (snapshot && loanHistory?.source === activeLoanSnapshot?.source) {
         const source = loanHistory?.source === "CACHED"
           ? t("dashboard.clientSnapshotSyncedCached", "Cached host snapshot")
           : t("dashboard.clientSnapshotSyncedLive", "Live host snapshot");

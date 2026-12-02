@@ -178,6 +178,8 @@ async function checkPairedLoanExport({ page, state, fixture, fallback, openWorks
     switch (command) {
       case "get_library_sync_page_status": return host;
       case "fetch_library_sync_loans":
+        assert.equal(payload.expectedGeneration, host.target_generation);
+        return { captured_at: "2026-04-02 10:00:00", rows: [fixture.loanRows[0]] };
       case "fetch_library_sync_active_loans":
         assert.equal(payload.expectedGeneration, host.target_generation);
         return { captured_at: "2026-04-02 10:00:00", rows: fixture.loanRows };
@@ -217,6 +219,35 @@ async function checkPairedLoanExport({ page, state, fixture, fallback, openWorks
   assert.equal(full.text, "loan_id\nrow-outside-visible-history\n");
   assert.match(snapshot.name, /-snapshot-/);
   assert.match(snapshot.text, /dialog-loan-OUTBOUND/);
+  assert.match(snapshot.text, /dialog-loan-INBOUND/);
+}
+
+async function checkPartialLoanRefresh({ page, state, fixture, fallback, openWorkspace }) {
+  const [outbound, inbound] = fixture.loanRows;
+  const returned = { ...inbound, loan: { ...inbound.loan, loan_status: "RETURNED", returned_at: "2026-04-02 09:00:00" } };
+  const older = { ...inbound, loan: { ...inbound.loan, id: "older-loan", spool_id: "older-spool",
+    counterparty_name: "Older lender", lent_at: "2024-01-01 00:00:00" } };
+  state.invoke = (command, payload) => {
+    switch (command) {
+      case "get_library_sync_page_status":
+        return { mode: "CLIENT", library_id: "library-a", host_base_url: "https://loans.invalid",
+          client_auth_paired: true, target_generation: 5 };
+      case "fetch_library_sync_loans": return { captured_at: "2026-04-02 10:00:00", rows: [outbound, returned] };
+      case "fetch_library_sync_active_loans": throw new Error("[loan-regression] Active read failed");
+      case "fetch_cached_library_sync_active_loans": return { captured_at: "2026-04-01 10:00:00", rows: [inbound, older] };
+      default: return fallback(command, payload);
+    }
+  };
+  await openWorkspace();
+  await page.getByText(/Showing the last cached loan snapshot/).waitFor();
+  await page.getByRole("button", { name: /^Return ·/ }).waitFor();
+  await page.getByRole("button", { name: /^Hand back ·/ }).waitFor();
+  const status = page.getByRole("group", { name: "Status" });
+  await status.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByText("3 loans", { exact: true }).waitFor();
+  await status.getByRole("button", { name: "Returned", exact: true }).click();
+  await page.getByText("1 loan", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: /^Hand back ·/ }).count(), 0);
 }
 
 async function checkWorkspaceOffline({ page, state, fixture, calls, fallback, openWorkspace }) {
@@ -1322,6 +1353,7 @@ async function main() {
       ["Stock pages search beyond previews, discard stale results and filter the offline copy", checkStockCards, true],
       ["An older Host supplies the complete stock for the selected location on demand", checkLegacyLocation, true],
       ["offline loan rows and badges reject a late A–B–A read", checkWorkspaceOffline, true],
+      ["live history and a cached active list agree across loan status filters", checkPartialLoanRefresh, true],
       ["paired loan CSV downloads the full Host export or names the older Host snapshot", checkPairedLoanExport, true],
       ["loan CSV uses the reviewed library and only downloads in the open workspace", checkLoanExport],
       ["inventory selection, paged search, changing stock and interrupted reads", checkPagedLoanPicker],
