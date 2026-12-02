@@ -8,7 +8,8 @@ use crate::backend::statistics::{
 };
 use crate::library_sync_blocking_executor::run_library_sync_blocking;
 use crate::library_sync_cache_refresh::{
-    fetch_and_cache_library_sync_loans, fetch_and_cache_library_sync_spools,
+    fetch_and_cache_library_sync_loans, fetch_and_cache_library_sync_spools, ACTIVE_LOAN_LIMIT,
+    LOAN_HISTORY_LIMIT,
 };
 use crate::library_sync_command_support::{
     encode_library_sync_path_segment, library_sync_host_input, prepare_library_sync_host_checked,
@@ -276,7 +277,7 @@ pub(crate) fn fetch_library_sync_loans_blocking(
         host,
         expected_generation,
         false,
-        input.limit.unwrap_or(2000),
+        input.limit.unwrap_or(LOAN_HISTORY_LIMIT),
     )
 }
 
@@ -298,7 +299,7 @@ pub(crate) fn fetch_library_sync_active_loans_blocking(
     input: ValidateLibrarySyncHostInput,
     expected_generation: Option<u64>,
 ) -> Result<LibrarySyncCachedLoanList, String> {
-    fetch_loan_snapshot_blocking(state, input, expected_generation, true, 2500)
+    fetch_loan_snapshot_blocking(state, input, expected_generation, true, ACTIVE_LOAN_LIMIT)
 }
 
 fn fetch_loan_snapshot_blocking(
