@@ -291,12 +291,7 @@ pub(crate) fn fetch_cached_library_sync_loans_blocking(
     with_current_library_sync_target(state, &target, |engine| {
         let settings =
             engine.get_library_sync_settings_for_domains(&[LibrarySyncCacheDomain::LoanHistory])?;
-        Ok(settings
-            .cached_loans
-            .map(|cached| LibrarySyncCachedLoanList {
-                captured_at: cached.captured_at,
-                rows: cached.rows,
-            }))
+        Ok(settings.cached_loans)
     })
 }
 
@@ -318,13 +313,7 @@ pub(crate) fn fetch_cached_library_sync_active_loans_blocking(
             engine.get_library_sync_settings_for_domains(&[LibrarySyncCacheDomain::ActiveLoans])?;
         // An existing installation might go offline before its first dedicated
         // refresh. The caller filters the legacy snapshot to its active rows.
-        Ok(settings
-            .cached_active_loans
-            .or(settings.cached_loans)
-            .map(|cached| LibrarySyncCachedLoanList {
-                captured_at: cached.captured_at,
-                rows: cached.rows,
-            }))
+        Ok(settings.cached_active_loans.or(settings.cached_loans))
     })
 }
 

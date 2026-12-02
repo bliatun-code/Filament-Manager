@@ -1,6 +1,5 @@
 use crate::backend::filament_database::{
-    LibraryDomainRevisions, PrinterOverviewRow, SpoolLoanDetailsRow, SpoolWithMasterRow,
-    WishlistItemRow,
+    LibraryDomainRevisions, PrinterOverviewRow, SpoolWithMasterRow, WishlistItemRow,
 };
 use crate::backend::purchase_receipt_metadata::PurchaseReceiptMetadata;
 use crate::backend::statistics::{InventoryOverview, StatisticsPeriod, StatisticsTrace};
@@ -410,11 +409,7 @@ pub(crate) struct LibrarySyncCachedPrinterOverview {
     pub(crate) rows: Vec<PrinterOverviewRow>,
 }
 
-#[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct LibrarySyncCachedLoanList {
-    pub(crate) captured_at: String,
-    pub(crate) rows: Vec<SpoolLoanDetailsRow>,
-}
+pub(crate) use crate::backend::database_library_sync_models::LibrarySyncCachedLoanListRow as LibrarySyncCachedLoanList;
 
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct LibrarySyncCachedWishlistList {

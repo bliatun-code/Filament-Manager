@@ -10,9 +10,7 @@ use super::database_library_sync_auth::{
 };
 use super::database_library_sync_cache::{
     get_library_sync_cached_locations as get_library_sync_cached_location_rows,
-    save_library_sync_cached_active_loans as save_library_sync_cached_active_loan_rows,
     save_library_sync_cached_consumption as save_library_sync_cached_consumption_rows,
-    save_library_sync_cached_loans as save_library_sync_cached_loan_rows,
     save_library_sync_cached_locations as save_library_sync_cached_location_rows,
     save_library_sync_cached_printers as save_library_sync_cached_printer_rows,
     save_library_sync_cached_snapshot as save_library_sync_cached_snapshot_row,
@@ -20,9 +18,9 @@ use super::database_library_sync_cache::{
     save_library_sync_cached_wishlist as save_library_sync_cached_wishlist_rows,
 };
 use super::database_library_sync_models::{
-    LibrarySyncCacheDomain, LibrarySyncCachedLocationListRow, LibrarySyncCachedSnapshotRow,
-    LibrarySyncClientAuthState, LibrarySyncIdentity, LibrarySyncPageStatusRow,
-    LibrarySyncSettingsRow,
+    LibrarySyncCacheDomain, LibrarySyncCachedLoanListRow, LibrarySyncCachedLocationListRow,
+    LibrarySyncCachedSnapshotRow, LibrarySyncClientAuthState, LibrarySyncIdentity,
+    LibrarySyncPageStatusRow, LibrarySyncSettingsRow,
 };
 use super::database_library_sync_settings::{
     get_library_sync_library_id as get_library_sync_library_id_row, get_library_sync_page_status,
@@ -314,18 +312,45 @@ impl FilamentDatabase {
         save_library_sync_cached_printer_rows(self.connection(), rows, request)
     }
 
+    pub fn begin_loan_request(&self) -> InventoryResult<i64> {
+        super::database_library_sync_cache::begin_cache_request(
+            self.connection(),
+            super::database_library_sync_cache::LOAN_REQUEST,
+        )
+    }
+
+    pub fn finish_loan_request(
+        &self,
+        rows: Vec<SpoolLoanDetailsRow>,
+        active_only: bool,
+        request: Option<i64>,
+    ) -> InventoryResult<LibrarySyncCachedLoanListRow> {
+        super::database_library_sync_cache::finish_loan_request(
+            self.connection(),
+            rows,
+            active_only,
+            request,
+        )
+    }
+
     pub fn save_library_sync_cached_loans(
         &self,
         rows: &[SpoolLoanDetailsRow],
     ) -> InventoryResult<String> {
-        save_library_sync_cached_loan_rows(self.connection(), rows)
+        let request = self.begin_loan_request()?;
+        Ok(self
+            .finish_loan_request(rows.to_vec(), false, Some(request))?
+            .captured_at)
     }
 
     pub fn save_library_sync_cached_active_loans(
         &self,
         rows: &[SpoolLoanDetailsRow],
     ) -> InventoryResult<String> {
-        save_library_sync_cached_active_loan_rows(self.connection(), rows)
+        let request = self.begin_loan_request()?;
+        Ok(self
+            .finish_loan_request(rows.to_vec(), true, Some(request))?
+            .captured_at)
     }
 
     pub fn save_library_sync_cached_consumption(
