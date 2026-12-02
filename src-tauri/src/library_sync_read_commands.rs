@@ -172,15 +172,8 @@ fn fetch_library_sync_printer_overview_blocking(
 ) -> Result<Vec<PrinterOverviewRow>, String> {
     let (_, health, target) =
         prepare_library_sync_host_write_for_generation(state, &input, expected_generation)?;
-    let rows: Vec<PrinterOverviewRow> = get_library_sync_host_json_authenticated_for_target(
-        state,
-        "/api/v1/library/printers",
-        &target,
-    )?;
-
-    with_current_library_sync_target(state, &target, |engine| {
-        engine.save_library_sync_cached_printers(&rows)
-    })?;
+    let rows =
+        crate::library_sync_cache_refresh::fetch_and_cache_library_sync_printers(state, &target)?;
     save_library_sync_success(
         state,
         &target,
@@ -733,6 +726,7 @@ mod tests {
     mod loan_workspace;
     mod loan_writes;
     mod location_spools;
+    mod printer_overview;
     mod printer_picker;
     mod purchase_queue;
     mod spool_detail;

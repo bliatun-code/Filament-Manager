@@ -121,6 +121,11 @@ Tests complete requests out of order with equal Host
 timestamps and exercise the fallback for older Hosts. API tests cover legacy loan directions, returned
 loans, deleted spools and unreadable fields outside the response.
 
+Paired printer overview reads share one publication order across page loads,
+post-write refreshes and printer onboarding confirmation. Native tests delay a
+reply while a later request starts, publishes, or the pairing switches A–B–A,
+then check the returned rows and the offline printer list.
+
 The [packaged multiprocess runner](../../scripts/run-packaged-host-client-e2e.mjs)
 launches the installed candidate as isolated Host and Client processes. It
 checks offline failure, same-Host restart and session renewal, credential

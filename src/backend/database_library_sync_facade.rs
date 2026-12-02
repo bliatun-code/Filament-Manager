@@ -255,7 +255,10 @@ impl FilamentDatabase {
     }
 
     pub fn begin_summary_request(&self) -> InventoryResult<i64> {
-        super::database_library_sync_cache::begin_summary_request(self.connection())
+        super::database_library_sync_cache::begin_cache_request(
+            self.connection(),
+            super::database_library_sync_cache::SUMMARY_REQUEST,
+        )
     }
 
     pub fn finish_summary_request(
@@ -291,7 +294,24 @@ impl FilamentDatabase {
         &self,
         rows: &[PrinterOverviewRow],
     ) -> InventoryResult<()> {
-        save_library_sync_cached_printer_rows(self.connection(), rows)
+        let request = self.begin_printer_request()?;
+        self.finish_printer_request(rows.to_vec(), request)
+            .map(|_| ())
+    }
+
+    pub fn begin_printer_request(&self) -> InventoryResult<i64> {
+        super::database_library_sync_cache::begin_cache_request(
+            self.connection(),
+            super::database_library_sync_cache::PRINTER_REQUEST,
+        )
+    }
+
+    pub fn finish_printer_request(
+        &self,
+        rows: Vec<PrinterOverviewRow>,
+        request: i64,
+    ) -> InventoryResult<Vec<PrinterOverviewRow>> {
+        save_library_sync_cached_printer_rows(self.connection(), rows, request)
     }
 
     pub fn save_library_sync_cached_loans(

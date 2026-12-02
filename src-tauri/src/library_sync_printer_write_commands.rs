@@ -269,19 +269,33 @@ pub(crate) fn create_library_sync_host_printer_blocking(
             Err(HostWriteFailure::Unconfirmed(_)) if input.onboarding_generation.is_some() => {
                 // The Host may already have committed. Only fresh rows from the original
                 // target can confirm this generated identity. Never replay the upsert.
+                let request = crate::library_sync_target_guard::with_current_library_sync_target(
+                    state,
+                    &target,
+                    |engine| Ok(engine.begin_printer_request().ok()),
+                );
+                let Ok(request) = request else {
+                    return Ok(false);
+                };
                 let rows = get_library_sync_host_json_authenticated_for_target::<
                     Vec<PrinterOverviewRow>,
                 >(state, "/api/v1/library/printers", &target);
                 let Ok(rows) = rows else { return Ok(false) };
-                let found = rows.iter().any(|row| {
+                let matches_printer = |row: &PrinterOverviewRow| {
                     row.printer.id == id && row.printer.name == name && row.printer.model == model
-                });
+                };
+                let found = rows.iter().any(matches_printer);
                 return Ok(
                     crate::library_sync_target_guard::with_current_library_sync_target(
                         state,
                         &target,
                         |engine| {
-                            let _ = engine.save_library_sync_cached_printers(&rows);
+                            if let Some(request) = request
+                                && let Ok(latest) = engine.finish_printer_request(rows, request)
+                            {
+                                return Ok(latest.iter().any(matches_printer));
+                            }
+                            // Local cache failure cannot invalidate direct Host evidence.
                             Ok(found)
                         },
                     )

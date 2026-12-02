@@ -101,17 +101,23 @@ pub(crate) fn refresh_library_sync_printer_cache(
     state: &AppState,
     target: &LibrarySyncTargetGuard,
 ) {
-    let rows: Result<Vec<PrinterOverviewRow>, String> =
-        get_library_sync_host_json_authenticated_for_target(
-            state,
-            "/api/v1/library/printers",
-            target,
-        );
-    if let Ok(rows) = rows {
-        let _ = with_current_library_sync_target(state, target, |engine| {
-            engine.save_library_sync_cached_printers(&rows)
-        });
-    }
+    let _ = fetch_and_cache_library_sync_printers(state, target);
+}
+
+pub(crate) fn fetch_and_cache_library_sync_printers(
+    state: &AppState,
+    target: &LibrarySyncTargetGuard,
+) -> Result<Vec<PrinterOverviewRow>, String> {
+    let request =
+        with_current_library_sync_target(state, target, |engine| engine.begin_printer_request())?;
+    let rows = get_library_sync_host_json_authenticated_for_target(
+        state,
+        "/api/v1/library/printers",
+        target,
+    )?;
+    with_current_library_sync_target(state, target, |engine| {
+        engine.finish_printer_request(rows, request)
+    })
 }
 
 pub(crate) fn fetch_and_cache_library_sync_loans(
