@@ -40,14 +40,7 @@ pub(crate) fn get_printer_settings(
 ) -> Result<PrinterSettingsSnapshot, String> {
     let bambu_live_integrations = sanitized_bambu_live_integrations(
         with_db(&state, |db| {
-            db.with_read_transaction(|snapshot| {
-                let mut integrations = snapshot.list_bambu_live_integrations()?;
-                crate::bambu_live_sync::refresh_inventory_match_status(
-                    snapshot,
-                    &mut integrations,
-                )?;
-                Ok(integrations)
-            })
+            db.with_read_transaction(crate::bambu_live_sync::printer_display_integrations)
         })?,
         &state.credentials,
         false,

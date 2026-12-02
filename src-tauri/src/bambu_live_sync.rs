@@ -5,14 +5,12 @@ use crate::backend::filament_database::{
 use crate::bambu_live_matching::match_observed_trays;
 use crate::bambu_live_usage::sync_observed_usage;
 
-/// Reconcile derived matches with the current inventory on reads. Saving RFID or
-/// creating a catalog roll does not change the printer's observation timestamp.
-/// This deliberately excludes usage synchronization and automatic slot writes.
-pub(crate) fn refresh_inventory_match_status(
+/// Build the read-only telemetry shared by desktop and paired clients from one DB snapshot.
+pub(crate) fn printer_display_integrations(
     db: &FilamentDatabase,
-    integrations: &mut [BambuLiveIntegrationEntryRow],
-) -> Result<(), InventoryError> {
-    for entry in integrations {
+) -> Result<Vec<BambuLiveIntegrationEntryRow>, InventoryError> {
+    let mut integrations = db.list_bambu_live_integrations()?;
+    for entry in &mut integrations {
         let Some(observed) = entry.config.observed_state.as_mut() else {
             continue;
         };
@@ -20,8 +18,11 @@ pub(crate) fn refresh_inventory_match_status(
             continue;
         };
         match_observed_trays(db, &overview, &mut observed.trays)?;
+        if let Some(finished_at) = db.last_closed_print_at_if_idle(&entry.printer_id)? {
+            crate::bambu_live_observation::hide_finished_job_fields(observed, &finished_at);
+        }
     }
-    Ok(())
+    Ok(integrations)
 }
 
 pub(crate) fn enrich_with_match_status(

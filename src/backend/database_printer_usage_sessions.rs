@@ -180,6 +180,19 @@ pub(crate) fn finish_live_usage_session(
     Ok(())
 }
 
+/// An open session can share its first observation with the end of the previous job.
+pub(crate) fn last_closed_print_at_if_idle(
+    conn: &Connection,
+    printer_id: &str,
+) -> InventoryResult<Option<String>> {
+    Ok(conn.query_row(
+        "SELECT CASE WHEN COUNT(*) = COUNT(finished_at) THEN MAX(strftime('%Y-%m-%dT%H:%M:%fZ', finished_at)) END
+         FROM printer_live_usage_sessions WHERE printer_id = ?1",
+        [printer_id],
+        |row| row.get(0),
+    )?)
+}
+
 pub(crate) fn live_usage_session_is_active(
     conn: &Connection,
     printer_id: &str,

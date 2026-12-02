@@ -192,8 +192,7 @@ impl CompanionService {
         let db = FilamentDatabase::open(&self.db_path)?;
         let rows = db.with_read_transaction(|snapshot| {
             let rows = snapshot.list_printer_overview()?;
-            let mut integrations = snapshot.list_bambu_live_integrations()?;
-            crate::bambu_live_sync::refresh_inventory_match_status(snapshot, &mut integrations)?;
+            let integrations = crate::bambu_live_sync::printer_display_integrations(snapshot)?;
             let mut rows = enrich_printer_overview_with_live_slots(rows, &integrations);
             for printer in &mut rows {
                 for slot in &mut printer.slots {

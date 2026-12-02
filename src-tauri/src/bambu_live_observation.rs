@@ -135,6 +135,46 @@ pub(crate) fn merge_idle_observation(
     next
 }
 
+/// Filter the display copy only. The MQTT baseline and diagnostics retain the original report.
+pub(crate) fn hide_finished_job_fields(
+    observed: &mut BambuLiveObservedStateRow,
+    finished_at: &str,
+) {
+    let Some(end) = parse_flexible_timestamp(Some(finished_at)) else {
+        return;
+    };
+    let fields = observed
+        .raw_payload_json
+        .as_ref()
+        .and_then(|raw| raw.get("_bfm_observed_fields"));
+    let belongs_to_finished_job = |key: &str| {
+        // For legacy snapshots without a field clock, only discard what the snapshot itself dates.
+        let at = fields
+            .and_then(|fields| fields.get(key))
+            .and_then(Value::as_str)
+            .or(observed.last_seen_at.as_deref());
+        parse_flexible_timestamp(at).is_some_and(|seen| seen <= end)
+    };
+    // A late 100% report must not turn a previously explicit stop into an active job.
+    let terminal = matches!(
+        normalized_gcode_state(observed.gcode_state.as_deref()).as_deref(),
+        Some("FINISH" | "FINISHED" | "IDLE" | "FAILED" | "STOP" | "STOPPED" | "CANCELLED")
+    );
+    if !terminal && belongs_to_finished_job("gcode_state_at") {
+        observed.gcode_state = None;
+    }
+    if belongs_to_finished_job("progress_percent_at") {
+        observed.progress_percent = None;
+    }
+    if belongs_to_finished_job("remaining_minutes_at") {
+        observed.remaining_minutes = None;
+    }
+    if belongs_to_finished_job("job_identity_at") {
+        observed.subtask_id = None;
+        observed.subtask_name = None;
+    }
+}
+
 fn should_drop_carried_job_identity(
     previous: &BambuLiveObservedStateRow,
     next: &BambuLiveObservedStateRow,

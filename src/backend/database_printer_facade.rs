@@ -12,7 +12,7 @@ use super::database_printer_queries::{
 use super::database_printer_slot_assignment::assign_spool_to_ams_slot as assign_spool_to_ams_slot_row;
 use super::database_printer_usage_sessions::{
     correct_live_usage_for_observed_weight_increase as correct_live_usage_for_observed_weight_increase_row,
-    finish_live_usage_session as finish_live_usage_session_row,
+    finish_live_usage_session as finish_live_usage_session_row, last_closed_print_at_if_idle,
     live_usage_session_has_spool_usage as live_usage_session_has_spool_usage_row,
     live_usage_session_is_active as live_usage_session_is_active_row,
     live_usage_session_recently_completed_successfully as live_usage_session_recently_completed_successfully_row,
@@ -222,6 +222,13 @@ impl FilamentDatabase {
             observed_at,
             success,
         )
+    }
+
+    pub fn last_closed_print_at_if_idle(
+        &self,
+        printer_id: &str,
+    ) -> InventoryResult<Option<String>> {
+        last_closed_print_at_if_idle(self.connection(), printer_id)
     }
 
     pub fn live_usage_session_is_active(
