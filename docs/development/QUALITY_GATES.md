@@ -192,7 +192,9 @@ these boundaries, including a local–Client–local cycle.
 
 Paired loan-history CSV uses the protected Host export when supported. A
 current Host returns all matching loans from one database snapshot. Older Hosts
-and cached history export the displayed history as a snapshot CSV. Tests cover
+and cached history export the rows available in the All view as a snapshot CSV.
+When the active-loan read fails, live history supplies current details for its
+own rows and the active cache supplies older loans outside that page. Tests cover
 empty and 10,000-row histories, both directions, and stale replies.
 
 Settings full-backup export serializes portable rows from one SQLite snapshot

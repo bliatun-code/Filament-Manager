@@ -163,10 +163,13 @@ export function activeLoanRowsForDisplay(
   if (activeSnapshot?.source !== "CACHED" || historySnapshot?.source !== "LIVE") {
     return activeRows;
   }
-  const closedIds = new Set(historySnapshot.rows
-    .filter((row) => !isLoanCurrentlyActive(row))
-    .map((row) => row.loan.id));
-  return activeRows.filter((row) => !closedIds.has(row.loan.id));
+  // Live history describes every loan on its page. The dedicated cache can
+  // also contain older active loans beyond that page.
+  const historyIds = new Set(historySnapshot.rows.map((row) => row.loan.id));
+  return [
+    ...historySnapshot.rows.filter(isLoanCurrentlyActive),
+    ...activeRows.filter((row) => !historyIds.has(row.loan.id)),
+  ].sort((left, right) => right.loan.lent_at.localeCompare(left.loan.lent_at));
 }
 
 export function mergeLoanHistoryAndActiveRows(

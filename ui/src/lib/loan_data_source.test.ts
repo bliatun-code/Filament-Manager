@@ -252,7 +252,26 @@ test("active snapshot joins history without duplicates or stale closed loans", (
   const beforeReturn = normalizeLoanDetailsRow(loanDetailsRow("recent-returned"));
   const history = { rows: historyRows, source: "LIVE" as const, updatedAt: null, usedFallback: false };
   const active = { rows: [beforeReturn, old], source: "CACHED" as const, updatedAt: null, usedFallback: true };
-  assert.deepEqual(activeLoanRowsForDisplay(active, history), [old]);
+  assert.deepEqual(activeLoanRowsForDisplay(active, history), [stale, old]);
+});
+
+test("partial Host failure keeps recent active loans and older loans outside the history window", () => {
+  const loan = (id: string) => normalizeLoanDetailsRow(loanDetailsRow(id));
+  const old = loan("outside-history");
+  const changed = loan("changed");
+  const liveChanged = { ...changed, spool_remaining_g: 123 };
+  const inbound = loan("new-inbound");
+  inbound.loan.loan_direction = "INBOUND";
+  const returned = loan("returned");
+  const closed = { ...returned, loan: { ...returned.loan, returned_at: "2026-04-02 10:00:00" } };
+  const removed = loan("deleted");
+  const history = { source: "LIVE" as const, rows: [inbound, liveChanged, closed, { ...removed, spool_status: "DELETED" }],
+    usedFallback: false, updatedAt: "2026-04-02 10:00:00" };
+  const active = { source: "CACHED" as const, rows: [old, changed, returned, removed],
+    usedFallback: true, updatedAt: "2026-04-01 10:00:00" };
+  assert.deepEqual(activeLoanRowsForDisplay(active, history), [inbound, liveChanged, old]);
+  assert.deepEqual(activeLoanRowsForDisplay({ ...active, rows: [] }, history), [inbound, liveChanged]);
+  assert.deepEqual(activeLoanRowsForDisplay({ ...active, source: "LIVE", rows: [] }, history), []);
 });
 
 test("loadLoanRowsPage uses rows and timestamp from a single host snapshot in client mode", async () => {
