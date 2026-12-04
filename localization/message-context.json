@@ -3,6 +3,60 @@
   "messages": [
     {
       "surface": "desktop",
+      "key": "printers.jobFile",
+      "meaning": "Basename of the G-code file reported by the printer for its current job. The project title appears separately.",
+      "screenshot": "docs/images/v0.35.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.jobTotalLayers",
+      "meaning": "Number of layers in the entire print when only the total is available.",
+      "screenshot": "docs/images/v0.35.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.bambuLiveNoActiveTray",
+      "meaning": "Live diagnostics when the printer reports that no tray is feeding filament. A roll can still be loaded in a holder.",
+      "screenshot": "docs/images/v0.35.0/printers.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.jobFile",
+      "meaning": "Basename of the G-code file reported for this job. Shown separately from the project title.",
+      "screenshot": "docs/images/v0.35.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.jobPlate",
+      "meaning": "Build plate number in the sliced print project.",
+      "screenshot": "docs/images/v0.35.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.jobLayer",
+      "meaning": "Current printed layer, optionally followed by the total. A printer can report layer zero while preparing.",
+      "screenshot": "docs/images/v0.35.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.jobTotalLayers",
+      "meaning": "Number of layers in the entire print when only the total is available.",
+      "screenshot": "docs/images/v0.35.0/companion-mobile.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.jobPlate",
+      "meaning": "Number of the build plate selected in the current sliced print project. Shown on the Dashboard and Printers page.",
+      "screenshot": "docs/images/v0.35.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.jobLayer",
+      "meaning": "Current printed layer, optionally followed by the total number of layers. Layer zero can occur during preparation.",
+      "screenshot": "docs/images/v0.35.0/printers.png"
+    },
+    {
+      "surface": "desktop",
       "key": "dashboard.openInventory",
       "meaning": "Short navigation action beside the Low Stock heading. Opens inventory filtered to low-stock rolls. Match the concise action wording of Open printers.",
       "screenshot": "docs/images/v0.35.0/overview.png"
@@ -1371,6 +1425,42 @@
       "key": "settings.catalogRefreshHelp",
       "meaning": "Introduction to vendor catalog updates. Selecting a vendor and material type and refreshing adds products and updates the selected catalog family. The separate discovery action lists available material types.",
       "screenshot": "docs/images/v0.35.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.suggestedRolls",
+      "meaning": "Heading for ranked physical roll alternatives in the slot replacement picker.",
+      "screenshot": "docs/images/v0.35.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.otherRolls",
+      "meaning": "Heading for remaining eligible inventory in the slot picker.",
+      "screenshot": "docs/images/v0.35.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.plannedFilament",
+      "meaning": "Filament weight predicted by the slicer for the entire active plate, displayed in grams.",
+      "screenshot": "docs/images/v0.35.0/printers.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.suggestedRolls",
+      "meaning": "Heading for ranked physical roll alternatives in the slot replacement picker.",
+      "screenshot": "docs/images/v0.35.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.otherRolls",
+      "meaning": "Heading for remaining eligible inventory in the slot picker.",
+      "screenshot": "docs/images/v0.35.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.plannedFilament",
+      "meaning": "Filament weight predicted by the slicer for the entire active plate, displayed in grams.",
+      "screenshot": "docs/images/v0.35.0/companion-mobile.png"
     }
   ],
   "groups": [
@@ -1846,7 +1936,7 @@
   ],
   "coverage": {
     "strategy": "uncovered-key-delta",
-    "reviewedUncoveredKeyCount": 2115,
-    "reviewedUncoveredKeyFingerprint": "sha256:8ce23fe603362e9dbedce889a2ff293baceef3860a82a7027a6870d404be8575"
+    "reviewedUncoveredKeyCount": 2114,
+    "reviewedUncoveredKeyFingerprint": "sha256:a09ce80b3221d8172de02ffd57bf9e2659576fc64a02a2dd635e502026f04b16"
   }
 }

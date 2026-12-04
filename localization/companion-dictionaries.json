@@ -335,7 +335,14 @@
         "channel": "Channel",
         "slot": "Slot",
         "toolhead": "Toolhead",
-        "printerSlot": "Printer slot"
+        "printerSlot": "Printer slot",
+        "jobFile": "G-code file",
+        "jobPlate": "Build plate",
+        "jobLayer": "Layer",
+        "jobTotalLayers": "Total layers",
+        "suggestedRolls": "Suggested rolls",
+        "otherRolls": "Other rolls",
+        "plannedFilament": "Planned filament"
       },
       "settings": {
         "title": "Settings",
@@ -1023,7 +1030,14 @@
         "channel": "Kanal",
         "slot": "Spor",
         "toolhead": "Verktøyhode",
-        "printerSlot": "Printerspor"
+        "printerSlot": "Printerspor",
+        "jobFile": "G-kodefil",
+        "jobPlate": "Byggeplate",
+        "jobLayer": "Lag",
+        "jobTotalLayers": "Totalt antall lag",
+        "suggestedRolls": "Foreslåtte ruller",
+        "otherRolls": "Andre ruller",
+        "plannedFilament": "Planlagt forbruk"
       },
       "settings": {
         "title": "Innstillinger",
@@ -1711,7 +1725,14 @@
         "channel": "Kanal",
         "slot": "Platz",
         "toolhead": "Werkzeugkopf",
-        "printerSlot": "Druckerplatz"
+        "printerSlot": "Druckerplatz",
+        "jobFile": "G-Code-Datei",
+        "jobPlate": "Druckplatte",
+        "jobLayer": "Schicht",
+        "jobTotalLayers": "Schichten insgesamt",
+        "suggestedRolls": "Vorgeschlagene Spulen",
+        "otherRolls": "Weitere Spulen",
+        "plannedFilament": "Geplanter Filamentverbrauch"
       },
       "settings": {
         "title": "Einstellungen",
@@ -2496,7 +2517,14 @@
         "channel": "Canal",
         "slot": "Emplacement",
         "toolhead": "Tête d’outil",
-        "printerSlot": "Emplacement d’imprimante"
+        "printerSlot": "Emplacement d’imprimante",
+        "jobFile": "Fichier G-code",
+        "jobPlate": "Plateau d’impression",
+        "jobLayer": "Couche",
+        "jobTotalLayers": "Nombre total de couches",
+        "suggestedRolls": "Bobines suggérées",
+        "otherRolls": "Autres bobines",
+        "plannedFilament": "Filament prévu"
       },
       "settings": {
         "title": "Paramètres",
@@ -3161,7 +3189,14 @@
         "channel": "Canal",
         "slot": "Ranura",
         "toolhead": "Cabezal",
-        "printerSlot": "Ranura de impresora"
+        "printerSlot": "Ranura de impresora",
+        "jobFile": "Archivo G-code",
+        "jobPlate": "Placa de impresión",
+        "jobLayer": "Capa",
+        "jobTotalLayers": "Total de capas",
+        "suggestedRolls": "Bobinas sugeridas",
+        "otherRolls": "Otras bobinas",
+        "plannedFilament": "Filamento previsto"
       },
       "settings": {
         "title": "Ajustes",
@@ -3784,7 +3819,14 @@
         "subtitle": "Escolha uma impressora e gerencie os slots livres.",
         "title": "Impressoras",
         "toolhead": "Cabeçote",
-        "updateWeight": "Atualizar peso"
+        "updateWeight": "Atualizar peso",
+        "jobFile": "Arquivo G-code",
+        "jobPlate": "Placa de impressão",
+        "jobLayer": "Camada",
+        "jobTotalLayers": "Total de camadas",
+        "suggestedRolls": "Bobinas sugeridas",
+        "otherRolls": "Outras bobinas",
+        "plannedFilament": "Filamento previsto"
       },
       "rail": {
         "activeLoans": "{count} empréstimos ativos",
@@ -4472,7 +4514,14 @@
         "subtitle": "Scegli una stampante e gestisci gli slot liberi.",
         "title": "Stampanti",
         "toolhead": "Testina",
-        "updateWeight": "Aggiorna il peso"
+        "updateWeight": "Aggiorna il peso",
+        "jobFile": "File G-code",
+        "jobPlate": "Piatto di stampa",
+        "jobLayer": "Strato",
+        "jobTotalLayers": "Strati totali",
+        "suggestedRolls": "Bobine suggerite",
+        "otherRolls": "Altre bobine",
+        "plannedFilament": "Filamento previsto"
       },
       "rail": {
         "activeLoans": "{count} prestiti attivi",
@@ -5160,7 +5209,14 @@
         "subtitle": "Wybierz drukarkę i zarządzaj wolnymi gniazdami.",
         "title": "Drukarki",
         "toolhead": "Głowica narzędziowa",
-        "updateWeight": "Zaktualizuj wagę"
+        "updateWeight": "Zaktualizuj wagę",
+        "jobFile": "Plik G-code",
+        "jobPlate": "Płyta robocza",
+        "jobLayer": "Warstwa",
+        "jobTotalLayers": "Liczba warstw",
+        "suggestedRolls": "Sugerowane szpule",
+        "otherRolls": "Pozostałe szpule",
+        "plannedFilament": "Planowane zużycie filamentu"
       },
       "rail": {
         "activeLoans": "{count} aktywne pożyczki",
@@ -5848,7 +5904,14 @@
         "subtitle": "Kies een printer en laad de geopende slots.",
         "title": "Printers",
         "toolhead": "Gereedschapskop",
-        "updateWeight": "Gewicht bijwerken"
+        "updateWeight": "Gewicht bijwerken",
+        "jobFile": "G-codebestand",
+        "jobPlate": "Printplaat",
+        "jobLayer": "Laag",
+        "jobTotalLayers": "Totaal aantal lagen",
+        "suggestedRolls": "Voorgestelde spoelen",
+        "otherRolls": "Overige spoelen",
+        "plannedFilament": "Gepland filamentverbruik"
       },
       "rail": {
         "activeLoans": "{count} actieve leningen",
@@ -6536,7 +6599,14 @@
         "subtitle": "Vyberte tiskárnu a načtěte otevřený slots.",
         "title": "Tiskárny",
         "toolhead": "Nástrojová hlava",
-        "updateWeight": "Aktualizovat hmotnost"
+        "updateWeight": "Aktualizovat hmotnost",
+        "jobFile": "Soubor G-code",
+        "jobPlate": "Tisková deska",
+        "jobLayer": "Vrstva",
+        "jobTotalLayers": "Celkový počet vrstev",
+        "suggestedRolls": "Navrhované cívky",
+        "otherRolls": "Ostatní cívky",
+        "plannedFilament": "Plánovaná spotřeba filamentu"
       },
       "rail": {
         "activeLoans": "{count} aktivní půjčky",
@@ -7224,7 +7294,14 @@
         "subtitle": "选择打印机并加载打开的 slots。",
         "title": "打印机",
         "toolhead": "工具头",
-        "updateWeight": "更新体重"
+        "updateWeight": "更新体重",
+        "jobFile": "G-code 文件",
+        "jobPlate": "打印板",
+        "jobLayer": "层",
+        "jobTotalLayers": "总层数",
+        "suggestedRolls": "推荐料卷",
+        "otherRolls": "其他料卷",
+        "plannedFilament": "预计耗材用量"
       },
       "rail": {
         "activeLoans": "{count} 活跃贷款",
@@ -7912,7 +7989,14 @@
         "subtitle": "プリンターを選択し、スロットへの装着や取り外しを管理します。",
         "title": "プリンター",
         "toolhead": "ツールヘッド",
-        "updateWeight": "重量を更新"
+        "updateWeight": "重量を更新",
+        "jobFile": "G-code ファイル",
+        "jobPlate": "ビルドプレート",
+        "jobLayer": "レイヤー",
+        "jobTotalLayers": "総レイヤー数",
+        "suggestedRolls": "候補のスプール",
+        "otherRolls": "その他のスプール",
+        "plannedFilament": "フィラメント予定使用量"
       },
       "rail": {
         "activeLoans": "{count} アクティブ ローン",
@@ -8600,7 +8684,14 @@
         "subtitle": "프린터를 선택하고 열린 슬롯을 로드합니다.",
         "title": "프린터",
         "toolhead": "툴헤드",
-        "updateWeight": "무게 업데이트"
+        "updateWeight": "무게 업데이트",
+        "jobFile": "G-code 파일",
+        "jobPlate": "빌드 플레이트",
+        "jobLayer": "레이어",
+        "jobTotalLayers": "전체 레이어 수",
+        "suggestedRolls": "추천 스풀",
+        "otherRolls": "기타 스풀",
+        "plannedFilament": "예상 필라멘트 사용량"
       },
       "rail": {
         "activeLoans": "{count} 활성 대출",
@@ -9288,7 +9379,14 @@
         "subtitle": "選擇印表機並載入空閒插槽。",
         "title": "印表機",
         "toolhead": "工具頭",
-        "updateWeight": "更新重量"
+        "updateWeight": "更新重量",
+        "jobFile": "G-code 檔案",
+        "jobPlate": "列印板",
+        "jobLayer": "層",
+        "jobTotalLayers": "總層數",
+        "suggestedRolls": "建議料卷",
+        "otherRolls": "其他料卷",
+        "plannedFilament": "預估耗材用量"
       },
       "rail": {
         "activeLoans": "{count} 活躍貸款",
@@ -9976,7 +10074,14 @@
         "subtitle": "Bir yazıcı seçin ve açık yuvaları yükleyin.",
         "title": "Yazıcılar",
         "toolhead": "Takım kafası",
-        "updateWeight": "Ağırlığı güncelle"
+        "updateWeight": "Ağırlığı güncelle",
+        "jobFile": "G-code dosyası",
+        "jobPlate": "Baskı plakası",
+        "jobLayer": "Katman",
+        "jobTotalLayers": "Toplam katman",
+        "suggestedRolls": "Önerilen makaralar",
+        "otherRolls": "Diğer makaralar",
+        "plannedFilament": "Planlanan filament tüketimi"
       },
       "rail": {
         "activeLoans": "{count} aktif krediler",
@@ -10664,7 +10769,14 @@
         "subtitle": "Виберіть принтер і завантажте відкриті слоти.",
         "title": "Принтери",
         "toolhead": "Друкувальна головка",
-        "updateWeight": "Оновити вагу"
+        "updateWeight": "Оновити вагу",
+        "jobFile": "Файл G-коду",
+        "jobPlate": "Друкарська пластина",
+        "jobLayer": "Шар",
+        "jobTotalLayers": "Усього шарів",
+        "suggestedRolls": "Рекомендовані котушки",
+        "otherRolls": "Інші котушки",
+        "plannedFilament": "Планова витрата філаменту"
       },
       "rail": {
         "activeLoans": "{count} активні позики",
@@ -11288,7 +11400,14 @@
         "liveMatchLastKnown": "Отображение последней известной личности",
         "liveCandidateMultiple": "На эту катушку Bambu похожи катушки в количестве {count}. Выберите нужную строку для сохранения RFID.",
         "liveCandidate": "{count, plural, one {# катушка похожа на эту катушку Bambu. Сохраните RFID для постоянной привязки.} few {# катушки похожи на эту катушку Bambu. Выберите нужную строку для сохранения RFID.} many {# катушек похожи на эту катушку Bambu. Выберите нужную строку для сохранения RFID.} other {# катушки похожи на эту катушку Bambu. Выберите нужную строку для сохранения RFID.}}",
-        "activeSlot": "Активный слот"
+        "activeSlot": "Активный слот",
+        "jobFile": "Файл G-кода",
+        "jobPlate": "Печатная пластина",
+        "jobLayer": "Слой",
+        "jobTotalLayers": "Всего слоёв",
+        "suggestedRolls": "Предлагаемые катушки",
+        "otherRolls": "Другие катушки",
+        "plannedFilament": "Плановый расход филамента"
       },
       "inventory": {
         "rfidButton": "RFID",
@@ -12013,7 +12132,14 @@
         "liveObserved": "Élőben megfigyelhető",
         "liveMatchClear": "Élő készletmérkőzés",
         "liveMatchLastKnown": "Az utolsó ismert személyazonosság megjelenítése",
-        "activeSlot": "Aktív slot"
+        "activeSlot": "Aktív slot",
+        "jobFile": "G-kód-fájl",
+        "jobPlate": "Nyomtatólap",
+        "jobLayer": "Réteg",
+        "jobTotalLayers": "Összes réteg",
+        "suggestedRolls": "Javasolt tekercsek",
+        "otherRolls": "További tekercsek",
+        "plannedFilament": "Tervezett filamentfelhasználás"
       },
       "storage": {
         "title": "Készlet",
@@ -12664,7 +12790,14 @@
         "loadedSummary": "{loaded} laddad · {open} öppen",
         "liveCandidateMultiple": "{count} lagerrullar ser ut som den här live Bambu-rullen. Välj rätt rad för att spara RFID.",
         "liveMatchLastKnown": "Visar senast kända identitet",
-        "activeSlot": "Aktiv slot"
+        "activeSlot": "Aktiv slot",
+        "jobFile": "G-kodsfil",
+        "jobPlate": "Byggplatta",
+        "jobLayer": "Lager",
+        "jobTotalLayers": "Totalt antal lager",
+        "suggestedRolls": "Föreslagna rullar",
+        "otherRolls": "Övriga rullar",
+        "plannedFilament": "Planerad filamentåtgång"
       },
       "inventory": {
         "rfidButton": "RFID",
@@ -13352,7 +13485,14 @@
         "loadedSummary": "{loaded} indlæst · {open} åben",
         "liveCandidateMultiple": "{count} lagerhjul ser ud som dette levende Bambu hjul. Vælg den korrekte række for at gemme RFID.",
         "liveMatchLastKnown": "Viser sidst kendte identitet",
-        "activeSlot": "Aktiv slot"
+        "activeSlot": "Aktiv slot",
+        "jobFile": "G-kodefil",
+        "jobPlate": "Byggeplade",
+        "jobLayer": "Lag",
+        "jobTotalLayers": "Antal lag i alt",
+        "suggestedRolls": "Foreslåede ruller",
+        "otherRolls": "Andre ruller",
+        "plannedFilament": "Planlagt filamentforbrug"
       },
       "inventory": {
         "rfidButton": "RFID",
@@ -14040,7 +14180,14 @@
         "loadedSummary": "{loaded} ladattu · {open} auki",
         "liveCandidateMultiple": "{count}-varakelat näyttävät tältä live-Bambu-kelalta. Valitse oikea rivi tallentaaksesi RFID.",
         "liveMatchLastKnown": "Näyttää viimeisimmän tunnetun henkilöllisyyden",
-        "activeSlot": "Aktiivinen paikka"
+        "activeSlot": "Aktiivinen paikka",
+        "jobFile": "G-kooditiedosto",
+        "jobPlate": "Tulostusalusta",
+        "jobLayer": "Kerros",
+        "jobTotalLayers": "Kerroksia yhteensä",
+        "suggestedRolls": "Ehdotetut kelat",
+        "otherRolls": "Muut kelat",
+        "plannedFilament": "Suunniteltu filamentin kulutus"
       },
       "inventory": {
         "rfidButton": "RFID",

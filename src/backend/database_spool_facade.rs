@@ -46,6 +46,21 @@ impl FilamentDatabase {
         )
     }
 
+    /// Positive consumption assigned to an individual roll by the library.
+    pub fn spool_ids_with_recorded_consumption(
+        &self,
+    ) -> InventoryResult<std::collections::HashSet<String>> {
+        let mut statement = self.connection().prepare(
+            "SELECT spool_id FROM print_jobs WHERE spool_id IS NOT NULL AND material_used_g > 0
+             UNION SELECT spool_id FROM printer_live_usage_session_spools WHERE used_g > 0
+             UNION SELECT spool_id FROM spool_loans WHERE consumed_grams > 0 AND returned_at IS NOT NULL"
+        )?;
+        let ids = statement
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<Result<_, _>>()?;
+        Ok(ids)
+    }
+
     pub fn soft_delete_spool(&self, spool_id: &str) -> InventoryResult<()> {
         soft_delete_spool_row(self.connection(), spool_id)
     }

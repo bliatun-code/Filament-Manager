@@ -22,6 +22,7 @@ import type {
 import { PrinterOverviewCardHeader } from "./printer_overview_card_header";
 import { PrinterSlotCard } from "./printer_slot_card";
 import { PrinterSlotSummaryStrip } from "./printer_slot_summary_strip";
+import { observedPrinterSlots } from "../lib/printer_slot_display";
 
 function normalizeSlotVisibility(value: unknown) {
   return value === "expanded" || value === "collapsed" ? value : null;
@@ -39,6 +40,8 @@ type PrinterOverviewCardProps = {
   catalogMasters: MasterCatalogRow[];
   openDropdownSlotId: string | null;
   requestPickerSpools: () => void;
+  refreshObservedSlot?: () => void;
+  onOpenInventory?: () => void;
   spoolPickerNotice: string | null;
   setOpenDropdownSlotId: Dispatch<SetStateAction<string | null>>;
   spools: SpoolWithMasterRow[];
@@ -51,12 +54,12 @@ type PrinterOverviewCardProps = {
   getSlotDraft: (slot: PrinterAmsSlotRow) => SlotSwapDraft;
   setSlotDraft: (slotId: string, next: SlotSwapDraft) => void;
   findSpoolById: (spoolId?: string | null) => SpoolWithMasterRow | null;
-  openIncomingWeightDialog: (
+  assignPrinterSlotRoll: (
     printerId: string,
     slot: PrinterAmsSlotRow,
     row: SpoolWithMasterRow,
   ) => void;
-  openEmptySlotWeightDialog: (printerId: string, slot: PrinterAmsSlotRow) => void;
+  clearPrinterSlot: (printerId: string, slot: PrinterAmsSlotRow) => void;
   openRfidOverrideDialog: (
     printer: PrinterOverviewRow,
     slot: PrinterAmsSlotRow,
@@ -77,7 +80,6 @@ type PrinterOverviewCardProps = {
   openWeightPromptForDraft: (
     printer: PrinterOverviewRow["printer"],
     slot: PrinterAmsSlotRow,
-    draft: SlotSwapDraft,
   ) => void;
 };
 
@@ -93,6 +95,7 @@ export function PrinterOverviewCard({
   catalogMasters,
   openDropdownSlotId,
   requestPickerSpools,
+  refreshObservedSlot, onOpenInventory,
   spoolPickerNotice,
   setOpenDropdownSlotId,
   spools,
@@ -102,8 +105,8 @@ export function PrinterOverviewCard({
   getSlotDraft,
   setSlotDraft,
   findSpoolById,
-  openIncomingWeightDialog,
-  openEmptySlotWeightDialog,
+  assignPrinterSlotRoll,
+  clearPrinterSlot,
   openRfidOverrideDialog,
   registerLiveRfidCandidate,
   createLiveBambuCatalogSpool,
@@ -139,7 +142,7 @@ export function PrinterOverviewCard({
         printer={printer}
         hasMultiMaterial={hasMultiMaterial}
         liveConnectionIndicator={liveConnectionIndicator}
-        liveConfig={printerLiveConfig}
+        liveConfig={clientPrinterSource === "LIVE" ? printerLiveConfig : null}
         resolvedTheme={resolvedTheme}
       />
       <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-700/70">
@@ -154,6 +157,7 @@ export function PrinterOverviewCard({
           <PrinterSlotSummaryStrip
             model={printer.printer.model}
             slots={printer.slots}
+            observations={observedPrinterSlots(printer, bambuLiveIntegrations, clientReadOnly, clientPrinterSource)}
             findSpoolById={findSpoolById}
           />
         ) : null}
@@ -202,6 +206,7 @@ export function PrinterOverviewCard({
               catalogMasters={catalogMasters}
               openDropdownSlotId={openDropdownSlotId}
               requestPickerSpools={requestPickerSpools}
+              refreshObservedSlot={refreshObservedSlot} onOpenInventory={onOpenInventory}
               spoolPickerNotice={spoolPickerNotice}
               setOpenDropdownSlotId={setOpenDropdownSlotId}
               spools={spools}
@@ -211,8 +216,8 @@ export function PrinterOverviewCard({
               getSlotDraft={getSlotDraft}
               setSlotDraft={setSlotDraft}
               findSpoolById={findSpoolById}
-              openIncomingWeightDialog={openIncomingWeightDialog}
-              openEmptySlotWeightDialog={openEmptySlotWeightDialog}
+              assignPrinterSlotRoll={assignPrinterSlotRoll}
+              clearPrinterSlot={clearPrinterSlot}
               openRfidOverrideDialog={openRfidOverrideDialog}
               registerLiveRfidCandidate={registerLiveRfidCandidate}
               createLiveBambuCatalogSpool={createLiveBambuCatalogSpool}

@@ -1,40 +1,44 @@
+#[path = "bambu_live_idle_profiles.rs"]
+mod idle_profiles;
+use crate::backend::database_printer_facade::ObservedSlotEvidence;
+pub(crate) use idle_profiles::restore_idle_profiles;
+use std::collections::BTreeMap;
+#[path = "bambu_live_plate_usage.rs"]
+mod plate_usage;
+use crate::backend::database_plate_usage::LiveAmsInventoryCorrection;
 use crate::backend::database_printer_usage_sessions::{
-    LiveUsageDeltaInput, LiveUsageDeltaResult, LiveUsageObservedWeightCorrectionInput,
-    LiveUsageRecentCompletedDeltaInput, LiveUsageRecentCompletedSessionInput,
-    LiveUsageSessionInput, LIVE_USAGE_PROVISIONAL_SESSION_KEY,
+    LiveExecutionWitness, LiveUsageRecentCompletedSessionInput, LiveUsageSessionInput,
+    LIVE_USAGE_PROVISIONAL_SESSION_KEY,
 };
 use crate::backend::database_result::InventoryError;
 use crate::backend::filament_database::{
     BambuLiveObservedStateRow, BambuLiveObservedTrayRow, FilamentDatabase, PrinterOverviewRow,
 };
-use crate::backend::printer_slot_live_mapping::bambu_live_slot_matches_tray;
-use crate::bambu_live_matching::live_material_families_match;
+use crate::backend::printer_slot_live_mapping::{
+    bambu_live_active_tray_matches_slot, bambu_live_slot_matches_tray,
+};
 use crate::bambu_live_matching::{
-    find_inventory_candidates, live_color_matches_swatch, live_identity_text,
-    live_tray_identity_text,
+    inventory_facts, live_color_matches_swatch, live_identity_text, live_tray_identity_text,
+    ranked_metadata_winner, studio_slot_change, StudioProfiles,
 };
 use crate::bambu_live_observation::{
-    is_credible_finished_print_state, is_probable_completed_carried_print_state,
-    last_reported_tray_presence, observed_field_is_fresh, observed_recorded_field_is_recent,
-    parse_ams_mask, parse_flexible_timestamp,
+    identity_is_recent, is_credible_finished_print_state, is_live_print_running,
+    is_probable_completed_carried_print_state, last_reported_tray_presence,
+    observed_field_is_fresh, observed_recorded_field_is_recent, parse_flexible_timestamp,
+    reading_physical_rfid, tray_weight_read, TrayWeightRead,
 };
 use crate::bambu_live_refill::{is_new_refill_slot_rfid, LiveRefill};
 use crate::bambu_thermal::{
     is_below_extrusion_temp, is_print_capable_temp, nozzle_thermal_state_name,
 };
 use serde_json::json;
-use time::{Duration as TimeDuration, OffsetDateTime};
 
 const LIVE_WEIGHT_MIN_SANE_DROP_G: i64 = 80;
 const LIVE_WEIGHT_MAX_SANE_DROP_RATIO_DIVISOR: i64 = 10;
 const LIVE_WEIGHT_MAX_CONTEXTUAL_JOB_DROP_G: i64 = 200;
-const LIVE_USAGE_WARMUP_PROGRESS_PERCENT: i64 = 10;
 const LIVE_WEIGHT_IGNORED_DEDUPE_WINDOW_SECS: i64 = 15 * 60;
-const LIVE_WEIGHT_MIN_USAGE_CORRECTION_G: i64 = 20;
 const LIVE_WEIGHT_NEAR_FINISH_PROGRESS_PERCENT: i64 = 90;
 const LIVE_WEIGHT_NEAR_FINISH_MAX_REMAINING_MINUTES: i64 = 10;
-const LIVE_WEIGHT_NEAR_FINISH_SMALL_DROP_G: i64 = 10;
-const LIVE_WEIGHT_NEAR_FINISH_MIN_RECORDED_USAGE_G: i64 = 50;
 const LIVE_WEIGHT_RECENT_COMPLETED_TAIL_SYNC_SECS: i64 = 10 * 60;
 const LIVE_USAGE_RECENT_PRINT_CAPABLE_NOZZLE_SECS: i64 = 2 * 60 * 60;
 
@@ -58,8 +62,13 @@ pub(crate) fn sync_observed_usage(
     db: &FilamentDatabase,
     overview: &PrinterOverviewRow,
     observed: &BambuLiveObservedStateRow,
+    idle_profiles: &BTreeMap<String, String>,
+    studio: &StudioProfiles,
 ) -> Result<(), InventoryError> {
-    let usage_context = live_print_usage_context(observed);
+    let mut usage_context = live_print_usage_context(observed);
+    let report_at = current_job_report_at(observed);
+    // Legacy observations had no per-field clocks. Their usage context tests the reported job fields.
+    let lifecycle_report = report_at.is_some() || observed.raw_payload_json.is_none();
     let recent_completed_context = match usage_context.as_ref() {
         Some(context) if context.should_use_recent_completed_session() => {
             live_usage_session_recently_completed_successfully(db, &overview.printer.id, context)?
@@ -71,17 +80,33 @@ pub(crate) fn sync_observed_usage(
             && context.is_near_finish_tail_signal()
             && recent_completed_context
     });
-    if let Some(context) = usage_context.as_ref()
-        && context.should_track_running_usage_session()
-        && !stale_recent_completed_context
-    {
-        db.touch_live_usage_session(LiveUsageSessionInput {
+    let witness = execution_witness(observed, report_at);
+    let mut tracked_session = None;
+    let mut session_started_at = None;
+    if let Some(context) = usage_context.as_mut() {
+        let input = LiveUsageSessionInput {
             printer_id: &overview.printer.id,
             session_key: &context.session_key,
             job_name: context.job_name.as_deref(),
             print_type: context.print_type.as_deref(),
-            observed_at: context.observed_at.as_deref(),
-        })?;
+            observed_at: report_at.or(observed.last_seen_at.as_deref()),
+        };
+        let track = lifecycle_report
+            && !stale_recent_completed_context
+            && (context.should_track_running_usage_session()
+                || (context.finished_success.is_none() && witness.at_start));
+        let execution = if track {
+            db.track_live_execution(input, witness)?
+        } else {
+            db.current_live_execution(input, witness)?
+        };
+        if let Some(execution) = execution {
+            session_started_at = execution.started_at;
+            tracked_session = Some(execution.id);
+            context.session_key = execution.session_key;
+        } else if track {
+            usage_context = None;
+        }
     }
     let slot_usage_context = match usage_context.as_ref() {
         Some(context) if context.finished_success.is_some() => {
@@ -92,37 +117,188 @@ pub(crate) fn sync_observed_usage(
         Some(context) if stale_recent_completed_context => Some(context),
         other => other,
     };
-    auto_sync_live_slots(db, overview, observed, slot_usage_context)?;
-    if let Some(context) = usage_context.as_ref()
-        && let Some(success) = context.finished_success
+    let samples = auto_sync_live_slots(
+        db,
+        overview,
+        observed,
+        tracked_session.as_deref(),
+        idle_profiles,
+        studio,
+    )?;
+    if let Some(context) = slot_usage_context
+        && tracked_session.is_some()
     {
-        db.finish_live_usage_session(
+        // Attach the feeder to the open session after automatic slot assignment.
+        let mut evidence =
+            plate_usage::observation(observed, overview, context, session_started_at);
+        evidence.session_id = tracked_session.as_deref();
+        db.observe_live_plate_usage(&overview.printer.id, &context.session_key, evidence)?;
+    }
+    for sample in samples {
+        sync_live_weight(
+            db,
+            &overview.printer.id,
+            sample,
+            tracked_session.as_deref(),
+            slot_usage_context,
+        )?;
+    }
+    if let Some(context) = usage_context.as_ref()
+        && lifecycle_report
+        && let Some(success) = context.finished_success
+        && (tracked_session.is_some()
+            || db
+                .last_closed_print_at_if_idle(&overview.printer.id)?
+                .is_some())
+    {
+        let terminal_at = plate_usage::terminal_time(observed);
+        let terminal =
+            terminal_at.map(
+                |_| crate::backend::database_plate_usage::LivePlateTerminal {
+                    observation: plate_usage::observation(
+                        observed,
+                        overview,
+                        context,
+                        session_started_at,
+                    ),
+                    progress: plate_usage::progress(observed),
+                },
+            );
+        db.finish_live_usage_with_plate(
             &overview.printer.id,
             &context.session_key,
-            context.observed_at.as_deref(),
+            terminal_at.or(report_at),
             success,
+            terminal,
         )?;
     }
     Ok(())
 }
 
-fn auto_sync_live_slots(
+fn execution_witness<'a>(
+    state: &'a BambuLiveObservedStateRow,
+    report_at: Option<&str>,
+) -> LiveExecutionWitness<'a> {
+    let details = state.job_details.as_ref();
+    let clocks = state
+        .raw_payload_json
+        .as_ref()
+        .and_then(|r| r.get("_bfm_observed_fields"));
+    let warmup = clocks
+        .and_then(|c| c.get("execution_warmup_at"))
+        .and_then(|at| at.as_str());
+    let file = details
+        .and_then(|d| d.gcode_file.as_deref())
+        .or_else(|| {
+            state.subtask_name.as_deref().filter(|name| {
+                let name = name.to_ascii_lowercase();
+                name.ends_with(".3mf") || name.ends_with(".gcode")
+            })
+        })
+        .or_else(|| {
+            details?
+                .print_plate
+                .as_ref()
+                .map(|plate| plate.file_name.as_str())
+        });
+    LiveExecutionWitness {
+        start_time: details.and_then(|d| d.gcode_start_time),
+        file_name: file,
+        plate: details.and_then(|d| d.plate_index),
+        total_layers: details.and_then(|d| d.total_layers),
+        progress: plate_usage::progress(state),
+        at_start: warmup.is_some() && warmup == report_at,
+        terminal: report_at.is_some() && plate_usage::terminal_time(state) == report_at,
+        paused: matches!(
+            normalized_print_state(state.gcode_state.as_deref()).as_deref(),
+            Some("PAUSE" | "PAUSED")
+        ),
+        boundary_at: clocks
+            .and_then(|c| c.get("execution_boundary_at"))
+            .and_then(|at| at.as_str())
+            .filter(|boundary| {
+                parse_flexible_timestamp(warmup)
+                    .zip(parse_flexible_timestamp(Some(boundary)))
+                    .is_some_and(|(start, boundary)| start > boundary)
+            }),
+    }
+}
+
+pub(crate) fn attach_existing_plate(
     db: &FilamentDatabase,
     overview: &PrinterOverviewRow,
-    observed: &BambuLiveObservedStateRow,
-    usage_context: Option<&LivePrintUsageContext>,
+    state: &BambuLiveObservedStateRow,
 ) -> Result<(), InventoryError> {
-    if observed
-        .ams_reading_bits
-        .as_deref()
-        .map(str::trim)
-        .is_some_and(|value| !value.is_empty() && parse_ams_mask(Some(value)) != Some(0))
-    {
+    let positive_layer = plate_usage::current_positive_layer_report(state);
+    let has_plan = state
+        .job_details
+        .as_ref()
+        .is_some_and(|d| d.print_plate.is_some());
+    if !positive_layer && !has_plan {
         return Ok(());
     }
+    let Some(context) = live_print_usage_context(state) else {
+        return Ok(());
+    };
+    let input = LiveUsageSessionInput {
+        printer_id: &overview.printer.id,
+        session_key: &context.session_key,
+        job_name: context.job_name.as_deref(),
+        print_type: context.print_type.as_deref(),
+        observed_at: state.last_seen_at.as_deref(),
+    };
+    if let Some(run) = db.current_live_execution(input, execution_witness(state, None))? {
+        let mut evidence = plate_usage::observation(state, overview, &context, run.started_at);
+        evidence.session_id = Some(&run.id);
+        if !positive_layer {
+            evidence.feeder_slot = None;
+            evidence.feeder_at = None;
+        }
+        if !has_plan && evidence.feeder_slot.is_none() {
+            return Ok(());
+        }
+        evidence.progress = None;
+        db.observe_live_plate_usage(&overview.printer.id, &run.session_key, evidence)?;
+    }
+    Ok(())
+}
 
+struct ExactTrayWeight<'a> {
+    slot_id: &'a str,
+    spool_id: &'a str,
+    observed_g: i64,
+    observed_at: &'a str,
+    completed_read: Option<(&'a str, &'a str)>,
+    permits_job_context: bool,
+    unloaded_feeder: bool,
+    matched_rfid: &'a str,
+    tray: &'a BambuLiveObservedTrayRow,
+}
+
+fn auto_sync_live_slots<'a>(
+    db: &FilamentDatabase,
+    overview: &'a PrinterOverviewRow,
+    observed: &'a BambuLiveObservedStateRow,
+    session_id: Option<&str>,
+    idle_profiles: &BTreeMap<String, String>,
+    studio: &StudioProfiles,
+) -> Result<Vec<ExactTrayWeight<'a>>, InventoryError> {
+    let mut weights = Vec::new();
     let refill = LiveRefill::observe(db, overview, observed)?;
     for tray in &observed.trays {
+        // A reread can briefly report an unknown or empty tray before returning its identity.
+        if reading_physical_rfid(observed, tray) {
+            continue;
+        }
+        let read = tray_weight_read(observed, tray);
+        let waiting_for_weight = matches!(read, TrayWeightRead::Pending);
+        let completed_read = match read {
+            TrayWeightRead::Pending if !tray.loaded || live_tray_identity_text(tray).is_none() => {
+                continue
+            }
+            TrayWeightRead::Pending | TrayWeightRead::Ordinary => None,
+            TrayWeightRead::Completed(start, end) => Some((start, end)),
+        };
         let slot = overview.slots.iter().find(|slot| {
             bambu_live_slot_matches_tray(
                 &slot.ams_id,
@@ -132,24 +308,159 @@ fn auto_sync_live_slots(
             )
         });
 
+        if let Some((since, confirmed_at)) =
+            crate::bambu_live_observation::current_blank_profile_at(observed, tray)
+        {
+            if !waiting_for_weight
+                && session_id.is_none()
+                && idle_profiles::idle_profile_observation(observed)
+                && live_tray_identity_text(tray).is_none()
+                && let Some(slot) = slot
+                && let Some(spool) = slot.spool_id.as_deref()
+                && crate::backend::database_observed_rfid::positive_rfid(
+                    slot.spool_rfid_tag.as_deref(),
+                )
+                .is_none()
+                && !refill.defers_empty(slot)
+            {
+                db.clear_blank_studio_slot(
+                    &overview.printer.id,
+                    &slot.slot_id,
+                    spool,
+                    since,
+                    confirmed_at,
+                )?;
+            }
+            // A blank palette cannot identify new filament or provide a weight sample.
+            continue;
+        }
         let slot_present_from_exist_bits = tray_auto_clear_presence_from_state(observed, tray);
         let auto_clear_empty_signal =
             should_auto_clear_live_slot(tray, slot_present_from_exist_bits);
         if auto_clear_empty_signal && slot.is_some_and(|s| refill.defers_empty(s)) {
             continue;
         }
+        if let Some(estimated) = slot.filter(|s| s.live_can_correct_estimated_assignment)
+            && let Some(spool_id) = estimated.spool_id.as_deref()
+            && observed.online
+            && observed.mqtt_connected
+        {
+            let replacement_seen_at = if auto_clear_empty_signal {
+                tray.last_empty_seen_at.as_deref()
+            } else if live_tray_identity_text(tray).is_some()
+                && fresh_physical_rfid_report(observed, tray)
+            {
+                tray.last_identity_seen_at.as_deref()
+            } else {
+                None
+            };
+            if let Some(at) = replacement_seen_at.filter(|at| identity_is_recent(Some(at), 10)) {
+                db.invalidate_estimated_slot_assignment(
+                    &overview.printer.id,
+                    &estimated.slot_id,
+                    spool_id,
+                    at,
+                )?;
+            }
+        }
         let held = slot.and_then(|slot| refill.held(slot));
         if held.is_some_and(|held| !is_new_refill_slot_rfid(observed, tray, held)) {
             continue;
         }
         let release_hold_at = held.and_then(|held| held.held_at.as_deref());
-        let auto_clear_unknown_replacement = (held.is_some()
-            && tray.matched_inventory_mode.as_deref() != Some("exact_rfid"))
-            || slot
-                .map(|configured_slot| {
-                    should_auto_clear_live_unknown_replacement(tray, configured_slot)
-                })
-                .unwrap_or(false);
+        let has_tag = live_tray_identity_text(tray).is_some();
+        let original_tag = has_tag && fresh_physical_rfid_report(observed, tray);
+        if !has_tag
+            && let Some(slot) = slot.filter(|s| s.spool_id.is_none())
+            && let Some(cleared) = slot.live_cache_cleared_at.as_deref()
+            && studio.contains_key(&(tray.ams_index, tray.tray_index))
+            && (crate::bambu_live_observation::current_untagged_preset_at(observed, tray).is_none()
+                || !(crate::bambu_live_observation::physical_slot_changed_after(
+                    observed, tray, cleared,
+                ) || db.manual_clear_profile_differs(&overview.printer.id, slot, tray)?))
+        {
+            // Polling the same untagged roll again cannot undo the user's explicit Empty.
+            continue;
+        }
+        if !has_tag
+            && !waiting_for_weight
+            && session_id.is_none()
+            && idle_profiles::idle_profile_observation(observed)
+            && let Some(studio_match) = studio.get(&(tray.ams_index, tray.tray_index))
+            && let Some(slot) = slot
+            && crate::backend::database_observed_rfid::positive_rfid(slot.spool_rfid_tag.as_deref())
+                .is_none()
+            && let Some(color) = tray.color_hex.as_deref()
+            && let Some(at) =
+                crate::bambu_live_observation::current_untagged_preset_at(observed, tray)
+                    .filter(|at| identity_is_recent(Some(at), 10))
+        {
+            if !studio_match.changes_slot
+                || slot
+                    .rfid_override_color_hex
+                    .as_deref()
+                    .is_some_and(|c| c.eq_ignore_ascii_case(color))
+            {
+                continue;
+            }
+            db.reconcile_studio_slot(
+                &overview.printer.id,
+                &slot.slot_id,
+                slot.spool_id.as_deref(),
+                at,
+                color,
+                |db, current| studio_slot_change(db, current, tray, &studio_match.profile),
+            )?;
+            continue;
+        }
+        if has_tag && tray.matched_inventory_mode.as_deref() != Some("exact_rfid") {
+            // A reported RFID can be registered by the user. Preset and color candidates
+            // cannot claim it, even when there is only one plausible untagged inventory roll.
+            if let Some(slot) = slot
+                && original_tag
+                && should_auto_clear_live_unknown_replacement(tray, slot)
+            {
+                db.reconcile_observed_slot_rfid(
+                    crate::backend::database_observed_rfid::ObservedRfidAssignment {
+                        printer_id: &overview.printer.id,
+                        slot_id: &slot.slot_id,
+                        previous: slot.spool_id.as_deref(),
+                        target: None,
+                        tray,
+                        release_hold_at,
+                    },
+                )?;
+            }
+            continue;
+        }
+        if !has_tag
+            && !waiting_for_weight
+            && session_id.is_none()
+            && !crate::bambu_live_observation::is_live_print_running(observed)
+            && observed.online
+            && observed.mqtt_connected
+            && !observed.job_details_only
+            && let Some(slot) =
+                slot.filter(|slot| live_identity_text(slot.spool_rfid_tag.as_deref()).is_some())
+            && crate::bambu_live_matching::configured_roll_conflicts(tray, slot)
+            && let Some((at, explicit)) =
+                crate::bambu_live_observation::current_tray_profile(observed, tray)
+                    .filter(|(at, _)| identity_is_recent(Some(at), 10))
+        {
+            // Missing tag fields in a partial AMS report do not prove removal. Require
+            // either explicit zero aliases or an audited physical removal and automatic RFID rebind.
+            if (explicit || tray.last_empty_seen_at.is_some())
+                && db.release_conflicting_rfid_profile(
+                    &overview.printer.id,
+                    slot,
+                    tray,
+                    at,
+                    explicit,
+                )?
+            {
+                continue;
+            }
+        }
         let auto_clear_color_replacement = slot
             .map(|configured_slot| {
                 should_auto_clear_live_color_replacement(
@@ -160,14 +471,9 @@ fn auto_sync_live_slots(
             })
             .unwrap_or(false);
 
-        // Keep unidentifiable outgoing rolls assigned until a measured slot operation
-        // records their outgoing weight. This also covers replacement by exact RFID.
+        // Empty or color-only reports cannot identify an outgoing untagged roll.
         if let Some(current_id) = slot.and_then(|slot| slot.spool_id.as_deref()) {
-            let mutation = auto_clear_empty_signal
-                || auto_clear_unknown_replacement
-                || auto_clear_color_replacement
-                || (tray.matched_inventory_mode.as_deref() == Some("exact_rfid")
-                    && tray.matched_inventory_spool_id.as_deref() != Some(current_id));
+            let mutation = auto_clear_empty_signal || auto_clear_color_replacement;
             if mutation {
                 let current = db.get_spool_with_master_by_id(current_id)?;
                 let can_unload_automatically = current.as_ref().is_some_and(|row| {
@@ -186,8 +492,7 @@ fn auto_sync_live_slots(
             }
         }
 
-        if auto_clear_empty_signal || auto_clear_unknown_replacement || auto_clear_color_replacement
-        {
+        if auto_clear_empty_signal || auto_clear_color_replacement {
             if let Some(slot) = slot
                 && let Some(outgoing) = slot.spool_id.as_deref()
             {
@@ -203,10 +508,8 @@ fn auto_sync_live_slots(
                         "spool_id": outgoing,
                         "reason": if auto_clear_empty_signal {
                             "empty_signal"
-                        } else if auto_clear_color_replacement {
-                            "color_replacement_without_rfid"
                         } else {
-                            "unknown_rfid_replacement"
+                            "color_replacement_without_rfid"
                         },
                         "observed_tray_uuid": tray.tray_uuid,
                         "observed_tag_uid": tray.observed_rfid_tag,
@@ -226,76 +529,54 @@ fn auto_sync_live_slots(
         }
 
         if tray.matched_inventory_mode.as_deref() != Some("exact_rfid") {
+            let evidence_at = if observed.raw_payload_json.is_none() {
+                tray.last_identity_seen_at.as_deref()
+            } else {
+                crate::bambu_live_observation::physical_tray_metadata_seen_at(observed, tray)
+            };
+            let replacement = slot.and_then(|slot| {
+                let previous = slot.spool_id.as_deref()?;
+                if !crate::bambu_live_matching::configured_roll_conflicts(tray, slot) {
+                    return None;
+                }
+                let proof = if let Some(run) = session_id {
+                    crate::bambu_live::plate_lookup::active_plate_confirms_profile(observed, tray)
+                        .then_some(ObservedSlotEvidence::ActiveRun(run))
+                } else {
+                    idle_profiles
+                        .get(&slot.slot_id)
+                        .map(|at| ObservedSlotEvidence::IdleProfile(at))
+                }?;
+                Some((previous, proof))
+            });
             if let Some(slot) = slot
-                && slot.spool_id.is_none()
+                && (slot.spool_id.is_none() || replacement.is_some())
                 && tray.loaded
                 && slot_present_from_exist_bits != Some(false)
                 && observed.online
                 && observed.mqtt_connected
-                && identity_is_recent(tray.last_identity_seen_at.as_deref(), 10)
+                && identity_is_recent(evidence_at, 10)
             {
-                db.assign_observed_spool_to_empty_slot(
+                db.assign_observed_spool(
                     &overview.printer.id,
                     &slot.slot_id,
+                    true,
+                    replacement,
                     |db, current| {
+                        if replacement.is_some()
+                            && !crate::bambu_live_matching::configured_roll_conflicts(tray, current)
+                        {
+                            return Ok(None);
+                        }
                         if live_identity_is_blocked_by_manual_clear(
-                            tray.last_identity_seen_at.as_deref(),
+                            evidence_at,
                             current.live_cache_cleared_at.as_deref(),
                         ) {
                             return Ok(None);
                         }
-                        let assigned: std::collections::HashSet<String> = db
-                            .list_printer_overview()?
-                            .into_iter()
-                            .flat_map(|printer| {
-                                printer.slots.into_iter().filter_map(|slot| slot.spool_id)
-                            })
-                            .collect();
-                        let loaned: std::collections::HashSet<String> = db
-                            .list_active_spool_loans()?
-                            .into_iter()
-                            .filter(|row| row.loan.loan_direction == "OUTBOUND")
-                            .map(|row| row.loan.spool_id)
-                            .collect();
-                        let rows: Vec<_> = db
-                            .list_all_spools_with_master()?
-                            .into_iter()
-                            .filter(|row| {
-                                crate::backend::inventory_domain::SpoolStatus::from_raw(Some(
-                                    &row.spool.status,
-                                )) == crate::backend::inventory_domain::SpoolStatus::InStock
-                                    && !assigned.contains(&row.spool.id)
-                                    && !loaned.contains(&row.spool.id)
-                                    && (live_tray_identity_text(tray).is_some()
-                                        || !row
-                                            .master
-                                            .vendor
-                                            .trim()
-                                            .to_ascii_lowercase()
-                                            .starts_with("bambu"))
-                            })
-                            .collect();
-                        let candidates = find_inventory_candidates(
-                            tray,
-                            &rows,
-                            live_tray_identity_text(tray).is_some(),
-                        );
-                        // Never turn a weaker name/material-only hint into an automatic
-                        // placement. Colour and material must corroborate the single roll.
-                        if candidates.len() != 1 {
-                            return Ok(None);
-                        }
-                        let row = candidates[0];
-                        if !live_material_families_match(
-                            tray.filament_type.as_deref(),
-                            &row.master.material,
-                        ) || !live_color_matches_swatch(
-                            tray.color_hex.as_deref(),
-                            row.master.hex_color.as_deref(),
-                        ) {
-                            return Ok(None);
-                        }
-                        Ok(Some(row.spool.id.clone()))
+                        let facts = inventory_facts(db)?;
+                        let rows = db.list_all_spools_with_master()?;
+                        Ok(ranked_metadata_winner(tray, &rows, &facts))
                     },
                 )?;
             }
@@ -321,42 +602,83 @@ fn auto_sync_live_slots(
         ) {
             continue;
         }
-        if slot.spool_id.as_deref() != Some(spool_id) {
-            if !db.assign_observed_printer_slot(
-                &overview.printer.id,
-                &slot.slot_id,
-                slot.spool_id.as_deref(),
-                spool_id,
-                release_hold_at,
+        let matched_rfid = if slot.spool_id.as_deref() != Some(spool_id) {
+            if !observed.online
+                || !observed.mqtt_connected
+                || !tray.loaded
+                || (slot.spool_id.is_some() && !original_tag)
+            {
+                continue;
+            }
+            if !db.reconcile_observed_slot_rfid(
+                crate::backend::database_observed_rfid::ObservedRfidAssignment {
+                    printer_id: &overview.printer.id,
+                    slot_id: &slot.slot_id,
+                    previous: slot.spool_id.as_deref(),
+                    target: Some(spool_id),
+                    tray,
+                    release_hold_at,
+                },
             )? {
                 continue;
             }
-            db.insert_printer_live_event(
-                &overview.printer.id,
-                "LIVE_AUTO_SLOT_MATCHED",
-                &json!({
-                    "slot_id": slot.slot_id,
-                    "slot_index": slot.slot_index,
-                    "spool_id": spool_id,
-                    "rfid_tag": tray.observed_rfid_tag,
-                    "observed_at": tray.last_identity_seen_at,
-                }),
-            )?;
-        }
+            // A swap can carry a real incoming AMS weight in the same packet. Only
+            // that roll's measured weight can proceed through the normal correction policy.
+            if slot.spool_id.is_some()
+                && observed.raw_payload_json.is_some()
+                && parse_flexible_timestamp(tray.last_weight_seen_at.as_deref())
+                    .zip(parse_flexible_timestamp(
+                        tray.last_identity_seen_at.as_deref(),
+                    ))
+                    .is_none_or(|(weight, tag)| weight < tag)
+            {
+                continue;
+            }
+            let roll = db.get_spool_by_id(spool_id)?;
+            tray.matching_rfid(roll.as_ref().and_then(|r| r.rfid_tag.as_deref()))
+        } else {
+            tray.matching_rfid(slot.spool_rfid_tag.as_deref())
+        };
 
-        if let Some(remaining_grams) = tray.remaining_grams {
-            sync_live_weight(
-                db,
-                &overview.printer.id,
+        if waiting_for_weight {
+            continue;
+        }
+        if let (Some(observed_g), Some(matched_rfid), Some(observed_at)) = (
+            tray.remaining_grams.filter(|g| *g >= 0),
+            matched_rfid,
+            tray.last_weight_seen_at.as_deref().or_else(|| {
+                // Older persisted snapshots did not carry a separate weight clock.
+                observed
+                    .raw_payload_json
+                    .is_none()
+                    .then_some(tray.last_identity_seen_at.as_deref())
+                    .flatten()
+            }),
+        ) && observed.online
+            && observed.mqtt_connected
+            && identity_is_recent(Some(observed_at), 10)
+        {
+            weights.push(ExactTrayWeight {
+                slot_id: &slot.slot_id,
                 spool_id,
-                remaining_grams,
+                observed_g,
+                observed_at,
+                completed_read,
+                permits_job_context: observed.active_tray_index.is_none()
+                    || bambu_live_active_tray_matches_slot(
+                        &slot.ams_id,
+                        slot.slot_index,
+                        observed.active_ams_index,
+                        observed.active_tray_index,
+                    ),
+                unloaded_feeder: observed.active_tray_index == Some(255),
+                matched_rfid,
                 tray,
-                usage_context,
-            )?;
+            });
         }
     }
-
-    refill.record_active(db, &overview.printer.id)
+    refill.record_active(db, &overview.printer.id)?;
+    Ok(weights)
 }
 
 fn tray_auto_clear_presence_from_state(
@@ -397,19 +719,8 @@ pub(crate) fn should_auto_clear_live_unknown_replacement(
     {
         return false;
     }
-    let Some(observed_tray_uuid) = live_tray_identity_text(tray) else {
-        return false;
-    };
-    let Some(observed_color_hex) = live_identity_text(tray.color_hex.as_deref()) else {
-        return false;
-    };
-    if slot_override_matches_live_unknown(slot, observed_tray_uuid, observed_color_hex) {
-        return false;
-    }
-    if let Some(saved_rfid) = live_identity_text(slot.spool_rfid_tag.as_deref()) {
-        return !saved_rfid.eq_ignore_ascii_case(observed_tray_uuid);
-    }
-    true
+    live_tray_identity_text(tray).is_some()
+        && tray.matching_rfid(slot.spool_rfid_tag.as_deref()).is_none()
 }
 
 pub(crate) fn should_auto_clear_live_color_replacement(
@@ -420,7 +731,12 @@ pub(crate) fn should_auto_clear_live_color_replacement(
     if slot.spool_id.is_none() || !tray.loaded {
         return false;
     }
-    if live_tray_identity_text(tray).is_some() {
+    // A slicer preference or swatch disagreement cannot dislodge a
+    // physically identified roll or an existing choice on a mapped file tray.
+    if live_tray_identity_text(tray).is_some()
+        || live_identity_text(slot.spool_rfid_tag.as_deref()).is_some()
+        || tray.file_filament.is_some()
+    {
         return false;
     }
     let Some(observed_color_hex) = live_identity_text(tray.color_hex.as_deref()) else {
@@ -431,24 +747,6 @@ pub(crate) fn should_auto_clear_live_color_replacement(
     };
     !previous_color_hex.eq_ignore_ascii_case(observed_color_hex)
         && !live_color_matches_swatch(Some(observed_color_hex), slot.spool_hex_color.as_deref())
-}
-
-pub(crate) fn slot_override_matches_live_unknown(
-    slot: &crate::backend::filament_database::PrinterAmsSlotRow,
-    observed_tray_uuid: &str,
-    observed_color_hex: &str,
-) -> bool {
-    let Some(override_tray_uuid) = live_identity_text(slot.rfid_override_tray_uuid.as_deref())
-    else {
-        return false;
-    };
-    let Some(override_color_hex) = live_identity_text(slot.rfid_override_color_hex.as_deref())
-    else {
-        return false;
-    };
-    override_tray_uuid.eq_ignore_ascii_case(observed_tray_uuid)
-        && (override_color_hex.eq_ignore_ascii_case(observed_color_hex)
-            || live_color_matches_swatch(Some(observed_color_hex), slot.spool_hex_color.as_deref()))
 }
 
 fn live_tray_has_physical_roll_signal(tray: &BambuLiveObservedTrayRow) -> bool {
@@ -468,495 +766,186 @@ fn should_rebase_live_weight_from_loaded_zero(
 
 fn sync_live_weight(
     db: &FilamentDatabase,
-    printer_id: &str,
-    spool_id: &str,
-    remaining_grams: i64,
-    tray: &BambuLiveObservedTrayRow,
-    usage_context: Option<&LivePrintUsageContext>,
+    printer: &str,
+    sample: ExactTrayWeight<'_>,
+    session_id: Option<&str>,
+    context: Option<&LivePrintUsageContext>,
 ) -> Result<(), InventoryError> {
-    // Keep the read/classify/write sequence indivisible from an explicit AMS
-    // acceptance so a poll classified from the old weight cannot overwrite it.
-    db.with_write_transaction(|db| {
-        sync_live_weight_in_transaction(
-            db,
-            printer_id,
-            spool_id,
-            remaining_grams,
-            tray,
-            usage_context,
-        )
-    })
+    // Inventory, the per-spool adjustment receipt and both audit events commit together.
+    db.with_write_transaction(|db| apply_live_weight(db, printer, sample, session_id, context))
 }
 
-fn sync_live_weight_in_transaction(
+fn apply_live_weight(
     db: &FilamentDatabase,
-    printer_id: &str,
-    spool_id: &str,
-    remaining_grams: i64,
-    tray: &BambuLiveObservedTrayRow,
-    usage_context: Option<&LivePrintUsageContext>,
+    printer: &str,
+    sample: ExactTrayWeight<'_>,
+    session_id: Option<&str>,
+    context: Option<&LivePrintUsageContext>,
 ) -> Result<(), InventoryError> {
-    let Some(spool) = db.get_spool_by_id(spool_id)? else {
+    let Some(spool) = db.get_spool_by_id(sample.spool_id)? else {
         return Ok(());
     };
     let current = spool.current_weight_g.or(spool.remaining_g);
+    let correction = LiveAmsInventoryCorrection {
+        printer_id: printer,
+        slot_id: sample.slot_id,
+        spool_id: sample.spool_id,
+        matched_rfid: sample.matched_rfid,
+        previous_g: current,
+        observed_g: sample.observed_g,
+        observed_at: sample.observed_at,
+        session_id,
+    };
+    // A final report can arrive just after unloading. The database still requires this exact
+    // slot and roll to have physically fed that execution before the sample timestamp.
+    let session_key = context
+        .filter(|c| {
+            sample.permits_job_context || (sample.unloaded_feeder && c.finished_success.is_some())
+        })
+        .map(|c| c.session_key.as_str());
+    let context = context.filter(|_| sample.permits_job_context);
     let decision = contextualize_live_weight_decision(
-        classify_live_weight_update(current, remaining_grams),
-        usage_context,
+        classify_live_weight_update(current, sample.observed_g),
+        context,
     );
-    if !matches!(decision, LiveWeightDecision::IgnoreUnchanged) {
-        db.ensure_spool_not_outbound_loan_locked(spool_id)?;
+    if decision != LiveWeightDecision::IgnoreUnchanged {
+        db.ensure_spool_not_outbound_loan_locked(sample.spool_id)?;
     }
-    match decision {
-        LiveWeightDecision::IgnoreUnchanged => return Ok(()),
-        LiveWeightDecision::IgnoreIncrease { increase_grams } => {
-            if let Some(current_grams) = current {
-                if should_rebase_live_weight_from_loaded_zero(current_grams, remaining_grams, tray)
-                {
-                    rebase_live_weight_from_observed_increase(
-                        db,
-                        LiveWeightRebaseInput {
-                            printer_id,
-                            spool_id,
-                            previous_grams: current_grams,
-                            remaining_grams,
-                            increase_grams,
-                            accepted_decision: "loaded_zero_rebase",
-                            reason: "live_loaded_zero_rebound",
-                            tray,
-                            usage_context,
-                        },
-                    )?;
-                    return Ok(());
-                }
-                if should_rebase_live_weight_before_usage(
-                    db,
-                    printer_id,
-                    spool_id,
-                    current_grams,
-                    remaining_grams,
-                    usage_context,
-                )? {
-                    rebase_live_weight_from_observed_increase(
-                        db,
-                        LiveWeightRebaseInput {
-                            printer_id,
-                            spool_id,
-                            previous_grams: current_grams,
-                            remaining_grams,
-                            increase_grams,
-                            accepted_decision: "pre_usage_rebase",
-                            reason: "pre_usage_ams_rebase",
-                            tray,
-                            usage_context,
-                        },
-                    )?;
-                    return Ok(());
-                }
-            }
-
-            let usage_session_key = usage_context.map(|context| context.session_key.as_str());
-            let dedupe_key = live_weight_ignored_dedupe_key(
-                spool_id,
-                usage_session_key,
-                tray.tray_index,
-                current,
-                remaining_grams,
-                increase_grams,
-            );
-            db.insert_printer_live_event_unless_recent_duplicate(
-                printer_id,
-                "LIVE_AUTO_WEIGHT_IGNORED",
-                &json!({
-                    "dedupe_key": dedupe_key.as_str(),
-                    "dedupe_window_seconds": LIVE_WEIGHT_IGNORED_DEDUPE_WINDOW_SECS,
-                    "spool_id": spool_id,
-                    "reason": "increase",
-                    "current_grams": current,
-                    "remaining_grams": remaining_grams,
-                    "increase_grams": increase_grams,
-                    "tray_index": tray.tray_index,
-                    "tray_uuid": tray.tray_uuid.as_deref(),
-                    "match_status": tray.match_status.as_deref(),
-                    "matched_inventory_mode": tray.matched_inventory_mode.as_deref(),
-                    "remaining_percent": tray.remaining_percent,
-                    "tray_weight_g": tray.tray_weight_g,
-                    "observed_at": tray.last_identity_seen_at,
-                    "usage_session_key": usage_session_key,
-                    "job_name": usage_context.and_then(|context| context.job_name.as_deref()),
-                    "print_type": usage_context.and_then(|context| context.print_type.as_deref()),
-                    "progress_percent": usage_context.and_then(|context| context.progress_percent),
-                    "remaining_minutes": usage_context.and_then(|context| context.remaining_minutes),
-                    "finished_success": usage_context.and_then(|context| context.finished_success),
-                    "nozzle_temp_c": usage_context.and_then(|context| context.nozzle_temp_c),
-                    "nozzle_temp_fresh": usage_context.map(|context| context.nozzle_temp_fresh),
-                    "recent_print_capable_nozzle": usage_context.map(|context| context.recent_print_capable_nozzle),
-                    "progress_percent_fresh": usage_context.map(|context| context.progress_percent_fresh),
-                    "remaining_minutes_fresh": usage_context.map(|context| context.remaining_minutes_fresh),
-                    "thermal_state": usage_context.and_then(|context| context.thermal_state_name()),
-                }),
-                &dedupe_key,
-                LIVE_WEIGHT_IGNORED_DEDUPE_WINDOW_SECS,
-            )?;
-            if let Some(context) = usage_context
-                && let Some(correction) = db.correct_live_usage_for_observed_weight_increase(
-                    LiveUsageObservedWeightCorrectionInput {
-                        printer_id,
-                        session_key: &context.session_key,
-                        spool_id,
-                        observed_grams: remaining_grams,
-                        observed_at: context.observed_at.as_deref(),
-                        min_correction_grams: LIVE_WEIGHT_MIN_USAGE_CORRECTION_G,
-                    },
-                )?
-            {
-                db.update_spool_weight(spool_id, Some(remaining_grams), Some(remaining_grams))?;
-                db.update_spool_status(spool_id, "ASSIGNED")?;
-                db.ensure_scale("bambu-ams", "Bambu AMS", "VIRTUAL")?;
-                db.insert_weight_reading("bambu-ams", spool_id, remaining_grams, "BAMBU_AMS")?;
-                db.insert_spool_history_event(
-                    spool_id,
-                    "WEIGHT_CORRECTED",
-                    &json!({
-                        "grams": remaining_grams,
-                        "previous_grams": current,
-                        "baseline_grams": correction.baseline_grams,
-                        "previous_used_grams": correction.previous_used_grams,
-                        "corrected_used_grams": correction.corrected_used_grams,
-                        "correction_grams": correction.correction_grams,
-                        "usage_session_id": correction.session_id.as_str(),
-                        "usage_session_key": context.session_key.as_str(),
-                        "remaining_percent": tray.remaining_percent,
-                        "tray_weight_g": tray.tray_weight_g,
-                        "source": "BAMBU_AMS",
-                        "printer_id": printer_id,
-                        "observed_at": tray.last_identity_seen_at,
-                    })
-                    .to_string(),
-                )?;
-                db.insert_printer_live_event(
-                    printer_id,
-                    "LIVE_AUTO_WEIGHT_CORRECTED",
-                    &json!({
-                        "spool_id": spool_id,
-                        "remaining_grams": remaining_grams,
-                        "previous_grams": current,
-                        "baseline_grams": correction.baseline_grams,
-                        "previous_used_grams": correction.previous_used_grams,
-                        "corrected_used_grams": correction.corrected_used_grams,
-                        "correction_grams": correction.correction_grams,
-                        "usage_session_id": correction.session_id.as_str(),
-                        "usage_session_key": context.session_key.as_str(),
-                        "job_name": context.job_name.as_deref(),
-                        "print_type": context.print_type.as_deref(),
-                        "progress_percent": context.progress_percent,
-                        "remaining_minutes": context.remaining_minutes,
-                        "finished_success": context.finished_success,
-                        "nozzle_temp_c": context.nozzle_temp_c,
-                        "nozzle_temp_fresh": context.nozzle_temp_fresh,
-                        "recent_print_capable_nozzle": context.recent_print_capable_nozzle,
-                        "progress_percent_fresh": context.progress_percent_fresh,
-                        "remaining_minutes_fresh": context.remaining_minutes_fresh,
-                        "thermal_state": context.thermal_state_name(),
-                        "tray_index": tray.tray_index,
-                        "tray_uuid": tray.tray_uuid.as_deref(),
-                        "match_status": tray.match_status.as_deref(),
-                        "matched_inventory_mode": tray.matched_inventory_mode.as_deref(),
-                        "remaining_percent": tray.remaining_percent,
-                        "tray_weight_g": tray.tray_weight_g,
-                        "observed_at": tray.last_identity_seen_at,
-                    }),
-                )?;
-            }
+    // A carried measurement must keep its original decision as the print context changes.
+    if !db.claim_live_ams_sample(&correction)? {
+        return Ok(());
+    }
+    let tray = sample.tray;
+    // Include unchanged physical readings as baselines for a later deliberate scan.
+    // Legacy snapshots with only an identity clock have no independent weight sample.
+    let confirmed = if let Some(nominal) = tray.tray_weight_g.filter(|n| *n > 0)
+        && tray.last_weight_seen_at.is_some()
+    {
+        db.confirm_live_ams_discrepancy(&correction, sample.completed_read, session_key, nominal)?
+    } else {
+        false
+    };
+    let mut event = json!({
+        "spool_id": sample.spool_id,
+        "printer_id": printer,
+        "slot_id": sample.slot_id,
+        "grams": sample.observed_g,
+        "remaining_grams": sample.observed_g,
+        "previous_grams": current,
+        "current_grams": current,
+        "weight_observed_at": sample.observed_at,
+        "observed_at": sample.observed_at,
+        "source": "BAMBU_AMS",
+        "usage_recorded_grams": 0,
+        "usage_session_key": context.map(|c| c.session_key.as_str()),
+        "finished_success": context.and_then(|c| c.finished_success),
+        "matched_inventory_mode": tray.matched_inventory_mode,
+        "match_status": tray.match_status,
+        "tray_index": tray.tray_index,
+        "tray_uuid": tray.tray_uuid,
+        "remaining_percent": tray.remaining_percent,
+        "tray_weight_g": tray.tray_weight_g,
+        "nozzle_temp_c": context.and_then(|c| c.nozzle_temp_c),
+        "nozzle_temp_fresh": context.map(|c| c.nozzle_temp_fresh),
+        "recent_print_capable_nozzle": context.map(|c| c.recent_print_capable_nozzle),
+        "thermal_state": context.and_then(|c| c.thermal_state_name()),
+        "progress_percent": context.and_then(|c| c.progress_percent),
+        "remaining_minutes": context.and_then(|c| c.remaining_minutes),
+        "progress_percent_fresh": context.map(|c| c.progress_percent_fresh),
+        "remaining_minutes_fresh": context.map(|c| c.remaining_minutes_fresh),
+    });
+    let (spool_event, printer_event, accepted) = match decision {
+        LiveWeightDecision::IgnoreUnchanged => {
+            // Preserve this reading so its repetition cannot undo a subsequent plate debit.
+            db.apply_live_ams_inventory_correction(correction)?;
             return Ok(());
+        }
+        LiveWeightDecision::AcceptBaseline => {
+            ("WEIGHT_UPDATED", "LIVE_AUTO_WEIGHT_SYNC", "baseline")
+        }
+        // A plate debit may have brought a previously refused estimate within the ordinary
+        // tolerance. Resolve its history before crediting any decrease to the current print.
+        _ if confirmed => (
+            "WEIGHT_CORRECTED",
+            "LIVE_AUTO_WEIGHT_REBASED",
+            "confirmed_discrepancy",
+        ),
+        LiveWeightDecision::AcceptDecrease { .. } => {
+            ("WEIGHT_UPDATED", "LIVE_AUTO_WEIGHT_SYNC", "decrease")
+        }
+        LiveWeightDecision::IgnoreIncrease { increase_grams } => {
+            let previous = current.expect("an increase has a previous weight");
+            event["increase_grams"] = json!(increase_grams);
+            if should_rebase_live_weight_from_loaded_zero(previous, sample.observed_g, tray) {
+                event["reason"] = json!("live_loaded_zero_rebound");
+                (
+                    "WEIGHT_CORRECTED",
+                    "LIVE_AUTO_WEIGHT_REBASED",
+                    "loaded_zero_rebase",
+                )
+            } else if should_rebase_live_weight_before_usage(
+                db,
+                printer,
+                sample.spool_id,
+                previous,
+                sample.observed_g,
+                context,
+            )? {
+                event["reason"] = json!("pre_usage_ams_rebase");
+                (
+                    "WEIGHT_CORRECTED",
+                    "LIVE_AUTO_WEIGHT_REBASED",
+                    "pre_usage_rebase",
+                )
+            } else {
+                let key = live_weight_ignored_dedupe_key(
+                    sample.spool_id,
+                    context.map(|c| c.session_key.as_str()),
+                    tray.tray_index,
+                    current,
+                    sample.observed_g,
+                    increase_grams,
+                );
+                event["reason"] = json!("increase");
+                event["dedupe_key"] = json!(key);
+                event["dedupe_window_seconds"] = json!(LIVE_WEIGHT_IGNORED_DEDUPE_WINDOW_SECS);
+                db.insert_printer_live_event_unless_recent_duplicate(
+                    printer,
+                    "LIVE_AUTO_WEIGHT_IGNORED",
+                    &event,
+                    &key,
+                    LIVE_WEIGHT_IGNORED_DEDUPE_WINDOW_SECS,
+                )?;
+                return Ok(());
+            }
         }
         LiveWeightDecision::RejectDropOutlier {
             drop_grams,
             max_sane_drop_grams,
         } => {
-            db.insert_printer_live_event(
-                printer_id,
-                "LIVE_AUTO_WEIGHT_REJECTED",
-                &json!({
-                    "spool_id": spool_id,
-                    "reason": "drop_outlier",
-                    "weight_observed_at": tray.last_weight_seen_at,
-                    "current_grams": current,
-                    "remaining_grams": remaining_grams,
-                    "drop_grams": drop_grams,
-                    "max_sane_drop_grams": max_sane_drop_grams,
-                    "tray_index": tray.tray_index,
-                    "tray_uuid": tray.tray_uuid.as_deref(),
-                    "match_status": tray.match_status.as_deref(),
-                    "matched_inventory_mode": tray.matched_inventory_mode.as_deref(),
-                    "remaining_percent": tray.remaining_percent,
-                    "tray_weight_g": tray.tray_weight_g,
-                    "observed_at": tray.last_identity_seen_at,
-                    "usage_session_key": usage_context.map(|context| context.session_key.as_str()),
-                    "job_name": usage_context.and_then(|context| context.job_name.as_deref()),
-                    "print_type": usage_context.and_then(|context| context.print_type.as_deref()),
-                    "progress_percent": usage_context.and_then(|context| context.progress_percent),
-                    "remaining_minutes": usage_context.and_then(|context| context.remaining_minutes),
-                    "finished_success": usage_context.and_then(|context| context.finished_success),
-                    "nozzle_temp_c": usage_context.and_then(|context| context.nozzle_temp_c),
-                    "nozzle_temp_fresh": usage_context.map(|context| context.nozzle_temp_fresh),
-                    "recent_print_capable_nozzle": usage_context.map(|context| context.recent_print_capable_nozzle),
-                    "progress_percent_fresh": usage_context.map(|context| context.progress_percent_fresh),
-                    "remaining_minutes_fresh": usage_context.map(|context| context.remaining_minutes_fresh),
-                    "thermal_state": usage_context.and_then(|context| context.thermal_state_name()),
-                }),
-            )?;
+            event["reason"] = json!("drop_outlier");
+            event["drop_grams"] = json!(drop_grams);
+            event["max_sane_drop_grams"] = json!(max_sane_drop_grams);
+            db.insert_printer_live_event(printer, "LIVE_AUTO_WEIGHT_REJECTED", &event)?;
             return Ok(());
         }
-        LiveWeightDecision::AcceptBaseline | LiveWeightDecision::AcceptDecrease { .. } => {}
-    }
-
-    if let (LiveWeightDecision::AcceptDecrease { used_grams }, Some(context)) =
-        (&decision, usage_context)
-        && should_ignore_near_finish_small_decrease(db, printer_id, spool_id, *used_grams, context)?
-    {
-        let dedupe_key = live_weight_near_finish_drop_dedupe_key(
-            spool_id,
-            &context.session_key,
-            tray.tray_index,
-            current,
-            remaining_grams,
-            *used_grams,
-        );
-        db.insert_printer_live_event_unless_recent_duplicate(
-            printer_id,
-            "LIVE_AUTO_WEIGHT_IGNORED",
-            &json!({
-                "dedupe_key": dedupe_key.as_str(),
-                "dedupe_window_seconds": LIVE_WEIGHT_IGNORED_DEDUPE_WINDOW_SECS,
-                "spool_id": spool_id,
-                "reason": "near_finish_small_decrease",
-                "current_grams": current,
-                "remaining_grams": remaining_grams,
-                "drop_grams": used_grams,
-                "tray_index": tray.tray_index,
-                "tray_uuid": tray.tray_uuid.as_deref(),
-                "match_status": tray.match_status.as_deref(),
-                "matched_inventory_mode": tray.matched_inventory_mode.as_deref(),
-                "remaining_percent": tray.remaining_percent,
-                "tray_weight_g": tray.tray_weight_g,
-                "observed_at": tray.last_identity_seen_at,
-                "usage_session_key": context.session_key.as_str(),
-                "job_name": context.job_name.as_deref(),
-                "print_type": context.print_type.as_deref(),
-                "progress_percent": context.progress_percent,
-                "remaining_minutes": context.remaining_minutes,
-                "finished_success": context.finished_success,
-                "nozzle_temp_c": context.nozzle_temp_c,
-                "nozzle_temp_fresh": context.nozzle_temp_fresh,
-                "recent_print_capable_nozzle": context.recent_print_capable_nozzle,
-                "progress_percent_fresh": context.progress_percent_fresh,
-                "remaining_minutes_fresh": context.remaining_minutes_fresh,
-                "thermal_state": context.thermal_state_name(),
-            }),
-            &dedupe_key,
-            LIVE_WEIGHT_IGNORED_DEDUPE_WINDOW_SECS,
-        )?;
-        return Ok(());
-    }
-
-    db.update_spool_weight(spool_id, Some(remaining_grams), Some(remaining_grams))?;
-    // The AMS estimate can reach zero while the operator still has filament on the roll.
-    db.update_spool_status(spool_id, "ASSIGNED")?;
-    db.ensure_scale("bambu-ams", "Bambu AMS", "VIRTUAL")?;
-    db.insert_weight_reading("bambu-ams", spool_id, remaining_grams, "BAMBU_AMS")?;
-    let mut usage_attached_to_recent_completed_session = false;
-    let mut usage_ignored_recent_completed_tail = false;
-    let mut usage_ignored_cold_nozzle = false;
-    let usage_record = match (&decision, usage_context) {
-        (LiveWeightDecision::AcceptDecrease { used_grams }, Some(context))
-            if context.nozzle_blocks_weight_delta(*used_grams) =>
-        {
-            usage_ignored_cold_nozzle = true;
-            None
-        }
-        (LiveWeightDecision::AcceptDecrease { used_grams }, Some(context)) => {
-            let active_session =
-                db.live_usage_session_is_active(printer_id, &context.session_key)?;
-            let use_recent_completed_session =
-                context.should_use_recent_completed_session() && !active_session;
-            if use_recent_completed_session {
-                let record = if *used_grams <= LIVE_WEIGHT_NEAR_FINISH_SMALL_DROP_G {
-                    record_recent_completed_live_usage_delta(
-                        db,
-                        RecentCompletedUsageDeltaInput {
-                            printer_id,
-                            session_key: Some(&context.session_key),
-                            spool_id,
-                            used_grams: *used_grams,
-                            observed_at: context.observed_at.as_deref(),
-                        },
-                    )?
-                } else {
-                    None
-                };
-                usage_attached_to_recent_completed_session = record.is_some();
-                usage_ignored_recent_completed_tail = record.is_none();
-                record
-            } else {
-                Some(db.record_live_usage_delta(LiveUsageDeltaInput {
-                    printer_id,
-                    session_key: &context.session_key,
-                    job_name: context.job_name.as_deref(),
-                    print_type: context.print_type.as_deref(),
-                    spool_id,
-                    used_grams: *used_grams,
-                    observed_at: context.observed_at.as_deref(),
-                    defer_initial_delta: context.defer_initial_weight_delta(*used_grams),
-                })?)
+    };
+    if db.apply_live_ams_inventory_correction(correction)? {
+        db.ensure_scale("bambu-ams", "Bambu AMS", "VIRTUAL")?;
+        db.insert_weight_reading("bambu-ams", sample.spool_id, sample.observed_g, "BAMBU_AMS")?;
+        event["accepted_decision"] = json!(accepted);
+        if accepted == "confirmed_discrepancy" {
+            event["reason"] = json!("confirmed_ams_discrepancy");
+            if let Some((start, end)) = sample.completed_read {
+                event["rfid_read_started_at"] = json!(start);
+                event["rfid_read_completed_at"] = json!(end);
             }
         }
-        (LiveWeightDecision::AcceptDecrease { used_grams }, None) => {
-            let record = if *used_grams <= LIVE_WEIGHT_NEAR_FINISH_SMALL_DROP_G {
-                record_recent_completed_live_usage_delta(
-                    db,
-                    RecentCompletedUsageDeltaInput {
-                        printer_id,
-                        session_key: None,
-                        spool_id,
-                        used_grams: *used_grams,
-                        observed_at: tray.last_identity_seen_at.as_deref(),
-                    },
-                )?
-            } else {
-                None
-            };
-            usage_attached_to_recent_completed_session = record.is_some();
-            usage_ignored_recent_completed_tail = record.is_none();
-            record
-        }
-        _ => None,
-    };
-    db.insert_spool_history_event(
-        spool_id,
-        "WEIGHT_UPDATED",
-        &json!({
-            "grams": remaining_grams,
-            "previous_grams": current,
-            "accepted_decision": live_weight_decision_name(&decision),
-            "used_grams": live_weight_decision_used_grams(&decision),
-            "usage_recorded_grams": usage_record.as_ref().map(|record| record.recorded_used_grams),
-            "usage_deferred_initial_delta": usage_record
-                .as_ref()
-                .map(|record| record.deferred_initial_delta)
-                .unwrap_or(false),
-            "usage_attached_to_recent_completed_session": usage_attached_to_recent_completed_session,
-            "usage_ignored_recent_completed_tail": usage_ignored_recent_completed_tail,
-            "usage_ignored_cold_nozzle": usage_ignored_cold_nozzle,
-            "usage_session_id": usage_record.as_ref().map(|record| record.session_id.as_str()),
-            "usage_session_key": usage_context.map(|context| context.session_key.as_str()),
-            "nozzle_temp_c": usage_context.and_then(|context| context.nozzle_temp_c),
-            "nozzle_temp_fresh": usage_context.map(|context| context.nozzle_temp_fresh),
-            "recent_print_capable_nozzle": usage_context.map(|context| context.recent_print_capable_nozzle),
-            "progress_percent_fresh": usage_context.map(|context| context.progress_percent_fresh),
-            "remaining_minutes_fresh": usage_context.map(|context| context.remaining_minutes_fresh),
-            "thermal_state": usage_context.and_then(|context| context.thermal_state_name()),
-            "remaining_percent": tray.remaining_percent,
-            "tray_weight_g": tray.tray_weight_g,
-            "source": "BAMBU_AMS",
-            "printer_id": printer_id,
-            "observed_at": tray.last_identity_seen_at,
-        })
-        .to_string(),
-    )?;
-    db.insert_printer_live_event(
-        printer_id,
-        "LIVE_AUTO_WEIGHT_SYNC",
-        &json!({
-            "spool_id": spool_id,
-            "remaining_grams": remaining_grams,
-            "previous_grams": current,
-            "accepted_decision": live_weight_decision_name(&decision),
-            "used_grams": live_weight_decision_used_grams(&decision),
-            "usage_recorded_grams": usage_record.as_ref().map(|record| record.recorded_used_grams),
-            "usage_deferred_initial_delta": usage_record
-                .as_ref()
-                .map(|record| record.deferred_initial_delta)
-                .unwrap_or(false),
-            "usage_attached_to_recent_completed_session": usage_attached_to_recent_completed_session,
-            "usage_ignored_recent_completed_tail": usage_ignored_recent_completed_tail,
-            "usage_ignored_cold_nozzle": usage_ignored_cold_nozzle,
-            "usage_session_id": usage_record.as_ref().map(|record| record.session_id.as_str()),
-            "usage_session_key": usage_context.map(|context| context.session_key.as_str()),
-            "job_name": usage_context.and_then(|context| context.job_name.as_deref()),
-            "print_type": usage_context.and_then(|context| context.print_type.as_deref()),
-            "progress_percent": usage_context.and_then(|context| context.progress_percent),
-            "remaining_minutes": usage_context.and_then(|context| context.remaining_minutes),
-            "finished_success": usage_context.and_then(|context| context.finished_success),
-            "nozzle_temp_c": usage_context.and_then(|context| context.nozzle_temp_c),
-            "nozzle_temp_fresh": usage_context.map(|context| context.nozzle_temp_fresh),
-            "recent_print_capable_nozzle": usage_context.map(|context| context.recent_print_capable_nozzle),
-            "progress_percent_fresh": usage_context.map(|context| context.progress_percent_fresh),
-            "remaining_minutes_fresh": usage_context.map(|context| context.remaining_minutes_fresh),
-            "thermal_state": usage_context.and_then(|context| context.thermal_state_name()),
-            "tray_index": tray.tray_index,
-            "tray_uuid": tray.tray_uuid.as_deref(),
-            "match_status": tray.match_status.as_deref(),
-            "matched_inventory_mode": tray.matched_inventory_mode.as_deref(),
-            "remaining_percent": tray.remaining_percent,
-            "tray_weight_g": tray.tray_weight_g,
-            "observed_at": tray.last_identity_seen_at,
-        }),
-    )?;
+        event["stock_delta_g"] = json!(current.map(|before| sample.observed_g - before));
+        db.insert_spool_history_event(sample.spool_id, spool_event, &event.to_string())?;
+        db.insert_printer_live_event(printer, printer_event, &event)?;
+    }
     Ok(())
-}
-
-fn should_ignore_near_finish_small_decrease(
-    db: &FilamentDatabase,
-    printer_id: &str,
-    spool_id: &str,
-    used_grams: i64,
-    context: &LivePrintUsageContext,
-) -> Result<bool, InventoryError> {
-    if used_grams <= 0 || used_grams > LIVE_WEIGHT_NEAR_FINISH_SMALL_DROP_G {
-        return Ok(false);
-    }
-    if !context.progress_percent_fresh || !context.remaining_minutes_fresh {
-        return Ok(false);
-    }
-    if context
-        .progress_percent
-        .is_none_or(|progress| progress < LIVE_WEIGHT_NEAR_FINISH_PROGRESS_PERCENT)
-    {
-        return Ok(false);
-    }
-    if !context.remaining_minutes.is_some_and(|minutes| {
-        (0..=LIVE_WEIGHT_NEAR_FINISH_MAX_REMAINING_MINUTES).contains(&minutes)
-    }) {
-        return Ok(false);
-    }
-
-    let recorded_used_g = db
-        .live_usage_session_spool_used_g(printer_id, &context.session_key, spool_id)?
-        .unwrap_or(0);
-    Ok(recorded_used_g >= LIVE_WEIGHT_NEAR_FINISH_MIN_RECORDED_USAGE_G)
-}
-
-struct RecentCompletedUsageDeltaInput<'a> {
-    printer_id: &'a str,
-    session_key: Option<&'a str>,
-    spool_id: &'a str,
-    used_grams: i64,
-    observed_at: Option<&'a str>,
-}
-
-fn record_recent_completed_live_usage_delta(
-    db: &FilamentDatabase,
-    input: RecentCompletedUsageDeltaInput<'_>,
-) -> Result<Option<LiveUsageDeltaResult>, InventoryError> {
-    db.record_recent_completed_live_usage_delta(LiveUsageRecentCompletedDeltaInput {
-        printer_id: input.printer_id,
-        session_key: input.session_key,
-        spool_id: input.spool_id,
-        used_grams: input.used_grams,
-        observed_at: input.observed_at,
-        max_age_seconds: LIVE_WEIGHT_RECENT_COMPLETED_TAIL_SYNC_SECS,
-    })
 }
 
 fn live_usage_session_recently_completed_successfully(
@@ -983,9 +972,20 @@ fn should_rebase_live_weight_before_usage(
     let Some(context) = usage_context else {
         return Ok(false);
     };
-    if context.session_key != LIVE_USAGE_PROVISIONAL_SESSION_KEY
+    // A provisional session can first appear during unloading. Only raise the
+    // baseline when a current timing signal puts this print outside its tail.
+    let before_print_tail = (context.progress_percent_fresh
+        && context
+            .progress_percent
+            .is_some_and(|p| (0..LIVE_WEIGHT_NEAR_FINISH_PROGRESS_PERCENT).contains(&p)))
+        || (context.remaining_minutes_fresh
+            && context
+                .remaining_minutes
+                .is_some_and(|m| m > LIVE_WEIGHT_NEAR_FINISH_MAX_REMAINING_MINUTES));
+    if !context.is_provisional()
         || context.finished_success.is_some()
         || remaining_grams <= current_grams
+        || !before_print_tail
     {
         return Ok(false);
     }
@@ -994,95 +994,10 @@ fn should_rebase_live_weight_before_usage(
         return Ok(false);
     }
 
-    Ok(!db.live_usage_session_has_spool_usage(printer_id, &context.session_key, spool_id)?)
-}
-
-struct LiveWeightRebaseInput<'a> {
-    printer_id: &'a str,
-    spool_id: &'a str,
-    previous_grams: i64,
-    remaining_grams: i64,
-    increase_grams: i64,
-    accepted_decision: &'a str,
-    reason: &'a str,
-    tray: &'a BambuLiveObservedTrayRow,
-    usage_context: Option<&'a LivePrintUsageContext>,
-}
-
-fn rebase_live_weight_from_observed_increase(
-    db: &FilamentDatabase,
-    input: LiveWeightRebaseInput<'_>,
-) -> Result<(), InventoryError> {
-    db.update_spool_weight(
-        input.spool_id,
-        Some(input.remaining_grams),
-        Some(input.remaining_grams),
-    )?;
-    db.update_spool_status(input.spool_id, "ASSIGNED")?;
-    db.ensure_scale("bambu-ams", "Bambu AMS", "VIRTUAL")?;
-    db.insert_weight_reading(
-        "bambu-ams",
-        input.spool_id,
-        input.remaining_grams,
-        "BAMBU_AMS",
-    )?;
-
-    db.insert_spool_history_event(
-        input.spool_id,
-        "WEIGHT_CORRECTED",
-        &json!({
-            "grams": input.remaining_grams,
-            "previous_grams": input.previous_grams,
-            "correction_grams": input.increase_grams,
-            "accepted_decision": input.accepted_decision,
-            "reason": input.reason,
-            "usage_session_key": input.usage_context.map(|context| context.session_key.as_str()),
-            "nozzle_temp_c": input.usage_context.and_then(|context| context.nozzle_temp_c),
-            "nozzle_temp_fresh": input.usage_context.map(|context| context.nozzle_temp_fresh),
-            "recent_print_capable_nozzle": input.usage_context.map(|context| context.recent_print_capable_nozzle),
-            "progress_percent_fresh": input.usage_context.map(|context| context.progress_percent_fresh),
-            "remaining_minutes_fresh": input.usage_context.map(|context| context.remaining_minutes_fresh),
-            "thermal_state": input.usage_context.and_then(|context| context.thermal_state_name()),
-            "remaining_percent": input.tray.remaining_percent,
-            "tray_weight_g": input.tray.tray_weight_g,
-            "source": "BAMBU_AMS",
-            "printer_id": input.printer_id,
-            "observed_at": input.tray.last_identity_seen_at,
-        })
-        .to_string(),
-    )?;
-    db.insert_printer_live_event(
-        input.printer_id,
-        "LIVE_AUTO_WEIGHT_REBASED",
-        &json!({
-            "spool_id": input.spool_id,
-            "remaining_grams": input.remaining_grams,
-            "previous_grams": input.previous_grams,
-            "increase_grams": input.increase_grams,
-            "accepted_decision": input.accepted_decision,
-            "reason": input.reason,
-            "usage_session_key": input.usage_context.map(|context| context.session_key.as_str()),
-            "job_name": input.usage_context.and_then(|context| context.job_name.as_deref()),
-            "print_type": input.usage_context.and_then(|context| context.print_type.as_deref()),
-            "progress_percent": input.usage_context.and_then(|context| context.progress_percent),
-            "remaining_minutes": input.usage_context.and_then(|context| context.remaining_minutes),
-            "finished_success": input.usage_context.and_then(|context| context.finished_success),
-            "nozzle_temp_c": input.usage_context.and_then(|context| context.nozzle_temp_c),
-            "nozzle_temp_fresh": input.usage_context.map(|context| context.nozzle_temp_fresh),
-            "recent_print_capable_nozzle": input.usage_context.map(|context| context.recent_print_capable_nozzle),
-            "progress_percent_fresh": input.usage_context.map(|context| context.progress_percent_fresh),
-            "remaining_minutes_fresh": input.usage_context.map(|context| context.remaining_minutes_fresh),
-            "thermal_state": input.usage_context.and_then(|context| context.thermal_state_name()),
-            "tray_index": input.tray.tray_index,
-            "tray_uuid": input.tray.tray_uuid.as_deref(),
-            "match_status": input.tray.match_status.as_deref(),
-            "matched_inventory_mode": input.tray.matched_inventory_mode.as_deref(),
-            "remaining_percent": input.tray.remaining_percent,
-            "tray_weight_g": input.tray.tray_weight_g,
-            "observed_at": input.tray.last_identity_seen_at,
-        }),
-    )?;
-    Ok(())
+    let already_decreased =
+        db.live_session_has_ams_coverage(printer_id, &context.session_key, spool_id)?
+            || db.live_usage_session_has_spool_usage(printer_id, &context.session_key, spool_id)?;
+    Ok(!already_decreased)
 }
 
 pub(crate) fn classify_live_weight_update(
@@ -1137,23 +1052,6 @@ fn contextualize_live_weight_decision(
     decision
 }
 
-fn live_weight_decision_name(decision: &LiveWeightDecision) -> &'static str {
-    match decision {
-        LiveWeightDecision::AcceptBaseline => "baseline",
-        LiveWeightDecision::AcceptDecrease { .. } => "decrease",
-        LiveWeightDecision::IgnoreUnchanged => "unchanged",
-        LiveWeightDecision::IgnoreIncrease { .. } => "increase",
-        LiveWeightDecision::RejectDropOutlier { .. } => "drop_outlier",
-    }
-}
-
-fn live_weight_decision_used_grams(decision: &LiveWeightDecision) -> Option<i64> {
-    match decision {
-        LiveWeightDecision::AcceptDecrease { used_grams } => Some(*used_grams),
-        _ => None,
-    }
-}
-
 fn live_weight_ignored_dedupe_key(
     spool_id: &str,
     usage_session_key: Option<&str>,
@@ -1166,25 +1064,6 @@ fn live_weight_ignored_dedupe_key(
         "ams-weight-increase|spool={}|session={}|tray={}|current={}|remaining={remaining_grams}|increase={increase_grams}",
         spool_id.trim(),
         usage_session_key.unwrap_or("none").trim(),
-        tray_index,
-        current_grams
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "none".to_string()),
-    )
-}
-
-fn live_weight_near_finish_drop_dedupe_key(
-    spool_id: &str,
-    usage_session_key: &str,
-    tray_index: i64,
-    current_grams: Option<i64>,
-    remaining_grams: i64,
-    drop_grams: i64,
-) -> String {
-    format!(
-        "ams-weight-near-finish-drop|spool={}|session={}|tray={}|current={}|remaining={remaining_grams}|drop={drop_grams}",
-        spool_id.trim(),
-        usage_session_key.trim(),
         tray_index,
         current_grams
             .map(|value| value.to_string())
@@ -1209,6 +1088,12 @@ struct LivePrintUsageContext {
 }
 
 impl LivePrintUsageContext {
+    fn is_provisional(&self) -> bool {
+        crate::backend::database_printer_usage_sessions::provisional_live_execution_key(
+            &self.session_key,
+        )
+    }
+
     fn nozzle_blocks_filament_usage(&self) -> bool {
         self.finished_success != Some(true)
             && self.nozzle_temp_fresh
@@ -1219,14 +1104,9 @@ impl LivePrintUsageContext {
         self.finished_success.is_none() && !self.nozzle_blocks_filament_usage()
     }
 
-    fn nozzle_blocks_weight_delta(&self, used_grams: i64) -> bool {
-        self.nozzle_blocks_filament_usage()
-            && !(self.recent_print_capable_nozzle && used_grams <= LIVE_WEIGHT_MIN_SANE_DROP_G)
-    }
-
     fn can_accept_contextual_job_drop(&self) -> bool {
         self.finished_success.is_none()
-            && self.session_key != LIVE_USAGE_PROVISIONAL_SESSION_KEY
+            && !self.is_provisional()
             && !self.nozzle_blocks_filament_usage()
     }
 
@@ -1235,15 +1115,6 @@ impl LivePrintUsageContext {
             return Some("stale");
         }
         nozzle_thermal_state_name(self.nozzle_temp_c)
-    }
-
-    fn defer_initial_weight_delta(&self, used_grams: i64) -> bool {
-        self.finished_success.is_none()
-            && used_grams > LIVE_WEIGHT_NEAR_FINISH_SMALL_DROP_G
-            && self.progress_percent_fresh
-            && self
-                .progress_percent
-                .is_some_and(|progress| progress <= LIVE_USAGE_WARMUP_PROGRESS_PERCENT)
     }
 
     fn is_near_finish_tail_signal(&self) -> bool {
@@ -1265,10 +1136,10 @@ impl LivePrintUsageContext {
 fn live_print_usage_context(observed: &BambuLiveObservedStateRow) -> Option<LivePrintUsageContext> {
     let subtask_id = live_identity_text(observed.subtask_id.as_deref());
     let print_state = normalized_print_state(observed.gcode_state.as_deref());
-    let failed = matches!(
-        print_state.as_deref(),
-        Some("FAILED" | "STOP" | "STOPPED" | "CANCELLED")
-    );
+    if print_state.as_deref() == Some("IDLE") {
+        return None;
+    }
+    let failed = crate::bambu_live_observation::is_aborted_print_phase(print_state.as_deref());
     let credible_finished = matches!(print_state.as_deref(), Some("FINISH" | "FINISHED"))
         && is_credible_finished_print_state(observed);
     let finished_success = if credible_finished {
@@ -1280,13 +1151,7 @@ fn live_print_usage_context(observed: &BambuLiveObservedStateRow) -> Option<Live
     } else {
         None
     };
-    let running = matches!(
-        print_state.as_deref(),
-        Some("RUNNING" | "PAUSE" | "PAUSED" | "PREPARE" | "PREPARING" | "SLICING")
-    ) || (finished_success.is_none()
-        && !failed
-        && (observed.progress_percent.is_some() || observed.remaining_minutes.is_some()));
-    if !running && finished_success.is_none() {
+    if finished_success.is_none() && !is_live_print_running(observed) {
         return None;
     }
 
@@ -1322,26 +1187,35 @@ fn live_print_usage_context(observed: &BambuLiveObservedStateRow) -> Option<Live
 }
 
 fn has_anonymous_live_print_signal(observed: &BambuLiveObservedStateRow) -> bool {
-    observed.gcode_state.as_deref().is_some_and(|state| {
-        let state = state.trim();
-        !state.is_empty() && observed_job_signal_is_current_or_legacy(observed, "gcode_state_at")
-    }) || (observed.progress_percent.is_some()
-        && observed_job_signal_is_current_or_legacy(observed, "progress_percent_at"))
+    (observed.gcode_state.is_some() && observed_field_is_fresh(observed, "gcode_state_at"))
+        || (observed.progress_percent.is_some()
+            && observed_field_is_fresh(observed, "progress_percent_at"))
         || (observed.remaining_minutes.is_some()
-            && observed_job_signal_is_current_or_legacy(observed, "remaining_minutes_at"))
-        || (observed.prepare_percent.is_some()
-            && observed_job_signal_is_current_or_legacy(observed, "prepare_percent_at"))
-        || (observed.print_stage.is_some()
-            && observed_job_signal_is_current_or_legacy(observed, "print_stage_at"))
-        || (observed.active_tray_index.is_some()
-            && observed_job_signal_is_current_or_legacy(observed, "active_tray_index_at"))
+            && observed_field_is_fresh(observed, "remaining_minutes_at"))
 }
 
-fn observed_job_signal_is_current_or_legacy(
-    observed: &BambuLiveObservedStateRow,
-    field_key: &str,
-) -> bool {
-    observed.raw_payload_json.is_none() || observed_field_is_fresh(observed, field_key)
+/// A merged AMS or temperature packet can carry job values from a previous report.
+/// Use the actual lifecycle field's clock, even when a later packet ended the batch.
+fn current_job_report_at(observed: &BambuLiveObservedStateRow) -> Option<&str> {
+    let at = observed.last_seen_at.as_deref()?;
+    let Some(raw) = &observed.raw_payload_json else {
+        return Some(at);
+    };
+    if let Some(batch_time) = raw.pointer("/_bfm_capture/job_report_at") {
+        return batch_time.as_str();
+    }
+    let fields = [
+        ("gcode_state_at", observed.gcode_state.is_some()),
+        ("progress_percent_at", observed.progress_percent.is_some()),
+        ("remaining_minutes_at", observed.remaining_minutes.is_some()),
+    ];
+    let recorded = raw.get("_bfm_observed_fields");
+    fields
+        .iter()
+        .any(|(key, present)| {
+            *present && recorded.and_then(|f| f.get(key)).and_then(|v| v.as_str()) == Some(at)
+        })
+        .then_some(at)
 }
 
 fn normalized_print_state(value: Option<&str>) -> Option<String> {
@@ -1355,6 +1229,26 @@ fn normalized_print_state(value: Option<&str>) -> Option<String> {
 // that identity only while the tray remains compatible, and clears both identity
 // and weight on removal/replacement. Do not refresh the identity timestamp here:
 // an explicit manual clear still requires a newer RFID observation below.
+fn fresh_physical_rfid_report(
+    state: &BambuLiveObservedStateRow,
+    tray: &BambuLiveObservedTrayRow,
+) -> bool {
+    if !state.online
+        || !state.mqtt_connected
+        || !tray.loaded
+        || state.job_details_only
+        || !identity_is_recent(tray.last_identity_seen_at.as_deref(), 10)
+    {
+        return false;
+    }
+    if state.raw_payload_json.is_some() {
+        return state
+            .fresh_rfid_trays
+            .contains(&(tray.ams_index.unwrap_or(0), tray.tray_index));
+    }
+    tray.last_identity_seen_at == state.last_seen_at
+}
+
 fn live_tray_has_recent_assignment_evidence(
     observed: &BambuLiveObservedStateRow,
     tray: &BambuLiveObservedTrayRow,
@@ -1379,14 +1273,6 @@ fn live_tray_has_recent_assignment_evidence(
     weight_at >= identity_at
         && parse_flexible_timestamp(tray.last_empty_seen_at.as_deref())
             .is_none_or(|empty_at| empty_at < identity_at)
-}
-
-fn identity_is_recent(raw: Option<&str>, max_age_minutes: i64) -> bool {
-    let Some(observed_at) = parse_flexible_timestamp(raw) else {
-        return false;
-    };
-    let age = OffsetDateTime::now_utc() - observed_at;
-    age >= TimeDuration::ZERO && age <= TimeDuration::minutes(max_age_minutes)
 }
 
 pub(crate) fn live_identity_is_blocked_by_manual_clear(

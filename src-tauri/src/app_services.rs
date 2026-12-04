@@ -1,4 +1,5 @@
 use crate::active_library_gateway::require_authoritative_local_mode;
+use crate::backend::database_printer_models::PrinterActiveJobRow;
 use crate::backend::database_result::{InventoryError, InventoryResult};
 use crate::backend::filament_database::{
     ActiveSpoolLoanRow, BambuLiveIntegrationEntryRow, BambuLiveObservedTrayRow, FilamentDatabase,
@@ -589,12 +590,57 @@ fn enrich_printer_overview_with_live_slots(
             .find(|entry| entry.printer_id == printer.printer.id)
             .map(|entry| &entry.config);
         let observed_state = live_config.and_then(|config| config.observed_state.as_ref());
+        printer.active_job = live_config
+            .filter(|config| {
+                config.enabled
+                    && crate::printer_settings_commands::tls_trust_state(
+                        config.tls_identity.as_ref(),
+                    ) == "TRUSTED"
+            })
+            .and_then(|config| config.observed_state.as_ref())
+            .and_then(printer_active_job);
         for slot in &mut printer.slots {
             let tray = observed_state.and_then(|state| find_observed_tray_for_slot(slot, state));
             apply_live_tray_to_slot(slot, tray, observed_state);
         }
     }
     rows
+}
+
+fn printer_active_job(
+    observed: &crate::backend::filament_database::BambuLiveObservedStateRow,
+) -> Option<PrinterActiveJobRow> {
+    if !observed.online || !observed.mqtt_connected {
+        return None;
+    }
+    if !crate::bambu_live_observation::is_live_print_running(observed)
+        || observed.gcode_state.as_deref().is_some_and(|phase| {
+            matches!(
+                phase.trim().to_ascii_uppercase().as_str(),
+                "FINISH" | "FINISHED"
+            )
+        })
+    {
+        return None;
+    }
+    let details = observed.job_details.as_ref();
+    if details.is_none() && observed.subtask_name.is_none() {
+        return None;
+    }
+    Some(PrinterActiveJobRow {
+        planned_weight_g: details
+            .and_then(|job| job.print_plate.as_ref())
+            .map(|plate| plate.weight_g),
+        last_seen_at: observed.job_activity_at.clone()?,
+        name: observed.subtask_name.clone(),
+        gcode_file: details.and_then(|job| job.gcode_file.clone()),
+        plate_index: details.and_then(|job| {
+            job.plate_index
+                .or_else(|| job.print_plate.as_ref().map(|p| p.plate_index))
+        }),
+        current_layer: details.and_then(|job| job.current_layer),
+        total_layers: details.and_then(|job| job.total_layers),
+    })
 }
 
 fn slot_is_external(slot: &crate::backend::filament_database::PrinterAmsSlotRow) -> bool {
@@ -662,8 +708,12 @@ fn apply_live_tray_to_slot(
     slot.live_remaining_grams = tray.and_then(|value| value.remaining_grams);
     slot.live_weight_seen_at = tray.and_then(|value| value.last_weight_seen_at.clone());
     slot.live_last_identity_seen_at = tray.and_then(|value| value.last_identity_seen_at.clone());
+    slot.live_last_metadata_seen_at = tray.and_then(|value| value.last_metadata_seen_at.clone());
     slot.live_match_status = tray.and_then(|value| value.match_status.clone());
     slot.live_match_note = tray.and_then(|value| value.match_note.clone());
+    slot.live_candidate_spool_ids = tray
+        .map(|row| row.candidate_spool_ids.clone())
+        .unwrap_or_default();
     slot.live_matched_inventory_spool_id =
         tray.and_then(|value| value.matched_inventory_spool_id.clone());
     slot.live_matched_inventory_mode = tray.and_then(|value| value.matched_inventory_mode.clone());
@@ -680,8 +730,23 @@ fn apply_live_tray_to_slot(
         observed_state.and_then(|state| state.ams_read_done_bits.clone());
     slot.live_ams_bambu_bits = observed_state.and_then(|state| state.ams_bambu_bits.clone());
     slot.live_is_active = observed_state.map(|state| {
+        let feeding_during_job = state.online
+            && state.mqtt_connected
+            && crate::bambu_live_observation::refill_print_is_running(state, None)
+            && crate::bambu_live_observation::observed_recorded_field_is_recent(
+                state,
+                "gcode_state_at",
+                300,
+            )
+            && crate::bambu_live_observation::observed_recorded_field_is_recent(
+                state,
+                "active_tray_index_at",
+                300,
+            );
         live_active_tray_matches_slot(slot, state.active_ams_index, state.active_tray_index)
-            && (state.progress_percent.is_some() || state.remaining_minutes.is_some())
+            && (feeding_during_job
+                || state.progress_percent.is_some()
+                || state.remaining_minutes.is_some())
     });
 }
 

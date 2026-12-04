@@ -5,8 +5,6 @@ import {
   buildAllowedSpoolOptionMapsBySlotSpoolId,
   buildAllowedSpoolOptionsBySlotSpoolId,
   buildPrinterPageSummary,
-  buildSpoolsById,
-  resolveSpoolTareWeightById,
 } from "./printer_page_model";
 import { normalizeSpoolWithMasterRows } from "./spool_row_normalization";
 import type { PrinterAmsSlotRow, PrinterOverviewRow, SpoolWithMasterRow } from "./tauri_client";
@@ -102,14 +100,6 @@ test("buildPrinterPageSummary ignores EXT readiness when multi-material slots ex
   });
 });
 
-test("spool lookup resolves known tare weights and empty ids safely", () => {
-  const spoolsById = buildSpoolsById([spool("generic"), spool("bambu", "IN_STOCK", "Bambu")]);
-
-  assert.equal(resolveSpoolTareWeightById(spoolsById, ""), 0);
-  assert.equal(resolveSpoolTareWeightById(spoolsById, "missing"), 0);
-  assert.equal(resolveSpoolTareWeightById(spoolsById, "generic"), 200);
-  assert.equal(resolveSpoolTareWeightById(spoolsById, "bambu"), 250);
-});
 
 test("allowed spool options keep the active slot spool selectable", () => {
   const sortedSpools = normalizeSpoolWithMasterRows([

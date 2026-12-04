@@ -130,6 +130,7 @@ test("startPrinterSlotAssignment opens the picker for a specific slot target", (
     slotLabel: "AMS 1 · Slot 3",
   });
   assert.deepEqual(harness.state.pendingPrinterSlotTarget, {
+    expectedSpoolId: null,
     printerId: "printer-7",
     printerName: "P1S",
     slotId: "slot-3",
@@ -230,7 +231,7 @@ test("startPrinterWeightUpdate derives model-aware prusa slot labels for task sh
 
 test('an observed roll opens catalog creation with its matching series and returns to printers', () => {
   const harness = createShellStateHarness({state:{
-    printers:[{printer:{id:'p'},slots:[{slot_id:'s',spool_id:null,live_loaded:true,live_match_status:'unknown_rfid',live_filament_type:'PLA',live_filament_name:'PLA Tough+',live_color_hex:'#FFFFFF'}]}],
+    printers:[{printer:{id:'p'},slots:[{slot_id:'s',spool_id:null,live_loaded:true,live_match_status:'unknown_rfid',live_tray_uuid:'test-tag',live_last_identity_seen_at:new Date().toISOString(),live_printer_last_seen_at:new Date().toISOString(),live_mqtt_connected:true,live_filament_type:'PLA',live_filament_name:'PLA Tough+',live_color_hex:'#FFFFFF'}]}],
     catalogMasters:[{id:'matte',vendor:'Bambu',material:'PLA',filament_name:'PLA Matte',hex_color:'#FFFFFF'},
       {id:'tough',vendor:'Bambu',material:'PLA',filament_name:'PLA Tough+',hex_color:'#FFFFFF',default_weight:1000}],
   }});
@@ -245,21 +246,28 @@ test('an observed roll opens catalog creation with its matching series and retur
   assert.equal(harness.state.activeTaskSheet,null);
 });
 
-test("trusted AMS clear and swap submit directly while manual unload keeps a blank measurement", () => {
-  for(const mode of ["clear","assign"]) for(const confirmed of [false,true]) {
-    const at=new Date().toISOString();let submissions=0, submittedTask=null;
-    const harness=createShellStateHarness({submitUnweighedPrinterOperation:task=>{submissions++;submittedTask=task;},state:{
-      printers:[{printer:{id:"p",model:"P1S"},slots:[{slot_id:"s",spool_id:"old",spool_remaining_g:510,
-        live_can_unload_without_weighing:confirmed,live_loaded:true,live_mqtt_connected:true,
-        live_match_status:"clear_match",live_matched_inventory_mode:"exact_rfid",live_matched_inventory_spool_id:"old",
-        live_remaining_grams:510,live_weight_seen_at:at,live_last_identity_seen_at:at,live_printer_last_seen_at:at}]}],
-      spools:[{spool:{id:"old",remaining_g:510},master:{vendor:"Bambu"}},{spool:{id:"new",remaining_g:800},master:{vendor:"eSUN"}}],
-    }});
-    harness.shellState.startPrinterWeightUpdate({mode,printerId:"p",slotId:"s",targetSpoolId:mode==="assign"?"new":null});
-    assert.equal(submissions,confirmed?1:0);
-    const task=confirmed?submittedTask:harness.state.activeTaskSheet;
-    assert.equal(task.outgoingWeightConfirmed,confirmed);
-    assert.equal(task.incomingWeightRequired,false);
-    if(confirmed) assert.equal(harness.state.activeTaskSheet,null,"no intermediate weighing sheet");
+test("assignment and removal bypass weighing for every roll, including eSUN", () => {
+  for (const mode of ["clear", "assign"]) {
+    const operations = [];
+    const harness = createShellStateHarness({
+      submitUnweighedPrinterOperation: task => operations.push(task),
+      state: { printers: [{ printer: { id: "p" }, slots: [{ slot_id: "s", spool_id: "mint" }] }] },
+    });
+    harness.shellState.startPrinterSlotAssignment("p", "P1S", "s", "4");
+    if (mode === "assign") harness.state.printers[0].slots[0].spool_id = "changed-after-picker-opened";
+    harness.shellState.startPrinterWeightUpdate({ mode, printerId: "p", slotId: "s", targetSpoolId: mode === "assign" ? "copper" : "" });
+    assert.deepEqual(operations, [{ type: "printer-slot-change", mode, printerId: "p", slotId: "s", currentSpoolId: "mint", targetSpoolId: mode === "assign" ? "copper" : "" }]);
+    assert.notEqual(harness.state.activeTaskSheet?.type, "printer-weight");
   }
+});
+
+test("selecting the roll already in the picker closes it without weighing or writing", () => {
+  const harness = createShellStateHarness({
+    submitUnweighedPrinterOperation: () => assert.fail("unexpected write"),
+    state: { printers: [{ printer: { id: "p" }, slots: [{ slot_id: "s", spool_id: "copper" }] }] },
+  });
+  harness.shellState.startPrinterSlotAssignment("p", "P1S", "s", "4");
+  harness.shellState.startPrinterWeightUpdate({ mode: "assign", printerId: "p", slotId: "s", targetSpoolId: "copper" });
+  assert.equal(harness.state.activeTaskSheet, null);
+  assert.equal(harness.state.pendingPrinterSlotTarget, null);
 });

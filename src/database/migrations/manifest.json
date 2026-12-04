@@ -54,7 +54,7 @@
       }
     ]
   },
-  "currentSchemaVersion": 10,
+  "currentSchemaVersion": 12,
   "publishedThroughSequence": 9,
   "publishedReference": {
     "ref": "v0.36.3",
@@ -144,6 +144,22 @@
       "role": "schema-migration",
       "fromSchemaVersion": 9,
       "toSchemaVersion": 10
+    },
+    {
+      "sequence": 12,
+      "file": "012_bambu_plate_usage.sql",
+      "sha256": "8c60946ff565da1d540d3736383e23c227ee1ba89a302cecb9eedaf963f081a3",
+      "role": "schema-migration",
+      "fromSchemaVersion": 10,
+      "toSchemaVersion": 11
+    },
+    {
+      "sequence": 13,
+      "file": "013_estimated_slot_assignments.sql",
+      "sha256": "1c5be4ea5c7fe459a16edb64ea256d48ab104bf4bbd2d9095953506cfb2dfef2",
+      "role": "schema-migration",
+      "fromSchemaVersion": 11,
+      "toSchemaVersion": 12
     }
   ]
 }

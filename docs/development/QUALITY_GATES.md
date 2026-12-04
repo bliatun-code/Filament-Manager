@@ -170,12 +170,14 @@ For Companion, `scripts/run-companion-data-e2e.mjs` drives the rendered web UI
 against a generated, sanitized fixture and temporary migrated database copies.
 It registers and reloads a spool, finds and opens the correct row, loads that
 spool into a printer slot, lends and returns it, receives an on-order item and
-then checks both visible state and persisted database relationships. Printer
-loading and clearing must each use exactly one atomic slot-operation request;
-the gate rejects the legacy split assignment/weight sequence and verifies that
-unrelated slot assignments survive. Rust behavior tests force a late database
-failure and require assignment, location, weight, usage and history to roll back
-together. Overview-controller tests additionally require successful optional
+then checks both visible state and persisted database relationships. Loading
+and clearing each use one atomic slot operation without a measured weight.
+The printer’s **Update weight** action targets the loaded roll. The gate checks
+that the measured balance survives clearing, the other slots keep their rolls
+and these operations create zero print jobs and zero grams of print usage.
+Rust behavior tests force a late database failure and require assignment,
+location, weight, usage and history to roll back together.
+Overview-controller tests additionally require successful optional
 datasets to commit while a failed optional dataset retains its last valid value;
 inventory remains the required authoritative dataset. Real user libraries are
 never opened or modified by this gate.
@@ -252,9 +254,11 @@ historical database paths through the Rust runner.
 The packaged desktop E2E starts the executable installed from the candidate
 package twice against one synthetic, isolated database. Through the application's
 normal Tauri command layer it creates a spool, updates its weight, lends and
-returns it, creates a printer, assigns the spool to an AMS slot, restarts, and
-then validates both persisted state and a complete portable backup. The harness
-is available only when its exact environment gate, private work directory,
+returns it, creates a printer and assigns the spool to an AMS slot without
+weighing it. It corrects the loaded roll’s weight upwards and downwards,
+repeats the final measurement, and checks that printer usage stays at zero.
+After restart it verifies the persisted balance and a complete portable backup.
+The harness is available only when its exact environment gate, private work directory,
 run-specific marker, and database path all agree. Unix artifacts use owner-only
 `0700`/`0600` modes; Windows smoke parents use protected current-user ACLs. The
 database is removed after the run and is never uploaded with the private smoke

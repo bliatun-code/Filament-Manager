@@ -79,6 +79,7 @@ pub(super) async fn handle_health(
                     crate::companion_models::LOAN_WORKSPACE_COUNTS,
                     crate::companion_models::LOAN_HISTORY_CSV,
                     PRINTER_SLOT_OPERATIONS_CAPABILITY,
+                    crate::companion_models::PRINTER_SLOT_WEIGHT_CORRECTION_CAPABILITY,
                 ],
                 auth_mode: state.runtime.auth_mode().to_string(),
                 access_mode: "trusted-lan",

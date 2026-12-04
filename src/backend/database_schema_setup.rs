@@ -88,6 +88,18 @@ const STRUCTURAL_MIGRATIONS: &[StructuralMigration] = &[
         sql: include_str!("../database/migrations/011_bambu_live_slot_feeders.sql"),
         to_version: 10,
     },
+    StructuralMigration {
+        from_version: 10,
+        name: "012_bambu_plate_usage.sql",
+        sql: include_str!("../database/migrations/012_bambu_plate_usage.sql"),
+        to_version: 11,
+    },
+    StructuralMigration {
+        from_version: 11,
+        name: "013_estimated_slot_assignments.sql",
+        sql: include_str!("../database/migrations/013_estimated_slot_assignments.sql"),
+        to_version: 12,
+    },
 ];
 
 pub(crate) fn apply_schema_migrations(conn: &Connection, schema_sql: &str) -> InventoryResult<()> {
@@ -216,7 +228,7 @@ mod tests {
         let last = STRUCTURAL_MIGRATIONS.last().expect("last migration");
         assert_eq!(first.name, "003_library_domain_revisions.sql");
         assert_eq!(first.from_version, BASELINE_SCHEMA_VERSION);
-        assert_eq!(last.name, "011_bambu_live_slot_feeders.sql");
+        assert_eq!(last.name, "013_estimated_slot_assignments.sql");
         assert_eq!(last.to_version, CURRENT_SCHEMA_VERSION);
     }
 
@@ -706,6 +718,16 @@ mod tests {
             assert!(table_has_column(&conn, "bambu_live_slot_feeders", "held_at").unwrap());
             assert_eq!(
                 conn.query_row(
+                    "SELECT COUNT(*) FROM bambu_estimated_slot_assignments",
+                    [],
+                    |row| row.get::<_, i64>(0)
+                )
+                .unwrap(),
+                0,
+                "existing assignments must not be marked as automatic estimates on upgrade"
+            );
+            assert_eq!(
+                conn.query_row(
                     "SELECT s.spool_id, (SELECT COUNT(*) FROM bambu_live_slot_feeders)
                  FROM ams_slots s WHERE s.id = 'slot'",
                     [],
@@ -713,6 +735,17 @@ mod tests {
                 )
                 .unwrap(),
                 ("preserved-job-spool".to_owned(), 0)
+            );
+            for column in [
+                "plate_evidence_json",
+                "plate_estimated_mg",
+                "plate_usage_source",
+            ] {
+                assert!(table_has_column(&conn, "printer_live_usage_sessions", column).unwrap());
+            }
+            assert!(
+                table_has_column(&conn, "printer_live_usage_session_spools", "plate_added_mg")
+                    .unwrap()
             );
             assert_eq!(
                 database_schema_version(&conn).unwrap(),

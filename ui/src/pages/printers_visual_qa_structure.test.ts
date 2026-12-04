@@ -124,7 +124,7 @@ test("AMS weight-estimate visual QA opens the real weight dialog and waits for i
   );
   assert.match(
     pageSource,
-    /openIncomingWeightDialog\(printer\.printer\.id, slot, row\)/,
+    /openWeightPromptForDraft\(printer\.printer, slot\)/,
   );
   assert.match(
     pageSource,

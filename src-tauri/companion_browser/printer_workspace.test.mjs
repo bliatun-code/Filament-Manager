@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { createInitialCompanionState } from "./session_state.js";
+import { escapeHtml } from "./formatters.js";
 import {
   formatPrinterSlotLabel,
   renderPrinterBoard,
+  schedulePrinterJobExpiry,
   renderPrinterPickerTaskSheetBody,
   renderPrinterWeightTaskSheetBody,
 } from "./printer_workspace.js";
@@ -92,10 +94,45 @@ function renderBoard(overrides = {}) {
         : createSelectedSpool(),
     selectedAssignment: overrides.selectedAssignment ?? null,
     selectedSpoolCanLoad: overrides.selectedSpoolCanLoad ?? true,
-    escapeHtml: (value) => String(value ?? ""),
+    escapeHtml,
     formatGrams: (value) => `${value ?? 0} g`,
   });
 }
+
+test("printer job shows fresh plate data and escapes material-looking filenames", () => {
+  const job = {
+    last_seen_at: new Date().toISOString(), name: "Bracket <PETG>",
+    gcode_file: "PETG&parts.gcode.3mf", plate_index: 2, current_layer: 0, total_layers: 120,
+  };
+  const board = (patch) => renderBoard({
+    activePrinter: { ...createPrinterRow(), active_job: { ...job, ...patch } },
+  });
+  const html = board({});
+  assert.match(html, /Bracket &lt;PETG&gt;/);
+  assert.match(html, /G-code file<\/dt><dd>PETG&amp;parts.gcode.3mf/);
+  assert.match(html, /Build plate<\/dt><dd>2/);
+  assert.match(html, /Layer<\/dt><dd>0 \/ 120/);
+  assert.match(board({current_layer: null}), /Total layers<\/dt><dd>120/);
+  assert.doesNotMatch(board({current_layer: 132}), /Layer<\/dt>|Total layers<\/dt>/);
+  assert.doesNotMatch(board({last_seen_at: "2000-01-01T12:00:00Z"}), /printer-active-job/);
+  assert.doesNotMatch(renderBoard(), /printer-active-job/);
+});
+
+test("a visible job expires without refreshing the page or rebuilding an open form", (context) => {
+  const now = Date.parse("2026-12-02T12:00:00Z");
+  context.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
+  const removed = [];
+  const card = (label, delay) => ({
+    dataset: { jobExpiresAt: String(now + delay) },
+    remove: () => removed.push(label),
+  });
+  const oldTimer = schedulePrinterJobExpiry({ querySelector: () => card("old", 100) }, null);
+  schedulePrinterJobExpiry({ querySelector: () => card("new", 300) }, oldTimer);
+  context.mock.timers.tick(299);
+  assert.deepEqual(removed, []);
+  context.mock.timers.tick(1);
+  assert.deepEqual(removed, ["new"]);
+});
 
 test("printer workspace routes empty and info states through shared companion cards", () => {
   assert.match(printerWorkspaceSource, /renderCompanionStateCard/);
@@ -219,6 +256,21 @@ test("printer workspace keeps a gray slot tint while its weight action stays vis
   assert.doesNotMatch(updateButton, /swatch-action-button|style=|disabled/);
 });
 
+test("the loaded roll's Update weight and Clear buttons stay disabled until the Host operation completes", () => {
+  const activePrinter = createPrinterRow({ slots: [{
+    slot_id: "slot-4", ams_id: "ams_1", slot_index: 4, spool_id: "spool-gray",
+    spool_material: "PLA", spool_color_name: "Gray", spool_remaining_g: 730,
+  }] });
+  for (const busy of [true, false]) {
+    const html = renderBoard({ activePrinter, state: { busy } });
+    for (const mode of ["update", "clear"]) {
+      const button = html.match(new RegExp(`<button\\b[^>]*data-printer-task-mode="${mode}"[^>]*>`))?.[0];
+      assert.ok(button, mode);
+      assert.equal(/\bdisabled\b/.test(button), busy, mode);
+    }
+  }
+});
+
 test("printer workspace ignores a stale filament color on a truly empty external slot", () => {
   const html = renderBoard({
     state: {
@@ -282,6 +334,16 @@ test("a tray reporting no filament shows its saved assignment and weight until c
   assert.doesNotMatch(cleared, /Stale tray material|No clear inventory match|>Live<|slot-card-loaded/);
 });
 
+test("a blank Studio profile opens the unassigned slot while the AMS still senses filament", () => {
+  const html = renderBoard({ activePrinter: createPrinterRow({ slots: [{
+    slot_id: "slot-2", ams_id: "ams_1", slot_index: 2, spool_id: null,
+    live_mqtt_connected: true, live_loaded: true, live_match_status: "profile_cleared",
+  }] }) });
+  assert.match(html, /0 loaded · 1 open/);
+  assert.match(html, /Load a spool here/);
+  assert.doesNotMatch(html, /Live filament detected|slot-card-loaded/);
+});
+
 test("printer workspace shows a live badge when host live data is present", () => {
   const html = renderBoard({
     activePrinter: createPrinterRow({
@@ -315,6 +377,59 @@ test("a disconnected printer uses the saved assignment instead of a cached tray 
   assert.doesNotMatch(html, />Not loaded<|printer-live-dot/);
 });
 
+test("an idle conflicting tray shows its observed roll, with the saved assignment identified separately", () => {
+  const now = Date.now();
+  const seen = new Date(now - 60_000).toISOString();
+  const slot = {
+    slot_id: "slot-a3", ams_id: "ams_1", slot_index: 3,
+    spool_id: "spool-582558", spool_material: "ABS", spool_color_name: "Tangerine",
+    spool_hex_color: "#FFC72C", spool_remaining_g: 510, live_mqtt_connected: true, live_loaded: true,
+    live_match_status: "unknown_rfid", live_tray_uuid: "NEW-TAG", live_color_hex: "#FFFFFF",
+    live_filament_type: "PLA", live_filament_name: "PLA Tough+", live_remaining_grams: 980,
+    live_last_identity_seen_at: seen, live_weight_seen_at: seen,
+  };
+  const board = changes => renderBoard({ activePrinter: createPrinterRow({ slots: [{...slot, ...changes}] }) });
+  assert.match(board({}), /PLA Tough\+/);
+  assert.match(board({}), /AMS estimate · 980 g/);
+  assert.match(board({}), /Assigned · ABS · Tangerine · #582558/);
+  assert.doesNotMatch(board({}), /510 g|data-printer-task-mode="update"/);
+  const earlier = new Date(now - 3_600_000).toISOString();
+  const stale = board({live_last_identity_seen_at: earlier, live_weight_seen_at: earlier});
+  assert.match(stale, /Showing last known identity/);
+  assert.doesNotMatch(stale, /980 g/);
+  const untagged = board({live_last_identity_seen_at: null, live_match_status: "no_clear_match",
+    live_tray_uuid: null, live_filament_type: "PLA", live_color_hex: "#0EE2A0",
+    live_last_metadata_seen_at: seen, live_filament_name: null, live_remaining_grams: null,
+    live_candidate_spool_ids: ["mint"], spool_material: "PLA", spool_color_name: "Charcoal", spool_hex_color: "#212121"});
+  assert.match(untagged, /Assigned · PLA · Charcoal · #582558/);
+  assert.match(untagged, /data-action="start-printer-slot-assignment"[^>]*>[\s\S]*?Select a spool/);
+  assert.doesNotMatch(untagged, /510 g|data-printer-task-mode="update"/);
+  for (const restored of [board({live_mqtt_connected: false}), board({live_last_identity_seen_at: null}),
+    board({rfid_override_tray_uuid: "NEW-TAG", rfid_override_color_hex: "#FFFFFF"})]) {
+    assert.match(restored, /510 g/);
+    assert.match(restored, /data-printer-task-mode="update"/);
+  }
+});
+
+test("a fresh untagged A4 requests selection until the Host confirms the Copper roll", () => {
+  const slot = {slot_id: "slot-a4", ams_id: "ams_1", slot_index: 4,
+    live_loaded: true, live_mqtt_connected: true, live_match_status: "ambiguous", live_filament_type: "PLA",
+    live_color_hex: "#F85E0B", live_last_metadata_seen_at: new Date().toISOString(),
+    live_candidate_spool_ids: ["spool_646801", "spool_987654"]};
+  const board = changes => renderBoard({activePrinter: createPrinterRow({slots: [{...slot, ...changes}]})});
+  assert.match(board({}), /No clear inventory match/);
+  assert.match(board({}), /Select a spool/);
+  assert.doesNotMatch(board({}), /Assigned ·|943 g|Copper|Load filament/);
+  const assigned = board({spool_id: "spool_646801", spool_material: "PLA", spool_hex_color: "#AA3D16",
+    spool_filament_name: "PLA-Silk", spool_color_name: "Copper", spool_remaining_g: 943,
+    live_match_status: "clear_match", live_matched_inventory_mode: "configured_metadata",
+    live_matched_inventory_spool_id: "spool_646801", live_candidate_spool_ids: ["spool_987654"]});
+  assert.match(assigned, /Copper/);
+  assert.match(assigned, /Assigned · #646801/);
+  assert.match(assigned, /943 g/);
+  assert.doesNotMatch(assigned, /No clear inventory match|Select a spool|data-action="start-printer-slot-assignment"/);
+});
+
 test("manual clear requires a newer tray reading before showing live filament again", () => {
   const slot = {
     slot_id: "slot-2", ams_id: "ams_1", slot_index: 2, spool_id: null,
@@ -337,6 +452,23 @@ test("manual clear requires a newer tray reading before showing live filament ag
     assert.match(refreshed, /1 loaded · 0 open/);
     assert.match(refreshed, /Cached PLA/);
   }
+});
+
+test("active feeder is shown on its assigned roll and stays off empty slots", () => {
+  const a2 = { slot_id: "a2", ams_id: "p1s_ams_1", slot_index: 2, spool_id: "abs-roll",
+    spool_color_name: "Tangerine Yellow", spool_remaining_g: 460, live_loaded: true };
+  const ext = { slot_id: "external", ams_id: "p1s_ext", slot_index: 1, spool_id: null };
+  const cards = (slots) => renderBoard({ activePrinter: createPrinterRow({ slots }) })
+    .match(/<article\b[^>]*class="[^"]*slot-card[^"]*"[\s\S]*?<\/article>/g);
+  const internal = cards([{ ...a2, live_is_active: true }, { ...ext, live_is_active: false }]);
+  assert.match(internal[0], /460 g · Active slot/);
+  assert.doesNotMatch(internal[1], /Active slot/);
+  const external = cards([{ ...a2, live_is_active: false },
+    { ...ext, spool_id: "external-roll", spool_remaining_g: 300, live_is_active: true }]);
+  assert.doesNotMatch(external[0], /Active slot/);
+  assert.match(external[1], /300 g · Active slot/);
+  const noFeed = cards([{ ...a2, live_is_active: false }, { ...ext, live_is_active: true }]);
+  assert.ok(noFeed.every((card) => !card.includes("Active slot")));
 });
 
 test("printer workspace renders live telemetry from host MQTT snapshots", () => {
@@ -493,7 +625,8 @@ test("printer workspace suggests Bambu inventory candidates for unknown live RFI
           live_filament_name: "PLA Matte",
           live_color_hex: "#000000",
           live_match_status: "unknown_rfid",
-          live_tray_uuid: "UNREGISTERED-RFID",
+          live_tray_uuid: "UNREGISTERED-RFID", live_mqtt_connected:true,
+          live_last_identity_seen_at:new Date().toISOString(), live_printer_last_seen_at:new Date().toISOString(),
           live_matched_inventory_spool_id: "spool-bambu",
         },
       ],
@@ -591,7 +724,8 @@ test("printer workspace marks borrowed-in Bambu candidates for unknown live RFID
           live_filament_name: "PLA Matte",
           live_color_hex: "#000000",
           live_match_status: "unknown_rfid",
-          live_tray_uuid: "UNREGISTERED-RFID",
+          live_tray_uuid: "UNREGISTERED-RFID", live_mqtt_connected:true,
+          live_last_identity_seen_at:new Date().toISOString(), live_printer_last_seen_at:new Date().toISOString(),
         },
       ],
     }),
@@ -638,7 +772,8 @@ test("printer workspace explains multiple live RFID candidates in Norwegian", ()
           live_filament_name: "PLA Matte",
           live_color_hex: "#000000",
           live_match_status: "unknown_rfid",
-          live_tray_uuid: "UNREGISTERED-RFID",
+          live_tray_uuid: "UNREGISTERED-RFID", live_mqtt_connected:true,
+          live_last_identity_seen_at:new Date().toISOString(), live_printer_last_seen_at:new Date().toISOString(),
         },
       ],
     }),
@@ -697,7 +832,8 @@ test("printer workspace matches composite swatches for unknown live RFID candida
           live_filament_name: "PLA Matte",
           live_color_hex: "#000000",
           live_match_status: "unknown_rfid",
-          live_tray_uuid: "UNREGISTERED-RFID",
+          live_tray_uuid: "UNREGISTERED-RFID", live_mqtt_connected:true,
+          live_last_identity_seen_at:new Date().toISOString(), live_printer_last_seen_at:new Date().toISOString(),
         },
       ],
     }),
@@ -739,7 +875,8 @@ test("printer workspace does not show live RFID candidates that already have RFI
           live_filament_name: "PLA Matte",
           live_color_hex: "#000000",
           live_match_status: "unknown_rfid",
-          live_tray_uuid: "UNREGISTERED-RFID",
+          live_tray_uuid: "UNREGISTERED-RFID", live_mqtt_connected:true,
+          live_last_identity_seen_at:new Date().toISOString(), live_printer_last_seen_at:new Date().toISOString(),
         },
       ],
     }),
@@ -785,7 +922,8 @@ test("printer workspace does not show live RFID candidates for already assigned 
           live_filament_name: "PLA Matte",
           live_color_hex: "#000000",
           live_match_status: "unknown_rfid",
-          live_tray_uuid: "UNREGISTERED-RFID",
+          live_tray_uuid: "UNREGISTERED-RFID", live_mqtt_connected:true,
+          live_last_identity_seen_at:new Date().toISOString(), live_printer_last_seen_at:new Date().toISOString(),
         },
       ],
     }),
@@ -831,7 +969,8 @@ test("printer workspace can save live RFID for the already assigned Bambu candid
           live_filament_name: "PLA Matte",
           live_color_hex: "#000000",
           live_match_status: "unknown_rfid",
-          live_tray_uuid: "UNREGISTERED-RFID",
+          live_tray_uuid: "UNREGISTERED-RFID", live_mqtt_connected:true,
+          live_last_identity_seen_at:new Date().toISOString(), live_printer_last_seen_at:new Date().toISOString(),
         },
       ],
     }),
@@ -875,7 +1014,8 @@ test("printer workspace does not show live RFID candidates for unloaded slots", 
           live_filament_name: "PLA Matte",
           live_color_hex: "#000000",
           live_match_status: "unknown_rfid",
-          live_tray_uuid: "UNREGISTERED-RFID",
+          live_tray_uuid: "UNREGISTERED-RFID", live_mqtt_connected:true,
+          live_last_identity_seen_at:new Date().toISOString(), live_printer_last_seen_at:new Date().toISOString(),
         },
       ],
     }),
@@ -1002,7 +1142,7 @@ test("printer picker searches and displays location names instead of opaque ids"
 test("printer workspace renders a dedicated weight task sheet body for loaded slots", () => {
   const activeTaskSheet = {
     type: "printer-weight",
-    mode: "clear",
+    mode: "update",
     printerName: "Brutus",
     slotLabel: "AMS 1 · Spor 4",
     currentSpoolId: "spool-gray",
@@ -1027,17 +1167,18 @@ test("printer workspace renders a dedicated weight task sheet body for loaded sl
     });
   const html = renderTaskSheet(false);
   const busyHtml = renderTaskSheet(true);
-  const submitButton = html.match(/<button[^>]*type="submit"[^>]*>Tøm spor<\/button>/)?.[0];
-  const busySubmitButton = busyHtml.match(/<button[^>]*type="submit"[^>]*>Tøm spor<\/button>/)?.[0];
+  const submitButton = html.match(/<button[^>]*type="submit"[^>]*>Lagre vekt<\/button>/)?.[0];
+  const busySubmitButton = busyHtml.match(/<button[^>]*type="submit"[^>]*>Lagre vekt<\/button>/)?.[0];
 
-  assert.match(html, /Utgående totalvekt inkl\. spole \(g\)/);
+  assert.match(html, /Målt totalvekt \(g\)/);
   assert.match(html, /data-action="printer-slot-operation-form"/);
   assert.match(html, /companion-selection-card swatch-surface detail-section-card printer-weight-summary/);
   assert.match(html, /--swatch-rgb:155 158 160/);
   assert.match(html, /Brutus · AMS 1 · Spor 4/);
-  assert.match(html, /name="outgoing-grams"[\s\S]*?value=""/);
-  assert.doesNotMatch(html, /980 g − 250 g = 730 g/);
-  assert.match(html, /data-weight-input="outgoing-grams"/);
+  assert.match(html, /name="current-grams"[\s\S]*?value="980"/);
+  assert.match(html, /980 g − 250 g = 730 g/);
+  assert.match(html, /data-weight-input="current-grams"/);
+  assert.doesNotMatch(html, /name="(?:outgoing|incoming)-grams"/);
   assert.ok(submitButton);
   assert.match(submitButton, /class="primary-button"/);
   assert.doesNotMatch(submitButton, /swatch-action-button|style=|disabled/);
@@ -1061,7 +1202,7 @@ test("printer workspace localizes slot labels in norwegian", () => {
 });
 
 test('unlinked live spool uses a friendly observed name, not its internal profile code', () => {
- const observed={slot_id:'s',ams_id:'a',slot_index:1,spool_id:null,live_loaded:true,live_filament_type:'ABS',live_filament_name:'ABS',live_tray_id_name:'B00-K0',live_color_hex:'#000000',live_match_status:'unknown_rfid'};
+ const observed={slot_id:'s',ams_id:'a',slot_index:1,spool_id:null,live_loaded:true,live_filament_type:'ABS',live_filament_name:'ABS',live_tray_id_name:'B00-K0',live_color_hex:'#000000',live_match_status:'unknown_rfid',live_tray_uuid:'test-tag',live_last_identity_seen_at:new Date().toISOString(),live_printer_last_seen_at:new Date().toISOString(),live_mqtt_connected:true};
  const html=renderBoard({state:{catalogMasters:[{vendor:'Bambu',material:'ABS',filament_name:'ABS',color_name:'Black (40101)',hex_color:'#000000'}]},activePrinter:createPrinterRow({slots:[observed]})});
  assert.match(html,/ABS · Black/);
  assert.match(html,/RFID not registered/);
@@ -1069,4 +1210,45 @@ test('unlinked live spool uses a friendly observed name, not its internal profil
  assert.doesNotMatch(html,/B00-K0/);
  const withoutCatalog=renderBoard({activePrinter:createPrinterRow({slots:[observed]})});
  assert.doesNotMatch(withoutCatalog,/B00-K0/);
+});
+
+test("replace lists ranked alternatives before other rolls and supports browsing the remaining inventory", () => {
+  const printerSpoolOptions = Array.from({ length: 24 }, (_, i) =>
+    createSelectedSpool({ spool: { id: "roll-" + i } }));
+  const state = {
+    locale: "en", pendingPrinterSlotTarget: { printerId: "p", slotId: "s" },
+    printers: [{printer: {id: "p"}, slots: [{slot_id: "s", spool_id: "roll-23",
+      live_candidate_spool_ids: ["roll-23", "roll-22", "roll-21"]}]}],
+  };
+  const render = () => renderPrinterPickerTaskSheetBody({state, printerSpoolOptions, escapeHtml, formatGrams: String});
+  const html = render();
+  const ids = Array.from(html.matchAll(/data-spool-id="([^"]+)"/g), m => m[1]);
+  assert.deepEqual(ids.slice(0,3), ["roll-22","roll-21","roll-0"]);
+  assert.equal(new Set(ids).size, 18);
+  assert.ok(html.indexOf("Suggested rolls") < html.indexOf('data-spool-id="roll-22"'));
+  assert.ok(html.indexOf("Other rolls") > html.indexOf('data-spool-id="roll-21"'));
+  assert.match(html,/show-more-printer-picker/);
+  state.printerPickerRenderLimit = 54;
+  assert.equal(Array.from(render().matchAll(/data-spool-id="/g)).length,24);
+  state.printerSpoolSearch = "roll-0";
+  assert.doesNotMatch(render(),/Suggested rolls/);
+});
+
+test("an expired unknown RFID stays in its review flow without offering a weight operation", () => {
+  const at = new Date().toISOString();
+  const base = {slot_id:"a3", spool_id:null, live_loaded:true, live_mqtt_connected:true,
+    live_tray_uuid:"white-tag", live_last_identity_seen_at:at, live_printer_last_seen_at:at, live_match_status:"unknown_rfid"};
+  for (const patch of [
+    {live_last_identity_seen_at:"2000-01-01T00:00:00Z"},
+    {live_printer_last_seen_at:"2000-01-01T00:00:00Z"},
+    {live_mqtt_connected:false}, {live_cache_cleared_at:at},
+    {live_last_identity_seen_at:new Date(Date.now()+30_000).toISOString()},
+    {live_tray_uuid:null},
+  ]) {
+    const state={locale:"en",pendingPrinterSlotTarget:{printerId:"p",slotId:"a3"},
+      printers:[{printer:{id:"p"},slots:[{...base,...patch}]}]};
+    const html=renderPrinterPickerTaskSheetBody({state,printerSpoolOptions:[],escapeHtml,formatGrams:String});
+    assert.match(html,/Refresh Companion data/);
+    assert.doesNotMatch(html,/add-live-catalog-spool|save-live-rfid-candidate|printer-spool-search|start-printer-weight-update/);
+  }
 });

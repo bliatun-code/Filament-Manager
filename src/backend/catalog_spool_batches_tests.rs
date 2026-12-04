@@ -556,16 +556,23 @@ fn ams_registration_replays_and_rejects_changed_identity_occupied_slot_and_late_
     let db = library.open();
     db.upsert_printer_with_ams("p", "P1S", "Printer", 1, 4)
         .unwrap();
+    let now: String = db
+        .connection()
+        .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
     let config = serde_json::from_value(json!({"enabled":true,"observed_state":{
-        "online":true,"mqtt_connected":true,"trays":[{"tray_index":0,"loaded":true,"tray_uuid":"TAG"}]}})).unwrap();
+        "online":true,"mqtt_connected":true,"trays":[{"tray_index":0,"loaded":true,"tray_uuid":"TAG","last_identity_seen_at":now,"last_weight_seen_at":now,"remaining_percent":98,"remaining_grams":980,"tray_weight_g":1000}]}})).unwrap();
     db.save_bambu_live_integration("p", &config).unwrap();
     let mut request = input("ams-replay", "BORROWED_IN");
     request.master_ids.truncate(1);
+    request.initial_weight_g = 1000;
     request.ams_assignment = Some(CatalogAmsAssignment {
         printer_id: "p".into(),
         slot_id: "p_ams_1_slot_1".into(),
         rfid_tag: "TAG".into(),
-        observed_at: "2026-01-01T00:00:00Z".into(),
+        observed_at: now.clone(),
     });
     let mut wrong = request.clone();
     wrong.ams_assignment.as_mut().unwrap().rfid_tag = "another-tag".into();
@@ -582,6 +589,11 @@ fn ams_registration_replays_and_rejects_changed_identity_occupied_slot_and_late_
     let assigned: (String,String) = db.connection().query_row(
         "SELECT s.spool_id, f.rfid_tag FROM ams_slots s JOIN filament_spools f ON s.spool_id=f.id WHERE s.id='p_ams_1_slot_1'",[],|r|Ok((r.get(0)?,r.get(1)?))).unwrap();
     assert_eq!(assigned, (receipt.spool_ids[0].clone(), "TAG".to_string()));
+    let spool = db.get_spool_by_id(&assigned.0).unwrap().unwrap();
+    assert_eq!(
+        (spool.initial_weight_g, spool.remaining_g),
+        (Some(1000), Some(980))
+    );
     let committed = state(&db);
     assert_eq!(
         library
@@ -596,6 +608,57 @@ fn ams_registration_replays_and_rejects_changed_identity_occupied_slot_and_late_
 }
 
 #[test]
+fn new_ams_roll_rejects_stale_identity_and_alias_collisions_and_ignores_old_weight() {
+    let library = TestLibrary::new();
+    let db = library.open();
+    db.upsert_printer_with_ams("p", "P1S", "Printer", 1, 4)
+        .unwrap();
+    let now: String = db
+        .connection()
+        .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let stale = "2000-01-01T00:00:00Z";
+    let set_observation = |identity: &str| {
+        db.save_bambu_live_integration("p", &serde_json::from_value(json!({"enabled":true,
+            "observed_state":{"online":true,"mqtt_connected":true,"trays":[{
+                "tray_index":2, "loaded":true, "tray_uuid":"white-tag","observed_rfid_tag":"WHITE-UID",
+                "last_identity_seen_at":identity, "last_weight_seen_at":stale,
+                "tray_weight_g":1000,"remaining_percent":98,"remaining_grams":980
+            }]}})).unwrap()).unwrap();
+    };
+    let mut request = input("observed-a3", "OWNED");
+    request.master_ids.truncate(1);
+    request.ams_assignment = Some(CatalogAmsAssignment {
+        printer_id: "p".into(),
+        slot_id: "p_ams_1_slot_3".into(),
+        observed_at: now.clone(),
+        rfid_tag: "white-tag".into(),
+    });
+    set_observation(stale);
+    assert!(db.create_catalog_spool_batch(request.clone()).is_err());
+    assert_eq!(count(&db, "filament_spools"), 0);
+    set_observation(&now);
+    let existing = db
+        .create_catalog_spool_batch(input("existing", "OWNED"))
+        .unwrap()
+        .spool_ids;
+    db.update_spool_rfid_tag(&existing[0], Some("white-uid"), Some(&now))
+        .unwrap();
+    assert!(db.create_catalog_spool_batch(request.clone()).is_err());
+    assert_eq!(count(&db, "filament_spools"), existing.len() as i64);
+    db.update_spool_rfid_tag(&existing[0], None, None).unwrap();
+    let added = db
+        .create_catalog_spool_batch(request.clone())
+        .unwrap()
+        .spool_ids;
+    let roll = db.get_spool_by_id(&added[0]).unwrap().unwrap();
+    assert_eq!(roll.remaining_g, Some(request.initial_weight_g));
+    assert_eq!(roll.rfid_tag.as_deref(), Some("white-tag"));
+}
+
+#[test]
 fn existing_rfid_checks_slot_and_both_tags_before_writing_and_replays_without_history() {
     let library = TestLibrary::new();
     let db = library.open();
@@ -607,11 +670,19 @@ fn existing_rfid_checks_slot_and_both_tags_before_writing_and_replays_without_hi
         .unwrap();
     let slot = "p_ams_1_slot_1";
     let live = |tag: &str| {
+        let now: String = db
+            .connection()
+            .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
         let config = serde_json::from_value(json!({"enabled":true,"observed_state":{"online":true,
-            "mqtt_connected":true,"trays":[{"tray_index":0,"loaded":true,"tray_uuid":tag}]}}))
+            "mqtt_connected":true,"trays":[{"tray_index":0,"loaded":true,"tray_uuid":tag,"last_identity_seen_at":now}]}}))
         .unwrap();
         db.save_bambu_live_integration("p", &config).unwrap();
+        now
     };
+    let initial = live("DIFFERENT");
     let mut request = ExistingSpoolRfidInput {
         request_id: "reviewed-candidate".into(),
         spool_id: rolls[0].clone(),
@@ -621,7 +692,7 @@ fn existing_rfid_checks_slot_and_both_tags_before_writing_and_replays_without_hi
             printer_id: "p".into(),
             slot_id: slot.into(),
             rfid_tag: "TAG".into(),
-            observed_at: "2026-01-01T00:00:00Z".into(),
+            observed_at: initial,
         },
     };
     let reject = |review: &ExistingSpoolRfidInput| {
@@ -632,9 +703,8 @@ fn existing_rfid_checks_slot_and_both_tags_before_writing_and_replays_without_hi
         );
         assert_eq!(state(&db), before);
     };
-    live("DIFFERENT");
     reject(&request);
-    live("TAG");
+    request.observation.observed_at = live("TAG");
     db.connection()
         .execute(
             "UPDATE ams_slots SET spool_id=?1 WHERE id=?2",
@@ -686,7 +756,7 @@ fn existing_rfid_checks_slot_and_both_tags_before_writing_and_replays_without_hi
         );
     };
     verify_commit(&request);
-    live("NEW");
+    request.observation.observed_at = live("NEW");
     request.request_id = "manual-review".into();
     request.assign_empty_slot = false;
     request.observation.rfid_tag = "NEW".into();
@@ -695,4 +765,74 @@ fn existing_rfid_checks_slot_and_both_tags_before_writing_and_replays_without_hi
     let events = count(&db, "spool_history_events");
     verify_commit(&request);
     assert_eq!(count(&db, "spool_history_events"), events + 1);
+}
+
+#[test]
+fn returning_tag_requires_a_review_after_both_manual_clear_and_physical_removal() {
+    let library = TestLibrary::new();
+    let db = library.open();
+    db.upsert_printer_with_ams("p", "P1S", "Printer", 1, 4)
+        .unwrap();
+    let at = |offset: &str| -> String {
+        db.connection()
+            .query_row(
+                "SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now',?1)",
+                [offset],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    let review = at("-90 seconds");
+    let cleared = at("-60 seconds");
+    let removed = at("-30 seconds");
+    let latest = at("-5 seconds");
+    let live = |empty: Option<&str>| {
+        db.save_bambu_live_integration("p",&serde_json::from_value(json!({
+            "enabled":true,"observed_state":{"online":true,"mqtt_connected":true,"trays":[{
+                "tray_index":2,"loaded":true,"tray_uuid":"White","last_identity_seen_at": latest,
+                "last_empty_seen_at":empty
+            }]}
+        })).unwrap()).unwrap();
+    };
+    let mut request = input("white-after-reread", "OWNED");
+    request.master_ids.truncate(1);
+    request.ams_assignment = Some(CatalogAmsAssignment {
+        printer_id: "p".into(),
+        slot_id: "p_ams_1_slot_3".into(),
+        rfid_tag: "White".into(),
+        observed_at: review.clone(),
+    });
+    let reject = |request: &CatalogSpoolBatchInput| {
+        let before = state(&db);
+        assert_code(
+            db.create_catalog_spool_batch(request.clone()).unwrap_err(),
+            "printers.slot_operation_stale",
+        );
+        assert_eq!(state(&db), before);
+    };
+    live(None);
+    db.connection()
+        .execute(
+            "UPDATE ams_slots SET live_cache_cleared_at=?1 WHERE id='p_ams_1_slot_3'",
+            [&cleared],
+        )
+        .unwrap();
+    reject(&request);
+    live(Some(&removed));
+    for invalid in [
+        at("-40 seconds"),
+        removed.clone(),
+        at("-1 second"),
+        at("+1 second"),
+        "invalid".into(),
+        at("-11 minutes"),
+    ] {
+        request.ams_assignment.as_mut().unwrap().observed_at = invalid;
+        reject(&request);
+    }
+    // Accept a still-current human review even though one newer RFID report arrived.
+    request.ams_assignment.as_mut().unwrap().observed_at = at("-15 seconds");
+    let receipt = db.create_catalog_spool_batch(request.clone()).unwrap();
+    assert_eq!(receipt.spool_ids.len(), 1);
+    assert_eq!(db.create_catalog_spool_batch(request).unwrap(), receipt);
 }

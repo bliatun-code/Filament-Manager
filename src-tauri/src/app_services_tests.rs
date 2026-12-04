@@ -786,6 +786,80 @@ fn companion_service_assigns_and_clears_printer_slot() {
 }
 
 #[test]
+fn local_print_overview_follows_the_reported_feeder_through_partial_ams_updates() {
+    use crate::bambu_live_observation::{
+        default_offline_state, merge_idle_observation, merge_poll_payload, now_iso_string,
+    };
+    use serde_json::json;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("host.db");
+    let db = FilamentDatabase::open(&path).unwrap();
+    db.apply_schema().unwrap();
+    InventoryEngine::new(db)
+        .create_printer(CreatePrinterInput {
+            id: "p1s".into(),
+            model: "Bambu Lab P1S".into(),
+            name: "P1S".into(),
+            ams_units: Some(1),
+            slots_per_ams: Some(4),
+        })
+        .unwrap();
+    let db = FilamentDatabase::open(&path).unwrap();
+    let service = CompanionService::new(path.to_string_lossy().into_owned());
+    let mut integration: BambuLiveIntegrationRow =
+        serde_json::from_value(json!({"enabled":true})).unwrap();
+    let warmup = json!({
+        "gcode_state":"RUNNING","print_type":"local","mc_percent":0,"mc_remaining_time":61,
+        "ams":{"tray_now":"255","tray_pre":"1","tray_tar":"1","tray_exist_bits":"f","ams":[
+            {"id":"0","tray":[{"id":"1","tray_type":"ABS","tray_info_idx":"GFB00","tray_color":"FFC72CFF","remain":46,"tray_weight":"1000"}]}
+        ]}
+    });
+    for (report, expected) in [
+        (warmup, None),
+        (json!({"ams":{"tray_tar":"1"}}), None),
+        (json!({"ams":{"tray_now":"1"}}), Some("p1s_ams_1_slot_2")),
+        (
+            json!({"bed_temper":90,"ams":{"tray_pre":"254","tray_tar":"254"}}),
+            Some("p1s_ams_1_slot_2"),
+        ),
+        (json!({"ams":{"tray_now":"255"}}), None),
+        (json!({"ams":{"tray_now":"254"}}), Some("p1s_ext_slot_1")),
+        (json!({"ams":{"tray_now":"1"}}), Some("p1s_ams_1_slot_2")),
+    ] {
+        let previous = integration.observed_state.as_ref();
+        let mut next = BambuLiveObservedStateRow {
+            last_seen_at: Some(now_iso_string()),
+            online: true,
+            mqtt_connected: true,
+            ..default_offline_state()
+        };
+        assert!(merge_poll_payload(
+            &mut next,
+            &json!({"print":report}),
+            previous
+        ));
+        integration.observed_state = Some(merge_idle_observation(previous, next));
+        db.save_bambu_live_integration("p1s", &integration).unwrap();
+        let printer = service.list_printer_overview().unwrap().remove(0);
+        let active: Vec<_> = printer
+            .slots
+            .iter()
+            .filter(|s| s.live_is_active == Some(true))
+            .map(|s| s.slot_id.as_str())
+            .collect();
+        assert_eq!(active, expected.into_iter().collect::<Vec<_>>(), "{report}");
+        let a2 = printer
+            .slots
+            .iter()
+            .find(|s| s.slot_id == "p1s_ams_1_slot_2")
+            .unwrap();
+        assert_eq!(a2.live_color_hex.as_deref(), Some("#FFC72C"));
+        assert_eq!(a2.live_remaining_percent, Some(46));
+    }
+}
+
+#[test]
 fn companion_service_list_printer_overview_exposes_live_slot_snapshot() {
     let db_path = temp_db_path("printer-live-overview");
 
@@ -831,6 +905,11 @@ fn companion_service_list_printer_overview_exposes_live_slot_snapshot() {
                     print_type: Some("local".to_string()),
                     subtask_id: Some("benchy-1".to_string()),
                     subtask_name: Some("Benchy".to_string()),
+                    job_activity_at: None,
+                    job_details: None,
+                    job_details_only: false,
+                    fresh_rfid_trays: Default::default(),
+                    fresh_blank_profile_trays: Default::default(),
                     active_ams_index: None,
                     active_tray_index: Some(0),
                     nozzle_temp_c: None,
@@ -864,9 +943,12 @@ fn companion_service_list_printer_overview_exposes_live_slot_snapshot() {
                         tray_id_name: None,
                         nozzle_temp_min_c: None,
                         nozzle_temp_max_c: None,
+                        last_metadata_seen_at: None,
                         last_identity_seen_at: Some("2026-04-16T14:00:00Z".to_string()),
                         last_empty_seen_at: None,
                         empty_observation_count: Some(0),
+                        file_filament: None,
+                        candidate_spool_ids: Vec::new(),
                         matched_inventory_spool_id: None,
                         matched_inventory_mode: None,
                         match_status: Some("unknown_rfid".to_string()),
@@ -953,6 +1035,11 @@ fn companion_service_keeps_flat_bambu_live_tray_on_first_ams_only() {
                     print_type: Some("local".to_string()),
                     subtask_id: Some("benchy-1".to_string()),
                     subtask_name: Some("Benchy".to_string()),
+                    job_activity_at: None,
+                    job_details: None,
+                    job_details_only: false,
+                    fresh_rfid_trays: Default::default(),
+                    fresh_blank_profile_trays: Default::default(),
                     active_ams_index: None,
                     active_tray_index: Some(0),
                     nozzle_temp_c: None,
@@ -986,9 +1073,12 @@ fn companion_service_keeps_flat_bambu_live_tray_on_first_ams_only() {
                         tray_id_name: None,
                         nozzle_temp_min_c: None,
                         nozzle_temp_max_c: None,
+                        last_metadata_seen_at: None,
                         last_identity_seen_at: Some("2026-04-16T14:00:00Z".to_string()),
                         last_empty_seen_at: None,
                         empty_observation_count: Some(0),
+                        file_filament: None,
+                        candidate_spool_ids: Vec::new(),
                         matched_inventory_spool_id: None,
                         matched_inventory_mode: None,
                         match_status: Some("unknown_rfid".to_string()),
@@ -1078,6 +1168,11 @@ fn companion_service_maps_indexed_bambu_live_tray_to_second_ams() {
                     print_type: Some("local".to_string()),
                     subtask_id: Some("benchy-1".to_string()),
                     subtask_name: Some("Benchy".to_string()),
+                    job_activity_at: None,
+                    job_details: None,
+                    job_details_only: false,
+                    fresh_rfid_trays: Default::default(),
+                    fresh_blank_profile_trays: Default::default(),
                     active_ams_index: Some(1),
                     active_tray_index: Some(0),
                     nozzle_temp_c: None,
@@ -1111,9 +1206,12 @@ fn companion_service_maps_indexed_bambu_live_tray_to_second_ams() {
                         tray_id_name: None,
                         nozzle_temp_min_c: None,
                         nozzle_temp_max_c: None,
+                        last_metadata_seen_at: None,
                         last_identity_seen_at: Some("2026-04-16T14:00:00Z".to_string()),
                         last_empty_seen_at: None,
                         empty_observation_count: Some(0),
+                        file_filament: None,
+                        candidate_spool_ids: Vec::new(),
                         matched_inventory_spool_id: None,
                         matched_inventory_mode: None,
                         match_status: Some("unknown_rfid".to_string()),
@@ -1206,8 +1304,13 @@ fn companion_service_list_printer_overview_maps_bambu_external_live_tray() {
                     print_type: Some("local".to_string()),
                     subtask_id: Some("benchy-1".to_string()),
                     subtask_name: Some("Benchy".to_string()),
+                    job_activity_at: None,
+                    job_details: None,
+                    job_details_only: false,
+                    fresh_rfid_trays: Default::default(),
+                    fresh_blank_profile_trays: Default::default(),
                     active_ams_index: None,
-                    active_tray_index: Some(255),
+                    active_tray_index: Some(254),
                     nozzle_temp_c: None,
                     bed_temp_c: None,
                     ams_humidity_index: None,
@@ -1239,9 +1342,12 @@ fn companion_service_list_printer_overview_maps_bambu_external_live_tray() {
                         tray_id_name: Some("Bambu PLA Basic @BBL P1S 0.4 nozzle".to_string()),
                         nozzle_temp_min_c: Some(190.0),
                         nozzle_temp_max_c: Some(240.0),
+                        last_metadata_seen_at: None,
                         last_identity_seen_at: None,
                         last_empty_seen_at: None,
                         empty_observation_count: Some(0),
+                        file_filament: None,
+                        candidate_spool_ids: Vec::new(),
                         matched_inventory_spool_id: None,
                         matched_inventory_mode: None,
                         match_status: Some("unknown_from_printer".to_string()),
@@ -1936,7 +2042,7 @@ fn printer_overview_reads_fresh_weight_outliers_with_the_application_schema() {
         slot.live_matched_inventory_mode.as_deref(),
         Some("exact_rfid")
     );
-    assert_eq!(slot.live_can_unload_without_weighing, Some(false));
+    assert_eq!(slot.live_can_unload_without_weighing, Some(true));
     assert_eq!(
         db.library_domain_revisions().unwrap(),
         revisions,

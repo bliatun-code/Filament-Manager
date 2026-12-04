@@ -72,7 +72,7 @@ export function buildDashboardPrinterPresentation({
   const telemetry = buildPrinterLiveTelemetry(liveConfig, t, locale);
   const rawProgress = observed.progress_percent;
   const progressPercent =
-    telemetry && telemetry.state !== "idle" &&
+    telemetry?.progressLabel != null &&
     typeof rawProgress === "number" && Number.isFinite(rawProgress) &&
     rawProgress >= 0 && rawProgress <= 100
       ? rawProgress
@@ -82,9 +82,7 @@ export function buildDashboardPrinterPresentation({
     tone: telemetry?.state === "paused" ? "warning" : "success",
     telemetry,
     progressPercent,
-    jobName: telemetry && telemetry.state !== "idle"
-      ? observed.subtask_name?.trim() || null
-      : null,
+    jobName: telemetry?.jobName ?? null,
     needsTrustReview: false,
   };
 }

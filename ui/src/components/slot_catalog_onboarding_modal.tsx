@@ -6,6 +6,8 @@ import { inventorySwatchPanelStyle } from "../lib/inventory_swatch_style";
 import { formatDateTime } from "../lib/printer_live_display";
 import { formatPrinterSlotLabelForModel } from "../lib/printer_profiles";
 import { formatGrams, parsePositiveWeight } from "../lib/weight_display";
+import { isCurrentSlotRfidReview, observedSlotWeightIsFresh } from "../lib/printer_slot_display";
+import { formatAmsWeightEstimate } from "../lib/ams_weight_estimate";
 import {
   buildSlotCatalogOnboardingSaveState,
   type SlotCatalogOnboardingPrompt,
@@ -76,13 +78,19 @@ export function SlotCatalogOnboardingModal({
     ? t("printers.addBorrowedCatalogRollAndSaveRfid", "Add borrowed-in + save RFID")
     : t("printers.addCatalogRollAndSaveRfid", "Add + save RFID");
   const slotAlreadyAssigned = Boolean((currentSlot ?? prompt.slot).spool_id);
-  const saveDisabled = busy || (!recovery && saveState.disabled);
+  const stale = prompt.atomicOnly && (!currentSlot || !isCurrentSlotRfidReview(currentSlot, currentLiveTray, prompt.liveTray));
+  const saveDisabled = busy || (!recovery && (saveState.disabled || stale));
+  const amsEstimate = prompt.atomicOnly && !stale && currentSlot && currentLiveTray && observedSlotWeightIsFresh(currentSlot, currentLiveTray)
+    ? formatAmsWeightEstimate({locale, remainingGrams:currentLiveTray.remaining_grams, remainingPercent:currentLiveTray.remaining_percent,
+      estimateLabel:t("settings.bambuLiveAmsWeightEstimate", "AMS estimate")}) : null;
   const initialWeightInvalid = parsePositiveWeight(prompt.initialWeight) === null;
   const initialWeightErrorMessage = initialWeightInvalid
     ? t("inventory.error.invalidWeight", "Weight value is invalid.")
     : null;
   let saveBlockMessage: string | null = null;
-  if (saveState.reason === "missing_rfid") {
+  if (stale) {
+    saveBlockMessage = t("errors.printerSlotChanged", "The roll in this slot changed. Reopen the slot action and confirm the current roll.");
+  } else if (saveState.reason === "missing_rfid") {
     saveBlockMessage = t(
       "printers.slotOnboardingNeedsRfid",
       "Wait for a non-empty RFID identity from the live AMS signal before adding and binding this roll.",
@@ -182,6 +190,7 @@ export function SlotCatalogOnboardingModal({
               <ModalDetailItem label={t("inventory.rfidLastSeen", "Last seen")}>
                 {prompt.observedAt ? formatDateTime(prompt.observedAt, locale) : "-"}
               </ModalDetailItem>
+              {amsEstimate && <ModalDetailItem label={t("inventory.remaining", "Remaining")}>{amsEstimate}</ModalDetailItem>}
             </ModalDetailGrid>
           </div>
 

@@ -164,6 +164,7 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
   ].filter(Boolean);
   const isBorrowedIn = isBorrowedInOwnership(draft.ownershipType);
   const catalogSelectionMissing = selection.requiresCatalogSelection;
+  const observedRegistration = Boolean(state.activeTaskSheet?.observation);
   const selectionBadge = catalogSelectionMissing
     ? t(locale, "storage.chooseCatalogRow", "Choose a catalog row")
     : t(locale, "storage.selected", "Selected");
@@ -304,7 +305,7 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
     <div class="stack add-spool-sheet">
       <section class="surface-card add-spool-section">
         <div class="add-spool-source-head">
-          ${renderSegmentedControl({
+          ${observedRegistration ? escapeHtml(t(locale, "storage.vendorBambu", "Bambu")) : renderSegmentedControl({
             action: "set-filament-source",
             activeValue: selection.source,
             columns: 3,
@@ -551,15 +552,16 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
               swatch: true,
               disabled: busy || catalogSelectionMissing,
               escapeHtml,
-              label:
-                isBorrowedIn
+              label: observedRegistration
+                ? [t(locale, "storage.addSpool", "Add spool"), t(locale, "printers.saveCandidateRfid", "Save RFID")].join(" · ")
+                : isBorrowedIn
                   ? t(locale, "storage.registerBorrowedIn", "Register borrowed-in spool")
                   : t(locale, "storage.addSpoolToInventory", "Add spool to inventory"),
             }),
           })}
         </form>
 
-        <div class="add-spool-action-divider"></div>
+${observedRegistration ? "" : `        <div class="add-spool-action-divider"></div>
 
         <form class="stack add-spool-action-form" data-action="wishlist-item-form">
           ${renderSelectionHiddenInputs(selection, escapeHtml)}
@@ -607,7 +609,7 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
               label: t(locale, "storage.addCurrentSelectionToWishlist", "Add current selection to wishlist"),
             }),
           })}
-        </form>
+        </form>`}
         `,
         className: "add-spool-section add-spool-selection-card",
         escapeHtml,
@@ -616,7 +618,7 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
         title: previewTitle,
       })}
 
-      <details class="surface-card add-spool-section detail-collapsible" data-collapsible="wishlist-queue">
+${observedRegistration ? "" : `      <details class="surface-card add-spool-section detail-collapsible" data-collapsible="wishlist-queue">
         <summary class="detail-collapsible-summary">
           <span>${escapeHtml(t(locale, "storage.wishlistQueue", "Wishlist / order queue"))}</span>
           <span class="detail-history-summary">${escapeHtml(
@@ -661,7 +663,7 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
             }
           </div>
         </div>
-      </details>
+      </details>`}
     </div>
   `;
 }

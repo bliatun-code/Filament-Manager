@@ -1,3 +1,4 @@
+import { slotRfidReviewIsCurrent, unknownSlotObservation } from "./companion_live_rfid_candidates.js";
 import { suggestSwatchHex } from "./companion_theme.js";
 import { isBorrowedInOwnership } from "./companion_domain.js";
 
@@ -60,9 +61,9 @@ export function createCompanionStockMutations({
       return;
     }
 
-    const requestPath =
+    let requestPath =
       isBorrowedIn ? "/api/v1/spools/borrowed-in" : "/api/v1/spools/owned";
-    const requestBody =
+    let requestBody =
       draft.source === "manual"
         ? {
             material: draft.material,
@@ -100,6 +101,29 @@ export function createCompanionStockMutations({
               : {}),
           };
 
+    if (returnToPrinter) {
+      const sheet = state.activeTaskSheet;
+      const slot = state.printers?.find(row => row.printer?.id === sheet.printerId)
+        ?.slots?.find(row => row.slot_id === sheet.slotId);
+      const current = unknownSlotObservation(sheet.printerId, slot);
+      if (!current || current.rfid_tag !== sheet.observation?.rfid_tag ||
+          !slotRfidReviewIsCurrent(slot, sheet.observation.observed_at) || !sheet.registrationId ||
+          draft.source !== "bambu" || !draft.master) {
+        setStatus(tr("status.rfidLiveCandidateStale",
+          "Refresh Companion data; the live slot identity changed before RFID could be saved."), "error");
+        render();
+        return;
+      }
+      requestPath = "/api/v1/spools/catalog-batch";
+      requestBody = {
+        batch_id: sheet.registrationId, master_ids: [draft.master.id],
+        initial_weight_g: draft.initialWeight, ownership_type: draft.ownershipType,
+        owner_name: draft.ownerName || null, owner_contact: draft.ownerContact || null,
+        ownership_note: draft.note || null, location: draft.location || null,
+        ams_assignment: sheet.observation,
+      };
+    }
+
     setBusy(true);
     setStatus(
       isBorrowedIn
@@ -109,7 +133,10 @@ export function createCompanionStockMutations({
     );
     try {
       const payload = await postJson(requestPath, requestBody);
-      const spoolId = String(payload?.spool_id || "").trim();
+      const spoolId = String((returnToPrinter ? payload?.spool_ids?.[0] : payload?.spool_id) || "").trim();
+      if (returnToPrinter && (!spoolId || payload?.batch_id !== requestBody.batch_id || payload.spool_ids.length !== 1)) {
+        throw Error(tr("status.stockAddFailed", "Failed to add spool to inventory."));
+      }
       state.activeTaskSheet = null;
       state.showBorrowedInForm = false;
       state.borrowedInDraft = createBorrowedInDraft();

@@ -10,15 +10,13 @@ import type {
 import {
   buildClosedSlotWeightDialog,
   discardIncomingWeightSlotDraft,
-  prepareEmptySlotWeightDialog,
+  buildUnmeasuredSlotOperation,
   prepareIncomingWeightDialog,
 } from "./printer_slot_weight_interaction_model";
 
 const draft = (targetSpoolId: string): SlotSwapDraft => ({
   targetSpoolId,
   search: "",
-  outgoingWeight: "600",
-  incomingWeight: "1000",
 });
 
 const slot = (
@@ -82,14 +80,13 @@ test("closing a weight dialog clears its values and identifies its unsaved slot 
   const prepared = prepareIncomingWeightDialog(
     "printer-1",
     slot("current", 500),
-    spool("replacement", 700, 250),
+    spool("current", 700, 250),
   );
 
   assert.deepEqual(buildClosedSlotWeightDialog(prepared.prompt), {
     discardSlotId: "slot-1",
     prompt: null,
     incomingWeightValue: "",
-    outgoingWeightValue: "",
   });
 });
 
@@ -98,51 +95,21 @@ test("closing without an active weight dialog has no slot draft to discard", () 
     discardSlotId: null,
     prompt: null,
     incomingWeightValue: "",
-    outgoingWeightValue: "",
   });
 });
 
-test("replacement preparation requires only the outgoing measurement", () => {
-  const prepared = prepareIncomingWeightDialog(
-    "printer-1",
-    slot("current", 500),
-    spool("replacement", 700, 250),
-  );
-
-  assert.equal(prepared.prompt.targetSpoolId, "replacement");
-  assert.equal(prepared.prompt.expectedCurrentSpoolId, "current");
-  assert.equal(prepared.prompt.requiresIncomingWeight, false);
-  assert.equal(prepared.prompt.requiresOutgoingWeight, true);
-  assert.equal(prepared.incomingWeightValue, "");
-  assert.equal(prepared.outgoingWeightValue, "");
-});
-
-test("empty-slot preparation leaves outgoing weight blank", () => {
-  const prepared = prepareIncomingWeightDialog(
-    "printer-1",
-    slot(null, null),
-    spool("incoming", 700, 250),
-  );
-
-  assert.equal(prepared.prompt.targetSpoolId, "incoming");
-  assert.equal(prepared.prompt.expectedCurrentSpoolId, null);
-  assert.equal(prepared.prompt.requiresOutgoingWeight, false);
-  assert.equal(prepared.incomingWeightValue, "");
-  assert.equal(prepared.outgoingWeightValue, "");
-});
-
-test("clear-occupied preparation only requests outgoing measured weight", () => {
-  const prepared = prepareEmptySlotWeightDialog(
-    "printer-1",
-    slot("current", 500),
-  );
-
-  assert.equal(prepared.prompt.targetSpoolId, null);
-  assert.equal(prepared.prompt.expectedCurrentSpoolId, "current");
-  assert.equal(prepared.prompt.requiresIncomingWeight, false);
-  assert.equal(prepared.prompt.requiresOutgoingWeight, true);
-  assert.equal(prepared.incomingWeightValue, "");
-  assert.equal(prepared.outgoingWeightValue, "");
+test("assigning, replacing or clearing preserves both weights and checks the displayed current spool", () => {
+  for (const [current, target] of [[null, "C"], ["A", "C"], ["A", null]] as const) {
+    for (const liveCorrection of [true, false]) {
+      const saved = {...slot(current, 500), live_can_correct_estimated_assignment: liveCorrection};
+      assert.deepEqual(buildUnmeasuredSlotOperation("p", saved, target), {
+        printer_id: "p", slot_id: "slot-1", expected_current_spool_id: current,
+        target_spool_id: target, incoming_measured_total_g: null, outgoing_measured_total_g: null,
+      });
+    }
+  }
+  assert.equal(buildUnmeasuredSlotOperation("p", slot("A", 500), "A"), null);
+  assert.equal(buildUnmeasuredSlotOperation("p", slot(null, null), null), null);
 });
 
 test("same-roll preparation does not create an outgoing weight draft", () => {
@@ -152,12 +119,8 @@ test("same-roll preparation does not create an outgoing weight draft", () => {
     spool("current", 500, 200),
   );
 
-  assert.equal(prepared.prompt.requiresIncomingWeight, true);
-  assert.equal(prepared.prompt.requiresOutgoingWeight, false);
-  assert.equal(prepared.prompt.updatesCurrentRollWeight, true);
   assert.equal(prepared.prompt.expectedCurrentSpoolId, "current");
   assert.equal(prepared.incomingWeightValue, "700");
-  assert.equal(prepared.outgoingWeightValue, "");
 });
 
 test("printer page wires cancel through the interaction reset handler", () => {

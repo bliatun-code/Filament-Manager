@@ -30,6 +30,7 @@ export const COMPANION_E2E_RECORD = {
   loanWeight: 730,
   material: "PLA",
   measuredWeight: 777,
+  printerMeasuredWeight: 843,
   returnMeasuredWeight: 900,
   returnNote: "Companion data E2E return",
   vendor: "Fixture Works",
@@ -200,6 +201,12 @@ export function readCompanionDataE2eState(dbPath, record = COMPANION_E2E_RECORD)
          ORDER BY printer.name ASC, slot.slot_index ASC, slot.id ASC`,
       )
       .all();
+    const printerUsage = db.prepare(`
+      SELECT count(*) AS jobs, coalesce(sum(grams),0) AS grams FROM (
+        SELECT material_used_g AS grams FROM print_jobs WHERE printer_id = ?
+        UNION ALL
+        SELECT total_used_g AS grams FROM printer_live_usage_sessions WHERE printer_id = ?
+      )`).get(COMPANION_E2E_PRINTER_TARGET.printerId, COMPANION_E2E_PRINTER_TARGET.printerId);
     const wishlistItem = db
       .prepare(
         `SELECT id, master_id, material, filament_name, color_name, vendor, status, quantity
@@ -248,6 +255,7 @@ export function readCompanionDataE2eState(dbPath, record = COMPANION_E2E_RECORD)
       loanMatches,
       printerAssignment,
       printerAssignments,
+      printerUsage,
       spool,
       spoolMatches,
       wishlistItem,
@@ -581,10 +589,11 @@ async function loadSpoolIntoPrinterAndClear(
   spoolId,
   record,
 ) {
-  const assignmentsBefore = readCompanionDataE2eState(
-    dbPath,
-    record,
-  ).printerAssignments;
+  const initial = readCompanionDataE2eState(dbPath, record);
+  const assignmentsBefore = initial.printerAssignments;
+  const weightUpdates = (state) => state.history.filter((event) => event.event_type === "WEIGHT_UPDATED");
+  const unchangedUsage = (state) => state.printerUsage.jobs === initial.printerUsage.jobs &&
+    state.printerUsage.grams === initial.printerUsage.grams;
   await page.locator('[data-action="set-root-flow"][data-root-flow="printers"]').click();
   const openSlot = page.locator(
     `[data-action="start-printer-slot-assignment"][data-printer-id="${COMPANION_E2E_PRINTER_TARGET.printerId}"][data-slot-id="${COMPANION_E2E_PRINTER_TARGET.slotId}"]`,
@@ -631,9 +640,6 @@ async function loadSpoolIntoPrinterAndClear(
       );
     }
   }
-  const operationForm = page.locator(
-    '.printer-weight-sheet [data-action="printer-slot-operation-form"]',
-  );
   const operationPath = `/api/v1/printers/${encodeURIComponent(target.printerId)}/slots/${encodeURIComponent(target.slotId)}/operation`;
   const slotMutationRequests = [];
   const captureSlotMutation = (request) => {
@@ -685,6 +691,9 @@ async function loadSpoolIntoPrinterAndClear(
       candidate.history.some((event) => event.event_type === "ASSIGNED_TO_AMS"),
     { record, timeoutMs },
   );
+  if (!unchangedUsage(state) || weightUpdates(state).length !== weightUpdates(initial).length) {
+    throw new Error("Loading the roll created a weight reading or changed printer usage.");
+  }
   const unchangedAssignmentsBefore = assignmentsBefore.filter(
     (assignment) => assignment.slot_id !== target.slotId,
   );
@@ -721,27 +730,52 @@ async function loadSpoolIntoPrinterAndClear(
     }
   }
 
-  await clearSlot.click();
-  await operationForm.waitFor({ state: "visible", timeout: timeoutMs });
-  const outgoingInput = operationForm.locator('input[name="outgoing-grams"]');
-  await outgoingInput.waitFor({ state: "visible", timeout: timeoutMs });
-  if ((await outgoingInput.inputValue()).trim()) {
-    throw new Error("Companion printer clear prefilled the outgoing weight for a roll without RFID.");
+  await page.waitForFunction(() => document.getElementById("companion-live-region-polite")?.textContent?.trim()
+    === "Printer slot assigned.", undefined, { timeout: timeoutMs });
+  const updateSlot = page.locator(
+    `[data-action="start-printer-weight-update"][data-printer-task-mode="update"][data-slot-id="${target.slotId}"][data-spool-id="${spoolId}"]`,
+  );
+  await updateSlot.click();
+  const form = page.locator('[data-action="printer-slot-operation-form"]');
+  await form.locator('input[name="current-grams"]').fill(String(record.printerMeasuredWeight));
+  const [measured] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === "POST" &&
+      new URL(response.url()).pathname === operationPath, { timeout: timeoutMs }),
+    form.locator('button[type="submit"]').click(),
+  ]);
+  const body = measured.request().postDataJSON();
+  if (!measured.ok() || body?.expected_current_spool_id !== spoolId || body?.target_spool_id !== spoolId ||
+      body?.outgoing_measured_total_g !== null || body?.incoming_measured_total_g !== record.printerMeasuredWeight) {
+    throw new Error(`Companion printer scale update failed or used the wrong roll: ${JSON.stringify(body)}`);
   }
-  await outgoingInput.fill(String(record.initialWeight));
+  const measuredNet = record.printerMeasuredWeight - (state.spool.spool_tare_weight_g ?? 0);
+  state = await waitForDatabaseState(dbPath, candidate => candidate.spool?.remaining_g === measuredNet &&
+    candidate.spool?.current_weight_g === measuredNet && candidate.printerAssignment?.slot_id === target.slotId,
+  { record, timeoutMs });
+  const measurements = weightUpdates(state);
+  const audit = measurements.map(event => JSON.parse(event.payload_json)).filter(payload =>
+    payload.measured_grams === record.printerMeasuredWeight && payload.grams === measuredNet && payload.source === "MANUAL");
+  if (slotMutationRequests.length !== 1 || !unchangedUsage(state) || audit.length !== 1 ||
+      measurements.length !== weightUpdates(initial).length + 1) {
+    throw new Error("Update weight must record one manual scale reading and leave printer jobs and usage unchanged.");
+  }
+  slotMutationRequests.length = 0;
+  await form.waitFor({ state: "hidden", timeout: timeoutMs });
+  await page.waitForFunction(() => document.getElementById("companion-live-region-polite")?.textContent?.trim()
+    === "Printer slot weight updated.", undefined, { timeout: timeoutMs });
   const clearRequestPromise = page.waitForRequest(
     (request) =>
       request.method() === "POST" &&
       new URL(request.url()).pathname === operationPath,
     { timeout: timeoutMs },
   );
-  await operationForm.locator('button[type="submit"]').click();
+  await clearSlot.click();
   const clearRequest = await clearRequestPromise;
   const clearBody = clearRequest.postDataJSON();
   if (
     clearBody?.expected_current_spool_id !== spoolId ||
     clearBody?.target_spool_id !== null ||
-    clearBody?.outgoing_measured_total_g !== record.initialWeight ||
+    clearBody?.outgoing_measured_total_g !== null ||
     clearBody?.incoming_measured_total_g !== null
   ) {
     throw new Error(
@@ -753,6 +787,8 @@ async function loadSpoolIntoPrinterAndClear(
     (candidate) =>
       candidate.printerAssignment === null &&
       candidate.spool?.status === "IN_STOCK" &&
+      candidate.spool?.remaining_g === measuredNet &&
+      candidate.spool?.current_weight_g === measuredNet &&
       candidate.history.some((event) => event.event_type === "ASSIGNED_TO_AMS"),
     { record, timeoutMs },
   );
@@ -760,6 +796,9 @@ async function loadSpoolIntoPrinterAndClear(
     throw new Error(
       "Companion printer clear did not restore the complete slot assignment snapshot.",
     );
+  }
+  if (!unchangedUsage(state) || weightUpdates(state).length !== measurements.length) {
+    throw new Error("Clearing the slot changed weight history or printer usage.");
   }
   page.off("request", captureSlotMutation);
   if (

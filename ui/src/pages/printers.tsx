@@ -18,6 +18,7 @@ import { PrinterOverviewCard } from "../components/printer_overview_card";
 import { RfidOverrideModal } from "../components/rfid_override_modal";
 import { SlotCatalogOnboardingModal } from "../components/slot_catalog_onboarding_modal";
 import { useInventoryPrinterSlots } from "../lib/use_inventory_printer_slots";
+import { usePrinterLiveFreshness } from "../lib/use_printer_live_freshness";
 import { useI18n } from "../lib/i18n";
 import { formatDateTime } from "../lib/printer_live_display";
 import { resolveDesktopVisualQaScenario } from "../lib/desktop_visual_qa_scenario";
@@ -129,6 +130,8 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
     onTargetChanged: retryLibrarySyncRole,
   });
   const { slotLabelById } = useInventoryPrinterSlots(printers, t);
+  usePrinterLiveFreshness(clientPrinterSource === "LIVE" && Object.values(bambuLiveIntegrations)
+    .some((config) => config.enabled && config.observed_state?.last_seen_at));
 
   const readPickerPage = useMemo<ReadPrinterPickerPage | null>(() => {
     if (!librarySyncReady || spoolReadState !== "deferred") return null;
@@ -293,18 +296,16 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
     incomingWeightValue,
     liveAmsWeightAvailable,
     openDropdownSlotId,
-    openEmptySlotWeightDialog,
-    openIncomingWeightDialog,
+    clearPrinterSlot,
+    assignPrinterSlotRoll,
     openRfidOverrideDialog,
     registerLiveRfidCandidate,
     createLiveBambuCatalogSpool,
     openWeightPromptForDraft,
-    outgoingWeightValue,
     resetPrinterInteractionState,
     rfidOverridePrompt,
     setIncomingWeightValue,
     setOpenDropdownSlotId,
-    setOutgoingWeightValue,
     closeRfidOverrideDialog,
     closeCatalogDialog, acknowledgeLegacyRegistration, catalogRecovery,
     setSlotCatalogOwnershipType,
@@ -572,7 +573,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
         ) {
           continue;
         }
-        openIncomingWeightDialog(printer.printer.id, slot, row);
+        openWeightPromptForDraft(printer.printer, slot);
         setDesktopVisualQaApplied(true);
         return;
       }
@@ -583,7 +584,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
     findLiveTrayForSlot,
     findSpoolById,
     loading,
-    openIncomingWeightDialog,
+    openWeightPromptForDraft,
     printers,
     tauri,
   ]);
@@ -650,7 +651,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
           replacements[0] ??
           null;
         if (replacement) {
-          openIncomingWeightDialog(printer.printer.id, slot, replacement);
+          setOpenDropdownSlotId(slot.slot_id);
           setDesktopVisualQaApplied(true);
           return;
         }
@@ -661,7 +662,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
     desktopVisualQaApplied,
     desktopVisualQaScenario,
     loading,
-    openIncomingWeightDialog,
+    setOpenDropdownSlotId,
     printers,
     tauri,
   ]);
@@ -689,7 +690,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
         slotsWithSpools[0] ??
         null;
       if (slot) {
-        openEmptySlotWeightDialog(printer.printer.id, slot);
+        setOpenDropdownSlotId(slot.slot_id);
         setDesktopVisualQaApplied(true);
         return;
       }
@@ -699,7 +700,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
     desktopVisualQaScenario,
     findSpoolById,
     loading,
-    openEmptySlotWeightDialog,
+    setOpenDropdownSlotId,
     printers,
     tauri,
   ]);
@@ -829,6 +830,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
               catalogMasters={catalogMasters}
               openDropdownSlotId={openDropdownSlotId}
               requestPickerSpools={requestPickerSpools}
+              refreshObservedSlot={() => void reloadData({silent:true})} onOpenInventory={onOpenInventory}
               spoolPickerNotice={spoolPickerNotice}
               setOpenDropdownSlotId={setOpenDropdownSlotId}
               spools={spools}
@@ -838,8 +840,8 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
               getSlotDraft={getSlotDraft}
               setSlotDraft={setSlotDraft}
               findSpoolById={findSpoolById}
-              openIncomingWeightDialog={openIncomingWeightDialog}
-              openEmptySlotWeightDialog={openEmptySlotWeightDialog}
+              assignPrinterSlotRoll={assignPrinterSlotRoll}
+              clearPrinterSlot={clearPrinterSlot}
               openRfidOverrideDialog={openRfidOverrideDialog}
               registerLiveRfidCandidate={registerLiveRfidCandidate}
               createLiveBambuCatalogSpool={createLiveBambuCatalogSpool}
@@ -856,9 +858,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
           error={error}
           prompt={incomingWeightPrompt}
           incomingWeightValue={incomingWeightValue}
-          outgoingWeightValue={outgoingWeightValue}
           onIncomingWeightChange={setIncomingWeightValue}
-          onOutgoingWeightChange={setOutgoingWeightValue}
           onCancel={cancelIncomingWeightDialog}
           onAcceptAmsEstimate={() => void acceptIncomingAmsWeightEstimate()}
           onSave={() => void confirmIncomingWeightDialog()}

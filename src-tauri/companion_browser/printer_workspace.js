@@ -7,6 +7,7 @@ import {
   formatStatusLabel,
 } from "./formatters.js";
 import { t } from "./companion_i18n.js";
+import { formatLocaleNumber } from "./locale_format.js";
 import { isBorrowedInOwnership } from "./companion_domain.js";
 import { parsePrinterObservationTime } from "./companion_spool_weight.js";
 import {
@@ -18,7 +19,10 @@ import {
 import {
   buildLiveInventoryCandidateRows,
   liveSlotObservedRfid,
+  observedRollConflictsWithAssignment,
   rowMatchesLiveBambuSlot,
+  slotRfidReviewIsCurrent,
+  unknownSlotObservation,
 } from "./companion_live_rfid_candidates.js";
 import { formatPrinterSlotLabelForModel } from "./printer_slot_labels.js";
 import {
@@ -158,6 +162,40 @@ function buildPrinterLiveTelemetry(activePrinter, locale) {
   };
 }
 
+function renderActivePrinterJob(job, locale, escapeHtml) {
+  const activityAt = parsePrinterObservationTime(job?.last_seen_at);
+  const age = Date.now() - activityAt;
+  if (!Number.isFinite(age) || Math.abs(age) > 5 * 60_000) return "";
+
+  const integer = (value, minimum) => Number.isSafeInteger(value) && value >= minimum
+    ? formatLocaleNumber(value, locale)
+    : "";
+  const validLayers = job.current_layer == null || job.total_layers == null || job.current_layer <= job.total_layers;
+  const current = validLayers && integer(job.current_layer, 0);
+  const total = validLayers && integer(job.total_layers, 1);
+  const fields = [
+    [t(locale, "printers.jobFile", "G-code file"), job.gcode_file],
+    [t(locale, "printers.plannedFilament", "Planned filament"), Number.isFinite(job.planned_weight_g) && job.planned_weight_g >= 0
+      ? formatLocaleNumber(job.planned_weight_g, locale, { style: "unit", unit: "gram", maximumFractionDigits: 2 }) : ""],
+    [t(locale, "printers.jobPlate", "Build plate"), integer(job.plate_index, 1)],
+    current
+      ? [t(locale, "printers.jobLayer", "Layer"), total ? `${current} / ${total}` : current]
+      : [t(locale, "printers.jobTotalLayers", "Total layers"), total],
+  ].filter(([, value]) => value);
+  if (!job.name && !fields.length) return "";
+  return `<div class="printer-active-job" data-job-expires-at="${activityAt + 5 * 60_000}">
+    ${job.name ? `<strong>${escapeHtml(job.name)}</strong>` : ""}
+    ${fields.length ? `<dl>${fields.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}
+  </div>`;
+}
+
+export function schedulePrinterJobExpiry(root, previousTimer) {
+  clearTimeout(previousTimer);
+  const card = root.querySelector(".printer-active-job[data-job-expires-at]");
+  if (!card) return null;
+  return setTimeout(() => card.remove(), Math.max(0, Number(card.dataset.jobExpiresAt) - Date.now()));
+}
+
 function renderPrinterLiveTelemetry(telemetry, locale, escapeHtml) {
   if (!telemetry) {
     return "";
@@ -232,6 +270,20 @@ export function renderPrinterPickerTaskSheetBody(options) {
     });
   }
 
+  const printer = state.printers?.find(row => row.printer?.id === pendingSlotTarget.printerId);
+  const slot = printer?.slots?.find(row => row.slot_id === pendingSlotTarget.slotId);
+  const reviewed = pendingSlotTarget.observation;
+  const observation = unknownSlotObservation(pendingSlotTarget.printerId, slot);
+  if (reviewed || observation || pendingSlotTarget.reviewUnknownRfid || slot?.live_match_status === "unknown_rfid") {
+    if (!observation || (reviewed && (reviewed.rfid_tag !== observation.rfid_tag ||
+        !slotRfidReviewIsCurrent(slot, reviewed.observed_at)))) {
+      return renderCompanionStateCard({escapeHtml, message: t(locale, "status.rfidLiveCandidateStale",
+        "Refresh Companion data; the live slot identity changed before RFID could be saved.")});
+    }
+    const candidates = renderLiveInventoryCandidateRows(slot, printerSpoolOptions, printer, locale, escapeHtml, formatGrams);
+    return `<div class="stack printer-picker-sheet">${candidates}${renderCatalogAddButton(printer, slot, locale, escapeHtml)}</div>`;
+  }
+
   const searchTerm = String(state.printerSpoolSearch || "").trim().toLowerCase();
   const availableCount = printerSpoolOptions.length;
   const filteredOptions = printerSpoolOptions.filter((row) => {
@@ -252,7 +304,10 @@ export function renderPrinterPickerTaskSheetBody(options) {
       .toLowerCase();
     return !searchTerm || haystack.includes(searchTerm);
   });
-  const visibleRows = filteredOptions.slice(0, 18);
+  const alternatives = (slot?.live_candidate_spool_ids || []).filter(id => id !== slot.spool_id);
+  const rank = new Map(alternatives.map((id, index) => [id, index]));
+  filteredOptions.sort((a, b) => (rank.get(a.spool.id) ?? rank.size) - (rank.get(b.spool.id) ?? rank.size));
+  const visibleRows = filteredOptions.slice(0, Math.max(18, state.printerPickerRenderLimit || 18));
 
   return `
     <div class="stack printer-spool-picker printer-picker-sheet">
@@ -273,7 +328,7 @@ export function renderPrinterPickerTaskSheetBody(options) {
         ${
           visibleRows.length > 0
             ? visibleRows
-                .map((row) => {
+                .map((row, index) => {
                   const swatch =
                     row.master.hex_color ||
                     suggestSwatchHex(
@@ -294,7 +349,10 @@ export function renderPrinterPickerTaskSheetBody(options) {
                       : "",
                   ]
                     .filter(Boolean)
-                  return renderSwatchListRow({
+                  const candidate = rank.has(row.spool.id);
+                  const heading = candidate && index === 0 ? t(locale, "printers.suggestedRolls", "Suggested rolls")
+                    : !candidate && index > 0 && rank.has(visibleRows[index - 1].spool.id) ? t(locale, "printers.otherRolls", "Other rolls") : "";
+                  return (heading ? `<div class="meta-line">${escapeHtml(heading)}</div>` : "") + renderSwatchListRow({
                     action: "assign-selected-spool",
                     attributes: {
                       "data-spool-id": row.spool.id,
@@ -327,6 +385,11 @@ export function renderPrinterPickerTaskSheetBody(options) {
               })
         }
       </div>
+      ${visibleRows.length < filteredOptions.length ? renderCompanionActionButton({
+        variant: "ghost", attributes: { "data-action": "show-more-printer-picker" },
+        className: "companion-load-more", escapeHtml,
+        label: `+${Math.min(36, filteredOptions.length - visibleRows.length)} · ${visibleRows.length}/${filteredOptions.length}`,
+      }) : ""}
     </div>
   `;
 }
@@ -349,38 +412,12 @@ export function renderPrinterWeightTaskSheetBody(options) {
     .filter(Boolean)
     .join(" · ");
   const currentPlacementLabel = formatPlacementLabel(task.currentLocationLabel || task.currentLocationId, locale);
-  const targetSpoolMeta = [task.targetVendor, task.targetReference, formatGrams(task.targetRemainingWeight)]
-    .filter(Boolean)
-    .join(" · ");
-  const targetPlacementLabel = formatPlacementLabel(task.targetLocationLabel || task.targetLocationId, locale);
-  const mode = String(task.mode || "update").trim();
-  const requiresOutgoing =
-    Boolean(task.currentSpoolId) && task.outgoingWeightConfirmed !== true && (mode === "clear" || (mode === "assign" && task.currentSpoolId !== task.targetSpoolId));
-  const requiresIncoming = mode === "assign" && Boolean(task.targetSpoolId) && task.incomingWeightRequired !== false;
-  const defaultCurrentMeasuredWeight =
-    mode === "update" && task.currentMeasuredWeight != null && task.currentMeasuredWeight !== ""
-      ? task.currentMeasuredWeight
-      : mode === "update" && task.currentRemainingWeight != null && task.currentRemainingWeight !== ""
-        ? task.currentRemainingWeight
-        : "";
-  const defaultIncomingMeasuredWeight =
-    task.targetMeasuredWeight != null && task.targetMeasuredWeight !== ""
-      ? task.targetMeasuredWeight
-      : task.targetRemainingWeight != null && task.targetRemainingWeight !== ""
-        ? task.targetRemainingWeight
-        : "";
+  const defaultCurrentMeasuredWeight = task.currentMeasuredWeight ?? "";
   const weightPreview = (inputName, tare, total) => `
     <div id="printer-${inputName}-preview" class="metric-card" data-weight-preview="measurement" data-weight-input="${inputName}" data-tare-weight="${escapeHtml(tare || 0)}" aria-live="polite">
       <div class="metric-label">${escapeHtml(t(locale, "storage.filament", "Filament"))}</div>
       <div class="metric-value">${total === "" ? "—" : `${escapeHtml(formatGrams(Number(total) || 0))} − ${escapeHtml(formatGrams(Number(tare) || 0))} = ${escapeHtml(formatGrams(Math.max(0, (Number(total) || 0) - (Number(tare) || 0))))}`}</div>
     </div>`;
-  const submitLabel =
-    mode === "clear"
-      ? t(locale, "printers.clearSlot", "Clear slot")
-      : mode === "assign"
-        ? t(locale, "printers.loadFilament", "Load filament")
-        : t(locale, "detail.saveWeight", "Save weight");
-
   return `
     <div class="stack printer-weight-sheet">
       ${
@@ -395,81 +432,21 @@ export function renderPrinterWeightTaskSheetBody(options) {
             })
           : ""
       }
-      ${
-        requiresIncoming
-          ? renderSwatchSelectionCard({
-              badges: [t(locale, "printers.loadTarget", "Load target")],
-              className: "detail-section-card printer-weight-summary",
-              escapeHtml,
-              meta: [printerLabel, targetSpoolMeta, targetPlacementLabel],
-              swatch: task.targetSwatchColor,
-              title: task.targetSpoolTitle || t(locale, "detail.spoolDetailsFallback", "Spool details"),
-            })
-          : ""
-      }
-
       <form class="stack detail-form" data-action="printer-slot-operation-form">
-        ${
-          mode === "update"
-            ? renderDetailField({
-                escapeHtml,
-                label: t(locale, "detail.measuredWeightGrams", "Measured total weight (g)"),
-                body: `<input
-                  class="weight-input"
-                  name="current-grams"
-                  aria-describedby="printer-current-grams-preview"
-                  type="number"
-                  min="0"
-                  step="1"
-                  value="${escapeHtml(defaultCurrentMeasuredWeight)}"
-                  ${state.busy ? "disabled" : ""}
-                />${weightPreview("current-grams", task.currentTareWeight, defaultCurrentMeasuredWeight)}`,
-              })
-            : ""
-        }
-        ${
-          requiresOutgoing
-            ? renderDetailField({
-                escapeHtml,
-                label: t(locale, "detail.outgoingMeasuredWeight", "Outgoing total weight incl. spool (g)"),
-                body: `<input
-                  class="weight-input"
-                  name="outgoing-grams"
-                  aria-describedby="printer-outgoing-grams-preview"
-                  type="number"
-                  min="0"
-                  step="1"
-                  value="${escapeHtml(defaultCurrentMeasuredWeight)}"
-                  ${state.busy ? "disabled" : ""}
-                />${weightPreview("outgoing-grams", task.currentTareWeight, defaultCurrentMeasuredWeight)}`,
-              })
-            : ""
-        }
-        ${
-          requiresIncoming
-            ? renderDetailField({
-                escapeHtml,
-                label: t(locale, "detail.measuredWeightGrams", "Measured total weight (g)"),
-                body: `<input
-                  class="weight-input"
-                  name="incoming-grams"
-                  aria-describedby="printer-incoming-grams-preview"
-                  type="number"
-                  min="0"
-                  step="1"
-                  value="${escapeHtml(defaultIncomingMeasuredWeight)}"
-                  ${state.busy ? "disabled" : ""}
-                />${weightPreview("incoming-grams", task.targetTareWeight, defaultIncomingMeasuredWeight)}`,
-              })
-            : ""
-        }
+        ${renderDetailField({
+          escapeHtml,
+          label: t(locale, "detail.measuredWeightGrams", "Measured total weight (g)"),
+          body: `<input class="weight-input" name="current-grams" aria-describedby="printer-current-grams-preview"
+            type="number" min="0" step="1" value="${escapeHtml(defaultCurrentMeasuredWeight)}"
+            ${state.busy ? "disabled" : ""} />${weightPreview("current-grams", task.currentTareWeight, defaultCurrentMeasuredWeight)}`,
+        })}
         ${renderFormActionBlock({
           escapeHtml,
           actions: renderCompanionActionButton({
             type: "submit",
             disabled: state.busy,
             escapeHtml,
-            label: submitLabel,
+            label: t(locale, "detail.saveWeight", "Save weight"),
           }),
         })}
       </form>
@@ -518,10 +495,10 @@ function hasLivePrinterSignal(slot) {
 }
 
 function observedTrayLoaded(slot) {
-  if (slot.live_mqtt_connected === false) return null;
+  if (slot.live_mqtt_connected === false || slot.live_match_status === "profile_cleared") return null;
   if (slot.live_cache_cleared_at) {
     const clearedAt = parsePrinterObservationTime(slot.live_cache_cleared_at);
-    const trayReadings = [slot.live_last_identity_seen_at, slot.live_weight_seen_at];
+    const trayReadings = [slot.live_last_identity_seen_at, slot.live_last_metadata_seen_at, slot.live_weight_seen_at];
     if (!trayReadings.some((value) => parsePrinterObservationTime(value) > clearedAt)) return null;
   }
   return slot.live_loaded ?? (liveSlotObservedRfid(slot) ? true : null);
@@ -540,7 +517,16 @@ function formatLiveSlotStatus(slot, locale) {
   return t(locale, "printers.liveObserved", "Live observed");
 }
 
+function renderCatalogAddButton(printer, slot, locale, escapeHtml) {
+  return renderCompanionActionButton({
+    variant: "secondary", className: "slot-button", escapeHtml,
+    label: [t(locale, "storage.addSpool", "Add spool"), t(locale, "storage.vendorBambu", "Bambu")].join(" · "),
+    attributes: {"data-action": "add-live-catalog-spool", "data-printer-id": printer.printer.id, "data-slot-id": slot.slot_id},
+  });
+}
+
 function renderLiveInventoryCandidateRows(slot, spoolRows, activePrinter, locale, escapeHtml, formatGrams) {
+  if (!unknownSlotObservation(activePrinter?.printer?.id, slot, slot?.spool_id)) return "";
   const candidates = buildLiveInventoryCandidateRows(slot, spoolRows);
   if (candidates.length === 0) {
     return "";
@@ -652,34 +638,42 @@ function renderSlotCards(options) {
         !slot.spool_id &&
         Boolean(state.pendingPrinterSlotTarget) &&
         String(state.pendingPrinterSlotTarget.slotId || "") === String(slot.slot_id || "");
-      const slotSwatch = slot.spool_id
+      const observedLoaded = observedTrayLoaded(slot);
+      const loaded = observedLoaded ?? Boolean(slot.spool_id);
+      const now = Date.now();
+      const observedAt = Math.max(...[slot.live_last_identity_seen_at, slot.live_last_metadata_seen_at]
+        .map(parsePrinterObservationTime).filter(Number.isFinite));
+      const conflicts = observedLoaded && Number.isFinite(observedAt) && observedAt <= now + 5000 &&
+        observedRollConflictsWithAssignment(slot);
+      const weightAt = parsePrinterObservationTime(slot.live_weight_seen_at);
+      const showAmsGrams = Number.isFinite(slot.live_remaining_grams) &&
+        now - weightAt >= -5000 && now - weightAt <= 10 * 60 * 1000;
+      const showAssigned = Boolean(slot.spool_id) && !conflicts;
+      const slotHasLiveLoaded = !showAssigned && loaded;
+      const needsUntaggedRollSelection = slotHasLiveLoaded && slot.live_mqtt_connected === true &&
+        !liveSlotObservedRfid(slot) && slot.live_match_status !== "unknown_rfid" &&
+        now - observedAt >= -5000 && now - observedAt <= 10 * 60 * 1000 &&
+        (!slot.live_cache_cleared_at || observedAt > parsePrinterObservationTime(slot.live_cache_cleared_at));
+      const slotUsesSwatchSurface = showAssigned || slotHasLiveLoaded;
+      const slotSwatch = showAssigned
         ? slot.spool_hex_color ||
-          suggestSwatchHex(
-            slot.spool_color_name,
-            slot.spool_filament_name,
-            slot.spool_vendor,
-            slot.spool_material,
-          )
+          suggestSwatchHex(slot.spool_color_name, slot.spool_filament_name, slot.spool_vendor, slot.spool_material)
         : slot.live_color_hex ||
           suggestSwatchHex(slot.live_filament_name, slot.live_filament_type, "", slot.live_filament_type) ||
           "#ced8e3";
-      const observedLoaded = observedTrayLoaded(slot);
-      const loaded = observedLoaded ?? Boolean(slot.spool_id);
-      const slotHasLiveLoaded = !slot.spool_id && loaded;
-      const slotUsesSwatchSurface = slot.spool_id || slotHasLiveLoaded;
       const liveMaterialBits = formatInventoryDisplayTitle(
         slot.live_filament_type,
         slot.live_filament_name,
         observedCatalogColorName(slot, state.catalogMasters),
         locale,
       );
-      const slotContentTitle = slot.spool_id
+      const slotContentTitle = showAssigned
         ? materialBits
         : slotHasLiveLoaded
           ? liveMaterialBits || t(locale, "printers.liveDetected", "Live filament detected")
           : t(locale, "printers.empty", "Empty");
       const slotContentColor = slotUsesSwatchSurface ? swatchCssBackground(slotSwatch) : "";
-      const slotSummary = slot.spool_id
+      const slotSummary = showAssigned
         ? [formatStatusLabel(slot.spool_status || "ASSIGNED", locale), formatRollReference({ id: slot.spool_id }, locale)]
             .filter(Boolean)
             .join(" · ")
@@ -688,20 +682,23 @@ function renderSlotCards(options) {
         : slotIsPendingTarget
           ? t(locale, "printers.loadTarget", "Load target")
           : t(locale, "printers.openSlot", "Open slot");
-      const slotMeta = slot.spool_id
-        ? formatGrams(slot.spool_remaining_g)
+      const activeSlotLabel = loaded && slot.live_is_active ? t(locale, "printers.activeSlot", "Active slot") : "";
+      const slotMeta = showAssigned
+        ? [formatGrams(slot.spool_remaining_g), activeSlotLabel].filter(Boolean).join(" · ")
         : slotHasLiveLoaded
           ? [
-              formatLiveRemainingPercent(slot.live_remaining_percent),
-              slot.live_is_active ? t(locale, "printers.activeSlot", "Active slot") : "",
-              slot.live_last_identity_seen_at ? t(locale, "printers.liveMatchLastKnown", "Showing last known identity") : "",
+              conflicts ? (showAmsGrams
+                ? `${t(locale, "detail.usageSourceAmsEstimate", "AMS estimate")} · ${formatGrams(slot.live_remaining_grams)}`
+                : "") : formatLiveRemainingPercent(slot.live_remaining_percent),
+              activeSlotLabel,
+              (conflicts ? now - observedAt > 10 * 60 * 1000 : slot.live_last_identity_seen_at) ? t(locale, "printers.liveMatchLastKnown", "Showing last known identity") : "",
             ]
               .filter(Boolean)
               .join(" · ")
         : slotIsPendingTarget
           ? t(locale, "printers.chooseBelow", "Choose filament below.")
           : t(locale, "printers.loadHere", "Load a spool here.");
-      const candidateRows = observedLoaded ? renderLiveInventoryCandidateRows(
+      const candidateRows = observedLoaded && !conflicts ? renderLiveInventoryCandidateRows(
         slot,
         printerSpoolOptions,
         activePrinter,
@@ -742,18 +739,19 @@ function renderSlotCards(options) {
           </div>` : ""}
           ${slotUsesSwatchSurface || slotIsPendingTarget ? `<div class="muted slot-card-subtitle">${escapeHtml(slotSummary)}</div>` : ""}
           <div class="meta-line slot-card-meta">${escapeHtml(slotMeta)}</div>
+          ${conflicts ? `<div class="muted slot-card-subtitle">${escapeHtml([
+            t(locale, "format.assigned", "Assigned"), materialBits, formatRollReference({ id: slot.spool_id }, locale),
+          ].filter(Boolean).join(" · "))}</div>` : ""}
           </div></div>
           ${candidateRows}
           <div class="slot-actions">
-          ${slotHasLiveLoaded && !slot.spool_id && slot.live_match_status === "unknown_rfid" ? renderCompanionActionButton({
-            variant:"secondary", className:"slot-button", escapeHtml,
-            label:t(locale,"storage.addSpool","Add spool"),
-            attributes:{"data-action":"add-live-catalog-spool", "data-printer-id":activePrinter.printer.id,"data-slot-id":slot.slot_id},
-          }) : ""}
+          ${slotHasLiveLoaded && unknownSlotObservation(activePrinter.printer.id, slot)
+            ? renderCatalogAddButton(activePrinter, slot, locale, escapeHtml) : ""}
             ${
               slot.spool_id
                 ? `
-                  ${renderCompanionActionButton({
+                  ${showAssigned ? renderCompanionActionButton({
+                    disabled: state.busy,
                     className: "slot-button slot-button-primary",
                     attributes: {
                       "data-action": "start-printer-weight-update",
@@ -767,8 +765,9 @@ function renderSlotCards(options) {
                     },
                     escapeHtml,
                     label: t(locale, "printers.updateWeight", "Update weight"),
-                  })}
+                  }) : ""}
                   ${renderCompanionActionButton({
+                    disabled: state.busy,
                     variant: "ghost",
                     className: "slot-button",
                     attributes: {
@@ -788,7 +787,7 @@ function renderSlotCards(options) {
                 : ""
             }
             ${
-              !slot.spool_id
+              !slot.spool_id || needsUntaggedRollSelection
                 ? `
                   ${renderCompanionActionButton({
                     className: "slot-button slot-button-primary slot-button-emphasis",
@@ -801,7 +800,9 @@ function renderSlotCards(options) {
                       "data-slot-label": slotLabel,
                     },
                     escapeHtml,
-                    label: t(locale, "printers.loadFilament", "Load filament"),
+                    label: needsUntaggedRollSelection
+                      ? t(locale, "detail.selectSpool", "Select a spool")
+                      : t(locale, "printers.loadFilament", "Load filament"),
                   })}
                 `
               : ""
@@ -846,6 +847,7 @@ export function renderPrinterBoard(options) {
           ${printerHasLiveSignal ? `<span class="printer-live-dot" aria-hidden="true"></span>${escapeHtml(t(locale, "printers.liveBadge", "Live"))} · ` : ""}
           ${escapeHtml(t(locale, "printers.loadedSummary", "{loaded} loaded · {open} open", { loaded: loadedSlots, open: openSlots }))}
         </div>
+        ${renderActivePrinterJob(activePrinter.active_job, locale, escapeHtml)}
         ${renderPrinterLiveTelemetry(liveTelemetry, locale, escapeHtml)}
       </div>
     </div>

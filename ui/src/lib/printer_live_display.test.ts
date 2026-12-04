@@ -110,8 +110,9 @@ test("Bambu external tray indexes are treated as virtual external slots", () => 
   assert.equal(isBambuExternalTrayIndex(255), true);
   assert.equal(isBambuExternalTrayIndex(254), true);
   assert.equal(isBambuExternalTrayIndex(0), false);
-  assert.equal(liveActiveTrayMatchesSlot(externalSlot, 255), true);
+  assert.equal(liveActiveTrayMatchesSlot(externalSlot, 255), false);
   assert.equal(liveActiveTrayMatchesSlot(externalSlot, 254), true);
+  assert.equal(liveActiveTrayMatchesSlot(externalSlot, 254, 1), false);
   assert.equal(liveActiveTrayMatchesSlot(externalSlot, 0), false);
   assert.equal(liveActiveTrayMatchesSlot(internalSlot, 0), true);
   assert.equal(liveActiveTrayMatchesSlot(slot({ ams_id: "printer_ams_2" }), 0), false);

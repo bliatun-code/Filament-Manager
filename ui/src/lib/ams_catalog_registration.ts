@@ -40,7 +40,7 @@ function persist(key: string, pending: PendingAmsRegistration) {
 
 export async function registerAmsCatalogSpool(
   target: CatalogSpoolBatchTarget, spool: CreateSpoolInput, observation: Observation, isCurrent: () => boolean,
-  reviewed: PendingAmsRegistration | null,
+  reviewed: PendingAmsRegistration | null, atomicOnly = false,
 ) {
   if (!isCurrent() || !catalogSpoolBatchTargetKey(target)) throw createAppError("common.invalid_request");
   const { printerId, slot, observedRfid, rfidObservedAt } = observation;
@@ -63,6 +63,7 @@ export async function registerAmsCatalogSpool(
   }
   const legacy = !prior && target.clientReadOnly && !await supportsHostAmsRegistration(target, batch);
   if (!isCurrent()) throw createAppError("common.invalid_request");
+  if (legacy && atomicOnly) throw createAppError("inventory.batch.host_unsupported");
   if (!stored) persist(key, { batch, legacy });
   if (legacy) {
     await registerOnLegacyHost(target, spool, observation);

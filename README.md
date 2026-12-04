@@ -22,7 +22,7 @@ Choose filament by colour, find each spool and track remaining weight and loans.
 <tr>
 <td width="50%" valign="top"><strong>Printers</strong><br>
 <a href="docs/images/v0.35.0/printers.png"><img src="docs/images/v0.35.0/printers.png" alt="Printers in Filament Manager" width="480"></a><br>
-See what is loaded and keep spool changes and outgoing weights in sync.</td>
+See which roll is loaded in each slot, swap rolls and update a weight when you weigh one.</td>
 <td width="50%" valign="top"><strong>Statistics</strong><br>
 <a href="docs/images/v0.35.0/statistics.png"><img src="docs/images/v0.35.0/statistics.png" alt="Statistics in Filament Manager" width="480"></a><br>
 Follow filament consumption, printer activity and the value of your stock.</td>

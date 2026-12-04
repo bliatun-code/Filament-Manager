@@ -34,11 +34,7 @@ export function routeCompanionSubmitAction(action, data, handlers) {
   }
 
   if (action === "printer-slot-operation-form") {
-    handlers.submitPrinterSlotOperation(
-      String(data.get("current-grams") || ""),
-      String(data.get("incoming-grams") || ""),
-      String(data.get("outgoing-grams") || ""),
-    );
+    handlers.submitPrinterSlotOperation(String(data.get("current-grams") || ""));
     return true;
   }
 

@@ -36,15 +36,58 @@ Select the roll count beside a location to see which rolls are there or have it 
 
 ![Printers](images/v0.35.0/printers.png)
 
-Assign, replace or remove spools in each printer slot. Link an observed roll to an inventory candidate, or add it from the catalog. Weigh outgoing rolls without registered Bambu RFID.
+### Load or identify a roll
+
+Open the slot under **Printers**. Choose **Select roll** for an empty slot, **Replace roll** to change its assignment, or **Empty slot** in the picker to return the roll to inventory. All three actions preserve the recorded weights. For an untagged roll you explicitly chose, the app remembers your choice for the current AMS palette. After you manually clear the slot, it waits for evidence of a physical change before assigning an untagged roll again.
+
+A fresh reading of a registered RFID identifies the roll automatically. If the AMS reads a new, unregistered RFID, the old assignment is released. Choose **Link observed roll** to register the tag.
+
+- **Already in inventory.** Check the colour and spool reference among the suggested Bambu rolls, then choose **Save RFID**. The app links the tag to that existing roll and assigns it to the slot.
+- **New roll.** Select the product from the Bambu catalog in the same picker. If the suggested product differs from yours, search by material, colour or filament code. Confirming creates one roll and assigns it with the observed RFID. A fresh AMS estimate sets its remaining grams.
+
+### Identify an untagged roll
+
+Even without RFID, the AMS can report the filament preset selected for a slot. Filament Manager looks up the ID in Bambu Studio’s local user and system profiles on the computer that receives MQTT reports. Studio can be closed. For example, system preset `GFL03` identifies eSUN PLA+. If Beige is the only available roll in that product line within range of the selected palette color, the app can assign Beige automatically. With a generic PLA preset, the app uses material and color to suggest rolls.
+
+For a two-color eSUN PLA-Silk Magic roll, you can select **eSUN PLA Silk** or **Generic PLA Silk** in Studio. Select the palette color that looks like either side of the filament. For Gold Silver, the app compares your choice with both the gold and the silver swatch saved in inventory. The eSUN preset narrows the search to eSUN. The generic Silk preset also considers eligible Silk rolls from other manufacturers.
+
+While the printer is idle, a fresh AMS preset can show that a roll has been replaced. For example, if the AMS reports eSUN PLA Matte and the previous roll was eSUN PLA+, the old roll returns to stock even when the colors look similar. A clear candidate can take its place automatically. When several different colors fit and the best two candidates are less than four points apart, the slot stays unassigned. Open the roll picker to see the ranked suggestions. Use **Replace roll** to correct an automatic assignment that picked the wrong roll.
+
+During a print, the app can replace an older assignment when the reported material or colour contradicts it and the active plate profile and feeding slot identify one candidate. When idle, it can also use a matching preset, material and palette from an earlier plate on that printer. Among otherwise identical rolls, one with recorded use takes priority over an unused roll. If the physical reading conflicts with the inventory assignment, the printer card shows the observed material and any AMS estimate, with the saved assignment listed separately. Open the picker to identify the roll.
+
+### Check which plate and roll supplied a print
+
+During a print, Bambu Live shows the job name, printer-reported G-code filename, plate and layers when available. A filename can still say “PETG” after you switch materials in Bambu Studio. The sliced 3MF file, when available over the printer’s local FTPS connection, gives the planned grams and filament profiles for each plate. The feeding AMS slot lets you check which physical roll supplied the print.
+
+For a multi-plate file, the printer’s plate number takes priority. If it reports only the total layer count, the app can select the plate when exactly one plate matches. With several possible matches, the plate and its planned grams remain unknown.
+
+During warm-up, the printer may still show the previous roll. For example, if it switches from A2 to A3 before the first layer and then prints with the registered roll in A3, the app charges only A3 for the plate. A roll that stays in the feeder as printing starts can count even when the printer reports the first layer and the slot in separate messages.
+
+On completion, the job records the selected plate’s full planned weight. If the file is unavailable or its plate remains ambiguous, the gram estimate stays unknown. On a confirmed stop or failure, the app uses the latest progress reported within three minutes of the stop. For example, 50% of an 11.39 g plate gives a 5.695 g estimate or 6 g rounded for inventory. A confirmed stop at 0% can give 0 g. With no usable plate or progress for an interrupted print, usage stays unknown. Reconnecting or reopening the app preserves a recorded settlement. A confirmed reprint is a separate job.
+
+For a completed multi-filament plate, the file gives each filament’s share and the printer maps the filaments to AMS slots. The app deducts the shares it can tie to the rolls that fed the print. For example, an 8.22 g plate can deduct 3 g from A2 and 5 g from A3. An unresolved share stays in the job total. For an interrupted multi-filament job, progress gives a total estimate only. The app records that estimate against the job without splitting it across rolls.
+
+### Check remaining weight
+
+Plausible AMS readings can correct a roll’s remaining weight independently of print history. At the end of a print the app records the plate estimate once and deducts only the part still due on each identified roll. For example, a 7.68 g plate counts as 7.68 g for the job. Stock is kept in whole grams, so if an AMS correction has already lowered that roll by 5 g during this print, the remaining deduction is 3 g.
+
+Printing while Filament Manager is closed can leave a gap between stock and the next AMS estimate. The app waits for confirmation of a large change on the same RFID roll. A completed reread, use in a later print, or three consistent reports at least five minutes apart can confirm the change. On a 1 kg roll, readings can vary by up to 20 g. This corrects the inventory balance. A print that ran entirely while the app was offline cannot be reconstructed from the weight difference. To accept a fresh estimate yourself, open **Update weight → Use AMS estimate** on the RFID-matched roll.
+
+### When a roll runs out
 
 After an automatic refill, the AMS may still estimate that the spent roll has filament left, for example 10 g. When Bambu Live receives the printer’s automatic refill message for a known feeding slot, the roll stays assigned with its last recorded weight. If that message is missing, the app can also recognize the handover when the slot runs out and an RFID-identified roll of the same catalog variant takes over within three minutes of the slot emptying in the same print. The assignment survives a restart.
 
 ![Printer slots after an AMS refill. Slot 2 retains the registered roll at 0 g and shows the live reading as empty or unknown. Slot 3 shows the replacement roll at 930 g with live RFID.](images/ams-refill-slots.png)
 
-If a slot reports no identity or filament details while the last AMS presence mask still shows filament there, the app keeps the assignment and shows the live reading as empty or unknown. An assigned roll at 0 g also stays in its slot when the AMS confirms it is empty, even if the handover went unobserved.
+When you clear the material profile for an untagged roll in Bambu Studio while the printer is idle, the roll returns to stock at its recorded weight as soon as the AMS confirms the blank profile. This also applies to a roll you chose from the candidate list. You can assign another roll even while filament is physically present in the slot.
+
+If a partial report omits the roll identity or material details while the last AMS presence mask still shows filament there, the app keeps the assignment until it receives stronger evidence. An assigned roll at 0 g also stays in its slot when the AMS confirms it is empty, even if the handover went unobserved.
 
 The roll appears under low stock when its weight meets your threshold. Once you remove it, you can clear the slot under **Printers** or choose **Mark as used up (empty)** in Inventory. If the AMS reads a different RFID there first, a registered roll takes the slot. An unregistered RFID releases the old assignment.
+
+### Save MQTT diagnostics
+
+**Start capture** in MQTT diagnostics records the status snapshots received by the app. The CSV can miss short-lived fields, intermediate values and repeated reports between updates. On a paired Client, each snapshot contains only the information shared by its Host. A field missing from the export may still have been sent by the printer. A snapshot can also include values carried forward from earlier reports. Choose **Export CSV** before leaving Settings or closing the app to keep the capture.
 
 ## Statistics
 
@@ -78,10 +121,7 @@ Find a spool, update its weight or handle a loan from your phone. If access is l
 
 ## Keep weights and data useful
 
-Enter the **total measured roll weight** when a weighing form asks for it; the
-app subtracts the selected empty-spool tare. Check that tare before saving.
-Incoming untagged rolls can use their recorded weight; outgoing weighing keeps
-remaining stock and printer consumption up to date.
+Weighing is optional when you swap rolls, including Generic and eSUN rolls. To record a scale reading, choose **Update weight** on the loaded roll or open the roll in Inventory after unloading it. Enter the total weight including the spool, and check the empty spool’s tare. The app subtracts the tare and saves the remaining filament weight. This corrects the roll’s inventory balance.
 
 ## Renew access or make a backup
 

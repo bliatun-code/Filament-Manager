@@ -182,8 +182,8 @@ async function readAndValidatePersistedState(
   if (slot?.spool_id !== config.spool_id) {
     scenarioFailure(step, "The QA spool is not assigned to the expected printer slot");
   }
-  expectExactNumber(step, "QA printer used grams", matchingPrinters[0]?.usage.total_used_g, 100);
-  expectExactNumber(step, "QA printer total jobs", matchingPrinters[0]?.usage.total_jobs, 1);
+  expectExactNumber(step, "QA printer used grams", matchingPrinters[0]?.usage.total_used_g, 0);
+  expectExactNumber(step, "QA printer total jobs", matchingPrinters[0]?.usage.total_jobs, 0);
 
   return { loan };
 }
@@ -405,33 +405,33 @@ async function runMutationPhase(
 
     step = "assign-printer-slot";
     const { clientLibraryId, clientTargetGeneration } = await packagedDesktopLocalTarget(dependencies);
-    const loadedWeight = config.returned_weight_g + 100;
-    await dependencies.operatePrinterSlot({
+    const slot = {
       printer_id: config.printer_id,
       slot_id: config.slot_id,
-      expected_current_spool_id: null,
       target_spool_id: config.spool_id,
       outgoing_measured_total_g: null,
-      incoming_measured_total_g: loadedWeight,
+    };
+    const submit = (expected: string | null, measured: number | null) => dependencies.operatePrinterSlot({
+      ...slot, expected_current_spool_id: expected, incoming_measured_total_g: measured,
     }, clientLibraryId, clientTargetGeneration);
-    const loaded = (await dependencies.listSpools(500, 0)).find(
-      ({ spool }) => spool.id === config.spool_id,
-    )?.spool;
-    expectExactNumber(step, "Loaded QA spool current weight", loaded?.current_weight_g, loadedWeight);
-    expectExactNumber(step, "Loaded QA spool remaining weight", loaded?.remaining_g, loadedWeight);
+    const checkWeight = async (expected: number) => {
+      const spool = (await dependencies.listSpools(500, 0)).find(
+        ({ spool }) => spool.id === config.spool_id,
+      )?.spool;
+      expectExactNumber(step, "Loaded QA spool current weight", spool?.current_weight_g, expected);
+      expectExactNumber(step, "Loaded QA spool remaining weight", spool?.remaining_g, expected);
+    };
+    await submit(null, null);
+    await checkWeight(config.returned_weight_g);
 
     step = "measure-printer-slot";
-    const measurement = {
-      printer_id: config.printer_id,
-      slot_id: config.slot_id,
-      expected_current_spool_id: config.spool_id,
-      target_spool_id: config.spool_id,
-      outgoing_measured_total_g: null,
-      incoming_measured_total_g: config.returned_weight_g,
-    };
-    await dependencies.operatePrinterSlot(measurement, clientLibraryId, clientTargetGeneration);
+    const higherWeight = config.returned_weight_g + 100;
+    await submit(config.spool_id, higherWeight);
+    await checkWeight(higherWeight);
+    await submit(config.spool_id, config.returned_weight_g);
+    await checkWeight(config.returned_weight_g);
     step = "replay-printer-slot-measurement";
-    await dependencies.operatePrinterSlot(measurement, clientLibraryId, clientTargetGeneration);
+    await submit(config.spool_id, config.returned_weight_g);
 
     step = "validate-mutated-state";
     const { loan } = await readAndValidatePersistedState(config, dependencies, step);

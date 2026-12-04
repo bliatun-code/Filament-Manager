@@ -1,6 +1,7 @@
 import type { DashboardStockPreviewRow } from "./tauri_library_sync_client";
 import { isSpoolLowStock, resolveSpoolStockGrams } from "./inventory_domain";
 import { resolveSpoolLowStockThreshold } from "./low_stock_policy";
+import { normalizePrinterJobDetails } from "./printer_job_details";
 import type { NormalizedSpoolWithMasterRow } from "./spool_row_normalization";
 import type { BambuLiveIntegrationEntry } from "./tauri_client";
 
@@ -49,11 +50,13 @@ export function sanitizeDashboardBambuLiveIntegrations(
           online: observed.online,
           mqtt_connected: observed.mqtt_connected,
           last_seen_at: observed.last_seen_at,
+          job_activity_at: observed.job_activity_at,
           gcode_state: observed.gcode_state,
           print_type: observed.print_type,
           progress_percent: observed.progress_percent,
           remaining_minutes: observed.remaining_minutes,
           subtask_name: observed.subtask_name,
+          job_details: normalizePrinterJobDetails(observed.job_details),
           nozzle_temp_c: observed.nozzle_temp_c,
           trays: [],
         } : null,

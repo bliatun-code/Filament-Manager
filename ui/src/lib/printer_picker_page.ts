@@ -8,10 +8,12 @@ export type ReadPrinterPickerPage = (
 ) => Promise<PrinterPickerPage | null>;
 export const PrinterPickerPageContext = createContext<ReadPrinterPickerPage | null>(null);
 
-export function usePrinterPickerPage(slotId: string, search: string, open: boolean, fallback: () => void) {
+export function usePrinterPickerPage(slotId: string, search: string, open: boolean, fallback: () => void, candidateIds?: string[]) {
   const read = useContext(PrinterPickerPageContext);
   const term = search.trim();
-  const key = useMemo(() => ({ read, term, slotId }), [read, term, slotId]);
+  // Individual telemetry refreshes recreate the array while its ranking can remain identical.
+  const ranking = JSON.stringify(candidateIds ?? []);
+  const key = useMemo(() => ({ read, term, slotId, ranking }), [read, term, slotId, ranking]);
   const [saved, setSaved] = useState<{ key: typeof key; page: PrinterPickerPage } | null>(null);
   const page = saved?.key === key ? saved.page : null;
   const [requestedOffset, setRequestedOffset] = useState<{ key: typeof key; offset: number } | null>(null);
@@ -39,7 +41,10 @@ export function usePrinterPickerPage(slotId: string, search: string, open: boole
     async function load() {
       try {
         if (term && !offset) lastSearch.current = Date.now();
-        const next = await fetchPage({ slot_id: slotId, search: term, offset }, current);
+        const next = await fetchPage({
+          slot_id: slotId, search: term, offset,
+          ...(key.ranking !== "[]" && { candidate_spool_ids: JSON.parse(key.ranking) as string[] }),
+        }, current);
         if (!current()) return;
         if (!next || !Array.isArray(next.rows)) {
           fallback();

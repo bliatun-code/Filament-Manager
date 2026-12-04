@@ -5,10 +5,32 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { I18nContext, lookup, type I18nContextValue } from "../lib/i18n";
 import { enDictionary } from "../lib/i18n_locales/locales/en";
-import type { PrinterAmsSlotRow } from "../lib/tauri_client";
+import type { BambuLiveIntegrationSettings, PrinterAmsSlotRow, PrinterOverviewRow } from "../lib/tauri_client";
+import { observedPrinterSlots } from "../lib/printer_slot_display";
 import { PrinterSlotSummaryStrip } from "./printer_slot_summary_strip";
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
+
+test("collapsed slots use physical AMS evidence with its own clock, including untagged Host data, and keep cached setups separate", () => {
+  const slot: PrinterAmsSlotRow = {slot_id:"s4", ams_id:"p_ams_1", slot_index:4, spool_id:"coal", spool_material:"PLA",
+    spool_filament_name:"PLA Matte", spool_color_name:"Charcoal", spool_hex_color:"#303030"};
+  const printer: PrinterOverviewRow = { printer:{id:"p",model:"Bambu Lab P1S",name:"P1S",created_at:"",updated_at:""},
+    usage:{total_jobs:0,successful_jobs:0,failed_jobs:0,total_used_g:0},slots:[slot]};
+  const now = new Date().toISOString();
+  const config: BambuLiveIntegrationSettings = {enabled:true,observed_state:{mqtt_connected:true,online:true,last_seen_at:now,
+    raw_payload_json:{_bfm_observed_fields:{ams_0_tray_3_metadata_at:now}}, trays:[{ams_index:0,tray_index:3,loaded:true,
+        filament_type:"PLA",color_hex:"#0EE2A0",match_status:"no_clear_match"}]}};
+  const strip = (source: "LIVE" | "CACHED") => renderToStaticMarkup(<I18nContext.Provider value={i18nValue}>
+    <PrinterSlotSummaryStrip model={printer.printer.model} slots={[slot]} findSpoolById={() => null}
+      observations={observedPrinterSlots(printer,{p:config},false,source)}/>
+  </I18nContext.Provider>);
+  assert.match(strip("LIVE"), /#0EE2A0 · AMS/);
+  assert.match(strip("CACHED"), /PLA Matte · Charcoal/);
+  config.observed_state!.raw_payload_json = {_bfm_observed_fields:{ams_0_tray_3_metadata_at:new Date(Date.now()-20*60_000).toISOString()}};
+  assert.match(strip("LIVE"), /#0EE2A0 · Last live update/);
+  config.observed_state!.raw_payload_json = {_bfm_observed_fields:{ams_0_tray_2_metadata_at:now}};
+  assert.match(strip("LIVE"), /PLA Matte · Charcoal/);
+});
 
 const i18nValue: I18nContextValue = {
   locale: "en",

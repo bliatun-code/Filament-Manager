@@ -1277,6 +1277,74 @@ async fn companion_api_pairs_session_and_requires_csrf_for_writes() {
 }
 
 #[tokio::test]
+async fn companion_api_printer_slot_operation_places_links_and_clears_without_weights() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("weightless.db");
+    seed_db(&path).unwrap();
+    let router = build_router(test_state(&path));
+    let session = pair_test_session(&router, &path).await.unwrap();
+    let slot = "printer_1_ams_1_slot_1";
+    let db = FilamentDatabase::open(&path).unwrap();
+    db.connection().execute("UPDATE filament_master_list SET vendor='eSUN' WHERE id IN (SELECT master_id FROM filament_spools)",[]).unwrap();
+    db.connection()
+        .execute(
+            "UPDATE filament_spools SET current_weight_g=574,remaining_g=574 WHERE id='spool_1'",
+            [],
+        )
+        .unwrap();
+    db.connection()
+        .execute(
+            "UPDATE filament_spools SET current_weight_g=NULL,remaining_g=NULL WHERE id='spool_2'",
+            [],
+        )
+        .unwrap();
+    let counts = || {
+        db.connection()
+            .query_row(
+                "SELECT (SELECT count(*) FROM print_jobs),(SELECT count(*) FROM weight_readings)",
+                [],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)),
+            )
+            .unwrap()
+    };
+    let before = counts();
+    for (from, to) in [
+        (None, Some("spool_1")),
+        (Some("spool_1"), Some("spool_2")),
+        (Some("spool_2"), None),
+    ] {
+        let body = serde_json::json!({"expected_current_spool_id":from,"target_spool_id":to});
+        let request = Request::builder()
+            .method("POST")
+            .uri(format!("/api/v1/printers/printer_1/slots/{slot}/operation"))
+            .header("content-type", "application/json")
+            .header("host", "127.0.0.1:4278")
+            .header("origin", "http://127.0.0.1:4278")
+            .header(
+                "cookie",
+                format!("bfm_companion_session={}", session.session_cookie),
+            )
+            .header(COMPANION_CSRF_HEADER, &session.csrf_token)
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let placed: Option<String> = db
+            .connection()
+            .query_row("SELECT spool_id FROM ams_slots WHERE id=?1", [slot], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(placed.as_deref(), to);
+        for (id, weight) in [("spool_1", Some(574)), ("spool_2", None)] {
+            let row = db.get_spool_by_id(id).unwrap().unwrap();
+            assert_eq!((row.current_weight_g, row.remaining_g), (weight, weight));
+        }
+        assert_eq!(counts(), before);
+    }
+}
+
+#[tokio::test]
 async fn companion_api_printer_slot_operation_requires_expectation_and_replaces_atomically() {
     let db_path = temp_db_path("printer-slot-operation");
     let result = async {

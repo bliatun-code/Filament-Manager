@@ -8,6 +8,7 @@ import { buildPrinterUsageMetrics } from "../lib/printer_usage_metrics";
 import type { ResolvedTheme } from "../lib/theme_mode";
 import type { BambuLiveIntegrationEntry, PrinterOverviewRow } from "../lib/tauri_client";
 import { PrinterLiveTelemetryStrip } from "./printer_live_telemetry_strip";
+import { PrinterJobDetails } from "./printer_job_details";
 import { PrinterModelPreview } from "./printer_model_preview";
 
 type LiveConnectionIndicator = {
@@ -92,6 +93,8 @@ export function PrinterOverviewCardHeader({
       </div>
       {liveTelemetry ? (
         <div className="printer-balanced-telemetry">
+          {liveTelemetry.jobName && <p className="mt-2 break-all text-xs font-medium">{liveTelemetry.jobName}</p>}
+          <PrinterJobDetails details={liveTelemetry.jobDetails} />
           <PrinterLiveTelemetryStrip telemetry={liveTelemetry} />
         </div>
       ) : null}

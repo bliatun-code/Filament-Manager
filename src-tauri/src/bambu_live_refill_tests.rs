@@ -221,6 +221,124 @@ impl Drop for RefillPrinter {
 }
 
 #[test]
+fn two_petg_named_plates_keep_their_physical_rfid_spools_and_job_activity_clock() {
+    const ABS: &str = "synthetic-abs";
+    const ABS_TAG: &str = "A1000000000000000000000000000004";
+    let mut printer = RefillPrinter::new();
+    let db = printer.db();
+    let mut config = db.list_bambu_live_integrations().unwrap().remove(0).config;
+    config.tls_identity = Some(serde_json::from_value(json!({
+        "trusted_spki_sha256":"fixture-key","observed_spki_sha256":"fixture-key",
+        "trusted_certificate_sha256":"fixture-cert","observed_certificate_sha256":"fixture-cert",
+        "trusted_at":"2026-01-01T00:00:00Z","observed_at":"2026-01-01T00:00:00Z"
+    })).unwrap());
+    db.save_bambu_live_integration(PRINTER, &config).unwrap();
+    let mut spool = make_inventory_spool(ABS, Some(ABS_TAG)).spool;
+    spool.master_id = db
+        .upsert_manual_master(ManualMasterInput {
+            material: "ABS",
+            filament_name: "ABS",
+            color_name: "Tangerine Yellow",
+            hex_color: Some("#FFC72C"),
+            product_url: None,
+            vendor: Some("Bambu"),
+            default_weight: Some(1000),
+        })
+        .unwrap();
+    spool.current_weight_g = Some(750);
+    spool.remaining_g = Some(750);
+    db.insert_spool(&spool).unwrap();
+    for (slot, id) in [(2, ABS), (3, BACKUP)] {
+        db.assign_spool_to_ams_slot(
+            PRINTER,
+            &format!("{PRINTER}_ams_1_slot_{slot}"),
+            Some(id),
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+    }
+    let service = crate::app_services::CompanionService::new(printer.path.to_str().unwrap());
+    let mut last_activity = None;
+    for (plate, tray, tag, id, material, profile, color) in [
+        (1, 2, BACKUP_TAG, BACKUP, "PLA", "PLA Tough+", "White"),
+        (2, 1, ABS_TAG, ABS, "ABS", "ABS", "Tangerine Yellow"),
+    ] {
+        let mut report = json!({
+            "gcode_state":"RUNNING", "gcode_file":"/cache/Teams PETG.3mf", "subtask_name":"Teams PETG",
+            "project_id":7, "subtask_id":700+plate, "gcode_start_time":1700000000+60*plate,
+            "plate_idx":plate, "layer_num":1, "total_layer_num":50, "ams_mapping":[tray],
+            "ams":{"tray_now":tray.to_string(), "tray_exist_bits":"6", "tray_reading_bits":"0",
+                "ams":[{"id":"0","tray":[
+                    {"id":"1","tray_uuid":ABS_TAG,"tray_type":"ABS","tray_sub_brands":"ABS","tray_color":"FFC72CFF"},
+                    {"id":"2","tray_uuid":BACKUP_TAG,"tray_type":"PLA","tray_sub_brands":"PLA Tough+","tray_color":"FFFFFFFF"}
+                ]}]}
+        });
+        if plate == 2 {
+            report["mc_percent"] = json!(1);
+            report["mc_remaining_time"] = json!(20);
+        }
+        let observed = printer.poll(report);
+        let mapping = observed
+            .job_details
+            .as_ref()
+            .unwrap()
+            .tray_mapping
+            .as_ref()
+            .unwrap();
+        assert_eq!(mapping.slots[0].tray_index, Some(tray));
+        let view = service.list_printer_overview().unwrap().remove(0);
+        let job = view.active_job.unwrap();
+        assert_eq!(job.name.as_deref(), Some("Teams PETG"));
+        assert_eq!(job.gcode_file.as_deref(), Some("Teams PETG.3mf"));
+        assert_eq!(job.plate_index, Some(plate));
+        let active = view
+            .slots
+            .iter()
+            .find(|slot| slot.live_is_active == Some(true))
+            .unwrap();
+        assert_eq!(active.slot_index, tray + 1);
+        assert_eq!(active.spool_id.as_deref(), Some(id));
+        assert_eq!(active.live_tray_uuid.as_deref(), Some(tag));
+        assert_eq!(active.live_matched_inventory_spool_id.as_deref(), Some(id));
+        assert_eq!(active.spool_material.as_deref(), Some(material));
+        assert_eq!(active.spool_filament_name.as_deref(), Some(profile));
+        assert_eq!(active.spool_color_name.as_deref(), Some(color));
+        assert_eq!(Some(&job.last_seen_at), observed.last_seen_at.as_ref());
+        last_activity = observed.last_seen_at;
+        if plate == 1 {
+            printer.poll(json!({"gcode_state":"FINISH","mc_percent":100,"mc_remaining_time":0}));
+            assert!(service.list_printer_overview().unwrap()[0]
+                .active_job
+                .is_none());
+        }
+    }
+    printer.poll(json!({"layer_num":9}));
+    let thermometer = printer.poll(json!({"nozzle_temper":215}));
+    let view = service.list_printer_overview().unwrap().remove(0);
+    let job = view.active_job.unwrap();
+    assert_eq!(job.plate_index, Some(2));
+    assert_eq!(job.current_layer, Some(9));
+    assert_eq!(Some(job.last_seen_at), last_activity);
+    assert_ne!(thermometer.last_seen_at, last_activity);
+    for (slot, id, grams) in [(2, ABS, 750), (3, BACKUP, 930)] {
+        let assignment = view
+            .slots
+            .iter()
+            .find(|s| s.slot_id == format!("{PRINTER}_ams_1_slot_{slot}"))
+            .unwrap();
+        assert_eq!(assignment.spool_id.as_deref(), Some(id));
+        assert_eq!(assignment.spool_remaining_g, Some(grams));
+    }
+    let booked: i64 = db
+        .connection()
+        .query_row("SELECT COUNT(*) FROM print_jobs", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(booked, 0);
+}
+
+#[test]
 fn same_job_refill_keeps_the_ten_gram_source_until_manual_removal() {
     let mut printer = RefillPrinter::new();
     printer.start();

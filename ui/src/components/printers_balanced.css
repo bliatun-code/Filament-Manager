@@ -40,6 +40,7 @@
 .printers-balanced-page .printer-row-action,.printers-balanced-page .printer-compact-picker > button { display:inline-flex; width:auto; align-items:center; gap:.4rem; padding:.4rem .6rem; border:1px solid var(--printer-line); border-radius:.35rem; background:var(--printer-subtle); color:var(--printer-text); font-size:.72rem; line-height:1.4; box-shadow:none; }
 .printers-balanced-page .printer-row-action:disabled { opacity:.5; }
 .printers-balanced-page .printer-compact-picker { display:inline-block; margin:.15rem .35rem .15rem 0; }
+.printers-balanced-page .printer-compact-picker > .printer-select-observed { background:var(--app-theme-primary-action-background); border-color:var(--app-theme-primary-action-border); color:var(--app-theme-primary-action-text); font-weight:600; }
 .printers-balanced-page .printer-compact-popup { right:0; width:min(28rem,calc(100vw - 4rem)); min-width:18rem; }
 .printers-balanced-page .printer-in-use { color:var(--printer-text); font-size:.72rem; }
 .printers-balanced-page .printer-observation-label { color:var(--printer-warning); font-size:.72rem; line-height:1.5; }

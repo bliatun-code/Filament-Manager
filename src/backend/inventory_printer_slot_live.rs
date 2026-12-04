@@ -1,9 +1,10 @@
 use crate::backend::database_result::InventoryResult;
-use crate::backend::filament_database::{
-    BambuLiveIntegrationRow, BambuLiveObservedTrayRow, FilamentDatabase,
-};
+use crate::backend::filament_database::{BambuLiveObservedTrayRow, FilamentDatabase};
 use crate::backend::inventory_engine::{normalize_optional_input_text, AssignPrinterSlotInput};
 use crate::backend::printer_slot_live_mapping::bambu_live_slot_matches_tray;
+
+#[path = "database_manual_slot_clear.rs"]
+mod manual_clear;
 
 pub(super) fn derive_assign_printer_slot_live_context(
     db: &FilamentDatabase,
@@ -52,7 +53,10 @@ pub(super) fn derive_assign_printer_slot_live_context(
     let effective_clear =
         explicit_clear || (requested_spool_id.is_none() && slot_has_spool && !is_ext_slot);
 
-    if requested_spool_id.is_none() || is_ext_slot {
+    if requested_spool_id.is_none()
+        || is_ext_slot
+        || (explicit_override_tray_uuid.is_some() && explicit_override_color_hex.is_some())
+    {
         return Ok((
             explicit_override_tray_uuid,
             explicit_override_color_hex,
@@ -60,12 +64,26 @@ pub(super) fn derive_assign_printer_slot_live_context(
         ));
     }
 
+    let integration = db.get_bambu_live_integration(&input.printer_id)?;
+    let observed = integration
+        .as_ref()
+        .and_then(|config| config.observed_state.as_ref());
+    let live_tray = observed.and_then(|state| {
+        state.trays.iter().find(|tray| {
+            bambu_live_slot_matches_tray(
+                &slot.ams_id,
+                slot.slot_index,
+                tray.ams_index,
+                tray.tray_index,
+            )
+        })
+    });
     let mut effective_override_tray_uuid = explicit_override_tray_uuid;
     let mut effective_override_color_hex = explicit_override_color_hex;
 
     if (effective_override_tray_uuid.is_none() || effective_override_color_hex.is_none())
         && let Some((derived_tray_uuid, derived_color_hex)) =
-            resolve_live_unknown_override(db, &input.printer_id, slot.slot_index, &slot.ams_id)?
+            live_tray.and_then(live_unknown_override_from_tray)
     {
         if effective_override_tray_uuid.is_none() {
             effective_override_tray_uuid = Some(derived_tray_uuid);
@@ -81,53 +99,43 @@ pub(super) fn derive_assign_printer_slot_live_context(
         && effective_override_tray_uuid.is_none()
         && effective_override_color_hex.is_none();
 
+    if effective_override_color_hex.is_none()
+        && effective_override_tray_uuid.is_none()
+        && integration.as_ref().is_some_and(|config| config.enabled)
+        && observed.is_some_and(|state| {
+            state.online
+                && state.mqtt_connected
+                && state
+                    .last_seen_at
+                    .as_deref()
+                    .and_then(|at| {
+                        time::OffsetDateTime::parse(
+                            at,
+                            &time::format_description::well_known::Rfc3339,
+                        )
+                        .ok()
+                    })
+                    .is_some_and(|at| {
+                        (time::Duration::seconds(-5)..=time::Duration::minutes(10))
+                            .contains(&(time::OffsetDateTime::now_utc() - at))
+                    })
+        })
+        && let Some(tray) = live_tray.filter(|t| {
+            t.loaded
+                && [t.tray_uuid.as_deref(), t.observed_rfid_tag.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .all(|id| id.trim().chars().all(|ch| ch == '0'))
+        })
+    {
+        // Keep an explicit choice for this untagged palette across later updates and jobs.
+        effective_override_color_hex = normalize_optional_input_text(tray.color_hex.as_deref());
+    }
     Ok((
         effective_override_tray_uuid,
         effective_override_color_hex,
         effective_clear || manual_reassignment_needs_live_suppression,
     ))
-}
-
-fn resolve_live_unknown_override(
-    db: &FilamentDatabase,
-    printer_id: &str,
-    slot_index: i64,
-    ams_id: &str,
-) -> InventoryResult<Option<(String, String)>> {
-    if ams_id.ends_with("_ext") {
-        return Ok(None);
-    }
-
-    let integration = db
-        .list_bambu_live_integrations()?
-        .into_iter()
-        .find(|entry| entry.printer_id == printer_id)
-        .map(|entry| entry.config);
-
-    Ok(integration
-        .as_ref()
-        .and_then(|config| find_live_unknown_override_for_slot(config, slot_index, ams_id)))
-}
-
-fn find_live_unknown_override_for_slot(
-    config: &BambuLiveIntegrationRow,
-    slot_index: i64,
-    ams_id: &str,
-) -> Option<(String, String)> {
-    let tray = config
-        .observed_state
-        .as_ref()?
-        .trays
-        .iter()
-        .find(|candidate| {
-            bambu_live_slot_matches_tray(
-                ams_id,
-                slot_index,
-                candidate.ams_index,
-                candidate.tray_index,
-            )
-        })?;
-    live_unknown_override_from_tray(tray)
 }
 
 fn live_unknown_override_from_tray(tray: &BambuLiveObservedTrayRow) -> Option<(String, String)> {
@@ -165,9 +173,12 @@ mod tests {
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: None,
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: Some("unknown_rfid".to_string()),

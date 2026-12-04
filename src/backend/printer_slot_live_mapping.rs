@@ -34,7 +34,9 @@ pub fn bambu_live_active_tray_matches_slot(
     active_tray_index: Option<i64>,
 ) -> bool {
     if is_external_slot_id(ams_id) {
-        return matches!(active_tray_index, Some(255 | 254));
+        // In legacy ams.tray_now, 254 selects the external holder and 255 unloads.
+        // The encoded unit byte in newer extruder reports is a different field.
+        return active_ams_index.is_none() && active_tray_index == Some(254);
     }
     if let (Some(active_ams_index), Some(active_tray_index)) = (active_ams_index, active_tray_index)
     {
@@ -68,6 +70,30 @@ mod tests {
         decode_bambu_tray_coordinate, flat_bambu_live_slot_matches_tray, is_external_slot_id,
         parse_internal_ams_unit_index, supports_flat_bambu_live_tray,
     };
+
+    #[test]
+    fn unloaded_legacy_tray_does_not_activate_an_external_holder() {
+        let (unit, tray) = decode_bambu_tray_coordinate(255);
+        assert!(!bambu_live_active_tray_matches_slot(
+            "printer_ext",
+            1,
+            unit,
+            tray
+        ));
+        assert!(!bambu_live_active_tray_matches_slot(
+            "printer_ams_1",
+            1,
+            unit,
+            tray
+        ));
+        let (unit, tray) = decode_bambu_tray_coordinate(254);
+        assert!(bambu_live_active_tray_matches_slot(
+            "printer_ext",
+            1,
+            unit,
+            tray
+        ));
+    }
 
     #[test]
     fn flat_bambu_live_mapping_is_limited_to_first_internal_ams() {

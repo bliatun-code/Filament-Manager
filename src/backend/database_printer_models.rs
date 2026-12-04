@@ -69,9 +69,18 @@ pub struct PrinterAmsSlotRow {
     pub live_weight_review_samples: Option<i64>,
     #[serde(default)]
     pub live_can_unload_without_weighing: Option<bool>,
+    /// The current assignment is a Host estimate that a person can correct without a scale.
+    #[serde(default)]
+    pub live_can_correct_estimated_assignment: bool,
     pub live_last_identity_seen_at: Option<String>,
+    /// Timestamp of the last report that supplied both this tray’s material and palette color.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_last_metadata_seen_at: Option<String>,
     pub live_match_status: Option<String>,
     pub live_match_note: Option<String>,
+    /// Available physical rolls, in order of the local Host's matching evidence.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub live_candidate_spool_ids: Vec<String>,
     pub live_matched_inventory_spool_id: Option<String>,
     pub live_matched_inventory_mode: Option<String>,
     pub live_is_active: Option<bool>,
@@ -89,10 +98,24 @@ pub struct PrinterAmsSlotRow {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PrinterActiveJobRow {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planned_weight_g: Option<f64>,
+    pub last_seen_at: String,
+    pub name: Option<String>,
+    pub gcode_file: Option<String>,
+    pub plate_index: Option<i64>,
+    pub current_layer: Option<i64>,
+    pub total_layers: Option<i64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PrinterOverviewRow {
     pub printer: PrinterRow,
     pub usage: PrinterUsageRow,
     pub slots: Vec<PrinterAmsSlotRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_job: Option<PrinterActiveJobRow>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -119,12 +142,91 @@ pub struct BambuLiveObservedTrayRow {
     #[serde(default)]
     pub nozzle_temp_max_c: Option<f64>,
     pub last_identity_seen_at: Option<String>,
+    /// Timestamp of the last report that supplied both this tray’s material and palette color.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_metadata_seen_at: Option<String>,
     pub last_empty_seen_at: Option<String>,
     pub empty_observation_count: Option<i64>,
+    /// Slicer settings associated with this physical tray for the current job.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_filament: Option<BambuLiveFileFilament>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub candidate_spool_ids: Vec<String>,
     pub matched_inventory_spool_id: Option<String>,
     pub matched_inventory_mode: Option<String>,
     pub match_status: Option<String>,
     pub match_note: Option<String>,
+}
+
+impl BambuLiveObservedTrayRow {
+    pub(super) fn validated_remaining_grams(&self) -> Option<i64> {
+        let percent = self.remaining_percent.filter(|p| (0..=100).contains(p))?;
+        let capacity = self.tray_weight_g.filter(|g| (1..=100_000).contains(g))?;
+        let grams = (percent * capacity + 50) / 100;
+        self.remaining_grams.filter(|value| *value == grams)
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BambuLiveFileFilament {
+    pub profile: Option<String>,
+    pub vendor: Option<String>,
+    pub material: Option<String>,
+    pub color_hex: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct BambuLiveJobDetails {
+    pub gcode_file: Option<String>,
+    /// Display-only projection for paired clients that do not receive the archive metadata.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planned_weight_g: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub print_plate: Option<super::bambu_print_plate::BambuPrintPlate>,
+    pub plate_index: Option<i64>,
+    pub current_layer: Option<i64>,
+    pub total_layers: Option<i64>,
+    pub gcode_start_time: Option<i64>,
+    pub project_id: Option<String>,
+    pub profile_id: Option<String>,
+    pub task_id: Option<String>,
+    pub subtask_id: Option<String>,
+    pub model_id: Option<String>,
+    pub job_id: Option<String>,
+    pub tray_mapping: Option<BambuLiveJobTrayMapping>,
+    pub observed_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BambuLiveJobTrayMapping {
+    pub source: BambuLiveJobMappingSource,
+    pub observed_at: Option<String>,
+    /// Entries are ordered by the slicer's one-based filament ID.
+    pub slots: Vec<BambuLiveJobTray>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BambuLiveJobMappingSource {
+    AmsMapping,
+    Mapping,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BambuLiveJobTray {
+    pub kind: BambuLiveJobTrayKind,
+    pub raw: Option<i64>,
+    pub ams_index: Option<i64>,
+    pub tray_index: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BambuLiveJobTrayKind {
+    Ams,
+    External,
+    Unused,
+    Unknown,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -142,6 +244,20 @@ pub struct BambuLiveObservedStateRow {
     pub print_type: Option<String>,
     pub subtask_id: Option<String>,
     pub subtask_name: Option<String>,
+    /// Last lifecycle or progress report for the display copy, independent of thermal heartbeats.
+    #[serde(default)]
+    pub job_activity_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_details: Option<BambuLiveJobDetails>,
+    /// A poll containing only descriptive job details cannot authorize inventory changes.
+    #[serde(skip)]
+    pub job_details_only: bool,
+    /// Slots that supplied an actual positive RFID in this unsaved wire batch.
+    #[serde(skip)]
+    pub fresh_rfid_trays: std::collections::BTreeSet<(i64, i64)>,
+    /// Slots that supplied a complete blank untagged profile in this unsaved wire batch.
+    #[serde(skip)]
+    pub fresh_blank_profile_trays: std::collections::BTreeMap<(i64, i64), String>,
     #[serde(default)]
     pub active_ams_index: Option<i64>,
     pub active_tray_index: Option<i64>,

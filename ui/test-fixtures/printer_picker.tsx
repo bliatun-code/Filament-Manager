@@ -20,18 +20,20 @@ export function Picker() {
   const [generation, setGeneration] = useState(1);
   const [full, setFull] = useState<SpoolWithMasterRow[] | null>(null);
   const [picked, setPicked] = useState("");
-  const [draft, setDraft] = useState({ targetSpoolId: "", search: "", incomingWeight: "", outgoingWeight: "" });
+  const [assigned, setAssigned] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ targetSpoolId: "", search: "" });
   const read = useCallback<ReadPrinterPickerPage>(query => win.readPage(generation, query), [generation]);
   const fallback = useCallback(() => { void win.fullRows().then(setFull); }, []);
   return <I18nContext.Provider value={i18n}>
     <button onClick={() => setGeneration(g => g + 1)}>Switch Host</button><output>{picked}</output>
+    <button onClick={() => setAssigned("another-spool")}>Change assigned spool</button>
     <PrinterPickerPageContext.Provider value={full ? null : read}>
-      <PrinterSlotPicker compact printerId="printer" slot={slot} slotLabel="Slot 1" resolvedTheme="light"
+      <PrinterSlotPicker compact suggestedIds={[]} printerId="printer" slot={{...slot, spool_id: assigned}} slotLabel="Slot 1" resolvedTheme="light"
         busy={false} tauri isDropdownOpen={open === "slot"} selectedTargetSpool={null} slotSwatchHex={null}
         draft={draft} setSlotDraft={(_, next) => setDraft(next)} slotOptions={full ?? []}
         spoolPickerNotice={full ? null : "Loading..."} requestPickerSpools={fallback}
-        setOpenDropdownSlotId={setOpen} openIncomingWeightDialog={(_, __, row) => setPicked(row.spool.id)}
-        openEmptySlotWeightDialog={() => { }} />
+        setOpenDropdownSlotId={setOpen} assignPrinterSlotRoll={(_, __, row) => setPicked(row.spool.id)}
+        clearPrinterSlot={() => { }} />
     </PrinterPickerPageContext.Provider>
   </I18nContext.Provider>;
 }

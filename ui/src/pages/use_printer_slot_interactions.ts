@@ -3,7 +3,6 @@ import { amsRegistrationKey, clearAmsRegistration, readAmsRegistration, register
 import {
   buildAcceptableAmsWeightEstimate,
   canOfferAmsWeightEstimateFromSource,
-  canUnloadWithoutWeighing,
   isCurrentAmsWeightEstimate,
   sameAmsWeightEstimate,
 } from "../lib/printer_ams_weight_estimate";
@@ -18,12 +17,12 @@ import {
   type SetStateAction,
 } from "react";
 import { assignedPrinterSpool } from "../lib/printer_data_source";
-import { commandErrorText } from "../lib/error_text";
+import { createAppError } from "../lib/error_text";
+import { isCurrentSlotRfidReview } from "../lib/printer_slot_display";
 import {
   buildAllowedSpoolOptionMapsBySlotSpoolId,
   buildAllowedSpoolOptionsBySlotSpoolId,
   buildSpoolsById,
-  resolveSpoolTareWeightById as resolveSpoolTareWeightFromMap,
 } from "../lib/printer_page_model";
 import {
   buildLiveRfidCandidateRegistrationState,
@@ -73,12 +72,21 @@ import type { PrinterSnapshotSource } from "../lib/printer_data_source";
 import {
   buildClosedSlotWeightDialog,
   discardIncomingWeightSlotDraft,
-  prepareEmptySlotWeightDialog,
+  buildUnmeasuredSlotOperation,
   prepareIncomingWeightDialog,
 } from "./printer_slot_weight_interaction_model";
 import { useSlotDropdownDismissal } from "./use_slot_dropdown_dismissal";
 
 type Translate = I18nContextValue["t"];
+
+function canLinkObservedRfid(
+  slot: PrinterAmsSlotRow | null | undefined, currentTray: BambuLiveObservedTray | null,
+  reviewedTray: BambuLiveObservedTray, source: PrinterSnapshotSource, config?: BambuLiveIntegrationEntry["config"],
+) {
+  if (!slot || slot.spool_id || source !== "LIVE") return false;
+  const connected = config ? config.enabled && config.observed_state?.online && config.observed_state.mqtt_connected : slot.live_mqtt_connected;
+  return connected && isCurrentSlotRfidReview(slot, currentTray, reviewedTray);
+}
 
 type UsePrinterSlotInteractionsInput = {
   bambuLiveIntegrations: Record<string, BambuLiveIntegrationEntry["config"]>;
@@ -128,7 +136,6 @@ export function usePrinterSlotInteractions({
   const [incomingWeightPrompt, setIncomingWeightPrompt] =
     useState<IncomingWeightPrompt | null>(null);
   const [incomingWeightValue, setIncomingWeightValue] = useState("");
-  const [outgoingWeightValue, setOutgoingWeightValue] = useState("");
   const [amsWeightClockMs, setAmsWeightClockMs] = useState(() => Date.now());
   const [rfidOverridePrompt, setRfidOverridePrompt] =
     useState<SlotRfidOverridePrompt | null>(null);
@@ -172,7 +179,6 @@ export function usePrinterSlotInteractions({
     setOpenDropdownSlotId(null);
     setIncomingWeightPrompt(null);
     setIncomingWeightValue("");
-    setOutgoingWeightValue("");
     setRfidOverridePrompt(null);
     setSlotCatalogOnboardingPrompt(null);
   }, [setBusy]);
@@ -206,12 +212,6 @@ export function usePrinterSlotInteractions({
     }
     return rows;
   }, [bambuLiveIntegrations, clientPrinterSource, clientReadOnly, printers, spools]);
-
-  const resolveSpoolTareWeightById = useCallback(
-    (spoolId: string | null | undefined) =>
-      resolveSpoolTareWeightFromMap(spoolsById, spoolId),
-    [spoolsById],
-  );
 
   const sortedSpools = useMemo(() => sortSpoolsAlphabetically(spools, locale), [locale, spools]);
 
@@ -254,14 +254,8 @@ export function usePrinterSlotInteractions({
   );
 
   const getSlotDraft = useCallback(
-    (slot: PrinterAmsSlotRow): SlotSwapDraft => {
-      const cached = slotDrafts[slot.slot_id];
-      if (cached) {
-        return cached;
-      }
-      return buildSlotSwapDraft(slot, resolveSpoolTareWeightById);
-    },
-    [resolveSpoolTareWeightById, slotDrafts],
+    (slot: PrinterAmsSlotRow): SlotSwapDraft => buildSlotSwapDraft(slot, slotDrafts[slot.slot_id]?.search),
+    [slotDrafts],
   );
 
   const findLiveTrayForSlot = useCallback(
@@ -373,11 +367,11 @@ export function usePrinterSlotInteractions({
     }
     setIncomingWeightPrompt(closed.prompt);
     setIncomingWeightValue(closed.incomingWeightValue);
-    setOutgoingWeightValue(closed.outgoingWeightValue);
   }, [busy, incomingWeightPrompt]);
 
-  const runWeightOperation = useCallback(async (
-    prompt: IncomingWeightPrompt,
+  const runSlotOperation = useCallback(async (
+    slotId: string,
+    prompt: IncomingWeightPrompt | null,
     write: () => Promise<void>,
     successMessage: string,
     failureMessage: string,
@@ -390,7 +384,7 @@ export function usePrinterSlotInteractions({
     if (!clientReadOnly && !ensureLocalWriteAllowed()) return;
     if (clientReadOnly && !canUseClientHostWrite()) return;
 
-    const operation = Symbol("printer-weight-operation");
+    const operation = Symbol("printer-slot-operation");
     weightOperationRef.current = operation;
     const isCurrent = () => mountedRef.current &&
       scopeRef.current === scope && weightOperationRef.current === operation;
@@ -406,8 +400,7 @@ export function usePrinterSlotInteractions({
       weightPromptRef.current = null;
       setIncomingWeightPrompt(null);
       setIncomingWeightValue("");
-      setOutgoingWeightValue("");
-      setSlotDrafts((current) => discardIncomingWeightSlotDraft(current, prompt.slotId));
+      setSlotDrafts((current) => discardIncomingWeightSlotDraft(current, slotId));
       setInfo(successMessage);
       try {
         await reloadData();
@@ -433,100 +426,28 @@ export function usePrinterSlotInteractions({
     librarySyncReady, reloadData, scope, setBusy, setError, setInfo, tauri, t,
   ]);
 
-  const outgoingWeightConfirmed = useCallback((printerId: string, slot: PrinterAmsSlotRow) => {
-    const { liveConfig, tray } = findLiveTrayForSlot(printerId, slot);
-    return canUnloadWithoutWeighing(slot, findSpoolById(slot.spool_id), tray, clientPrinterSource, liveConfig);
-  }, [findLiveTrayForSlot, findSpoolById, clientPrinterSource]);
+  const changeSlotRoll = useCallback((
+    printerId: string, slot: PrinterAmsSlotRow, targetSpoolId: string | null,
+  ) => {
+    const operation = buildUnmeasuredSlotOperation(printerId, slot, targetSpoolId);
+    if (!operation) return;
+    void runSlotOperation(slot.slot_id, null, () => writePrinterSlotOperation(
+      {clientReadOnly, clientHostBaseUrl, clientLibraryId, clientTargetGeneration}, operation,
+    ), t("printers.slotUpdated", "Printer slot updated."),
+      t("printers.error.updateSlot", "Failed to update printer slot."));
+  }, [clientHostBaseUrl, clientLibraryId, clientReadOnly, clientTargetGeneration, runSlotOperation, t]);
 
-  const openEmptySlotWeightDialog = useCallback(
-    (printerId: string, slot: PrinterAmsSlotRow) => {
-      if (
-        !mountedRef.current || scopeRef.current !== scope || !slot.spool_id ||
-        !librarySyncReady || busy || weightOperationRef.current
-      ) {
-        return;
-      }
-      setError(null);
-      setInfo(null);
-      const prepared = prepareEmptySlotWeightDialog(printerId, slot, outgoingWeightConfirmed(printerId, slot));
-      weightPromptRef.current = prepared.prompt;
-      if (!prepared.prompt.requiresOutgoingWeight) {
-        void runWeightOperation(prepared.prompt, () => writePrinterSlotOperation(
-          {clientReadOnly, clientHostBaseUrl, clientLibraryId, clientTargetGeneration},
-          {printer_id: printerId, slot_id: slot.slot_id,
-            expected_current_spool_id: slot.spool_id ?? null, target_spool_id: null,
-            outgoing_measured_total_g: null, incoming_measured_total_g: null},
-        ), t("printers.slotUpdated", "Printer slot updated."),
-          t("printers.error.updateSlot", "Failed to update printer slot."));
-        return;
-      }
-      setIncomingWeightPrompt(prepared.prompt);
-      setIncomingWeightValue(prepared.incomingWeightValue);
-      setOutgoingWeightValue(prepared.outgoingWeightValue);
-    },
-    [busy, librarySyncReady, scope, setError, setInfo, outgoingWeightConfirmed, runWeightOperation, clientReadOnly, clientHostBaseUrl, clientLibraryId, clientTargetGeneration, t],
-  );
+  const clearPrinterSlot = useCallback((printerId: string, slot: PrinterAmsSlotRow) =>
+    changeSlotRoll(printerId, slot, null), [changeSlotRoll]);
 
-  const openIncomingWeightDialog = useCallback(
-    (printerId: string, slot: PrinterAmsSlotRow, row: SpoolWithMasterRow) => {
-      if (
-        !mountedRef.current || scopeRef.current !== scope ||
-        !librarySyncReady || busy || weightOperationRef.current
-      ) return;
-      setError(null);
-      setInfo(null);
-      const { liveConfig, tray } = findLiveTrayForSlot(printerId, slot);
-      const liveTray = canOfferAmsWeightEstimateFromSource(
-        clientPrinterSource,
-        liveConfig,
-      )
-        ? tray
-        : null;
-      const prepared = prepareIncomingWeightDialog(
-        printerId,
-        slot,
-        row,
-        liveTray,
-        Date.now(),
-        outgoingWeightConfirmed(printerId, slot),
-      );
-      weightPromptRef.current = prepared.prompt;
-      if (!prepared.prompt.requiresIncomingWeight && !prepared.prompt.requiresOutgoingWeight) {
-        void runWeightOperation(prepared.prompt, () => writePrinterSlotOperation(
-          {clientReadOnly, clientHostBaseUrl, clientLibraryId, clientTargetGeneration},
-          {printer_id: printerId, slot_id: slot.slot_id,
-            expected_current_spool_id: slot.spool_id ?? null, target_spool_id: row.spool.id,
-            outgoing_measured_total_g: null, incoming_measured_total_g: null},
-        ), t("printers.slotUpdated", "Printer slot updated."),
-          t("printers.error.updateSlot", "Failed to update printer slot."));
-        return;
-      }
-      setIncomingWeightPrompt(prepared.prompt);
-      setIncomingWeightValue(prepared.incomingWeightValue);
-      setOutgoingWeightValue(prepared.outgoingWeightValue);
-    },
-    [busy, clientHostBaseUrl, clientLibraryId, clientReadOnly, clientTargetGeneration, clientPrinterSource, findLiveTrayForSlot, librarySyncReady, outgoingWeightConfirmed, runWeightOperation, scope, setError, setInfo, t],
-  );
+  const assignPrinterSlotRoll = useCallback((printerId: string, slot: PrinterAmsSlotRow, row: SpoolWithMasterRow) =>
+    changeSlotRoll(printerId, slot, row.spool.id), [changeSlotRoll]);
 
   const confirmIncomingWeightDialog = useCallback(async () => {
     if (!incomingWeightPrompt || weightPromptRef.current !== incomingWeightPrompt) return;
-    const parsedIncoming = incomingWeightPrompt.requiresIncomingWeight
-      ? parseWeightInput(incomingWeightValue)
-      : null;
-    if (incomingWeightPrompt.requiresIncomingWeight && parsedIncoming == null) {
+    const parsedIncoming = parseWeightInput(incomingWeightValue);
+    if (parsedIncoming == null) {
       setError(t("inventory.error.invalidWeight", "Weight value is invalid."));
-      return;
-    }
-    const parsedOutgoing = incomingWeightPrompt.requiresOutgoingWeight
-      ? parseWeightInput(outgoingWeightValue)
-      : null;
-    if (incomingWeightPrompt.requiresOutgoingWeight && parsedOutgoing == null) {
-      setError(
-        t(
-          "printers.error.outgoingWeightRequired",
-          "Enter outgoing spool weight before swapping rolls.",
-        ),
-      );
       return;
     }
     const slot = findPrinterSlotById(
@@ -540,8 +461,8 @@ export function usePrinterSlotInteractions({
       return;
     }
 
-    await runWeightOperation(
-      incomingWeightPrompt,
+    await runSlotOperation(
+      incomingWeightPrompt.slotId, incomingWeightPrompt,
       () => writePrinterSlotOperation(
         { clientReadOnly, clientHostBaseUrl, clientLibraryId, clientTargetGeneration },
         {
@@ -549,7 +470,7 @@ export function usePrinterSlotInteractions({
           slot_id: incomingWeightPrompt.slotId,
           expected_current_spool_id: incomingWeightPrompt.expectedCurrentSpoolId,
           target_spool_id: incomingWeightPrompt.targetSpoolId,
-          outgoing_measured_total_g: parsedOutgoing,
+          outgoing_measured_total_g: null,
           incoming_measured_total_g: parsedIncoming,
         },
       ),
@@ -558,8 +479,8 @@ export function usePrinterSlotInteractions({
     );
   }, [
     clientHostBaseUrl, clientLibraryId, clientReadOnly, clientTargetGeneration,
-    incomingWeightPrompt, incomingWeightValue, outgoingWeightValue, printers,
-    runWeightOperation, setError, t,
+    incomingWeightPrompt, incomingWeightValue, printers,
+    runSlotOperation, setError, t,
   ]);
 
   const acceptIncomingAmsWeightEstimate = useCallback(async () => {
@@ -603,8 +524,8 @@ export function usePrinterSlotInteractions({
       return;
     }
 
-    await runWeightOperation(
-      incomingWeightPrompt,
+    await runSlotOperation(
+      incomingWeightPrompt.slotId, incomingWeightPrompt,
       () => writeAcceptedBambuLiveWeightEstimate(
         { clientReadOnly, clientHostBaseUrl, clientLibraryId, clientTargetGeneration },
         {
@@ -625,7 +546,7 @@ export function usePrinterSlotInteractions({
   }, [
     canUseClientHostWrite, clientHostBaseUrl, clientLibraryId, clientReadOnly, clientTargetGeneration,
     ensureLocalWriteAllowed, findLiveTrayForSlot, findSpoolById,
-    incomingWeightPrompt, liveAmsWeightAvailable, printers, runWeightOperation,
+    incomingWeightPrompt, liveAmsWeightAvailable, printers, runSlotOperation,
     setError, t,
   ]);
 
@@ -645,7 +566,7 @@ export function usePrinterSlotInteractions({
     input: UpdateSpoolRfidTagInput,
     assignment: AssignPrinterSlotInput | null,
     prompt: SlotRfidOverridePrompt | null,
-    printerId: string, slotId: string, expectedRfid: string | null,
+    printerId: string, slotId: string, expectedRfid: string | null, atomicOnly = false,
   ) => {
     const operation = Symbol("printer-rfid");
     rfidOperationRef.current = operation;
@@ -665,6 +586,7 @@ export function usePrinterSlotInteractions({
       });
       if (!isCurrent()) return;
       if (result === "legacy") {
+        if (atomicOnly) throw createAppError("inventory.batch.host_unsupported");
         legacyWrite = true;
         await updateInventorySpoolRfidTag(input, target);
         rfidSaved = true;
@@ -700,7 +622,7 @@ export function usePrinterSlotInteractions({
             : t("common.unknown", "Unknown");
           setInfo(status + " · " + t("dashboard.openInventory", "Open inventory"));
         }
-        setError(commandErrorText(writeError, message));
+        setError(printerCommandErrorText(writeError, message, t));
       }
     } finally {
       if (isCurrent()) {
@@ -735,6 +657,7 @@ export function usePrinterSlotInteractions({
       slot: PrinterAmsSlotRow,
       liveTray: BambuLiveObservedTray,
       row: SpoolWithMasterRow,
+      atomicOnly = false,
     ) => {
       if (!canStartRfidWrite()) return;
       const currentSlot = findPrinterSlotById(printers, printer.printer.id, slot.slot_id);
@@ -742,6 +665,10 @@ export function usePrinterSlotInteractions({
         printer.printer.id,
         currentSlot ?? slot,
       );
+      if (atomicOnly && !canLinkObservedRfid(currentSlot, currentLiveTray, liveTray, clientPrinterSource, bambuLiveIntegrations[printer.printer.id])) {
+        setError(t("errors.printerSlotChanged", "The roll in this slot changed. Reopen the slot action and confirm the current roll."));
+        return;
+      }
       const registrationState = buildLiveRfidCandidateRegistrationState(
         slot,
         liveTray,
@@ -799,8 +726,8 @@ export function usePrinterSlotInteractions({
       if (registrationState.reason === "select_candidate_first") {
         setError(
           t(
-            "printers.error.selectCandidateBeforeRfid",
-            "Select this roll in the slot first, so any outgoing roll weight is handled before saving RFID.",
+            "printers.liveRfidCandidateSelectCorrect",
+            "Select the correct roll before saving RFID.",
           ),
         );
         return;
@@ -817,13 +744,13 @@ export function usePrinterSlotInteractions({
       await saveExistingSpoolRfid({
         spool_id: row.spool.id,
         rfid_tag: observedRfid,
-        rfid_observed_at: resolveLiveRfidObservedAt({
+        rfid_observed_at: atomicOnly ? liveTray.last_identity_seen_at : resolveLiveRfidObservedAt({
           liveTray, currentLiveTray,
           observedAtFallback: bambuLiveIntegrations[printer.printer.id]?.observed_state?.last_seen_at ?? new Date().toISOString(),
         }) ?? new Date().toISOString(),
-      }, assignment, null, printer.printer.id, slot.slot_id, row.spool.rfid_tag ?? null);
+      }, assignment, null, printer.printer.id, slot.slot_id, row.spool.rfid_tag ?? null, atomicOnly);
     },
-    [bambuLiveIntegrations, canStartRfidWrite, findLiveTrayForSlot, printers, saveExistingSpoolRfid, setError, t],
+    [bambuLiveIntegrations, canStartRfidWrite, clientPrinterSource, findLiveTrayForSlot, printers, saveExistingSpoolRfid, setError, t],
   );
 
   const createLiveBambuCatalogSpool = useCallback(
@@ -832,6 +759,7 @@ export function usePrinterSlotInteractions({
       slot: PrinterAmsSlotRow,
       liveTray: BambuLiveObservedTray,
       master: MasterCatalogRow,
+      atomicOnly = false,
     ) => {
       if (!tauri || busy || !mountedRef.current || scopeRef.current !== scope || catalogDialog.current?.saving) {
         return false;
@@ -852,6 +780,10 @@ export function usePrinterSlotInteractions({
       let pending: PendingAmsRegistration | null;
       try { pending = readAmsRegistration(key); }
       catch (error) { setError(printerCommandErrorText(error, t("inventory.error.add", "Failed to add filament."), t)); return false; }
+      if (!pending && atomicOnly && !canLinkObservedRfid(currentSlot, currentLiveTray, liveTray, clientPrinterSource, bambuLiveIntegrations[printer.printer.id])) {
+        setError(t("errors.printerSlotChanged", "The roll in this slot changed. Reopen the slot action and confirm the current roll."));
+        return false;
+      }
       const openState = buildSlotCatalogOnboardingOpenState(slot, liveTray, {
         currentSlot,
         currentLiveTray,
@@ -895,6 +827,7 @@ export function usePrinterSlotInteractions({
 
       const liveConfig = bambuLiveIntegrations[printer.printer.id] ?? null;
       const prompt = buildSlotCatalogOnboardingPrompt(printer, openState.slot, master, liveTray, liveConfig);
+      prompt.atomicOnly = atomicOnly;
       if (pending && pending.batch.master_ids[0] !== master.id) {
         setError(t("errors.catalogSpoolBatchConflict", "This batch ID belongs to a different request or library. Check inventory before registering another batch."));
         return false;
@@ -916,7 +849,7 @@ export function usePrinterSlotInteractions({
     },
     [
       bambuLiveIntegrations,
-      scope, clientHostBaseUrl, clientLibraryId, clientTargetGeneration,
+      scope, clientHostBaseUrl, clientLibraryId, clientTargetGeneration, clientPrinterSource,
       busy,
       canUseClientHostWrite,
       clientReadOnly,
@@ -978,6 +911,11 @@ export function usePrinterSlotInteractions({
     const currentSlot = findPrinterSlotById(printers, printerId, slot.slot_id);
     const slotForWrite = currentSlot ?? slot;
     const { tray: currentLiveTray } = findLiveTrayForSlot(printerId, slotForWrite);
+    if (slotCatalogOnboardingPrompt.atomicOnly && !catalogRecovery &&
+        !canLinkObservedRfid(currentSlot, currentLiveTray, slotCatalogOnboardingPrompt.liveTray, clientPrinterSource, bambuLiveIntegrations[printerId])) {
+      setError(t("errors.printerSlotChanged", "The roll in this slot changed. Reopen the slot action and confirm the current roll."));
+      return;
+    }
     const createRequest = buildSlotCatalogOnboardingCreateRequest(slotCatalogOnboardingPrompt, {
       id: `spool_${Date.now()}`,
       currentSlot: catalogRecovery ? { ...slot, spool_id: null } : currentSlot,
@@ -1053,6 +991,7 @@ export function usePrinterSlotInteractions({
         { printerId, slot: slotForWrite, observedRfid, rfidObservedAt: rfidObservedAt ?? new Date().toISOString() },
         current,
         catalogRecovery,
+        slotCatalogOnboardingPrompt.atomicOnly,
       );
       committed = true;
       if (!current()) return;
@@ -1077,7 +1016,7 @@ export function usePrinterSlotInteractions({
     }
     },
     [
-      catalogToken, catalogRecovery, scope,
+      catalogToken, catalogRecovery, scope, clientPrinterSource,
       bambuLiveIntegrations,
       busy,
       canUseClientHostWrite,
@@ -1098,45 +1037,27 @@ export function usePrinterSlotInteractions({
     ],
   );
 
-  const openWeightPromptForDraft = useCallback(
-    (printer: PrinterOverviewRow["printer"], slot: PrinterAmsSlotRow, draft: SlotSwapDraft) => {
-      if (!clientReadOnly && !ensureLocalWriteAllowed()) {
-        return;
-      }
-      if (clientReadOnly && !canUseClientHostWrite()) {
-        return;
-      }
-      if (!draft.targetSpoolId) {
-        setError(
-          t(
-            "printers.error.selectRollBeforeWeight",
-            "Select a target roll before updating weight.",
-          ),
-        );
-        return;
-      }
-      const row = findAllowedSpoolForSlot(slot.spool_id, draft.targetSpoolId);
-      if (!row) {
-        setError(
-          t(
-            "printers.error.selectRollBeforeWeight",
-            "Select a target roll before updating weight.",
-          ),
-        );
-        return;
-      }
-      openIncomingWeightDialog(printer.id, slot, row);
-    },
-    [
-      canUseClientHostWrite,
-      clientReadOnly,
-      ensureLocalWriteAllowed,
-      findAllowedSpoolForSlot,
-      openIncomingWeightDialog,
-      setError,
-      t,
-    ],
-  );
+  const openWeightPromptForDraft = useCallback((
+    printer: PrinterOverviewRow["printer"], slot: PrinterAmsSlotRow,
+  ) => {
+    if (!tauri || !librarySyncReady || busy || weightOperationRef.current ||
+        !mountedRef.current || scopeRef.current !== scope) return;
+    if (clientReadOnly ? !canUseClientHostWrite() : !ensureLocalWriteAllowed()) return;
+    const row = findSpoolById(slot.spool_id);
+    if (!row) {
+      setError(t("printers.error.selectRollBeforeWeight", "Select a target roll before updating weight."));
+      return;
+    }
+    const {liveConfig, tray} = findLiveTrayForSlot(printer.id, slot);
+    const prepared = prepareIncomingWeightDialog(printer.id, slot, row,
+      canOfferAmsWeightEstimateFromSource(clientPrinterSource, liveConfig) ? tray : null);
+    weightPromptRef.current = prepared.prompt;
+    setError(null);
+    setInfo(null);
+    setIncomingWeightPrompt(prepared.prompt);
+    setIncomingWeightValue(prepared.incomingWeightValue);
+  }, [busy, canUseClientHostWrite, clientPrinterSource, clientReadOnly, ensureLocalWriteAllowed,
+    findLiveTrayForSlot, findSpoolById, librarySyncReady, scope, setError, setInfo, t, tauri]);
 
   return {
     allowedSpoolsForSlot,
@@ -1152,19 +1073,17 @@ export function usePrinterSlotInteractions({
     incomingWeightPrompt,
     incomingWeightValue,
     openDropdownSlotId,
-    openEmptySlotWeightDialog,
-    openIncomingWeightDialog,
+    clearPrinterSlot,
+    assignPrinterSlotRoll,
     openRfidOverrideDialog,
     registerLiveRfidCandidate,
     createLiveBambuCatalogSpool,
     handleCreateLiveBambuCatalogSpool,
     openWeightPromptForDraft,
-    outgoingWeightValue,
     resetPrinterInteractionState,
     rfidOverridePrompt,
     setIncomingWeightValue,
     setOpenDropdownSlotId,
-    setOutgoingWeightValue,
     closeRfidOverrideDialog,
     closeCatalogDialog, acknowledgeLegacyRegistration, catalogRecovery,
     setSlotCatalogOwnershipType,

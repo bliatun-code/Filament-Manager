@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { I18nContext, type I18nContextValue } from "../lib/i18n";
 import { formatMessage } from "../../../src-tauri/companion_browser/message_format.js";
 import type { BambuLiveIntegrationSettings, PrinterOverviewRow } from "../lib/tauri_client";
+import { sanitizeDashboardBambuLiveIntegrations } from "../lib/dashboard_overview_data";
 import type { DashboardPrinterOverviewProps } from "./dashboard_printer_overview";
 
 registerHooks({
@@ -40,6 +41,45 @@ function render(overrides: Partial<DashboardPrinterOverviewProps> = {}) {
   );
 }
 
+test("dashboard and printer overview show the reported file, plate and layer only for a fresh job", () => {
+  const detail = { gcode_file: "/cache/bracket_PETG.gcode", plate_index: 2, current_layer: 0, total_layers: 286 };
+  function both(liveConfig: BambuLiveIntegrationSettings) {
+    return [render({ bambuLiveIntegrations: { bambu: liveConfig } }), renderToStaticMarkup(
+      <I18nContext.Provider value={i18n}>
+        <PrinterOverviewCardHeader printer={printer} hasMultiMaterial liveConnectionIndicator={null}
+          liveConfig={liveConfig} resolvedTheme="light" />
+      </I18nContext.Provider>,
+    )];
+  }
+  const observed = { ...config.observed_state!, job_details: detail };
+  for (const html of both({ ...config, observed_state: observed })) {
+    assert.match(html, /Tool tray\.3mf/);
+    assert.match(html, /G-code file<\/dt><dd[^>]*>bracket_PETG\.gcode/);
+    assert.match(html, /Build plate<\/dt><dd[^>]*>2/);
+    assert.match(html, /Layer<\/dt><dd[^>]*>0 \/ 286/);
+    assert.doesNotMatch(html, /\/cache\//);
+  }
+  for (const liveConfig of [
+    { ...config, observed_state: { ...observed, gcode_state: "FINISH" } },
+    { ...config, observed_state: { ...observed, mqtt_connected: false } },
+    { ...config, observed_state: { ...observed, last_seen_at: "2000-01-01T00:00:00Z" } },
+    { ...config, tls_trust_state: "CHANGED" as const, observed_state: observed },
+    config,
+  ]) {
+    for (const html of both(liveConfig)) assert.doesNotMatch(html, /G-code file|Build plate|bracket_PETG|0 \/ 286/);
+  }
+  const partial = { ...observed, job_details: { total_layers: 75 } };
+  for (const html of both({ ...config, observed_state: partial })) {
+    assert.match(html, /Total layers<\/dt><dd[^>]*>75/);
+    assert.doesNotMatch(html, /G-code file|Build plate/);
+  }
+  const heartbeat = { ...observed, job_activity_at: "2000-01-01T00:00:00Z" };
+  for (const html of both({ ...config, observed_state: heartbeat })) {
+    assert.match(html, /218°C/);
+    assert.doesNotMatch(html, /Tool tray|bracket_PETG|Build plate|Printing|progressbar|64%/);
+  }
+});
+
 test("compact dashboard printer cards retain exact vivid brand accents and assigned filament colors", () => {
   const prusa = { ...printer, printer: { ...printer.printer, id: "prusa", name: "Nova", model: "Prusa MK4S with MMU3" }, slots: [{ ...printer.slots[0], spool_color_name: "Signal Orange", spool_hex_color: "#F97316" }] };
   const html = render({ printers: [printer, prusa] });
@@ -54,6 +94,49 @@ test("compact dashboard printer cards retain exact vivid brand accents and assig
   assert.match(html, />PETG</);
 });
 
+test("Dashboard displays the physical grey PLA slot from the sanitized local and Host overview", () => {
+  const seen = new Date().toISOString();
+  const grey = "#BCBCBC";
+  const yellow = "#FFD429";
+  const loaded = {
+    ams_id: "bambu_ams_1", slot_index: 2, slot_id: "a2", spool_id: "yellow",
+    spool_material: "ABS", spool_filament_name: "ABS", spool_color_name: "Tangerine Yellow", spool_hex_color: yellow,
+    live_loaded: true, live_mqtt_connected: true, live_printer_last_seen_at: seen, live_last_metadata_seen_at: seen,
+    live_filament_type: "PLA", live_filament_name: "ABS", live_color_hex: grey,
+  };
+  const [entry] = sanitizeDashboardBambuLiveIntegrations([{printer_id: "bambu", config: {
+    ...config, observed_state: {...config.observed_state!, trays: [{
+      ams_index: 0, tray_index: 1, loaded: true, filament_type: "PLA", color_hex: grey, last_metadata_seen_at: seen,
+    }]},
+  }}]);
+  assert.deepEqual(entry.config.observed_state?.trays, []);
+  const card = (slot: PrinterOverviewRow["slots"][number], syncSource: DashboardPrinterOverviewProps["syncSource"],
+    liveConfig: BambuLiveIntegrationSettings = entry.config) =>
+    render({printers:[{...printer,slots:[slot]}],syncSource,bambuLiveIntegrations:{bambu:liveConfig}});
+  for (const source of ["local","client-live"] as const) {
+    for (const spool_id of ["yellow",null]) {
+      const html = card({...loaded,spool_id},source);
+      assert.match(html, /Slot 2 · PLA · #BCBCBC · AMS/);
+      assert.match(html, /background:#BCBCBC/);
+      assert.doesNotMatch(html,/Tangerine Yellow|background:#FFD429|ABS · #BCBCBC/);
+    }
+    const disconnected = {...entry.config,observed_state:{...entry.config.observed_state!,mqtt_connected:false}};
+    for (const html of [
+      card(loaded,source,disconnected), card({...loaded,live_mqtt_connected:false},source),
+      card(loaded,source,{...entry.config,tls_trust_state:"CHANGED"}),
+      card({...loaded,live_cache_cleared_at:seen},source),
+      card({...loaded,rfid_override_color_hex:grey},source),
+    ]) {
+      assert.match(html, /ABS · Tangerine Yellow/);
+      assert.doesNotMatch(html, /#BCBCBC · AMS/);
+    }
+  }
+  for (const source of ["client-cached","client-offline"] as const) {
+    assert.match(card(loaded,source), /ABS · Tangerine Yellow/);
+    assert.doesNotMatch(card({...loaded,spool_id:null},source), /Slot 2 · PLA|Tangerine Yellow|#BCBCBC/);
+  }
+});
+
 test("compact dashboard printer cards show accessible real print progress and remaining time", () => {
   const html = render();
   assert.match(html, /role="progressbar" aria-label="Atlas · Print progress" aria-valuenow="64" aria-valuemin="0" aria-valuemax="100"/);
@@ -63,6 +146,24 @@ test("compact dashboard printer cards show accessible real print progress and re
   assert.match(html, /18 min remaining/);
   assert.match(html, /Nozzle.*218°C/);
   assert.match(html, /<button type="button"[^>]*>Open printers/);
+});
+
+test("Dashboard shows both unassigned AMS palettes without labeling a candidate as the loaded roll", () => {
+  const seen = new Date().toISOString();
+  const cleared = new Date(Date.now() - 10_000).toISOString();
+  const slots = [
+    {slot_index:2,live_color_hex:"#D3C5A3",live_candidate_spool_ids:["spool_395816","spool_493767","spool_025084"]},
+    {slot_index:3,live_color_hex:"#E29072",live_candidate_spool_ids:["spool_493767","spool_395816","spool_025084"]},
+  ].map(slot=>({...slot,slot_id:`bambu_slot_${slot.slot_index}`,ams_id:"bambu_ams_1",spool_id:null,
+    live_cache_cleared_at:cleared,live_filament_type:"PLA",live_loaded:true,live_mqtt_connected:true,
+    live_last_metadata_seen_at:seen,live_printer_last_seen_at:seen,live_match_status:"ambiguous"}));
+  const [entry] = sanitizeDashboardBambuLiveIntegrations([{printer_id:"bambu",config}]);
+  for (const source of ["local","client-live"] as const) {
+    const html = render({printers:[{...printer,slots}],syncSource:source,bambuLiveIntegrations:{bambu:entry.config}});
+    assert.match(html,/Slot 2 · PLA · #D3C5A3 · AMS/);
+    assert.match(html,/Slot 3 · PLA · #E29072 · AMS/);
+    assert.doesNotMatch(html,/395816|493767|025084|No rolls assigned/);
+  }
 });
 
 test("printer and dashboard cards use the projected job fields after reopening", () => {

@@ -3,6 +3,11 @@ use rusqlite::{params, Connection, OptionalExtension};
 use super::database_ids::new_id;
 use super::database_result::{InventoryError, InventoryResult};
 
+#[path = "database_printer_execution.rs"]
+mod execution;
+pub(super) use execution::StoredExecution;
+pub use execution::{provisional_live_execution_key, LiveExecutionWitness, TrackedLiveExecution};
+
 pub const LIVE_USAGE_PROVISIONAL_SESSION_KEY: &str = "active-print";
 
 pub struct LiveUsageDeltaInput<'a> {
@@ -150,18 +155,95 @@ pub(crate) fn finish_live_usage_session(
     observed_at: Option<&str>,
     success: bool,
 ) -> InventoryResult<()> {
+    finish_with_plate(conn, printer_id, session_key, observed_at, success, None)
+}
+
+pub(crate) fn finish_with_plate(
+    conn: &Connection,
+    printer_id: &str,
+    session_key: &str,
+    observed_at: Option<&str>,
+    success: bool,
+    terminal: Option<super::database_plate_usage::LivePlateTerminal<'_>>,
+) -> InventoryResult<()> {
     let status = if success { "COMPLETED" } else { "FAILED" };
     let printer_id = normalize_required_text(printer_id, "printer id")?;
     let session_key = normalize_required_text(session_key, "session key")?;
-    let session_id = match find_active_live_usage_session(conn, &printer_id, &session_key)? {
-        Some(session_id) => session_id,
-        None => {
-            let Some(session_id) = find_single_active_live_usage_session(conn, &printer_id)? else {
-                return Ok(());
-            };
-            session_id
+    let exact = find_active_live_usage_session(conn, &printer_id, &session_key)?;
+    let id = if let Some(id) = exact.as_ref() {
+        id.clone()
+    } else {
+        // A repeated terminal report for an already closed job must never close another running job.
+        if let Some((latest, _)) = find_latest_live_usage_session(conn, &printer_id, &session_key)?
+        {
+            if let (Some(terminal), Some(at)) = (terminal, observed_at) {
+                // A carried near-finish can close legacy sessions before FINISH arrives.
+                let eligible: bool = conn.query_row(
+                    "SELECT plate_usage_source IS NULL AND success = ?2
+                     AND (json_extract(plate_evidence_json, '$.plan') IS NOT NULL
+                       OR COALESCE(json_extract(plate_evidence_json, '$.start_time') = ?4, 0))
+                     AND unixepoch(?3) - unixepoch(finished_at) BETWEEN 0 AND 180
+                     AND (?4 IS NULL OR json_extract(plate_evidence_json,'$.start_time') IS NULL
+                          OR json_extract(plate_evidence_json,'$.start_time') = ?4)
+                     AND NOT EXISTS (SELECT 1 FROM printer_live_usage_sessions next
+                        WHERE next.printer_id = ?5 AND next.finished_at IS NULL)
+                     FROM printer_live_usage_sessions WHERE id = ?1",
+                    params![
+                        latest,
+                        success,
+                        at,
+                        terminal.observation.start_time,
+                        printer_id
+                    ],
+                    |row| row.get(0),
+                )?;
+                if eligible {
+                    super::database_plate_usage::observe_in_transaction(
+                        conn,
+                        &printer_id,
+                        &latest,
+                        terminal.observation,
+                    )?;
+                    super::database_plate_usage::settle(
+                        conn,
+                        &latest,
+                        success,
+                        at,
+                        terminal.progress,
+                    )?;
+                }
+            }
+            return Ok(());
         }
+        let Some(id) = find_single_active_live_usage_session(conn, &printer_id)? else {
+            return Ok(());
+        };
+        id
     };
+    let session_id = &id;
+    if let (Some(terminal), Some(at)) = (terminal, observed_at) {
+        let (start_time, chronological): (Option<i64>, bool) = conn.query_row(
+            "SELECT json_extract(plate_evidence_json,'$.start_time'),
+                    COALESCE(unixepoch(?2) >= unixepoch(started_at),0)
+             FROM printer_live_usage_sessions WHERE id = ?1",
+            params![id, at],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        let incoming_start = terminal.observation.start_time;
+        if !chronological || matches!((start_time,incoming_start),(Some(old),Some(new)) if old!=new)
+        {
+            return Ok(());
+        }
+        if exact.is_some() || (start_time.is_some() && start_time == incoming_start) {
+            super::database_plate_usage::observe_in_transaction(
+                conn,
+                &printer_id,
+                &id,
+                terminal.observation,
+            )?;
+            super::database_plate_usage::settle(conn, &id, success, at, terminal.progress)?;
+        }
+    }
     conn.execute(
         "UPDATE printer_live_usage_sessions
          SET status = ?2,
@@ -259,25 +341,24 @@ pub(crate) fn live_usage_session_recently_completed_successfully(
     let Some(observed_at) = normalized_optional_text(input.observed_at) else {
         return Ok(false);
     };
-    let session_key_prefix = live_usage_session_key_prefix(&session_key);
-    let count: i64 = conn.query_row(
-        "SELECT COUNT(*)
+    let mut query = conn.prepare(
+        "SELECT session_key
          FROM printer_live_usage_sessions
-         WHERE printer_id = ?1
-           AND status = 'COMPLETED'
-           AND success = 1
-           AND (session_key = ?2 OR session_key LIKE ?3 ESCAPE '\\')
-           AND unixepoch(?4) - unixepoch(COALESCE(finished_at, last_seen_at)) BETWEEN 0 AND ?5",
-        params![
-            &printer_id,
-            &session_key,
-            &session_key_prefix,
-            &observed_at,
-            input.max_age_seconds.max(0),
-        ],
-        |row| row.get(0),
+         WHERE printer_id = ?1 AND status = 'COMPLETED' AND success = 1
+           AND unixepoch(?2) - unixepoch(COALESCE(finished_at, last_seen_at)) BETWEEN 0 AND ?3",
     )?;
-    Ok(count > 0)
+    let mut rows = query.query(params![
+        printer_id,
+        observed_at,
+        input.max_age_seconds.max(0)
+    ])?;
+    while let Some(row) = rows.next()? {
+        let prior: String = row.get(0)?;
+        if execution::same_reported_key(&prior, &session_key) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub(crate) fn correct_live_usage_for_observed_weight_increase(
@@ -298,7 +379,9 @@ pub(crate) fn correct_live_usage_for_observed_weight_increase(
         .query_row(
             "SELECT id, used_g
              FROM printer_live_usage_session_spools
-             WHERE session_id = ?1 AND spool_id = ?2",
+             WHERE session_id = ?1 AND spool_id = ?2 AND COALESCE(plate_added_mg, 0) = 0
+               AND NOT EXISTS (SELECT 1 FROM printer_live_usage_sessions u WHERE u.id=?1
+                   AND json_extract(u.plate_evidence_json,'$.file_usage_settled')=1)",
             params![&session_id, &spool_id],
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
         )
@@ -359,10 +442,7 @@ pub(crate) fn correct_live_usage_for_observed_weight_increase(
     )?;
     conn.execute(
         "UPDATE printer_live_usage_sessions
-         SET total_used_g = CASE
-                WHEN total_used_g > ?2 THEN total_used_g - ?2
-                ELSE 0
-             END,
+         SET total_used_g = MAX(total_used_g - ?2, COALESCE((plate_estimated_mg + 500) / 1000, 0)),
              last_seen_at = COALESCE(?3, last_seen_at)
          WHERE id = ?1",
         params![
@@ -403,9 +483,10 @@ pub(crate) fn record_recent_completed_live_usage_delta(
         .map(live_usage_session_key_prefix)
         .unwrap_or_default();
 
-    let Some((session_id, session_spool_id)) = conn
+    let Some((session_id, session_spool_id, file_usage_settled)) = conn
         .query_row(
-            "SELECT sessions.id, session_spools.id
+            "SELECT sessions.id, session_spools.id,
+                    COALESCE(json_extract(sessions.plate_evidence_json,'$.file_usage_settled'),0)
              FROM printer_live_usage_sessions sessions
              JOIN printer_live_usage_session_spools session_spools
                ON session_spools.session_id = sessions.id
@@ -428,26 +509,27 @@ pub(crate) fn record_recent_completed_live_usage_delta(
                 &observed_at,
                 max_age_seconds,
             ],
-            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?,row.get::<_,bool>(2)?)),
         )
         .optional()?
     else {
         return Ok(None);
     };
 
+    if file_usage_settled {
+        return Ok(None);
+    }
     let recorded_used_grams = input.used_grams.max(0);
     conn.execute(
-        "UPDATE printer_live_usage_sessions
-         SET total_used_g = total_used_g + ?2,
-             last_seen_at = ?3
-         WHERE id = ?1",
-        params![&session_id, recorded_used_grams, &observed_at],
+        "UPDATE printer_live_usage_session_spools SET used_g = used_g + ?2 WHERE id = ?1",
+        params![session_spool_id, recorded_used_grams],
     )?;
     conn.execute(
-        "UPDATE printer_live_usage_session_spools
-         SET used_g = used_g + ?2
-         WHERE id = ?1",
-        params![session_spool_id, recorded_used_grams],
+        "UPDATE printer_live_usage_sessions
+         SET total_used_g = CASE WHEN plate_estimated_mg IS NULL THEN total_used_g + ?2
+                ELSE MAX(total_used_g, (SELECT SUM(used_g) FROM printer_live_usage_session_spools WHERE session_id = ?1)) END,
+             last_seen_at = ?3 WHERE id = ?1",
+        params![&session_id, recorded_used_grams, &observed_at],
     )?;
 
     Ok(Some(LiveUsageDeltaResult {
@@ -459,6 +541,26 @@ pub(crate) fn record_recent_completed_live_usage_delta(
 
 struct LiveUsageSessionRef {
     id: String,
+}
+
+// Historical callers without a start witness may still fill a recently observed provisional
+// session. Never borrow an abandoned row just because a local file reported a subtask key.
+fn can_promote_provisional(
+    conn: &Connection,
+    id: &str,
+    job_name: Option<&str>,
+    at: Option<&str>,
+) -> InventoryResult<bool> {
+    Ok(conn.query_row(
+        "SELECT COALESCE((julianday(COALESCE(?2,'now')) - julianday(last_seen_at)) * 86400
+                         BETWEEN 0 AND 180, 0)
+           AND (job_name IS NULL OR ?3 IS NULL OR job_name = ?3)
+           AND (json_extract(plate_evidence_json, '$.plan') IS NULL
+                OR ?3 = COALESCE(json_extract(plate_evidence_json, '$.execution.file'), job_name))
+         FROM printer_live_usage_sessions WHERE id = ?1",
+        params![id, at, job_name],
+        |row| Ok(row.get::<_, Option<bool>>(0)?.unwrap_or(false)),
+    )?)
 }
 
 fn ensure_live_usage_session(
@@ -482,6 +584,12 @@ fn ensure_live_usage_session(
                 conn,
                 &printer_id,
                 LIVE_USAGE_PROVISIONAL_SESSION_KEY,
+            )?
+            && can_promote_provisional(
+                conn,
+                &provisional,
+                job_name.as_deref(),
+                observed_at.as_deref(),
             )?
         {
             merge_active_live_usage_session(conn, &existing, &provisional, observed_at.as_deref())?;
@@ -515,6 +623,12 @@ fn ensure_live_usage_session(
     if session_key != LIVE_USAGE_PROVISIONAL_SESSION_KEY
         && let Some(provisional) =
             find_active_live_usage_session(conn, &printer_id, LIVE_USAGE_PROVISIONAL_SESSION_KEY)?
+        && can_promote_provisional(
+            conn,
+            &provisional,
+            job_name.as_deref(),
+            observed_at.as_deref(),
+        )?
     {
         let stored_session_key = next_live_usage_session_key(conn, &printer_id, &session_key)?;
         conn.execute(
@@ -585,6 +699,7 @@ fn merge_active_live_usage_session(
         return Ok(());
     }
 
+    super::database_plate_usage::merge_evidence(conn, target_session_id, source_session_id)?;
     let source_total_used_g: i64 = conn
         .query_row(
             "SELECT total_used_g
@@ -690,7 +805,7 @@ fn finish_other_active_live_usage_sessions(
     Ok(())
 }
 
-fn find_active_live_usage_session(
+pub(crate) fn find_active_live_usage_session(
     conn: &Connection,
     printer_id: &str,
     session_key: &str,
@@ -758,11 +873,12 @@ fn next_live_usage_session_key(
     printer_id: &str,
     session_key: &str,
 ) -> InventoryResult<String> {
-    let existing_count: i64 = conn.query_row(
-        "SELECT COUNT(*)
+    // Legacy anonymous rows can have been merged or discarded, leaving gaps in the sequence.
+    let last_run: Option<i64> = conn.query_row(
+        "SELECT MAX(CASE WHEN session_key = ?2 THEN 1
+                         ELSE CAST(substr(session_key, length(?2) + 5) AS INTEGER) END)
          FROM printer_live_usage_sessions
-         WHERE printer_id = ?1
-           AND (session_key = ?2 OR session_key LIKE ?3 ESCAPE '\\')",
+         WHERE printer_id = ?1 AND (session_key = ?2 OR session_key LIKE ?3 ESCAPE '\\')",
         params![
             printer_id,
             session_key,
@@ -770,14 +886,13 @@ fn next_live_usage_session_key(
         ],
         |row| row.get(0),
     )?;
-    if existing_count == 0 {
-        Ok(session_key.to_string())
-    } else {
-        Ok(format!("{session_key}#run{}", existing_count + 1))
-    }
+    Ok(match last_run {
+        None => session_key.to_owned(),
+        Some(last) => format!("{session_key}#run{}", last + 1),
+    })
 }
 
-fn live_usage_session_key_prefix(session_key: &str) -> String {
+pub(super) fn live_usage_session_key_prefix(session_key: &str) -> String {
     format!("{}#run%", escape_like(session_key))
 }
 

@@ -1,18 +1,19 @@
 use super::{
     capture_bambu_live_poll_batch, claim_auto_recovery_attempt, is_live_print_running,
-    merge_tray_payload, run_bounded_blocking_polls, run_live_observer,
-    with_current_bambu_live_authority, AUTO_RECOVERY_COOLDOWN,
+    merge_tray_payload, run_live_observer, with_current_bambu_live_authority,
+    AUTO_RECOVERY_COOLDOWN,
 };
 use crate::backend::filament_database::{
     BambuLiveObservedTrayRow, FilamentDatabase, FilamentMasterSummary, ManualMasterInput,
     PrinterAmsSlotRow, PrinterOverviewRow, PrinterRow, PrinterUsageRow, SpoolRow,
     SpoolWithMasterRow,
 };
-use crate::bambu_live_sync::{
-    apply_tray_match_status, classify_live_weight_update, live_identity_is_blocked_by_manual_clear,
+use crate::bambu_live_matching::apply_tray_match_status;
+use crate::bambu_live_observation::tray_exist_bits_slot_present;
+use crate::bambu_live_usage::{
+    classify_live_weight_update, live_identity_is_blocked_by_manual_clear,
     should_auto_clear_live_color_replacement, should_auto_clear_live_slot,
-    should_auto_clear_live_unknown_replacement, slot_override_matches_live_unknown,
-    tray_exist_bits_slot_present, LiveWeightDecision,
+    should_auto_clear_live_unknown_replacement, LiveWeightDecision,
 };
 use crate::credential_store::CredentialStore;
 use crate::library_sync_runtime_auth::LibrarySyncRuntimeAuth;
@@ -20,14 +21,23 @@ use crate::state::{
     AppState, CompanionRuntimeState, TrustedLanCompanionRuntime, TRUSTED_LAN_DEFAULT_PORT,
 };
 use serde_json::Value;
-use std::io::Cursor;
+
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 type LiveUsageSessionRow = (String, String, i64, Option<i64>, Option<String>);
+
+#[path = "bambu_live_ranked_tests.rs"]
+mod ranked_tests;
+
+#[path = "bambu_live_tripod_replay_tests.rs"]
+mod tripod_replay_tests;
+
+#[path = "bambu_live_usage_policy_tests.rs"]
+mod usage_policy_tests;
 
 #[path = "bambu_live_refill_tests.rs"]
 mod refill_tests;
@@ -62,36 +72,6 @@ fn automatic_address_recovery_attempts_are_rate_limited_per_printer() {
     let _ = std::fs::remove_file(path);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn live_observer_bounds_parallel_printer_polls_and_isolates_failures() {
-    let active = Arc::new(AtomicUsize::new(0));
-    let completed = Arc::new(AtomicUsize::new(0));
-    let max_active = Arc::new(AtomicUsize::new(0));
-    let (_shutdown_tx, shutdown) = tokio::sync::watch::channel(false);
-    let errors = run_bounded_blocking_polls((0..8).collect(), 3, shutdown, {
-        let active = Arc::clone(&active);
-        let completed = Arc::clone(&completed);
-        let max_active = Arc::clone(&max_active);
-        move |index| {
-            let current = active.fetch_add(1, Ordering::SeqCst) + 1;
-            max_active.fetch_max(current, Ordering::SeqCst);
-            std::thread::sleep(Duration::from_millis(15));
-            active.fetch_sub(1, Ordering::SeqCst);
-            completed.fetch_add(1, Ordering::SeqCst);
-            if index == 4 {
-                Err("printer 4 offline".to_string())
-            } else {
-                Ok(())
-            }
-        }
-    })
-    .await;
-
-    assert_eq!(completed.load(Ordering::SeqCst), 8);
-    assert!((2..=3).contains(&max_active.load(Ordering::SeqCst)));
-    assert_eq!(errors, vec!["printer 4 offline"]);
-}
-
 #[tokio::test]
 async fn live_observer_returns_promptly_when_shutdown_is_already_requested() {
     let missing_database = temp_db_path("pre-cancelled-observer").join("database.sqlite");
@@ -108,57 +88,6 @@ async fn live_observer_returns_promptly_when_shutdown_is_already_requested() {
     tokio::time::timeout(Duration::from_secs(1), run_live_observer(state, shutdown))
         .await
         .expect("a pre-cancelled observer should return before accessing the database");
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn cancelled_bounded_poll_does_not_schedule_the_next_entry() {
-    let (shutdown_tx, shutdown) = tokio::sync::watch::channel(false);
-    let (started_tx, mut started_rx) = tokio::sync::mpsc::unbounded_channel();
-    let (release_first_poll_tx, release_first_poll_rx) = mpsc::channel();
-    let release_first_poll_rx = Arc::new(Mutex::new(release_first_poll_rx));
-
-    let poll_runner = tokio::spawn(run_bounded_blocking_polls(vec![0, 1], 1, shutdown, {
-        let release_first_poll_rx = Arc::clone(&release_first_poll_rx);
-        move |index| {
-            started_tx
-                .send(index)
-                .expect("poll start receiver should remain available");
-            if index == 0 {
-                release_first_poll_rx
-                    .lock()
-                    .expect("release receiver lock should be available")
-                    .recv_timeout(Duration::from_secs(2))
-                    .expect("the test should release the first poll");
-            }
-            Ok(())
-        }
-    }));
-
-    assert_eq!(
-        tokio::time::timeout(Duration::from_secs(1), started_rx.recv())
-            .await
-            .expect("the first poll should start"),
-        Some(0)
-    );
-    shutdown_tx
-        .send(true)
-        .expect("bounded poll should still hold the shutdown receiver");
-    release_first_poll_tx
-        .send(())
-        .expect("the first poll should still be waiting for release");
-
-    let errors = tokio::time::timeout(Duration::from_secs(1), poll_runner)
-        .await
-        .expect("the bounded poll should drain its active job promptly")
-        .expect("the bounded poll task should not panic");
-    assert!(errors.is_empty());
-    assert_eq!(
-        tokio::time::timeout(Duration::from_secs(1), started_rx.recv())
-            .await
-            .expect("the poll-start channel should close after the runner exits"),
-        None,
-        "the second entry must remain pending after cancellation"
-    );
 }
 
 #[test]
@@ -319,9 +248,12 @@ fn make_slot() -> PrinterAmsSlotRow {
         live_weight_seen_at: None,
         live_weight_review_samples: None,
         live_can_unload_without_weighing: None,
+        live_can_correct_estimated_assignment: false,
+        live_last_metadata_seen_at: None,
         live_last_identity_seen_at: None,
         live_match_status: None,
         live_match_note: None,
+        live_candidate_spool_ids: Vec::new(),
         live_matched_inventory_spool_id: None,
         live_matched_inventory_mode: None,
         live_is_active: None,
@@ -358,9 +290,12 @@ fn make_tray() -> BambuLiveObservedTrayRow {
         tray_id_name: None,
         nozzle_temp_min_c: None,
         nozzle_temp_max_c: None,
+        last_metadata_seen_at: None,
         last_identity_seen_at: Some("2026-04-15T10:00:00Z".to_string()),
         last_empty_seen_at: None,
         empty_observation_count: Some(0),
+        file_filament: None,
+        candidate_spool_ids: Vec::new(),
         matched_inventory_spool_id: None,
         matched_inventory_mode: None,
         match_status: None,
@@ -385,6 +320,7 @@ fn make_overview(slot: PrinterAmsSlotRow) -> PrinterOverviewRow {
             last_job_at: None,
         },
         slots: vec![slot],
+        active_job: None,
     }
 }
 
@@ -971,7 +907,7 @@ fn apply_tray_match_status_ignores_unavailable_exact_rfid_matches() {
         ],
     );
 
-    assert_eq!(tray.match_status.as_deref(), Some("unknown_rfid"));
+    assert_eq!(tray.match_status.as_deref(), Some("ambiguous"));
     assert!(tray.matched_inventory_spool_id.is_none());
     assert!(tray.matched_inventory_mode.is_none());
 }
@@ -1225,7 +1161,7 @@ fn apply_tray_match_status_uses_observed_tag_uid_when_tray_uuid_is_missing() {
 }
 
 #[test]
-fn unknown_rfid_replacement_clears_on_new_unknown_identity_and_respects_override() {
+fn unknown_rfid_replacement_clears_on_new_unknown_identity_despite_legacy_override() {
     let mut slot = make_slot();
     let tray = BambuLiveObservedTrayRow {
         match_status: Some("unknown_rfid".to_string()),
@@ -1237,12 +1173,7 @@ fn unknown_rfid_replacement_clears_on_new_unknown_identity_and_respects_override
     slot.rfid_override_tray_uuid = Some("tray-uuid-unknown".to_string());
     slot.rfid_override_color_hex = Some("#00FF00".to_string());
 
-    assert!(slot_override_matches_live_unknown(
-        &slot,
-        "tray-uuid-unknown",
-        "#00FF00"
-    ));
-    assert!(!should_auto_clear_live_unknown_replacement(&tray, &slot));
+    assert!(should_auto_clear_live_unknown_replacement(&tray, &slot));
 }
 
 #[test]
@@ -1263,11 +1194,11 @@ fn unknown_rfid_replacement_uses_observed_tag_uid_when_tray_uuid_is_missing() {
     slot.spool_rfid_tag = None;
     slot.rfid_override_tray_uuid = Some("tag-uid-only".to_string());
     slot.rfid_override_color_hex = Some("#00FF00".to_string());
-    assert!(!should_auto_clear_live_unknown_replacement(&tray, &slot));
+    assert!(should_auto_clear_live_unknown_replacement(&tray, &slot));
 }
 
 #[test]
-fn unknown_rfid_replacement_keeps_override_for_configured_composite_swatch_color() {
+fn unknown_rfid_replacement_clears_legacy_override_with_composite_swatch_color() {
     let mut slot = make_slot();
     slot.spool_hex_color = Some("multi(#00FF00,#FFFF00)".to_string());
     slot.rfid_override_tray_uuid = Some("tray-uuid-unknown".to_string());
@@ -1278,16 +1209,11 @@ fn unknown_rfid_replacement_keeps_override_for_configured_composite_swatch_color
         ..make_tray()
     };
 
-    assert!(slot_override_matches_live_unknown(
-        &slot,
-        "tray-uuid-unknown",
-        "#FFFF00"
-    ));
-    assert!(!should_auto_clear_live_unknown_replacement(&tray, &slot));
+    assert!(should_auto_clear_live_unknown_replacement(&tray, &slot));
 }
 
 #[test]
-fn unknown_rfid_replacement_does_not_clear_same_identity_or_missing_color_signal() {
+fn unknown_rfid_replacement_keeps_same_identity_and_clears_unknown_without_color() {
     let mut slot = make_slot();
     let tray = BambuLiveObservedTrayRow {
         match_status: Some("unknown_rfid".to_string()),
@@ -1303,7 +1229,7 @@ fn unknown_rfid_replacement_does_not_clear_same_identity_or_missing_color_signal
     };
     let mut different_unknown_without_saved_rfid = make_slot();
     different_unknown_without_saved_rfid.spool_rfid_tag = None;
-    assert!(!should_auto_clear_live_unknown_replacement(
+    assert!(should_auto_clear_live_unknown_replacement(
         &missing_color,
         &different_unknown_without_saved_rfid
     ));
@@ -1406,11 +1332,13 @@ fn manual_clear_blocks_stale_live_identity_until_newer_mqtt_arrives() {
     ));
 }
 
-#[test]
-fn read_mqtt_packet_rejects_oversized_remaining_length_varints() {
-    let mut stream = Cursor::new(vec![0x30, 0x80, 0x80, 0x80, 0x80, 0x00]);
+#[tokio::test]
+async fn read_mqtt_packet_rejects_oversized_remaining_length_varints() {
+    let mut stream = [0x30, 0x80, 0x80, 0x80, 0x80, 0x00].as_slice();
 
-    let error = super::read_mqtt_packet(&mut stream)
+    let error = crate::bambu_mqtt::MqttReader::new()
+        .next(&mut stream)
+        .await
         .expect_err("MQTT remaining length must not exceed four bytes");
 
     assert!(
@@ -1419,12 +1347,14 @@ fn read_mqtt_packet_rejects_oversized_remaining_length_varints() {
     );
 }
 
-#[test]
-fn read_mqtt_packet_reads_valid_payload() {
-    let mut stream = Cursor::new(vec![0x30, 0x03, b'a', b'b', b'c']);
+#[tokio::test]
+async fn read_mqtt_packet_reads_valid_payload() {
+    let mut stream = [0x30, 0x03, b'a', b'b', b'c'].as_slice();
 
-    let (packet_type, payload) =
-        super::read_mqtt_packet(&mut stream).expect("valid MQTT packet should parse");
+    let (packet_type, payload) = crate::bambu_mqtt::MqttReader::new()
+        .next(&mut stream)
+        .await
+        .expect("valid MQTT packet should parse");
 
     assert_eq!(packet_type, 0x30);
     assert_eq!(payload, b"abc");
@@ -1919,7 +1849,6 @@ fn merge_print_payload_captures_preflight_diagnostics_without_starting_print() {
     assert_eq!(state.print_error_code, Some(50348044));
     assert_eq!(state.bed_temp_c, Some(55.40625));
     assert_eq!(state.nozzle_temp_c, Some(78.1875));
-    assert!(super::has_live_observation(&state));
     assert!(!is_live_print_running(&state));
     let raw = state
         .raw_payload_json
@@ -1957,7 +1886,6 @@ fn merge_print_payload_accepts_passive_job_state_without_starting_print() {
     assert!(super::merge_print_payload(&mut state, &payload));
 
     assert_eq!(state.job_state_code, Some(2));
-    assert!(super::has_live_observation(&state));
     assert!(!is_live_print_running(&state));
 }
 
@@ -1977,7 +1905,6 @@ fn merge_print_payload_captures_ams_exist_bits_as_passive_slot_presence() {
     assert!(super::merge_print_payload(&mut state, &payload));
 
     assert_eq!(state.ams_exist_bits.as_deref(), Some("1011"));
-    assert!(super::has_live_observation(&state));
     assert!(!is_live_print_running(&state));
     let raw = state
         .raw_payload_json
@@ -2024,7 +1951,6 @@ fn merge_print_payload_reads_top_level_job_identity_from_bambu_payloads() {
         Some("P1S X1C P1P (Standard Model)")
     );
     assert_eq!(state.progress_percent, Some(6));
-    assert!(super::has_live_observation(&state));
 }
 
 #[test]
@@ -2463,6 +2389,14 @@ fn log_state_changes_records_print_thermal_context() {
         running.print_type = Some("cloud".to_string());
         running.subtask_id = Some("job-1".to_string());
         running.subtask_name = Some("Test print".to_string());
+        running.job_details = Some(
+            crate::backend::database_printer_models::BambuLiveJobDetails {
+                gcode_file: Some("plate_2.gcode".into()),
+                plate_index: Some(2),
+                subtask_id: Some("job-1".into()),
+                ..Default::default()
+            },
+        );
         running.progress_percent = Some(12);
         running.remaining_minutes = Some(48);
         running.active_ams_index = Some(0);
@@ -2486,6 +2420,7 @@ fn log_state_changes_records_print_thermal_context() {
             .map_err(|error| error.to_string())?;
         let start_payload: Value =
             serde_json::from_str(&start_payload_json).map_err(|error| error.to_string())?;
+        assert_eq!(start_payload["job_details"]["plate_index"], 2);
         assert_eq!(
             start_payload.get("thermal_state").and_then(Value::as_str),
             Some("print_capable")
@@ -2530,6 +2465,7 @@ fn log_state_changes_records_print_thermal_context() {
             .map_err(|error| error.to_string())?;
         let finish_payload: Value =
             serde_json::from_str(&finish_payload_json).map_err(|error| error.to_string())?;
+        assert_eq!(finish_payload["job_details"]["gcode_file"], "plate_2.gcode");
         assert_eq!(
             finish_payload.get("thermal_state").and_then(Value::as_str),
             Some("below_extrusion_temp")
@@ -2580,7 +2516,7 @@ fn classify_live_weight_update_ignores_increase_and_rejects_large_drop() {
 }
 
 #[test]
-fn enrich_with_match_status_records_live_usage_session_for_sane_decrease() {
+fn enrich_with_match_status_updates_stock_without_usage_for_sane_decrease() {
     let db_path = temp_db_path("usage-session");
     let result = (|| -> Result<(), String> {
         let db = FilamentDatabase::open(&db_path).map_err(|error| error.to_string())?;
@@ -2653,9 +2589,12 @@ fn enrich_with_match_status_records_live_usage_session_for_sane_decrease() {
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at.clone()),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -2668,9 +2607,14 @@ fn enrich_with_match_status_records_live_usage_session_for_sane_decrease() {
         let overview = db
             .list_printer_overview()
             .map_err(|error| error.to_string())?;
-        assert_eq!(overview[0].usage.total_used_g, 50);
-        assert_eq!(overview[0].usage.total_jobs, 1);
+        assert_eq!(overview[0].usage.total_used_g, 0);
+        assert_eq!(overview[0].usage.total_jobs, 0);
         assert_eq!(overview[0].usage.successful_jobs, 0);
+
+        assert_eq!(
+            db.get_spool_by_id("spool_1").unwrap().unwrap().remaining_g,
+            Some(950)
+        );
 
         observed.gcode_state = Some("FINISH".to_string());
         observed.last_seen_at = Some(super::now_iso_string());
@@ -2679,16 +2623,16 @@ fn enrich_with_match_status_records_live_usage_session_for_sane_decrease() {
         let overview = db
             .list_printer_overview()
             .map_err(|error| error.to_string())?;
-        assert_eq!(overview[0].usage.total_used_g, 50);
-        assert_eq!(overview[0].usage.total_jobs, 1);
-        assert_eq!(overview[0].usage.successful_jobs, 1);
+        assert_eq!(overview[0].usage.total_used_g, 0);
+        assert_eq!(overview[0].usage.total_jobs, 0);
+        assert_eq!(overview[0].usage.successful_jobs, 0);
 
         Ok(())
     })();
 
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
-        panic!("enrich_with_match_status_records_live_usage_session_for_sane_decrease failed: {message}");
+        panic!("enrich_with_match_status_updates_stock_without_usage_for_sane_decrease failed: {message}");
     }
 }
 
@@ -2785,9 +2729,12 @@ fn live_weight_sync_rolls_back_all_usage_and_weight_writes_on_late_event_failure
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -2961,24 +2908,27 @@ fn live_weight_sync_rejects_legacy_assigned_spool_with_active_outbound_loan_atom
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
             match_note: None,
         }];
 
-        let error = crate::bambu_live_sync::enrich_with_match_status(&db, "printer_1", observed)
-            .expect_err("live weight sync must reject an actively loaned legacy assignment");
-        assert!(matches!(
-            error,
-            crate::backend::database_result::InventoryError::InvalidOperation {
-                code: "inventory.spool.loaned_edit_blocked",
-                ..
-            }
-        ));
+        let observed = crate::bambu_live_sync::enrich_with_match_status(&db, "printer_1", observed)
+            .map_err(|error| error.to_string())?;
+        // An unavailable RFID is visible for review. A locked legacy roll should
+        // not prevent processing the other printer slots in this MQTT batch.
+        assert_eq!(
+            observed.trays[0].match_status.as_deref(),
+            Some("no_clear_match")
+        );
+        assert!(observed.trays[0].matched_inventory_spool_id.is_none());
 
         let after = db
             .get_spool_by_id("legacy_loaned_spool")
@@ -3113,7 +3063,7 @@ fn enrich_with_match_status_keeps_live_loaded_zero_gram_roll_assigned() {
             tray_weight_g: Some(1000),
             remaining_percent: Some(0),
             remaining_grams: Some(0),
-            last_weight_seen_at: None,
+            last_weight_seen_at: Some(observed_at.clone()),
             observed_rfid_tag: None,
             tray_uuid: Some("tray-rfid-1".to_string()),
             chip_id: None,
@@ -3121,9 +3071,12 @@ fn enrich_with_match_status_keeps_live_loaded_zero_gram_roll_assigned() {
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -3242,9 +3195,12 @@ fn enrich_with_match_status_keeps_present_bit_slot_assigned_on_empty_payload() {
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: None,
             last_empty_seen_at: Some(observed_at),
             empty_observation_count: Some(1),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -3355,9 +3311,12 @@ fn enrich_with_match_status_does_not_use_first_ams_bit_for_second_ams_tray() {
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: None,
             last_empty_seen_at: Some(observed_at),
             empty_observation_count: Some(1),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -3473,7 +3432,7 @@ fn enrich_with_match_status_recovers_loaded_zero_rebound_from_same_live_roll() {
             tray_weight_g: Some(1000),
             remaining_percent: Some(2),
             remaining_grams: Some(20),
-            last_weight_seen_at: None,
+            last_weight_seen_at: Some(observed_at.clone()),
             observed_rfid_tag: None,
             tray_uuid: Some("tray-rfid-1".to_string()),
             chip_id: None,
@@ -3481,9 +3440,12 @@ fn enrich_with_match_status_recovers_loaded_zero_rebound_from_same_live_roll() {
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -3618,7 +3580,7 @@ fn enrich_with_match_status_blocks_usage_accounting_when_nozzle_is_below_extrusi
             tray_weight_g: Some(1000),
             remaining_percent: Some(90),
             remaining_grams: Some(900),
-            last_weight_seen_at: None,
+            last_weight_seen_at: Some(observed_at.clone()),
             observed_rfid_tag: None,
             tray_uuid: Some("tray-rfid-3".to_string()),
             chip_id: None,
@@ -3626,9 +3588,12 @@ fn enrich_with_match_status_blocks_usage_accounting_when_nozzle_is_below_extrusi
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -3671,15 +3636,11 @@ fn enrich_with_match_status_blocks_usage_accounting_when_nozzle_is_below_extrusi
             .map_err(|error| error.to_string())?;
         let payload: Value =
             serde_json::from_str(&payload_json).map_err(|error| error.to_string())?;
+
         assert_eq!(
-            payload
-                .get("usage_ignored_cold_nozzle")
-                .and_then(Value::as_bool),
-            Some(true)
+            payload.get("usage_recorded_grams").and_then(Value::as_i64),
+            Some(0)
         );
-        assert!(payload
-            .get("usage_recorded_grams")
-            .is_none_or(Value::is_null));
         assert_eq!(
             payload.get("thermal_state").and_then(Value::as_str),
             Some("below_extrusion_temp")
@@ -3701,7 +3662,7 @@ fn enrich_with_match_status_blocks_usage_accounting_when_nozzle_is_below_extrusi
 }
 
 #[test]
-fn enrich_with_match_status_records_recent_hot_cold_nozzle_ams_lag() {
+fn enrich_with_match_status_updates_only_stock_after_recent_hot_nozzle() {
     let db_path = temp_db_path("usage-recent-hot-cold-nozzle-lag");
     let result = (|| -> Result<(), String> {
         let db = FilamentDatabase::open(&db_path).map_err(|error| error.to_string())?;
@@ -3774,7 +3735,7 @@ fn enrich_with_match_status_records_recent_hot_cold_nozzle_ams_lag() {
             tray_weight_g: Some(1000),
             remaining_percent: Some(93),
             remaining_grams: Some(930),
-            last_weight_seen_at: None,
+            last_weight_seen_at: Some(observed_at.clone()),
             observed_rfid_tag: None,
             tray_uuid: Some("tray-rfid-3".to_string()),
             chip_id: None,
@@ -3782,9 +3743,12 @@ fn enrich_with_match_status_records_recent_hot_cold_nozzle_ams_lag() {
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -3794,20 +3758,17 @@ fn enrich_with_match_status_records_recent_hot_cold_nozzle_ams_lag() {
         crate::bambu_live_sync::enrich_with_match_status(&db, "printer_1", observed)
             .map_err(|error| error.to_string())?;
 
-        let (total_used_g, spool_used_g): (i64, i64) = db
-            .connection()
-            .query_row(
-                "SELECT sessions.total_used_g, session_spools.used_g
-                 FROM printer_live_usage_sessions sessions
-                 JOIN printer_live_usage_session_spools session_spools
-                   ON session_spools.session_id = sessions.id
-                 WHERE sessions.session_key = 'active-print'",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .map_err(|error| error.to_string())?;
-        assert_eq!(total_used_g, 50);
-        assert_eq!(spool_used_g, 50);
+        let usage = db
+            .list_printer_overview()
+            .map_err(|error| error.to_string())?
+            .remove(0)
+            .usage;
+        assert_eq!(usage.total_used_g, 0);
+        assert_eq!(usage.total_jobs, 0);
+        assert_eq!(
+            db.get_spool_by_id("spool_1").unwrap().unwrap().remaining_g,
+            Some(930)
+        );
 
         let payload_json: String = db
             .connection()
@@ -3823,12 +3784,7 @@ fn enrich_with_match_status_records_recent_hot_cold_nozzle_ams_lag() {
             .map_err(|error| error.to_string())?;
         let payload: Value =
             serde_json::from_str(&payload_json).map_err(|error| error.to_string())?;
-        assert_eq!(
-            payload
-                .get("usage_ignored_cold_nozzle")
-                .and_then(Value::as_bool),
-            Some(false)
-        );
+
         assert_eq!(
             payload
                 .get("recent_print_capable_nozzle")
@@ -3837,7 +3793,7 @@ fn enrich_with_match_status_records_recent_hot_cold_nozzle_ams_lag() {
         );
         assert_eq!(
             payload.get("usage_recorded_grams").and_then(Value::as_i64),
-            Some(50)
+            Some(0)
         );
 
         Ok(())
@@ -3845,7 +3801,9 @@ fn enrich_with_match_status_records_recent_hot_cold_nozzle_ams_lag() {
 
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
-        panic!("enrich_with_match_status_records_recent_hot_cold_nozzle_ams_lag failed: {message}");
+        panic!(
+            "enrich_with_match_status_updates_only_stock_after_recent_hot_nozzle failed: {message}"
+        );
     }
 }
 
@@ -3923,7 +3881,7 @@ fn enrich_with_match_status_ignores_stale_anonymous_progress_for_usage_context()
             tray_weight_g: Some(1000),
             remaining_percent: Some(93),
             remaining_grams: Some(930),
-            last_weight_seen_at: None,
+            last_weight_seen_at: Some(observed_at.clone()),
             observed_rfid_tag: None,
             tray_uuid: Some("tray-rfid-3".to_string()),
             chip_id: None,
@@ -3931,9 +3889,12 @@ fn enrich_with_match_status_ignores_stale_anonymous_progress_for_usage_context()
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -3978,9 +3939,10 @@ fn enrich_with_match_status_ignores_stale_anonymous_progress_for_usage_context()
         let payload: Value =
             serde_json::from_str(&payload_json).map_err(|error| error.to_string())?;
         assert!(payload.get("usage_session_key").is_none_or(Value::is_null));
-        assert!(payload
-            .get("usage_recorded_grams")
-            .is_none_or(Value::is_null));
+        assert_eq!(
+            payload.get("usage_recorded_grams").and_then(Value::as_i64),
+            Some(0)
+        );
         assert!(payload
             .get("progress_percent_fresh")
             .is_none_or(Value::is_null));
@@ -4073,7 +4035,7 @@ fn enrich_with_match_status_accepts_long_job_drop_when_cold_nozzle_signal_is_sta
             tray_weight_g: Some(1000),
             remaining_percent: Some(32),
             remaining_grams: Some(320),
-            last_weight_seen_at: None,
+            last_weight_seen_at: Some(observed_at.clone()),
             observed_rfid_tag: None,
             tray_uuid: Some("tray-rfid-1".to_string()),
             chip_id: None,
@@ -4081,9 +4043,12 @@ fn enrich_with_match_status_accepts_long_job_drop_when_cold_nozzle_signal_is_sta
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -4093,20 +4058,17 @@ fn enrich_with_match_status_accepts_long_job_drop_when_cold_nozzle_signal_is_sta
         crate::bambu_live_sync::enrich_with_match_status(&db, "printer_1", observed)
             .map_err(|error| error.to_string())?;
 
-        let (total_used_g, spool_used_g): (i64, i64) = db
-            .connection()
-            .query_row(
-                "SELECT sessions.total_used_g, session_spools.used_g
-                 FROM printer_live_usage_sessions sessions
-                 JOIN printer_live_usage_session_spools session_spools
-                   ON session_spools.session_id = sessions.id
-                 WHERE sessions.session_key = 'subtask:966196804'",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .map_err(|error| error.to_string())?;
-        assert_eq!(total_used_g, 140);
-        assert_eq!(spool_used_g, 140);
+        let usage = db
+            .list_printer_overview()
+            .map_err(|error| error.to_string())?
+            .remove(0)
+            .usage;
+        assert_eq!(usage.total_used_g, 0);
+        assert_eq!(usage.total_jobs, 0);
+        assert_eq!(
+            db.get_spool_by_id("spool_1").unwrap().unwrap().remaining_g,
+            Some(320)
+        );
 
         let payload_json: String = db
             .connection()
@@ -4122,21 +4084,10 @@ fn enrich_with_match_status_accepts_long_job_drop_when_cold_nozzle_signal_is_sta
             .map_err(|error| error.to_string())?;
         let payload: Value =
             serde_json::from_str(&payload_json).map_err(|error| error.to_string())?;
-        assert_eq!(
-            payload
-                .get("usage_ignored_cold_nozzle")
-                .and_then(Value::as_bool),
-            Some(false)
-        );
-        assert_eq!(
-            payload
-                .get("usage_deferred_initial_delta")
-                .and_then(Value::as_bool),
-            Some(false)
-        );
+
         assert_eq!(
             payload.get("usage_recorded_grams").and_then(Value::as_i64),
-            Some(140)
+            Some(0)
         );
         assert_eq!(
             payload.get("thermal_state").and_then(Value::as_str),
@@ -4250,7 +4201,7 @@ fn enrich_with_match_status_rejects_large_failed_job_ams_drop() {
             tray_weight_g: Some(1000),
             remaining_percent: Some(61),
             remaining_grams: Some(610),
-            last_weight_seen_at: None,
+            last_weight_seen_at: Some(observed_at.clone()),
             observed_rfid_tag: None,
             tray_uuid: Some("tray-rfid-1".to_string()),
             chip_id: None,
@@ -4258,9 +4209,12 @@ fn enrich_with_match_status_rejects_large_failed_job_ams_drop() {
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -4810,7 +4764,7 @@ fn enrich_with_match_status_keeps_hot_lost_job_session_running() {
 }
 
 #[test]
-fn enrich_with_match_status_corrects_live_usage_when_ams_rebounds() {
+fn enrich_with_match_status_preserves_preexisting_usage_when_ams_rebounds() {
     let db_path = temp_db_path("usage-weight-rebound-correction");
     let result = (|| -> Result<(), String> {
         let db = FilamentDatabase::open(&db_path).map_err(|error| error.to_string())?;
@@ -4899,9 +4853,12 @@ fn enrich_with_match_status_corrects_live_usage_when_ams_rebounds() {
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -4923,7 +4880,7 @@ fn enrich_with_match_status_corrects_live_usage_when_ams_rebounds() {
             .map_err(|error| error.to_string())?;
         assert_eq!(status, "COMPLETED");
         assert_eq!(success, 1);
-        assert_eq!(total_used_g, 20);
+        assert_eq!(total_used_g, 40);
 
         let session_spool_used_g: i64 = db
             .connection()
@@ -4934,42 +4891,25 @@ fn enrich_with_match_status_corrects_live_usage_when_ams_rebounds() {
                 |row| row.get(0),
             )
             .map_err(|error| error.to_string())?;
-        assert_eq!(session_spool_used_g, 20);
+        assert_eq!(session_spool_used_g, 40);
 
         let spool = db
             .get_spool_by_id("spool_1")
             .map_err(|error| error.to_string())?
             .expect("spool should exist");
-        assert_eq!(spool.current_weight_g, Some(840));
+        assert_eq!(spool.current_weight_g, Some(820));
 
-        let payload_json: String = db
-            .connection()
-            .query_row(
-                "SELECT payload_json
-                 FROM printer_live_events
-                 WHERE event_type = 'LIVE_AUTO_WEIGHT_CORRECTED'
-                 LIMIT 1",
-                [],
-                |row| row.get(0),
-            )
-            .map_err(|error| error.to_string())?;
-        let payload: Value =
-            serde_json::from_str(&payload_json).map_err(|error| error.to_string())?;
-        assert_eq!(
-            payload.get("correction_grams").and_then(Value::as_i64),
-            Some(20)
-        );
-        assert_eq!(
-            payload.get("corrected_used_grams").and_then(Value::as_i64),
-            Some(20)
-        );
+        let altered: i64 = db.connection().query_row(
+            "SELECT count(*) FROM printer_live_events WHERE event_type='LIVE_AUTO_WEIGHT_CORRECTED' AND json_extract(payload_json,'$.corrected_used_grams') IS NOT NULL",
+            [], |r| r.get(0)).unwrap();
+        assert_eq!(altered, 0);
 
         Ok(())
     })();
 
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
-        panic!("enrich_with_match_status_corrects_live_usage_when_ams_rebounds failed: {message}");
+        panic!("enrich_with_match_status_preserves_preexisting_usage_when_ams_rebounds failed: {message}");
     }
 }
 
@@ -5049,9 +4989,12 @@ fn enrich_with_match_status_keeps_stale_finish_job_running_and_preserves_usage_r
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at.clone()),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -5072,7 +5015,7 @@ fn enrich_with_match_status_keeps_stale_finish_job_running_and_preserves_usage_r
             )
             .map_err(|error| error.to_string())?;
         assert_eq!(status, "RUNNING");
-        assert_eq!(total_used_g, 30);
+        assert_eq!(total_used_g, 0);
         assert_eq!(success, None);
 
         observed.last_seen_at = Some(observed_at.clone());
@@ -5095,7 +5038,7 @@ fn enrich_with_match_status_keeps_stale_finish_job_running_and_preserves_usage_r
             )
             .map_err(|error| error.to_string())?;
         assert_eq!(status, "RUNNING");
-        assert_eq!(total_used_g, 30);
+        assert_eq!(total_used_g, 0);
         let spool = db
             .get_spool_by_id("spool_1")
             .map_err(|error| error.to_string())?
@@ -5138,7 +5081,7 @@ fn enrich_with_match_status_keeps_stale_finish_job_running_and_preserves_usage_r
             vec![(
                 "subtask:960890080".to_string(),
                 "COMPLETED".to_string(),
-                30,
+                0,
                 Some(1)
             )]
         );
@@ -5250,9 +5193,12 @@ fn enrich_with_match_status_does_not_attach_stale_finished_job_to_weight_sync() 
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -5319,7 +5265,7 @@ fn enrich_with_match_status_does_not_attach_stale_finished_job_to_weight_sync() 
 }
 
 #[test]
-fn enrich_with_match_status_preserves_long_print_usage_across_late_rebounds_and_carried_finish() {
+fn long_print_ams_rebounds_and_carried_finish_do_not_create_job_consumption() {
     let db_path = temp_db_path("usage-long-print-rebounds-carried-finish");
     let result = (|| -> Result<(), String> {
         let db = FilamentDatabase::open(&db_path).map_err(|error| error.to_string())?;
@@ -5365,8 +5311,8 @@ fn enrich_with_match_status_preserves_long_print_usage_across_late_rebounds_and_
         })
         .map_err(|error| error.to_string())?;
 
-        let observed_at = super::now_iso_string();
-        let observed_with_remaining = |remaining_grams: i64, progress_percent: i64| {
+        let observed_with_remaining = |remaining_grams: i64, progress_percent: i64, seconds_ago| {
+            let observed_at = recent_ams_sample_at(seconds_ago);
             let mut observed = super::default_offline_state();
             observed.online = true;
             observed.mqtt_connected = true;
@@ -5388,7 +5334,7 @@ fn enrich_with_match_status_preserves_long_print_usage_across_late_rebounds_and_
                 tray_weight_g: Some(1000),
                 remaining_percent: Some(remaining_grams / 10),
                 remaining_grams: Some(remaining_grams),
-                last_weight_seen_at: None,
+                last_weight_seen_at: Some(observed_at.clone()),
                 observed_rfid_tag: None,
                 tray_uuid: Some("tray-rfid-1".to_string()),
                 chip_id: None,
@@ -5396,9 +5342,12 @@ fn enrich_with_match_status_preserves_long_print_usage_across_late_rebounds_and_
                 tray_id_name: None,
                 nozzle_temp_min_c: None,
                 nozzle_temp_max_c: None,
+                last_metadata_seen_at: None,
                 last_identity_seen_at: Some(observed_at.clone()),
                 last_empty_seen_at: None,
                 empty_observation_count: Some(0),
+                file_filament: None,
+                candidate_spool_ids: Vec::new(),
                 matched_inventory_spool_id: None,
                 matched_inventory_mode: None,
                 match_status: None,
@@ -5407,18 +5356,18 @@ fn enrich_with_match_status_preserves_long_print_usage_across_late_rebounds_and_
             observed
         };
 
-        for (remaining_grams, progress_percent) in [
-            (780, 26),
-            (750, 26),
-            (700, 43),
-            (740, 43),
-            (730, 43),
-            (770, 43),
+        for (remaining_grams, progress_percent, seconds_ago) in [
+            (780, 26, 6),
+            (750, 26, 5),
+            (700, 43, 4),
+            (740, 43, 3),
+            (730, 43, 2),
+            (770, 43, 1),
         ] {
             crate::bambu_live_sync::enrich_with_match_status(
                 &db,
                 "printer_1",
-                observed_with_remaining(remaining_grams, progress_percent),
+                observed_with_remaining(remaining_grams, progress_percent, seconds_ago),
             )
             .map_err(|error| error.to_string())?;
         }
@@ -5434,13 +5383,17 @@ fn enrich_with_match_status_preserves_long_print_usage_across_late_rebounds_and_
             )
             .map_err(|error| error.to_string())?;
         assert_eq!(status, "RUNNING");
-        assert_eq!(total_used_g, 70);
+        assert_eq!(total_used_g, 0);
         assert_eq!(success, None);
+        assert_eq!(
+            db.get_spool_by_id("spool_1").unwrap().unwrap().remaining_g,
+            Some(700)
+        );
 
         let mut finished = super::default_offline_state();
         finished.online = true;
         finished.mqtt_connected = true;
-        finished.last_seen_at = Some(observed_at);
+        finished.last_seen_at = Some(super::now_iso_string());
         finished.gcode_state = Some("RUNNING".to_string());
         finished.print_type = Some("cloud".to_string());
         finished.subtask_id = Some("963013155".to_string());
@@ -5462,6 +5415,10 @@ fn enrich_with_match_status_preserves_long_print_usage_across_late_rebounds_and_
         crate::bambu_live_sync::enrich_with_match_status(&db, "printer_1", finished)
             .map_err(|error| error.to_string())?;
 
+        assert!(db
+            .live_usage_session_is_active("printer_1", "subtask:963013155")
+            .unwrap());
+        report_successful_print_end(&db, "963013155", &super::now_iso_string());
         let (status, total_used_g, success): (String, i64, Option<i64>) = db
             .connection()
             .query_row(
@@ -5473,7 +5430,7 @@ fn enrich_with_match_status_preserves_long_print_usage_across_late_rebounds_and_
             )
             .map_err(|error| error.to_string())?;
         assert_eq!(status, "COMPLETED");
-        assert_eq!(total_used_g, 70);
+        assert_eq!(total_used_g, 0);
         assert_eq!(success, Some(1));
 
         Ok(())
@@ -5482,13 +5439,13 @@ fn enrich_with_match_status_preserves_long_print_usage_across_late_rebounds_and_
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
         panic!(
-            "enrich_with_match_status_preserves_long_print_usage_across_late_rebounds_and_carried_finish failed: {message}"
+            "long_print_ams_rebounds_and_carried_finish_do_not_create_job_consumption failed: {message}"
         );
     }
 }
 
 #[test]
-fn enrich_with_match_status_finishes_near_complete_carried_live_session() {
+fn carried_near_finish_waits_for_a_job_report_and_preserves_seeded_usage() {
     let db_path = temp_db_path("usage-carried-complete");
     let result = (|| -> Result<(), String> {
         let db = FilamentDatabase::open(&db_path).map_err(|error| error.to_string())?;
@@ -5573,6 +5530,10 @@ fn enrich_with_match_status_finishes_near_complete_carried_live_session() {
         crate::bambu_live_sync::enrich_with_match_status(&db, "printer_1", observed)
             .map_err(|error| error.to_string())?;
 
+        assert!(db
+            .live_usage_session_is_active("printer_1", "subtask:959318246")
+            .unwrap());
+        report_successful_print_end(&db, "959318246", "2026-05-19T02:50:12Z");
         let overview = db
             .list_printer_overview()
             .map_err(|error| error.to_string())?;
@@ -5598,8 +5559,26 @@ fn enrich_with_match_status_finishes_near_complete_carried_live_session() {
 
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
-        panic!("enrich_with_match_status_finishes_near_complete_carried_live_session failed: {message}");
+        panic!("carried_near_finish_waits_for_a_job_report_and_preserves_seeded_usage failed: {message}");
     }
+}
+
+fn recent_ams_sample_at(seconds_ago: i64) -> String {
+    (time::OffsetDateTime::now_utc() - time::Duration::seconds(seconds_ago))
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap()
+}
+
+fn report_successful_print_end(db: &FilamentDatabase, subtask_id: &str, at: &str) {
+    let mut observed = super::default_offline_state();
+    observed.online = true;
+    observed.mqtt_connected = true;
+    observed.last_seen_at = Some(at.to_owned());
+    let report = serde_json::json!({"print":{
+        "subtask_id":subtask_id,"gcode_state":"FINISH","mc_percent":100,"mc_remaining_time":0
+    }});
+    assert!(super::merge_print_payload(&mut observed, &report));
+    crate::bambu_live_sync::enrich_with_match_status(db, "printer_1", observed).unwrap();
 }
 
 #[test]
@@ -5868,7 +5847,57 @@ fn live_usage_sessions_split_repeated_subtask_after_completion() {
 }
 
 #[test]
-fn enrich_with_match_status_rebases_pre_usage_ams_rebound_before_counting_drop() {
+fn provisional_ams_rebase_requires_fresh_timing_outside_the_print_tail() {
+    let cases = [
+        (Some(95), Some(2), true, 1, 460),
+        (Some(95), Some(2), true, 255, 460),
+        (Some(95), None, true, 1, 460),
+        (None, Some(2), true, 1, 460),
+        (None, None, true, 1, 460),
+        (Some(25), Some(2), false, 1, 460),
+        (Some(25), None, true, 1, 490),
+        (None, Some(35), true, 1, 490),
+    ];
+    for (progress, minutes, fresh_progress, active_tray, expected) in cases {
+        let (db, mut observed) = four_slot_rfid_delta_fixture();
+        let spool_id = "synthetic-roll-1";
+        db.connection()
+            .execute(
+                "UPDATE filament_spools SET current_weight_g=460, remaining_g=460 WHERE id=?1",
+                [spool_id],
+            )
+            .unwrap();
+        observed.trays.retain(|t| t.tray_index == 1);
+        observed.trays[0].remaining_grams = Some(490);
+        observed.trays[0].remaining_percent = Some(49);
+        observed.trays[0].last_weight_seen_at = observed.last_seen_at.clone();
+        observed.gcode_state = Some("RUNNING".into());
+        observed.print_type = Some("local".into());
+        observed.nozzle_temp_c = Some(270.);
+        observed.progress_percent = progress;
+        observed.remaining_minutes = minutes;
+        observed.active_tray_index = Some(active_tray);
+        observed.active_ams_index = (active_tray == 1).then_some(0);
+        let now = observed.last_seen_at.as_deref().unwrap();
+        observed.raw_payload_json = Some(serde_json::json!({"_bfm_observed_fields":{
+            "gcode_state_at": now, "active_tray_index_at": now, "nozzle_temper_at": now,
+            "progress_percent_at": if fresh_progress { now } else { "2000-01-01T00:00:00Z" },
+            "remaining_minutes_at": now
+        }}));
+        crate::bambu_live_sync::enrich_with_match_status(&db, "printer_delta", observed).unwrap();
+        let stored = db.get_spool_by_id(spool_id).unwrap().unwrap();
+        assert_eq!((stored.current_weight_g, stored.remaining_g), (Some(expected), Some(expected)),
+            "progress={progress:?}, minutes={minutes:?}, fresh={fresh_progress}, tray={active_tray}");
+        let rebases: i64 = db.connection().query_row(
+            "SELECT count(*) FROM printer_live_events WHERE event_type='LIVE_AUTO_WEIGHT_REBASED'",
+            [], |r| r.get(0),
+        ).unwrap();
+        assert_eq!(rebases, i64::from(expected == 490));
+    }
+}
+
+#[test]
+fn provisional_ams_rebase_and_decrease_update_stock_without_counting_job_usage() {
     let db_path = temp_db_path("usage-pre-drop-ams-rebase");
     let result = (|| -> Result<(), String> {
         let db = FilamentDatabase::open(&db_path).map_err(|error| error.to_string())?;
@@ -5914,50 +5943,54 @@ fn enrich_with_match_status_rebases_pre_usage_ams_rebound_before_counting_drop()
         })
         .map_err(|error| error.to_string())?;
 
-        let observed_at = super::now_iso_string();
-        let observed_without_identity = |remaining_grams: i64, progress_percent: i64| {
-            let mut observed = super::default_offline_state();
-            observed.online = true;
-            observed.mqtt_connected = true;
-            observed.last_seen_at = Some(observed_at.clone());
-            observed.gcode_state = Some("FINISH".to_string());
-            observed.print_type = Some("idle".to_string());
-            observed.progress_percent = Some(progress_percent);
-            observed.remaining_minutes = Some(0);
-            observed.prepare_percent = Some(49);
-            observed.trays = vec![BambuLiveObservedTrayRow {
-                ams_index: None,
-                tray_index: 0,
-                loaded: true,
-                filament_type: Some("PLA".to_string()),
-                filament_name: Some("Matte".to_string()),
-                color_hex: Some("#000000".to_string()),
-                tray_weight_g: Some(1000),
-                remaining_percent: Some(remaining_grams / 10),
-                remaining_grams: Some(remaining_grams),
-                last_weight_seen_at: None,
-                observed_rfid_tag: None,
-                tray_uuid: Some("tray-rfid-1".to_string()),
-                chip_id: None,
-                tray_info_idx: None,
-                tray_id_name: None,
-                nozzle_temp_min_c: None,
-                nozzle_temp_max_c: None,
-                last_identity_seen_at: Some(observed_at.clone()),
-                last_empty_seen_at: None,
-                empty_observation_count: Some(0),
-                matched_inventory_spool_id: None,
-                matched_inventory_mode: None,
-                match_status: None,
-                match_note: None,
-            }];
-            observed
-        };
+        let observed_without_identity =
+            |remaining_grams: i64, progress_percent: i64, seconds_ago| {
+                let observed_at = recent_ams_sample_at(seconds_ago);
+                let mut observed = super::default_offline_state();
+                observed.online = true;
+                observed.mqtt_connected = true;
+                observed.last_seen_at = Some(observed_at.clone());
+                observed.gcode_state = Some("FINISH".to_string());
+                observed.print_type = Some("idle".to_string());
+                observed.progress_percent = Some(progress_percent);
+                observed.remaining_minutes = Some(0);
+                observed.prepare_percent = Some(49);
+                observed.trays = vec![BambuLiveObservedTrayRow {
+                    ams_index: None,
+                    tray_index: 0,
+                    loaded: true,
+                    filament_type: Some("PLA".to_string()),
+                    filament_name: Some("Matte".to_string()),
+                    color_hex: Some("#000000".to_string()),
+                    tray_weight_g: Some(1000),
+                    remaining_percent: Some(remaining_grams / 10),
+                    remaining_grams: Some(remaining_grams),
+                    last_weight_seen_at: Some(observed_at.clone()),
+                    observed_rfid_tag: None,
+                    tray_uuid: Some("tray-rfid-1".to_string()),
+                    chip_id: None,
+                    tray_info_idx: None,
+                    tray_id_name: None,
+                    nozzle_temp_min_c: None,
+                    nozzle_temp_max_c: None,
+                    last_metadata_seen_at: None,
+                    last_identity_seen_at: Some(observed_at.clone()),
+                    last_empty_seen_at: None,
+                    empty_observation_count: Some(0),
+                    file_filament: None,
+                    candidate_spool_ids: Vec::new(),
+                    matched_inventory_spool_id: None,
+                    matched_inventory_mode: None,
+                    match_status: None,
+                    match_note: None,
+                }];
+                observed
+            };
 
         crate::bambu_live_sync::enrich_with_match_status(
             &db,
             "printer_1",
-            observed_without_identity(590, 25),
+            observed_without_identity(590, 25, 3),
         )
         .map_err(|error| error.to_string())?;
         let current_weight: i64 = db
@@ -5973,12 +6006,13 @@ fn enrich_with_match_status_rebases_pre_usage_ams_rebound_before_counting_drop()
         crate::bambu_live_sync::enrich_with_match_status(
             &db,
             "printer_1",
-            observed_without_identity(560, 43),
+            observed_without_identity(560, 43, 2),
         )
         .map_err(|error| error.to_string())?;
 
-        let observed_with_identity = |remaining_grams: i64, progress_percent: i64| {
-            let mut observed = observed_without_identity(remaining_grams, progress_percent);
+        let observed_with_identity = |remaining_grams: i64, progress_percent: i64, seconds_ago| {
+            let mut observed =
+                observed_without_identity(remaining_grams, progress_percent, seconds_ago);
             observed.gcode_state = Some("RUNNING".to_string());
             observed.print_type = Some("cloud".to_string());
             observed.remaining_minutes = Some(12);
@@ -5990,11 +6024,11 @@ fn enrich_with_match_status_rebases_pre_usage_ams_rebound_before_counting_drop()
         crate::bambu_live_sync::enrich_with_match_status(
             &db,
             "printer_1",
-            observed_with_identity(580, 79),
+            observed_with_identity(580, 79, 1),
         )
         .map_err(|error| error.to_string())?;
 
-        let mut finished = observed_with_identity(590, 100);
+        let mut finished = observed_with_identity(590, 100, 0);
         finished.gcode_state = Some("FINISH".to_string());
         finished.print_type = Some("idle".to_string());
         finished.remaining_minutes = Some(0);
@@ -6012,7 +6046,7 @@ fn enrich_with_match_status_rebases_pre_usage_ams_rebound_before_counting_drop()
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .map_err(|error| error.to_string())?;
-        assert_eq!(row, ("COMPLETED".to_string(), 30, Some(1)));
+        assert_eq!(row, ("COMPLETED".to_string(), 0, Some(1)));
 
         let current_weight: i64 = db
             .connection()
@@ -6039,12 +6073,12 @@ fn enrich_with_match_status_rebases_pre_usage_ams_rebound_before_counting_drop()
 
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
-        panic!("enrich_with_match_status_rebases_pre_usage_ams_rebound_before_counting_drop failed: {message}");
+        panic!("provisional_ams_rebase_and_decrease_update_stock_without_counting_job_usage failed: {message}");
     }
 }
 
 #[test]
-fn enrich_with_match_status_promotes_unknown_print_session_and_corrects_late_rebound() {
+fn anonymous_print_promotes_to_one_named_job_without_counting_ams_changes() {
     let db_path = temp_db_path("usage-unknown-print-promoted-rebound");
     let result = (|| -> Result<(), String> {
         let db = FilamentDatabase::open(&db_path).map_err(|error| error.to_string())?;
@@ -6090,49 +6124,55 @@ fn enrich_with_match_status_promotes_unknown_print_session_and_corrects_late_reb
         })
         .map_err(|error| error.to_string())?;
 
-        let observed_at = super::now_iso_string();
-        let observed_without_identity = |remaining_grams: i64, progress_percent: i64| {
-            let mut observed = super::default_offline_state();
-            observed.online = true;
-            observed.mqtt_connected = true;
-            observed.last_seen_at = Some(observed_at.clone());
-            observed.gcode_state = Some("RUNNING".to_string());
-            observed.progress_percent = Some(progress_percent);
-            observed.remaining_minutes = Some(54);
-            observed.trays = vec![BambuLiveObservedTrayRow {
-                ams_index: None,
-                tray_index: 0,
-                loaded: true,
-                filament_type: Some("PLA".to_string()),
-                filament_name: Some("Matte".to_string()),
-                color_hex: Some("#000000".to_string()),
-                tray_weight_g: Some(1000),
-                remaining_percent: Some(remaining_grams / 10),
-                remaining_grams: Some(remaining_grams),
-                last_weight_seen_at: None,
-                observed_rfid_tag: None,
-                tray_uuid: Some("tray-rfid-1".to_string()),
-                chip_id: None,
-                tray_info_idx: None,
-                tray_id_name: None,
-                nozzle_temp_min_c: None,
-                nozzle_temp_max_c: None,
-                last_identity_seen_at: Some(observed_at.clone()),
-                last_empty_seen_at: None,
-                empty_observation_count: Some(0),
-                matched_inventory_spool_id: None,
-                matched_inventory_mode: None,
-                match_status: None,
-                match_note: None,
-            }];
-            observed
-        };
+        let observed_without_identity =
+            |remaining_grams: i64, progress_percent: i64, seconds_ago| {
+                let observed_at = recent_ams_sample_at(seconds_ago);
+                let mut observed = super::default_offline_state();
+                observed.online = true;
+                observed.mqtt_connected = true;
+                observed.last_seen_at = Some(observed_at.clone());
+                observed.gcode_state = Some("RUNNING".to_string());
+                observed.progress_percent = Some(progress_percent);
+                observed.remaining_minutes = Some(54);
+                observed.trays = vec![BambuLiveObservedTrayRow {
+                    ams_index: None,
+                    tray_index: 0,
+                    loaded: true,
+                    filament_type: Some("PLA".to_string()),
+                    filament_name: Some("Matte".to_string()),
+                    color_hex: Some("#000000".to_string()),
+                    tray_weight_g: Some(1000),
+                    remaining_percent: Some(remaining_grams / 10),
+                    remaining_grams: Some(remaining_grams),
+                    last_weight_seen_at: Some(observed_at.clone()),
+                    observed_rfid_tag: None,
+                    tray_uuid: Some("tray-rfid-1".to_string()),
+                    chip_id: None,
+                    tray_info_idx: None,
+                    tray_id_name: None,
+                    nozzle_temp_min_c: None,
+                    nozzle_temp_max_c: None,
+                    last_metadata_seen_at: None,
+                    last_identity_seen_at: Some(observed_at.clone()),
+                    last_empty_seen_at: None,
+                    empty_observation_count: Some(0),
+                    file_filament: None,
+                    candidate_spool_ids: Vec::new(),
+                    matched_inventory_spool_id: None,
+                    matched_inventory_mode: None,
+                    match_status: None,
+                    match_note: None,
+                }];
+                observed
+            };
 
-        for (remaining_grams, progress_percent) in [(770, 0), (760, 41), (720, 41)] {
+        for (remaining_grams, progress_percent, seconds_ago) in
+            [(770, 0, 6), (760, 41, 5), (720, 41, 4)]
+        {
             crate::bambu_live_sync::enrich_with_match_status(
                 &db,
                 "printer_1",
-                observed_without_identity(remaining_grams, progress_percent),
+                observed_without_identity(remaining_grams, progress_percent, seconds_ago),
             )
             .map_err(|error| error.to_string())?;
         }
@@ -6157,27 +6197,30 @@ fn enrich_with_match_status_promotes_unknown_print_session_and_corrects_late_reb
         };
         assert_eq!(
             rows,
-            vec![("active-print".to_string(), "RUNNING".to_string(), 50, None)]
+            vec![("active-print".to_string(), "RUNNING".to_string(), 0, None)]
         );
 
-        let observed_with_identity = |remaining_grams: i64, progress_percent: i64| {
-            let mut observed = observed_without_identity(remaining_grams, progress_percent);
+        let observed_with_identity = |remaining_grams: i64, progress_percent: i64, seconds_ago| {
+            let mut observed =
+                observed_without_identity(remaining_grams, progress_percent, seconds_ago);
             observed.subtask_id = Some("963415331".to_string());
             observed.subtask_name = Some("0.2mm layer, 6 walls, 25% infill".to_string());
             observed.print_type = Some("cloud".to_string());
             observed
         };
 
-        for (remaining_grams, progress_percent) in [(760, 83), (750, 91), (740, 93)] {
+        for (remaining_grams, progress_percent, seconds_ago) in
+            [(760, 83, 3), (750, 91, 2), (740, 93, 1)]
+        {
             crate::bambu_live_sync::enrich_with_match_status(
                 &db,
                 "printer_1",
-                observed_with_identity(remaining_grams, progress_percent),
+                observed_with_identity(remaining_grams, progress_percent, seconds_ago),
             )
             .map_err(|error| error.to_string())?;
         }
 
-        let mut finished = observed_with_identity(740, 100);
+        let mut finished = observed_with_identity(740, 100, 0);
         finished.gcode_state = Some("FINISH".to_string());
         finished.print_type = Some("idle".to_string());
         finished.remaining_minutes = Some(0);
@@ -6207,9 +6250,13 @@ fn enrich_with_match_status_promotes_unknown_print_session_and_corrects_late_reb
             vec![(
                 "subtask:963415331".to_string(),
                 "COMPLETED".to_string(),
-                30,
+                0,
                 Some(1)
             )]
+        );
+        assert_eq!(
+            db.get_spool_by_id("spool_1").unwrap().unwrap().remaining_g,
+            Some(720)
         );
 
         Ok(())
@@ -6217,12 +6264,12 @@ fn enrich_with_match_status_promotes_unknown_print_session_and_corrects_late_reb
 
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
-        panic!("enrich_with_match_status_promotes_unknown_print_session_and_corrects_late_rebound failed: {message}");
+        panic!("anonymous_print_promotes_to_one_named_job_without_counting_ams_changes failed: {message}");
     }
 }
 
 #[test]
-fn live_weight_sync_logs_recorded_usage_decision_for_warmup_delta() {
+fn warmup_ams_decrease_is_a_stock_measurement() {
     let db_path = temp_db_path("usage-decision-log");
     let result = (|| -> Result<(), String> {
         let db = FilamentDatabase::open(&db_path).map_err(|error| error.to_string())?;
@@ -6296,9 +6343,12 @@ fn live_weight_sync_logs_recorded_usage_decision_for_warmup_delta() {
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -6327,33 +6377,24 @@ fn live_weight_sync_logs_recorded_usage_decision_for_warmup_delta() {
             .map_err(|error| error.to_string())?;
         let payload: Value =
             serde_json::from_str(&payload_json).map_err(|error| error.to_string())?;
-        assert_eq!(
-            payload.get("usage_session_key").and_then(Value::as_str),
-            Some("subtask:958477605")
-        );
-        assert_eq!(
-            payload
-                .get("usage_deferred_initial_delta")
-                .and_then(Value::as_bool),
-            Some(true)
-        );
+        assert_eq!(payload["source"], "BAMBU_AMS");
+        assert_eq!(payload["stock_delta_g"], -50);
         assert_eq!(
             payload.get("usage_recorded_grams").and_then(Value::as_i64),
             Some(0)
         );
-        assert_eq!(payload.get("used_grams").and_then(Value::as_i64), Some(50));
 
         Ok(())
     })();
 
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
-        panic!("live_weight_sync_logs_recorded_usage_decision_for_warmup_delta failed: {message}");
+        panic!("warmup_ams_decrease_is_a_stock_measurement failed: {message}");
     }
 }
 
 #[test]
-fn live_weight_sync_records_small_initial_running_delta() {
+fn small_initial_running_ams_decrease_updates_only_stock() {
     let db_path = temp_db_path("usage-small-initial-delta");
     let result = (|| -> Result<(), String> {
         let db = FilamentDatabase::open(&db_path).map_err(|error| error.to_string())?;
@@ -6428,9 +6469,12 @@ fn live_weight_sync_records_small_initial_running_delta() {
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -6440,20 +6484,19 @@ fn live_weight_sync_records_small_initial_running_delta() {
         crate::bambu_live_sync::enrich_with_match_status(&db, "printer_1", observed)
             .map_err(|error| error.to_string())?;
 
-        let (total_used_g, spool_used_g): (i64, i64) = db
+        let (total_used_g, spool_entries): (i64, i64) = db
             .connection()
             .query_row(
-                "SELECT sessions.total_used_g, session_spools.used_g
+                "SELECT sessions.total_used_g,
+                        (SELECT count(*) FROM printer_live_usage_session_spools
+                         WHERE session_id = sessions.id)
                  FROM printer_live_usage_sessions sessions
-                 JOIN printer_live_usage_session_spools session_spools
-                   ON session_spools.session_id = sessions.id
                  WHERE sessions.session_key = 'subtask:966196804'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .map_err(|error| error.to_string())?;
-        assert_eq!(total_used_g, 10);
-        assert_eq!(spool_used_g, 10);
+        assert_eq!((total_used_g, spool_entries), (0, 0));
 
         let payload_json: String = db
             .connection()
@@ -6468,15 +6511,11 @@ fn live_weight_sync_records_small_initial_running_delta() {
             .map_err(|error| error.to_string())?;
         let payload: Value =
             serde_json::from_str(&payload_json).map_err(|error| error.to_string())?;
-        assert_eq!(
-            payload
-                .get("usage_deferred_initial_delta")
-                .and_then(Value::as_bool),
-            Some(false)
-        );
+        assert_eq!(payload["source"], "BAMBU_AMS");
+        assert_eq!(payload["stock_delta_g"], -10);
         assert_eq!(
             payload.get("usage_recorded_grams").and_then(Value::as_i64),
-            Some(10)
+            Some(0)
         );
 
         Ok(())
@@ -6484,12 +6523,12 @@ fn live_weight_sync_records_small_initial_running_delta() {
 
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
-        panic!("live_weight_sync_records_small_initial_running_delta failed: {message}");
+        panic!("small_initial_running_ams_decrease_updates_only_stock failed: {message}");
     }
 }
 
 #[test]
-fn enrich_with_match_status_attaches_tail_weight_sync_to_recent_completed_session() {
+fn later_ams_weight_preserves_a_completed_sessions_recorded_usage() {
     let db_path = temp_db_path("usage-tail-after-complete");
     let result = (|| -> Result<(), String> {
         let db = FilamentDatabase::open(&db_path).map_err(|error| error.to_string())?;
@@ -6580,7 +6619,7 @@ fn enrich_with_match_status_attaches_tail_weight_sync_to_recent_completed_sessio
             tray_weight_g: Some(1000),
             remaining_percent: Some(32),
             remaining_grams: Some(320),
-            last_weight_seen_at: None,
+            last_weight_seen_at: Some(observed_at.clone()),
             observed_rfid_tag: None,
             tray_uuid: Some("tray-rfid-1".to_string()),
             chip_id: None,
@@ -6588,9 +6627,12 @@ fn enrich_with_match_status_attaches_tail_weight_sync_to_recent_completed_sessio
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at.clone()),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -6605,7 +6647,7 @@ fn enrich_with_match_status_attaches_tail_weight_sync_to_recent_completed_sessio
             .query_row(
                 "SELECT COUNT(*), COALESCE(SUM(sessions.total_used_g), 0), COALESCE(SUM(session_spools.used_g), 0)
                  FROM printer_live_usage_sessions sessions
-                 JOIN printer_live_usage_session_spools session_spools
+                 LEFT JOIN printer_live_usage_session_spools session_spools
                    ON session_spools.session_id = sessions.id
                  WHERE sessions.session_key LIKE 'subtask:966196804%'",
                 [],
@@ -6613,8 +6655,8 @@ fn enrich_with_match_status_attaches_tail_weight_sync_to_recent_completed_sessio
             )
             .map_err(|error| error.to_string())?;
         assert_eq!(session_count, 1);
-        assert_eq!(total_used_g, 140);
-        assert_eq!(spool_used_g, 140);
+        assert_eq!(total_used_g, 130);
+        assert_eq!(spool_used_g, 130);
 
         let payload_json: String = db
             .connection()
@@ -6630,35 +6672,16 @@ fn enrich_with_match_status_attaches_tail_weight_sync_to_recent_completed_sessio
             .map_err(|error| error.to_string())?;
         let payload: Value =
             serde_json::from_str(&payload_json).map_err(|error| error.to_string())?;
-        assert_eq!(
-            payload
-                .get("usage_attached_to_recent_completed_session")
-                .and_then(Value::as_bool),
-            Some(true)
-        );
-        assert_eq!(
-            payload.get("usage_recorded_grams").and_then(Value::as_i64),
-            Some(10)
-        );
-        assert_eq!(
-            payload
-                .get("usage_ignored_cold_nozzle")
-                .and_then(Value::as_bool),
-            Some(false)
-        );
-        assert_eq!(
-            payload.get("thermal_state").and_then(Value::as_str),
-            Some("below_extrusion_temp")
-        );
+        assert_eq!(payload["source"], "BAMBU_AMS");
+        assert_eq!(payload["stock_delta_g"], -10);
+        assert_eq!(payload["usage_recorded_grams"], 0);
 
         Ok(())
     })();
 
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
-        panic!(
-            "enrich_with_match_status_attaches_tail_weight_sync_to_recent_completed_session failed: {message}"
-        );
+        panic!("later_ams_weight_preserves_a_completed_sessions_recorded_usage failed: {message}");
     }
 }
 
@@ -6754,9 +6777,12 @@ fn enrich_with_match_status_ignores_stale_near_finish_tail_after_completed_sessi
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -6771,7 +6797,7 @@ fn enrich_with_match_status_ignores_stale_near_finish_tail_after_completed_sessi
             .query_row(
                 "SELECT COUNT(*), COALESCE(SUM(sessions.total_used_g), 0), COALESCE(SUM(session_spools.used_g), 0)
                  FROM printer_live_usage_sessions sessions
-                 JOIN printer_live_usage_session_spools session_spools
+                 LEFT JOIN printer_live_usage_session_spools session_spools
                    ON session_spools.session_id = sessions.id
                  WHERE sessions.session_key LIKE 'subtask:967612042%'",
                 [],
@@ -6806,15 +6832,9 @@ fn enrich_with_match_status_ignores_stale_near_finish_tail_after_completed_sessi
             .map_err(|error| error.to_string())?;
         let payload: Value =
             serde_json::from_str(&payload_json).map_err(|error| error.to_string())?;
-        assert_eq!(
-            payload
-                .get("usage_ignored_recent_completed_tail")
-                .and_then(Value::as_bool),
-            Some(true)
-        );
-        assert!(payload
-            .get("usage_recorded_grams")
-            .is_none_or(Value::is_null));
+        assert_eq!(payload["source"], "BAMBU_AMS");
+        assert_eq!(payload["stock_delta_g"], -30);
+        assert_eq!(payload["usage_recorded_grams"], 0);
 
         Ok(())
     })();
@@ -6903,9 +6923,12 @@ fn repeated_live_weight_increases_are_deduped_in_live_events() {
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -6950,10 +6973,8 @@ fn repeated_live_weight_increases_are_deduped_in_live_events() {
             payload.get("increase_grams").and_then(Value::as_i64),
             Some(30)
         );
-        assert_eq!(
-            payload.get("usage_session_key").and_then(Value::as_str),
-            Some("subtask:958962547")
-        );
+        assert_eq!(payload["source"], "BAMBU_AMS");
+        assert_eq!(payload["usage_recorded_grams"], 0);
         assert!(payload
             .get("dedupe_key")
             .and_then(Value::as_str)
@@ -6969,7 +6990,7 @@ fn repeated_live_weight_increases_are_deduped_in_live_events() {
 }
 
 #[test]
-fn enrich_with_match_status_ignores_small_near_finish_ams_drop_after_established_usage() {
+fn small_near_finish_ams_drop_updates_stock_and_preserves_established_usage() {
     let db_path = temp_db_path("near-finish-small-drop");
     let result = (|| -> Result<(), String> {
         let db = FilamentDatabase::open(&db_path).map_err(|error| error.to_string())?;
@@ -7058,9 +7079,12 @@ fn enrich_with_match_status_ignores_small_near_finish_ams_drop_after_established
             tray_id_name: None,
             nozzle_temp_min_c: None,
             nozzle_temp_max_c: None,
+            last_metadata_seen_at: None,
             last_identity_seen_at: Some(observed_at),
             last_empty_seen_at: None,
             empty_observation_count: Some(0),
+            file_filament: None,
+            candidate_spool_ids: Vec::new(),
             matched_inventory_spool_id: None,
             matched_inventory_mode: None,
             match_status: None,
@@ -7080,8 +7104,8 @@ fn enrich_with_match_status_ignores_small_near_finish_ams_drop_after_established
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .map_err(|error| error.to_string())?;
-        assert_eq!(current_weight_g, Some(480));
-        assert_eq!(remaining_g, Some(480));
+        assert_eq!(current_weight_g, Some(470));
+        assert_eq!(remaining_g, Some(470));
 
         let total_used_g: i64 = db
             .connection()
@@ -7100,7 +7124,7 @@ fn enrich_with_match_status_ignores_small_near_finish_ams_drop_after_established
             .query_row(
                 "SELECT payload_json
                  FROM printer_live_events
-                 WHERE event_type = 'LIVE_AUTO_WEIGHT_IGNORED'
+                 WHERE event_type = 'LIVE_AUTO_WEIGHT_SYNC'
                  ORDER BY created_at DESC
                  LIMIT 1",
                 [],
@@ -7109,11 +7133,9 @@ fn enrich_with_match_status_ignores_small_near_finish_ams_drop_after_established
             .map_err(|error| error.to_string())?;
         let payload: Value =
             serde_json::from_str(&payload_json).map_err(|error| error.to_string())?;
-        assert_eq!(
-            payload.get("reason").and_then(Value::as_str),
-            Some("near_finish_small_decrease")
-        );
-        assert_eq!(payload.get("drop_grams").and_then(Value::as_i64), Some(10));
+        assert_eq!(payload["source"], "BAMBU_AMS");
+        assert_eq!(payload["stock_delta_g"], -10);
+        assert_eq!(payload["usage_recorded_grams"], 0);
         assert_eq!(
             payload.get("progress_percent").and_then(Value::as_i64),
             Some(92)
@@ -7129,7 +7151,7 @@ fn enrich_with_match_status_ignores_small_near_finish_ams_drop_after_established
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
         panic!(
-            "enrich_with_match_status_ignores_small_near_finish_ams_drop_after_established_usage failed: {message}"
+            "small_near_finish_ams_drop_updates_stock_and_preserves_established_usage failed: {message}"
         );
     }
 }
@@ -7645,6 +7667,7 @@ fn merge_tray_snapshots_allows_empty_update_to_clear_loaded_state() {
         tray_id_name: None,
         nozzle_temp_min_c: None,
         nozzle_temp_max_c: None,
+        last_metadata_seen_at: None,
         last_identity_seen_at: None,
         last_empty_seen_at: Some("2026-04-16T14:10:00Z".to_string()),
         empty_observation_count: Some(2),
@@ -7666,7 +7689,7 @@ fn merge_tray_snapshots_allows_empty_update_to_clear_loaded_state() {
     assert_eq!(merged[0].last_weight_seen_at, None);
 }
 
-fn four_slot_rfid_delta_fixture() -> (
+pub(super) fn four_slot_rfid_delta_fixture() -> (
     FilamentDatabase,
     crate::backend::filament_database::BambuLiveObservedStateRow,
 ) {
@@ -7918,7 +7941,7 @@ fn live_slot_four_delta_recovery_keeps_identity_safety_guards() {
 }
 
 #[test]
-fn live_updates_preserve_unweighed_third_party_rolls_until_measured_unload() {
+fn physical_rfid_reconciles_unweighed_rolls_while_weak_signals_preserve_them() {
     for (vendor, tag) in [
         ("eSUN", None),
         ("eSUN", Some("custom-tag")),
@@ -7990,7 +8013,11 @@ fn live_updates_preserve_unweighed_third_party_rolls_until_measured_unload() {
                     .unwrap();
                 assert_eq!(
                     slot.spool_id.as_deref(),
-                    Some("outgoing"),
+                    match signal {
+                        "unknown" => None,
+                        "exact" => Some("incoming"),
+                        _ => Some("outgoing"),
+                    },
                     "{vendor} {signal}"
                 );
                 assert_eq!(
@@ -8173,9 +8200,8 @@ fn live_registered_bambu_rolls_can_be_removed_and_replaced_automatically() {
                 false,
             )
             .unwrap();
-            // The manual shortcut is deliberately unavailable without current,
-            // confirmed AMS weight; physical RFID replacement remains independent.
-            assert!(!db
+            // A registered Bambu RFID also supports deliberate removal while offline.
+            assert!(db
                 .can_unload_without_weighing("printer_1", "printer_1_ams_1_slot_1", "outgoing")
                 .unwrap());
             let now = super::now_iso_string();

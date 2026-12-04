@@ -1,5 +1,4 @@
 import {
-  buildEmptySlotWeightPrompt,
   buildIncomingWeightPrompt,
   buildMeasuredTotalWeightDraft,
   resolveSpoolTareWeightForRow,
@@ -15,14 +14,12 @@ import type {
 export type PreparedSlotWeightDialog = {
   prompt: IncomingWeightPrompt;
   incomingWeightValue: string;
-  outgoingWeightValue: string;
 };
 
 export type ClosedSlotWeightDialog = {
   discardSlotId: string | null;
   prompt: null;
   incomingWeightValue: string;
-  outgoingWeightValue: string;
 };
 
 export function buildClosedSlotWeightDialog(
@@ -32,7 +29,6 @@ export function buildClosedSlotWeightDialog(
     discardSlotId: prompt?.slotId ?? null,
     prompt: null,
     incomingWeightValue: "",
-    outgoingWeightValue: "",
   };
 }
 
@@ -54,28 +50,25 @@ export function prepareIncomingWeightDialog(
   row: SpoolWithMasterRow,
   liveTray?: BambuLiveObservedTray | null,
   nowMs = Date.now(),
-  outgoingWeightConfirmed = false,
 ): PreparedSlotWeightDialog {
-  const prompt = buildIncomingWeightPrompt(printerId, slot, row, liveTray, nowMs, outgoingWeightConfirmed);
+  const prompt = buildIncomingWeightPrompt(printerId, slot, row, liveTray, nowMs);
   return {
     prompt,
-    incomingWeightValue: prompt.requiresIncomingWeight ? buildMeasuredTotalWeightDraft(
+    incomingWeightValue: buildMeasuredTotalWeightDraft(
       row.spool.remaining_g,
       resolveSpoolTareWeightForRow(row),
-    ) : "",
-    // The stored weight is a baseline, not a fresh measurement of an unloaded roll.
-    outgoingWeightValue: "",
+    ),
   };
 }
 
-export function prepareEmptySlotWeightDialog(
-  printerId: string,
-  slot: PrinterAmsSlotRow,
-  outgoingWeightConfirmed = false,
-): PreparedSlotWeightDialog {
+export function buildUnmeasuredSlotOperation(
+  printerId: string, slot: PrinterAmsSlotRow, targetSpoolId: string | null,
+) {
+  const current = slot.spool_id ?? null;
+  if (current === targetSpoolId) return null;
   return {
-    prompt: buildEmptySlotWeightPrompt(printerId, slot, outgoingWeightConfirmed),
-    incomingWeightValue: "",
-    outgoingWeightValue: "",
+    printer_id: printerId, slot_id: slot.slot_id,
+    expected_current_spool_id: current, target_spool_id: targetSpoolId,
+    incoming_measured_total_g: null, outgoing_measured_total_g: null,
   };
 }

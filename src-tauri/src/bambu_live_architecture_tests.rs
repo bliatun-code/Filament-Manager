@@ -21,7 +21,7 @@ fn live_poll_facade_stays_transport_focused() {
         "fn persist_observation(",
         "fn capture_bambu_live_poll_batch(",
         "fn with_current_bambu_live_authority<",
-        "fn run_bounded_blocking_polls<",
+        "fn run_live_observer(",
     ] {
         assert!(
             !POLL_SOURCE.contains(moved_implementation),
@@ -34,7 +34,7 @@ fn live_poll_facade_stays_transport_focused() {
 fn live_modules_keep_explicit_production_owners() {
     assert!(AUTHORITY_SOURCE.contains("fn capture_bambu_live_poll_batch("));
     assert!(AUTHORITY_SOURCE.contains("fn with_current_bambu_live_authority<"));
-    assert!(POLL_SCHEDULER_SOURCE.contains("fn run_bounded_blocking_polls<"));
+    assert!(POLL_SCHEDULER_SOURCE.contains("fn run_live_observer("));
     assert!(OBSERVATION_SOURCE.contains("fn merge_idle_observation("));
     assert!(OBSERVATION_SOURCE.contains("fn merge_print_payload("));
     assert!(MATCHING_SOURCE.contains("fn apply_tray_match_status("));
@@ -49,10 +49,10 @@ fn live_sync_matches_before_applying_usage() {
         "bambu_live_sync.rs should remain a small orchestration boundary"
     );
     let matching = SYNC_SOURCE
-        .find("match_observed_trays(db, &overview, &mut observed.trays)")
+        .find("match_with_studio_profiles(db, &overview, &mut observed")
         .expect("live sync should invoke matching");
     let usage = SYNC_SOURCE
-        .find("sync_observed_usage(db, &overview, &observed)")
+        .find("sync_observed_usage(db, &overview")
         .expect("live sync should invoke usage synchronization");
     assert!(
         matching < usage,

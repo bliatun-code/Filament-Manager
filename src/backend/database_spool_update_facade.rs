@@ -58,7 +58,14 @@ impl FilamentDatabase {
         current_weight_g: Option<i64>,
         remaining_g: Option<i64>,
     ) -> InventoryResult<()> {
-        update_spool_weight_row(self.connection(), spool_id, current_weight_g, remaining_g)
+        let update = |conn: &rusqlite::Connection| {
+            update_spool_weight_row(conn, spool_id, current_weight_g, remaining_g)
+        };
+        if self.connection().is_autocommit() {
+            self.with_inventory_transaction(update)
+        } else {
+            update(self.connection())
+        }
     }
 
     pub fn update_spool_tare_weight(

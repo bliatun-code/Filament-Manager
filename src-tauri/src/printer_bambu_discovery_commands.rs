@@ -111,6 +111,7 @@ fn recover_bambu_live_host_with_probe(
     if !persist_recovery(&db, printer_id, &expected, &recovered)? {
         return Err("The saved Bambu Live connection changed while its new address was being checked. Review it and try again.".into());
     }
+    crate::bambu_live::wake_live_observer();
     Ok(recovered)
 }
 
@@ -195,6 +196,7 @@ pub(crate) fn auto_recover_bambu_live_host(
     db_path: &str,
     authority: &BambuLivePollAuthority,
     entry: &BambuLiveIntegrationEntryRow,
+    cancelled: impl Fn() -> bool,
     discover: impl FnOnce(&str) -> Result<Vec<String>, String>,
     mut probe: impl FnMut(
         &str,
@@ -205,7 +207,13 @@ pub(crate) fn auto_recover_bambu_live_host(
     let Some(serial) = entry.config.printer_serial.as_deref() else {
         return Ok(None);
     };
+    if cancelled() {
+        return Ok(None);
+    }
     for host in discover(serial)? {
+        if cancelled() {
+            return Ok(None);
+        }
         let current = with_current_bambu_live_authority(db_path, authority, |db| {
             db.bambu_live_connection_is_current(&entry.printer_id, &entry.config)
                 .map_err(|e| e.to_string())
@@ -224,6 +232,9 @@ pub(crate) fn auto_recover_bambu_live_host(
             }
         };
         let saved = with_current_bambu_live_authority(db_path, authority, |db| {
+            if cancelled() {
+                return Ok(false);
+            }
             persist_recovery(db, &entry.printer_id, &entry.config, &recovery)
         })?;
         return Ok((saved == Some(true)).then_some(recovery.host));
@@ -473,6 +484,7 @@ mod tests {
                 &state.db_path,
                 &authority,
                 &entries[0],
+                || false,
                 |serial| {
                     assert_eq!(serial, "SERIAL");
                     if change == ClientDuringDiscovery {

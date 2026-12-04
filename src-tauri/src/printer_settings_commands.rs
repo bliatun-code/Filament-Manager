@@ -75,8 +75,11 @@ pub(crate) fn sanitized_bambu_live_integrations(
                 } else {
                     false
                 };
-            let (tls_trust_state, mut tls_certificate_fingerprint, mut tls_spki_fingerprint) =
-                tls_settings_snapshot(entry.config.tls_identity.as_ref());
+            let identity = entry.config.tls_identity.as_ref();
+            let tls_trust_state = tls_trust_state(identity).to_owned();
+            let mut tls_certificate_fingerprint =
+                identity.map(|id| id.observed_certificate_sha256.clone());
+            let mut tls_spki_fingerprint = identity.map(|id| id.observed_spki_sha256.clone());
             if redact_network_details {
                 tls_certificate_fingerprint = None;
                 tls_spki_fingerprint = None;
@@ -84,6 +87,18 @@ pub(crate) fn sanitized_bambu_live_integrations(
                 if let Some(observed_state) = entry.config.observed_state.as_mut() {
                     observed_state.raw_status_note = None;
                     observed_state.raw_payload_json = None;
+                    if let Some(job) = observed_state.job_details.as_mut() {
+                        *job = crate::backend::database_printer_models::BambuLiveJobDetails {
+                            gcode_file: job.gcode_file.take(),
+                            planned_weight_g: job.print_plate.as_ref().map(|plate| plate.weight_g),
+                            plate_index: job
+                                .plate_index
+                                .or_else(|| job.print_plate.as_ref().map(|p| p.plate_index)),
+                            current_layer: job.current_layer,
+                            total_layers: job.total_layers,
+                            ..Default::default()
+                        };
+                    }
                 }
             }
 
@@ -109,13 +124,13 @@ pub(crate) fn sanitized_bambu_live_integrations(
         .collect()
 }
 
-fn tls_settings_snapshot(
+pub(crate) fn tls_trust_state(
     identity: Option<&crate::backend::filament_database::BambuLiveTlsIdentityRow>,
-) -> (String, Option<String>, Option<String>) {
+) -> &'static str {
     let Some(identity) = identity else {
-        return ("UNPAIRED".to_string(), None, None);
+        return "UNPAIRED";
     };
-    let trust_state = match (
+    match (
         identity.trusted_spki_sha256.as_deref(),
         identity.trusted_certificate_sha256.as_deref(),
         identity.trusted_at.as_deref(),
@@ -124,12 +139,6 @@ fn tls_settings_snapshot(
         (None, None, None) => "UNPAIRED",
         _ => "CHANGED",
     }
-    .to_string();
-    (
-        trust_state,
-        Some(identity.observed_certificate_sha256.clone()),
-        Some(identity.observed_spki_sha256.clone()),
-    )
 }
 
 #[cfg(test)]
@@ -227,12 +236,17 @@ mod tests {
     #[test]
     fn companion_settings_redact_network_details() {
         let credentials = CredentialStore::in_memory();
-        let settings = sanitized_bambu_live_integrations(
-            vec![integration_with_identity(Some("same"), "same")],
-            &credentials,
-            true,
-        )
-        .expect("settings");
+        let mut entry = integration_with_identity(Some("same"), "same");
+        entry.config.observed_state.as_mut().unwrap().job_details = Some(
+            crate::backend::database_printer_models::BambuLiveJobDetails {
+                gcode_file: Some("sample.gcode".into()),
+                plate_index: Some(2),
+                project_id: Some("internal-project-reference".into()),
+                ..Default::default()
+            },
+        );
+        let settings =
+            sanitized_bambu_live_integrations(vec![entry], &credentials, true).expect("settings");
 
         assert!(settings[0].config.host.is_none());
         assert!(settings[0].config.printer_serial.is_none());
@@ -240,6 +254,8 @@ mod tests {
         assert!(settings[0].config.tls_spki_fingerprint.is_none());
         assert!(settings[0].config.last_error.is_none());
         let json = serde_json::to_string(&settings).expect("serialize settings");
+        assert!(json.contains("sample.gcode"));
+        assert!(!json.contains("internal-project-reference"));
         assert!(!json.contains("192.168.1.42"));
         assert!(!json.contains("SERIAL"));
     }

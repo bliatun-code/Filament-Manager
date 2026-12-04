@@ -551,19 +551,34 @@ fn catalog_batch_committed_receipt_survives_target_change_during_best_effort_ref
     assert!(settings.last_validation_message.is_none());
 }
 
+fn seed_live_rfid_fixture(db: &FilamentDatabase) -> String {
+    db.upsert_printer_with_ams("p", "P1S", "Printer", 1, 4)
+        .unwrap();
+    let now: String = db
+        .connection()
+        .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let config = serde_json::from_value(serde_json::json!({
+        "enabled": true, "observed_state": {"online": true, "mqtt_connected": true,
+        "trays": [{"tray_index": 0, "loaded": true, "tray_uuid": "TAG", "last_identity_seen_at": now}]}
+    })).unwrap();
+    db.save_bambu_live_integration("p", &config).unwrap();
+    now
+}
+
 #[test]
 fn ams_registration_lost_tcp_response_recovers_the_same_assigned_roll() {
     let _lock = NETWORK_TEST_LOCK.lock().unwrap();
     let mut host = SyntheticHost::start(true, true);
     let (_dir, client_state, generation) = client(&host, true);
     let db = FilamentDatabase::open(&host.db_path).unwrap();
-    db.upsert_printer_with_ams("p", "P1S", "Printer", 1, 4)
-        .unwrap();
-    db.save_bambu_live_integration("p",&serde_json::from_value(serde_json::json!({"enabled":true,"observed_state":{"online":true,"mqtt_connected":true,"trays":[{"tray_index":0,"loaded":true,"tray_uuid":"TAG"}]}})).unwrap()).unwrap();
+    let now = seed_live_rfid_fixture(&db);
     let request = || {
         let mut cmd = input(&host, generation);
         cmd.batch.master_ids.truncate(1);
-        cmd.batch.ams_assignment = Some(serde_json::from_value(serde_json::json!({"printer_id":"p","slot_id":"p_ams_1_slot_1","rfid_tag":"TAG","observed_at":"2026-01-01T00:00:00Z"})).unwrap());
+        cmd.batch.ams_assignment = Some(serde_json::from_value(serde_json::json!({"printer_id":"p","slot_id":"p_ams_1_slot_1","rfid_tag":"TAG","observed_at":now})).unwrap());
         cmd
     };
     let send = || create_library_sync_host_catalog_spool_batch_blocking(&client_state, request());
@@ -589,18 +604,25 @@ fn existing_rfid_lost_tcp_reply_recovers_the_committed_spool_and_history() {
     let mut host = SyntheticHost::start(true, true);
     let (_dir, client_state, generation) = client(&host, true);
     let db = FilamentDatabase::open(&host.db_path).unwrap();
-    db.upsert_printer_with_ams("p", "P1S", "Printer", 1, 4)
-        .unwrap();
-    let config = serde_json::from_value(serde_json::json!({"enabled":true,"observed_state":{
-        "online":true,"mqtt_connected":true,"trays":[{"tray_index":0,"loaded":true,"tray_uuid":"TAG"}]}})).unwrap();
-    db.save_bambu_live_integration("p", &config).unwrap();
+    let now = seed_live_rfid_fixture(&db);
     let send = || {
-        register_library_sync_host_existing_spool_rfid_blocking(&client_state,LibrarySyncCatalogSpoolBatchInput {
-        base_url:host.base_url.clone(),expected_library_id:LIBRARY_ID.into(),expected_target_generation:generation,
-        batch: ExistingSpoolRfidInput { request_id:"existing-rfid-test".into(), spool_id:"original-host-roll".into(),
-        expected_rfid:None,assign_empty_slot:true,observation:serde_json::from_value(serde_json::json!({
-        "printer_id":"p","slot_id":"p_ams_1_slot_1","rfid_tag":"TAG","observed_at":"2026-01-01T00:00:00Z"})).unwrap() },
-    })
+        register_library_sync_host_existing_spool_rfid_blocking(
+            &client_state,
+            LibrarySyncCatalogSpoolBatchInput {
+                base_url: host.base_url.clone(),
+                expected_library_id: LIBRARY_ID.into(),
+                expected_target_generation: generation,
+                batch: ExistingSpoolRfidInput {
+                    request_id: "existing-rfid-test".into(),
+                    spool_id: "original-host-roll".into(),
+                    expected_rfid: None,
+                    assign_empty_slot: true,
+                    observation: serde_json::from_value(serde_json::json!({
+        "printer_id":"p","slot_id":"p_ams_1_slot_1","rfid_tag":"TAG","observed_at":now}))
+                    .unwrap(),
+                },
+            },
+        )
     };
     assert!(send().is_err());
     let committed = snapshot(host.db_path.to_str().unwrap());

@@ -24,6 +24,17 @@ pub(crate) fn update_spool_weight(
     current_weight_g: Option<i64>,
     remaining_g: Option<i64>,
 ) -> InventoryResult<()> {
+    super::database_plate_usage::ams_discrepancy::clear(conn, spool_id)?;
+    set_spool_weight(conn, spool_id, current_weight_g, remaining_g)
+}
+
+/// Writes the balance only. Plate settlement also advances its independently measured AMS evidence.
+pub(crate) fn set_spool_weight(
+    conn: &Connection,
+    spool_id: &str,
+    current_weight_g: Option<i64>,
+    remaining_g: Option<i64>,
+) -> InventoryResult<()> {
     let affected = conn.execute(
         "UPDATE filament_spools
          SET current_weight_g = ?1, remaining_g = ?2, updated_at = datetime('now')

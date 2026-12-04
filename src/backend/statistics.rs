@@ -178,6 +178,35 @@ fn validate_statistics_period(
     })
 }
 
+// Unallocated plate usage contributes to printer totals without inventing a material or owner.
+const USAGE_ROWS: &str = "usage_rows AS (
+                    SELECT 'manual:' || p.id AS usage_job_id,
+                           p.printer_id,
+                           p.spool_id,
+                           p.started_at AS used_at,
+                           p.material_used_g AS used_g,
+                           p.success
+                    FROM print_jobs p
+                    UNION ALL
+                    SELECT 'live:' || u.id AS usage_job_id,
+                           u.printer_id,
+                           us.spool_id,
+                           COALESCE(u.finished_at, u.last_seen_at, u.started_at) AS used_at,
+                           us.used_g,
+                           u.success
+                    FROM printer_live_usage_session_spools us
+                    JOIN printer_live_usage_sessions u ON u.id = us.session_id
+                    WHERE us.used_g > 0
+                    UNION ALL
+                    SELECT 'live:' || u.id, u.printer_id, NULL,
+                           COALESCE(u.finished_at,u.last_seen_at,u.started_at),
+                           MAX(0, u.total_used_g - COALESCE((
+                                SELECT SUM(part.used_g) FROM printer_live_usage_session_spools part
+                                WHERE part.session_id=u.id
+                           ), 0)), u.success
+                    FROM printer_live_usage_sessions u WHERE u.plate_usage_source IS NOT NULL
+                 )";
+
 pub struct StatisticsEngine {
     conn: Connection,
 }
@@ -285,29 +314,11 @@ impl StatisticsEngine {
             failed_jobs,
         ): (i64, i64, i64, i64, i64, i64) = connection.query_row(
             &format!(
-                "WITH usage_rows AS (
-                    SELECT 'manual:' || p.id AS usage_job_id,
-                           p.printer_id,
-                           p.spool_id,
-                           p.started_at AS used_at,
-                           p.material_used_g AS used_g,
-                           p.success
-                    FROM print_jobs p
-                    UNION ALL
-                    SELECT 'live:' || u.id AS usage_job_id,
-                           u.printer_id,
-                           us.spool_id,
-                           COALESCE(u.finished_at, u.last_seen_at, u.started_at) AS used_at,
-                           us.used_g,
-                           u.success
-                    FROM printer_live_usage_session_spools us
-                    JOIN printer_live_usage_sessions u ON u.id = us.session_id
-                    WHERE us.used_g > 0
-                 )
+                "WITH {USAGE_ROWS}
                  SELECT
                     CAST(COALESCE(SUM(u.used_g), 0) AS INTEGER) AS total_used_g,
                     CAST(COALESCE(SUM(CASE
-                        WHEN {SPOOL_OWNERSHIP_SELECT_SQL_S} = 'OWNED' OR s.id IS NULL
+                        WHEN u.spool_id IS NOT NULL AND ({SPOOL_OWNERSHIP_SELECT_SQL_S} = 'OWNED' OR s.id IS NULL)
                         THEN u.used_g ELSE 0
                     END), 0) AS INTEGER) AS owned_used_g,
                     CAST(COALESCE(SUM(CASE
@@ -338,24 +349,8 @@ impl StatisticsEngine {
         )?;
         after_snapshot_started()?;
 
-        let mut printer_stmt = connection.prepare(
-            "WITH usage_rows AS (
-                SELECT 'manual:' || p.id AS usage_job_id,
-                       p.printer_id,
-                       p.started_at AS used_at,
-                       p.material_used_g AS used_g,
-                       p.success
-                FROM print_jobs p
-                UNION ALL
-                SELECT 'live:' || u.id AS usage_job_id,
-                       u.printer_id,
-                       COALESCE(u.finished_at, u.last_seen_at, u.started_at) AS used_at,
-                       us.used_g,
-                       u.success
-                FROM printer_live_usage_session_spools us
-                JOIN printer_live_usage_sessions u ON u.id = us.session_id
-                WHERE us.used_g > 0
-             )
+        let mut printer_stmt = connection.prepare(&format!(
+            "WITH {USAGE_ROWS}
              SELECT
                 pr.id,
                 COUNT(DISTINCT u.usage_job_id) AS total_jobs,
@@ -371,8 +366,8 @@ impl StatisticsEngine {
               AND unixepoch(u.used_at) >= ?1
               AND unixepoch(u.used_at) < ?2
              GROUP BY pr.id
-             ORDER BY pr.created_at ASC, pr.name ASC",
-        )?;
+             ORDER BY pr.created_at ASC, pr.name ASC"
+        ))?;
         let printer_usage = printer_stmt
             .query_map(
                 params![bounds.start_unix_seconds, bounds.end_unix_seconds],
@@ -525,22 +520,11 @@ fn inventory_overview_from_connection(
         i64,
     ) = connection.query_row(
         &format!(
-            "WITH usage_rows AS (
-                SELECT p.spool_id, p.started_at AS used_at, p.material_used_g AS used_g
-                FROM print_jobs p
-                UNION ALL
-                SELECT us.spool_id,
-                       COALESCE(u.finished_at, u.last_seen_at, u.started_at) AS used_at,
-                       us.used_g
-                FROM printer_live_usage_session_spools us
-                JOIN printer_live_usage_sessions u ON u.id = us.session_id
-                WHERE us.used_g > 0
-             )
+            "WITH {USAGE_ROWS}
              SELECT
                 COALESCE(SUM(used_g), 0) AS total_consumption_30d,
                 COALESCE(SUM(CASE
-                    WHEN {SPOOL_OWNERSHIP_SELECT_SQL_S} = 'OWNED'
-                      OR s.id IS NULL
+                    WHEN u.spool_id IS NOT NULL AND ({SPOOL_OWNERSHIP_SELECT_SQL_S} = 'OWNED' OR s.id IS NULL)
                     THEN u.used_g ELSE 0
                 END), 0) AS owned_consumption_30d,
                 COALESCE(SUM(CASE
@@ -616,7 +600,7 @@ fn inventory_stock_from_connection(connection: &Connection) -> rusqlite::Result<
 fn monthly_consumption_12m_from_connection(
     connection: &Connection,
 ) -> Result<Vec<MonthlyConsumptionPoint>, rusqlite::Error> {
-    let mut stmt = connection.prepare(
+    let mut stmt = connection.prepare(&format!(
         "WITH RECURSIVE months(month_start, month) AS (
             SELECT date('now', 'localtime', 'start of month', '-11 months'),
                    strftime('%Y-%m', date('now', 'localtime', 'start of month', '-11 months'))
@@ -626,16 +610,7 @@ fn monthly_consumption_12m_from_connection(
             FROM months
             WHERE month_start < date('now', 'localtime', 'start of month')
          ),
-         usage_rows AS (
-            SELECT p.started_at AS used_at, p.material_used_g AS used_g
-            FROM print_jobs p
-            UNION ALL
-            SELECT COALESCE(u.finished_at, u.last_seen_at, u.started_at) AS used_at,
-                   us.used_g
-            FROM printer_live_usage_session_spools us
-            JOIN printer_live_usage_sessions u ON u.id = us.session_id
-            WHERE us.used_g > 0
-         ),
+         {USAGE_ROWS},
          monthly_usage AS (
             SELECT strftime('%Y-%m', datetime(used_at, 'localtime')) AS month,
                    COALESCE(SUM(used_g), 0) AS used_grams
@@ -649,8 +624,8 @@ fn monthly_consumption_12m_from_connection(
          SELECT months.month, COALESCE(monthly_usage.used_grams, 0)
          FROM months
          LEFT JOIN monthly_usage ON monthly_usage.month = months.month
-         ORDER BY months.month_start ASC",
-    )?;
+         ORDER BY months.month_start ASC"
+    ))?;
 
     let rows = stmt.query_map([], |row| {
         Ok(MonthlyConsumptionPoint {

@@ -25,8 +25,10 @@ migration.
   (schema 5 to 6, durable local catalog refresh jobs), `008`
   (schema 6 to 7, durable catalog spool batch receipts), `009`
   (schema 7 to 8, durable wishlist receipt requests), `010` (schema 8 to 9,
-  per-printer trust versions), and `011` (schema 9 to 10, last observed AMS
-  feeder and retained runout assignments).
+  per-printer trust versions), `011` (schema 9 to 10, last observed AMS
+  feeder and retained runout assignments), `012` (schema 10 to 11,
+  job-scoped plate estimates and spool allocations), and `013` (schema 11 to
+  12, correctable metadata-based slot assignments).
 - `src/database/migrations/manifest.json` records every numbered SQL file, its
   role and SHA-256. Entries through `publishedThroughSequence` are checked
   against the pinned release tag and commit as well as the working tree.

@@ -120,6 +120,7 @@ export function handleCompanionClickEvent(event, options) {
     showMoreInventory: options.showMoreInventory,
     showMoreLoans: options.showMoreLoans,
     showMoreLoanPicker: options.showMoreLoanPicker,
+    showMorePrinterPicker: options.showMorePrinterPicker,
     setRootFlow: (nextFlow) => {
       options.setRootFlow(nextFlow);
       focusRootFlowControl(options.documentRef, target);
@@ -175,7 +176,7 @@ export function handleCompanionInputEvent(event, options) {
     return false;
   }
 
-  if (["grams", "grams-out", "returned-grams", "current-grams", "incoming-grams", "outgoing-grams"].includes(target.name)) {
+  if (["grams", "grams-out", "returned-grams", "current-grams"].includes(target.name)) {
     updateCompanionWeightPreviews(target.form, options.state.locale || "en");
     return true;
   }

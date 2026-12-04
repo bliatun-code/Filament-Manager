@@ -27,7 +27,7 @@ const definitiveRejections = new Set([
   "purchase_metadata.type_invalid",
 ]);
 
-function randomReceiptId() {
+export function randomReceiptId() {
   // randomUUID is unavailable in a browser using trusted-LAN HTTP.
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;

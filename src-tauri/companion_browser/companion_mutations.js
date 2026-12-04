@@ -41,7 +41,6 @@ export function createCompanionMutations(options) {
       clearDetailFeedback,
       setDetailFeedback,
       tr,
-      findSpoolRow,
     });
   const { submitBorrowedInHandBack, submitSpoolLoan, submitSpoolLoanReturn } =
     createCompanionLoanMutations({

@@ -36,8 +36,6 @@ type PrinterSlotNormalizedSpoolRow = SpoolWithMasterRow["spool"] & {
 export type SlotSwapDraft = {
   targetSpoolId: string;
   search: string;
-  outgoingWeight: string;
-  incomingWeight: string;
 };
 
 export type IncomingWeightPrompt = {
@@ -49,12 +47,6 @@ export type IncomingWeightPrompt = {
   targetFilamentName: string;
   targetColorName: string;
   targetHexColor?: string | null;
-  requiresOutgoingWeight: boolean;
-  requiresIncomingWeight: boolean;
-  updatesCurrentRollWeight?: boolean;
-  currentMaterial?: string | null;
-  currentFilamentName?: string | null;
-  currentColorName?: string | null;
   amsWeightEstimate?: AcceptableAmsWeightEstimate | null;
 };
 
@@ -69,6 +61,7 @@ export type SlotRfidOverridePrompt = {
 };
 
 export type SlotCatalogOnboardingPrompt = {
+  atomicOnly?: boolean;
   printerId: string;
   printerName: string;
   printerModel: string;
@@ -306,19 +299,8 @@ export function filterSlotOptionsBySearch<Row extends SpoolWithMasterRow>(
   );
 }
 
-export function buildSlotSwapDraft(
-  slot: PrinterAmsSlotRow,
-  resolveSpoolTareWeightById: (spoolId: string | null | undefined) => number,
-): SlotSwapDraft {
-  return {
-    targetSpoolId: slot.spool_id ?? "",
-    search: "",
-    outgoingWeight: buildMeasuredTotalWeightDraft(
-      slot.spool_remaining_g,
-      resolveSpoolTareWeightById(slot.spool_id),
-    ),
-    incomingWeight: "",
-  };
+export function buildSlotSwapDraft(slot: PrinterAmsSlotRow, search = ""): SlotSwapDraft {
+  return {targetSpoolId: slot.spool_id ?? "", search};
 }
 
 export function buildIncomingWeightPrompt(
@@ -327,7 +309,6 @@ export function buildIncomingWeightPrompt(
   row: SpoolWithMasterRow,
   liveTray?: BambuLiveObservedTray | null,
   nowMs = Date.now(),
-  outgoingWeightConfirmed = false,
 ): IncomingWeightPrompt {
   return {
     printerId,
@@ -338,35 +319,7 @@ export function buildIncomingWeightPrompt(
     targetFilamentName: row.master.filament_name,
     targetColorName: row.master.color_name,
     targetHexColor: row.master.hex_color,
-    requiresOutgoingWeight: Boolean(slot.spool_id && slot.spool_id !== row.spool.id) && !outgoingWeightConfirmed,
-    requiresIncomingWeight: slot.spool_id === row.spool.id,
-    updatesCurrentRollWeight: slot.spool_id === row.spool.id,
-    currentMaterial: slot.spool_material,
-    currentFilamentName: slot.spool_filament_name,
-    currentColorName: slot.spool_color_name,
     amsWeightEstimate: buildAcceptableAmsWeightEstimate(slot, row, liveTray, nowMs),
-  };
-}
-
-export function buildEmptySlotWeightPrompt(
-  printerId: string,
-  slot: PrinterAmsSlotRow,
-  outgoingWeightConfirmed = false,
-): IncomingWeightPrompt {
-  return {
-    printerId,
-    slotId: slot.slot_id,
-    expectedCurrentSpoolId: slot.spool_id ?? null,
-    targetSpoolId: null,
-    targetMaterial: slot.spool_material ?? "—",
-    targetFilamentName: slot.spool_filament_name ?? "—",
-    targetColorName: slot.spool_color_name ?? "—",
-    targetHexColor: slot.spool_hex_color,
-    requiresOutgoingWeight: !outgoingWeightConfirmed,
-    requiresIncomingWeight: false,
-    currentMaterial: slot.spool_material,
-    currentFilamentName: slot.spool_filament_name,
-    currentColorName: slot.spool_color_name,
   };
 }
 
@@ -510,7 +463,7 @@ export function buildSlotCatalogOnboardingCreateRequest(
     ok: true,
     request,
     observedRfid: saveState.observedRfid,
-    rfidObservedAt: resolveLiveRfidObservedAt({
+    rfidObservedAt: prompt.atomicOnly ? prompt.observedAt : resolveLiveRfidObservedAt({
       liveTray: prompt.liveTray,
       currentLiveTray: input.currentLiveTray,
       observedAtFallback: input.observedAtFallback ?? prompt.observedAt,
@@ -611,9 +564,12 @@ export function preparePrinterSlotAssignment(
   const clearLiveCacheBeforeNextRefresh = !normalizedTargetSpoolId && !isExtSlot && !!currentSpoolId;
   const currentOverrideTrayUuid = (slot.rfid_override_tray_uuid ?? "").trim();
   const currentOverrideColorHex = (slot.rfid_override_color_hex ?? "").trim();
+  // The Host can save just the palette after an explicit replacement of an untagged roll.
+  const keepUntaggedPalette = !hasChange && normalizedTargetSpoolId && !currentOverrideTrayUuid;
+  const nextColorHex = nextUnknownOverride?.colorHex ?? (keepUntaggedPalette ? currentOverrideColorHex : "");
   const overrideChanged =
     currentOverrideTrayUuid !== (nextUnknownOverride?.trayUuid ?? "") ||
-    currentOverrideColorHex !== (nextUnknownOverride?.colorHex ?? "");
+    currentOverrideColorHex !== nextColorHex;
 
   return {
     currentSpoolId,
@@ -626,7 +582,7 @@ export function preparePrinterSlotAssignment(
       slot_id: slot.slot_id,
       spool_id: normalizedTargetSpoolId,
       rfid_override_tray_uuid: nextUnknownOverride?.trayUuid || null,
-      rfid_override_color_hex: nextUnknownOverride?.colorHex || null,
+      rfid_override_color_hex: nextColorHex || null,
       clear_live_cache_before_next_refresh: clearLiveCacheBeforeNextRefresh,
     },
   };

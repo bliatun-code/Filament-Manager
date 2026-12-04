@@ -1,5 +1,7 @@
 use crate::app_error::coded_command_error;
-use crate::companion_models::PRINTER_SLOT_OPERATIONS_CAPABILITY;
+use crate::companion_models::{
+    PRINTER_SLOT_OPERATIONS_CAPABILITY, PRINTER_SLOT_WEIGHT_CORRECTION_CAPABILITY,
+};
 use crate::library_sync_blocking_executor::run_library_sync_blocking;
 use crate::library_sync_cache_refresh::{
     refresh_library_sync_printer_cache, refresh_library_sync_spool_cache,
@@ -59,10 +61,13 @@ pub(crate) fn operate_library_sync_host_printer_slot_blocking(
     }
     let (health, target) = verify_library_sync_target(target)?;
     ensure_library_sync_target_current(state, &target)?;
-    if !health
-        .capabilities
-        .iter()
-        .any(|value| value == PRINTER_SLOT_OPERATIONS_CAPABILITY)
+    // Earlier Hosts converted a measured decrease on an occupied slot into a print job.
+    let is_weight_correction = operation.target_spool_id.is_some()
+        && operation.target_spool_id == operation.expected_current_spool_id
+        && operation.incoming_measured_total_g.is_some();
+    let supports = |capability| health.capabilities.iter().any(|value| value == capability);
+    if !supports(PRINTER_SLOT_OPERATIONS_CAPABILITY)
+        || (is_weight_correction && !supports(PRINTER_SLOT_WEIGHT_CORRECTION_CAPABILITY))
     {
         return Err(coded_command_error(
             "printers.slot_operation_host_unsupported",

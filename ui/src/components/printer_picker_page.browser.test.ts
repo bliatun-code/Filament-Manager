@@ -47,6 +47,7 @@ test("printer picker pages and searches the full library, discarding obsolete qu
       return [row("saved-roll")];
     });
     await page.setContent('<div id="root"></div>');
+    page.on("pageerror", error => context.diagnostic(error.stack ?? error.message));
     await page.addScriptTag({ content: entry.code });
     const open = page.getByRole("button", { name: /Select roll/ }).first();
     await open.click();
@@ -89,6 +90,13 @@ test("printer picker pages and searches the full library, discarding obsolete qu
     await dialog.getByRole("button", { name: /saved-roll/ }).waitFor();
     assert.equal(fullReads, 1);
     assert.deepEqual(calls.slice(0, 4).map(c => c[2]), [0, 120, 240, 0]);
+    await page.getByRole("button", {name: "Change assigned spool"}).click();
+    assert.match(await dialog.innerText(), /The roll in this slot changed/);
+    assert.equal(await dialog.getByRole("button", {name: /saved-roll/}).count(), 0);
+    assert.equal(await page.locator("output").innerText(), "roll-10000");
+    await dialog.getByRole("button", {name: "Close", exact: true}).click();
+    await page.getByRole("button", {name: /^Replace roll/}).click();
+    await page.getByRole("dialog").getByRole("button", {name: /saved-roll/}).waitFor();
   } finally {
     await browser.close();
   }

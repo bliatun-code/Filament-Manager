@@ -119,12 +119,12 @@ fn build_printer_overview(
                 MAX(datetime(COALESCE(finished_at, last_seen_at))) AS last_job_at
              FROM printer_live_usage_sessions u
              WHERE u.printer_id = ?1
-               AND EXISTS (
+               AND (u.plate_usage_source IS NOT NULL OR EXISTS (
                    SELECT 1
                    FROM printer_live_usage_session_spools us
                    WHERE us.session_id = u.id
                      AND us.used_g > 0
-               )",
+               ))",
         params![&printer.id],
         |row| {
             Ok(PrinterUsageRow {
@@ -161,10 +161,13 @@ fn build_printer_overview(
                 m.material, m.filament_name, m.color_name, m.hex_color,
                 s.rfid_override_tray_uuid, s.rfid_override_color_hex,
                 s.live_cache_cleared_at,
-                m.id, m.vendor, m.default_weight, sp.initial_weight_g, sp.spool_tare_weight_g
+                m.id, m.vendor, m.default_weight, sp.initial_weight_g, sp.spool_tare_weight_g,
+                estimated.slot_id IS NOT NULL
              FROM ams_slots s
              JOIN ams_units u ON u.id = s.ams_id
              LEFT JOIN filament_spools sp ON sp.id = s.spool_id AND sp.deleted_at IS NULL
+             LEFT JOIN bambu_estimated_slot_assignments estimated
+                ON estimated.slot_id = s.id AND estimated.spool_id = sp.id
              LEFT JOIN filament_master_list m ON m.id = sp.master_id
              WHERE u.printer_id = ?1
              ORDER BY
@@ -235,9 +238,12 @@ fn build_printer_overview(
             live_weight_seen_at: None,
             live_weight_review_samples: None,
             live_can_unload_without_weighing: None,
+            live_can_correct_estimated_assignment: row.get(21)?,
+            live_last_metadata_seen_at: None,
             live_last_identity_seen_at: None,
             live_match_status: None,
             live_match_note: None,
+            live_candidate_spool_ids: Vec::new(),
             live_matched_inventory_spool_id: None,
             live_matched_inventory_mode: None,
             live_is_active: None,
@@ -263,5 +269,6 @@ fn build_printer_overview(
         printer,
         usage,
         slots,
+        active_job: None,
     })
 }

@@ -1,7 +1,5 @@
 use super::{connect_printer_mqtt_tcp, tls_identity, MQTT_TIMEOUT_SECS};
-use crate::backend::filament_database::{
-    BambuLiveIntegrationEntryRow, BambuLiveObservedStateRow, BambuLiveTlsIdentityRow,
-};
+use crate::backend::filament_database::{BambuLiveIntegrationEntryRow, BambuLiveTlsIdentityRow};
 use crate::bambu_live_observation::now_iso_string;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{verify_tls13_signature_with_raw_key, WebPkiSupportedAlgorithms};
@@ -17,12 +15,6 @@ use x509_parser::parse_x509_certificate;
 use x509_parser::time::ASN1Time;
 
 pub(crate) type BambuTlsStream = StreamOwned<ClientConnection, TcpStream>;
-
-#[derive(Debug)]
-pub(crate) struct BambuTlsHandshakeError {
-    pub(crate) message: String,
-    pub(crate) observed_identity: Option<tls_identity::BambuTlsIdentity>,
-}
 
 #[derive(Debug)]
 struct BambuServerCertVerifier {
@@ -207,7 +199,7 @@ pub(crate) fn test_bambu_server_cert_verifier(
     .map(|verifier| verifier as Arc<dyn ServerCertVerifier>)
 }
 
-fn bambu_client_config(
+pub(super) fn bambu_client_config(
     printer_serial: &str,
     trusted_pin: Option<&tls_identity::BambuTlsPin>,
     observed_identity: Arc<OnceLock<tls_identity::BambuTlsIdentity>>,
@@ -244,22 +236,22 @@ pub(crate) fn connect_printer_tls(
     tcp_stream: TcpStream,
     printer_serial: &str,
     trusted_pin: Option<&tls_identity::BambuTlsPin>,
-) -> Result<BambuTlsStream, BambuTlsHandshakeError> {
+) -> Result<BambuTlsStream, BambuLivePollError> {
     let observed_identity = Arc::new(OnceLock::new());
     let config = bambu_client_config(printer_serial, trusted_pin, observed_identity.clone())
-        .map_err(|message| BambuTlsHandshakeError {
+        .map_err(|message| BambuLivePollError {
             message,
             observed_identity: None,
         })?;
     let server_name =
         ServerName::try_from(printer_serial.trim().to_ascii_uppercase()).map_err(|_| {
-            BambuTlsHandshakeError {
+            BambuLivePollError {
                 message: "printer serial is not a valid TLS server name".to_string(),
                 observed_identity: None,
             }
         })?;
     let connection = ClientConnection::new(Arc::new(config), server_name).map_err(|error| {
-        BambuTlsHandshakeError {
+        BambuLivePollError {
             message: format!("failed to prepare printer TLS session: {error}"),
             observed_identity: None,
         }
@@ -267,26 +259,34 @@ pub(crate) fn connect_printer_tls(
     let mut stream = StreamOwned::new(connection, tcp_stream);
     while stream.conn.is_handshaking() {
         if let Err(error) = stream.conn.complete_io(&mut stream.sock) {
-            let observed = observed_identity.get().cloned();
-            let message = observed
-                .as_ref()
-                .and_then(|identity| {
-                    tls_identity::assess_trust(printer_serial, trusted_pin, identity).ok()
-                })
-                .and_then(|decision| match decision {
-                    tls_identity::BambuTlsTrustDecision::Changed { change, .. } => Some(format!(
-                        "printer TLS identity was rejected during the handshake: {change}"
-                    )),
-                    _ => None,
-                })
-                .unwrap_or_else(|| format!("failed to establish printer TLS session: {error}"));
-            return Err(BambuTlsHandshakeError {
-                message,
-                observed_identity: observed,
-            });
+            return Err(handshake_failure(
+                printer_serial,
+                trusted_pin,
+                observed_identity.get(),
+                error.to_string(),
+            ));
         }
     }
     Ok(stream)
+}
+
+pub(super) fn handshake_failure(
+    serial: &str,
+    pin: Option<&tls_identity::BambuTlsPin>,
+    seen: Option<&tls_identity::BambuTlsIdentity>,
+    error: String,
+) -> BambuLivePollError {
+    let message =
+        match seen.and_then(|identity| tls_identity::assess_trust(serial, pin, identity).ok()) {
+            Some(tls_identity::BambuTlsTrustDecision::Changed { change, .. }) => {
+                format!("printer TLS identity was rejected during the handshake: {change}")
+            }
+            _ => format!("failed to establish printer TLS session: {error}"),
+        };
+    BambuLivePollError {
+        message,
+        observed_identity: seen.cloned(),
+    }
 }
 
 pub(crate) fn peer_leaf_der(stream: &BambuTlsStream) -> Result<Vec<u8>, String> {
@@ -432,35 +432,6 @@ impl BambuLivePollError {
             observed_identity: Some(observed_identity),
         }
     }
-}
-
-pub(crate) fn has_live_observation(state: &BambuLiveObservedStateRow) -> bool {
-    !state.trays.is_empty()
-        || state.gcode_state.is_some()
-        || state.print_type.is_some()
-        || state.subtask_id.is_some()
-        || state.subtask_name.is_some()
-        || state.progress_percent.is_some()
-        || state.remaining_minutes.is_some()
-        || state.prepare_percent.is_some()
-        || state.print_stage.is_some()
-        || state.print_error_code.is_some()
-        || state.job_state_code.is_some()
-        || state.nozzle_temp_c.is_some()
-        || state.bed_temp_c.is_some()
-        || state.active_ams_index.is_some()
-        || state.active_tray_index.is_some()
-        || state.ams_reading_bits.is_some()
-        || state.ams_exist_bits.is_some()
-        || state.ams_read_done_bits.is_some()
-        || state.ams_bambu_bits.is_some()
-        || state.ams_status_code.is_some()
-}
-
-pub(crate) fn is_mqtt_read_timeout(error: &str) -> bool {
-    error.contains("os error 35")
-        || error.contains("timed out")
-        || error.contains("Resource temporarily unavailable")
 }
 
 pub(crate) fn format_mqtt_connect_errors(attempts: &[(SocketAddr, std::io::Error)]) -> String {

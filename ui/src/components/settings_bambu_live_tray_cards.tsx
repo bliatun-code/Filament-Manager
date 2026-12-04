@@ -68,6 +68,13 @@ export function SettingsBambuLiveTrayCards({
               {tray.detailText}
             </div>
             <div className="mt-2 rounded-md border border-slate-200/80 bg-slate-50/80 px-2 py-1.5 text-[11px] leading-4 text-slate-600 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300">
+              {tray.assignment ? (
+                <div className="mb-1.5">
+                  <div className={settingsTinyLabelClass}>{tray.assignment.label}</div>
+                  <div className="break-words">{tray.assignment.value}</div>
+                </div>
+              ) : null}
+              {tray.suggestionLabel ? <div className={settingsTinyLabelClass}>{tray.suggestionLabel}</div> : null}
               <div className="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
                 <InventorySwatchChip
                   className="h-3.5 w-3.5 rounded-sm"

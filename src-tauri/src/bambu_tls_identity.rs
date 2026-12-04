@@ -319,7 +319,7 @@ fn normalize_sha256_fingerprint(label: &str, value: &str) -> Result<String, Stri
     Ok(normalized)
 }
 
-fn sha256_hex(value: &[u8]) -> String {
+pub(super) fn sha256_hex(value: &[u8]) -> String {
     let digest = Sha256::digest(value);
     let mut encoded = String::with_capacity(digest.len() * 2);
     for byte in digest {
