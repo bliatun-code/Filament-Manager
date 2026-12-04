@@ -1,6 +1,6 @@
 use super::database_measured_weight::{
     apply_outgoing_measured_total_in_transaction, default_spool_tare_for_vendor,
-    update_measured_total_weight_in_transaction,
+    measured_filament_grams, update_measured_total_weight_in_transaction,
 };
 use crate::backend::bambu_live_settings::bambu_live_integration_setting_key;
 pub use crate::backend::catalog_spool_batches::{
@@ -71,11 +71,12 @@ pub use crate::backend::database_wishlist::{
     validate_wishlist_receipt_quantity, validate_wishlist_receipt_request_id,
 };
 use crate::backend::filament_database::{
-    ActiveSpoolLoanRow, CatalogResetStats, FilamentDatabase, InventoryLocationRow,
-    LibrarySyncCacheDomain, LibrarySyncCachedLocationListRow, LibrarySyncCachedSnapshotRow,
-    LibrarySyncSettingsRow, LoanUsageByPersonRow, ManualMasterInput, MasterCatalogUpdateInput,
-    PrinterOverviewRow, PrinterRow, SpoolHistoryEventRow, SpoolLoanDetailsRow, SpoolLoanRow,
-    SpoolRow, SpoolUsagePointRow, SpoolWithMasterRow, WishlistItemRow, WishlistReceiptResult,
+    ActiveSpoolLoanRow, BambuLiveObservedTrayRow, CatalogResetStats, FilamentDatabase,
+    InventoryLocationRow, LibrarySyncCacheDomain, LibrarySyncCachedLocationListRow,
+    LibrarySyncCachedSnapshotRow, LibrarySyncSettingsRow, LoanUsageByPersonRow, ManualMasterInput,
+    MasterCatalogUpdateInput, PrinterOverviewRow, PrinterRow, SpoolHistoryEventRow,
+    SpoolLoanDetailsRow, SpoolLoanRow, SpoolRow, SpoolUsagePointRow, SpoolWithMasterRow,
+    WishlistItemRow, WishlistReceiptResult,
 };
 use crate::backend::filament_standards::PURCHASE_PRICE_SOURCE_MANUAL;
 pub use crate::backend::filament_standards::{
@@ -1716,6 +1717,9 @@ impl InventoryEngine {
             input.rfid_override_color_hex.as_deref(),
             effective_clear,
         )?;
+        if effective_clear && input.spool_id.is_none() {
+            db.remember_manually_cleared_profile(&input.printer_id, &input.slot_id)?;
+        }
 
         if let Some(spool_id) = input.spool_id {
             insert_json_history_event(
@@ -1782,19 +1786,20 @@ impl InventoryEngine {
         };
 
         self.db.with_inventory_transaction(|conn| {
-            let actual_current_spool_id: Option<Option<String>> = conn
+            let current: Option<(Option<String>, Option<String>)> = conn
                 .query_row(
-                    "SELECT s.spool_id
+                    "SELECT s.spool_id, estimate.estimated_at
                      FROM ams_slots s
                      JOIN ams_units u ON u.id = s.ams_id
+                     LEFT JOIN bambu_estimated_slot_assignments estimate
+                       ON estimate.slot_id = s.id AND estimate.spool_id = s.spool_id
                      WHERE s.id = ?1 AND u.printer_id = ?2
                      LIMIT 1",
                     params![slot_id, printer_id],
-                    |row| row.get(0),
+                    |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .optional()?;
-            let actual_current_spool_id =
-                actual_current_spool_id.ok_or(InventoryError::NotFound)?;
+            let (actual_current_spool_id, estimated_at) = current.ok_or(InventoryError::NotFound)?;
 
             if actual_current_spool_id != expected_current_spool_id {
                 return Err(stale_printer_slot_operation());
@@ -1818,41 +1823,27 @@ impl InventoryEngine {
                 ensure_spool_not_outbound_loan_locked(conn, spool_id)?;
                 let spool = get_spool_with_master_by_id_row(conn, spool_id)?
                     .ok_or(InventoryError::NotFound)?;
-                // Preserve assignment and live/RFID metadata. Read the current weight
-                // in this transaction so an identical retry records no extra usage.
-                return apply_outgoing_measured_total_in_transaction(
-                    conn,
-                    printer_id,
-                    &spool,
-                    measured_total_g,
-                );
+                // A scale reading corrects inventory independently of any print on this slot.
+                let (remaining, _) = measured_filament_grams(&spool, measured_total_g);
+                if spool.spool.remaining_g != Some(remaining) || spool.spool.current_weight_g != Some(remaining) {
+                    update_measured_total_weight_in_transaction(
+                        conn, &spool, "manual-entry", "Manual Entry", "MANUAL",
+                        measured_total_g, WeightSource::Manual,
+                    )?;
+                } else {
+                    super::database_spool_updates::confirm_unchanged_spool_weight(conn, spool_id)?;
+                }
+                return Ok(());
             }
 
-            let outgoing_total_g = match actual_current_spool_id.as_deref() {
-                Some(spool_id) => match input.outgoing_measured_total_g {
-                    Some(total) => Some(total),
-                    None if can_unload_without_weighing(conn, printer_id, slot_id, spool_id)? => {
-                        None
-                    }
-                    None => return Err(invalid_printer_slot_operation(
-                        "outgoing_measured_total_g is required when clearing or replacing a spool",
-                    )),
-                },
-                None => None,
-            };
-            // Preserve an outgoing roll's weight only when a fresh, unique AMS
-            // identity and estimate confirm the weight already stored in inventory.
+            // The estimate identified a roll, without measuring or confirming it.
+            // Replacing that identity preserves both recorded weights.
+            let correcting_estimate = estimated_at.is_some()
+                && target_spool_id.is_some()
+                && input.outgoing_measured_total_g.is_none()
+                && input.incoming_measured_total_g.is_none();
             let loading_without_measurement =
                 target_spool_id.is_some() && input.incoming_measured_total_g.is_none();
-            let incoming_total_g = match target_spool_id.as_deref() {
-                Some(_) if loading_without_measurement => None,
-                Some(_) => Some(input.incoming_measured_total_g.ok_or_else(|| {
-                    invalid_printer_slot_operation(
-                        "incoming_measured_total_g is required when assigning a spool",
-                    )
-                })?),
-                None => None,
-            };
 
             let outgoing_spool = actual_current_spool_id
                 .as_deref()
@@ -1872,7 +1863,7 @@ impl InventoryEngine {
                 .transpose()?;
             if let Some(spool) = incoming_spool.as_ref() {
                 let target_status = SpoolStatus::from_raw(Some(&spool.spool.status));
-                if matches!(
+                if (correcting_estimate && target_status != SpoolStatus::InStock) || matches!(
                     target_status,
                     SpoolStatus::Borrowed | SpoolStatus::Empty | SpoolStatus::Lost
                 ) {
@@ -1897,7 +1888,7 @@ impl InventoryEngine {
                 derive_assign_printer_slot_live_context(&self.db, &assignment_input)?;
 
             if let (Some(spool), Some(measured_total_g)) =
-                (outgoing_spool.as_ref(), outgoing_total_g)
+                (outgoing_spool.as_ref(), input.outgoing_measured_total_g)
             {
                 apply_outgoing_measured_total_in_transaction(
                     conn,
@@ -1916,9 +1907,21 @@ impl InventoryEngine {
                 override_color_hex.as_deref(),
                 clear_live_cache,
             )?;
+            if clear_live_cache && target_spool_id.is_none() {
+                self.db.remember_manually_cleared_profile(printer_id, slot_id)?;
+            }
+            if correcting_estimate
+                && let (Some(previous), Some(target), Some(at)) =
+                    (actual_current_spool_id.as_deref(), target_spool_id.as_deref(), estimated_at.as_deref())
+            {
+                super::database_plate_usage::correct_open_plate_feeder(conn, printer_id, slot_id, previous, target, at)?;
+                self.db.insert_printer_live_event(printer_id, "LIVE_ESTIMATED_SLOT_CORRECTED", &json!({
+                    "slot_id": slot_id, "estimated_spool_id": previous, "spool_id": target, "weight_preserved": true,
+                }))?;
+            }
 
             if let Some(spool) = incoming_spool.as_ref() {
-                if let Some(measured_total_g) = incoming_total_g {
+                if let Some(measured_total_g) = input.incoming_measured_total_g {
                     update_measured_total_weight_in_transaction(
                         conn,
                         spool,
@@ -1985,11 +1988,13 @@ impl InventoryEngine {
                 success,
             )?;
             ensure_scale_row(conn, "print-job", "Print Job Usage", "VIRTUAL")?;
-            update_spool_weight_row(
+            super::database_plate_usage::ams_discrepancy::clear(conn, &input.spool_id)?;
+            super::database_spool_updates::set_spool_weight(
                 conn,
                 &input.spool_id,
                 Some(next_remaining),
                 Some(next_remaining),
+                None,
             )?;
             insert_weight_reading_row(
                 conn,
@@ -2044,6 +2049,7 @@ impl InventoryEngine {
                 remaining_percent,
                 tray_weight_g,
                 weight_seen_at,
+                matched_rfid,
             } = snapshot;
             if weight_seen_at != expected_weight_seen_at
                 || derived_remaining_grams != input.expected_remaining_grams
@@ -2061,6 +2067,24 @@ impl InventoryEngine {
                     "The stored spool weight changed. Refresh printer data and try again.",
                 ));
             }
+            // A later plate debit can return the stored weight to its original value, making
+            // an old request pass the comparison above again. Only a new observation may then
+            // overwrite inventory. An automatic rejection never counts as a manual acceptance.
+            let already_accepted: bool = conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM spool_history_events
+                 WHERE spool_id=?1 AND event_type='WEIGHT_CORRECTED' AND json_valid(payload_json)
+                   AND json_extract(payload_json,'$.source')='BAMBU_AMS_ACCEPTED'
+                   AND json_extract(payload_json,'$.printer_id')=?2
+                   AND json_extract(payload_json,'$.slot_id')=?3
+                   AND json_extract(payload_json,'$.observed_at')=?4)",
+                rusqlite::params![spool_id, printer_id, slot_id, weight_seen_at],
+                |row| row.get(0),
+            )?;
+            if already_accepted {
+                return Err(ams_weight_accept_rejected(
+                    "This AMS reading was already accepted. Refresh printer data for a new reading.",
+                ));
+            }
 
             ensure_scale_row(conn, "bambu-ams", "Bambu AMS", "VIRTUAL")?;
             update_spool_weight_row(
@@ -2068,6 +2092,19 @@ impl InventoryEngine {
                 spool_id,
                 Some(derived_remaining_grams),
                 Some(derived_remaining_grams),
+            )?;
+            super::database_plate_usage::record_live_ams_correction(
+                conn,
+                &super::database_plate_usage::LiveAmsInventoryCorrection {
+                    printer_id,
+                    slot_id,
+                    spool_id,
+                    matched_rfid: &matched_rfid,
+                    previous_g: current_grams,
+                    observed_g: derived_remaining_grams,
+                    observed_at: &weight_seen_at,
+                    session_id: None,
+                },
             )?;
             update_spool_status_row(conn, spool_id, "ASSIGNED")?;
             insert_weight_reading_row(
@@ -2270,6 +2307,7 @@ pub(super) fn insert_json_history_event(
 }
 
 struct ValidatedAmsSlotWeight {
+    matched_rfid: String,
     current_grams: Option<i64>,
     remaining_grams: i64,
     remaining_percent: Option<i64>,
@@ -2283,6 +2321,19 @@ fn validated_ams_slot_weight(
     slot_id: &str,
     spool_id: &str,
 ) -> InventoryResult<ValidatedAmsSlotWeight> {
+    let (ams_id, slot_index, cleared_at) =
+        assigned_slot_for_unload(conn, printer_id, slot_id, spool_id)?;
+    let spool = get_spool_by_id_row(conn, spool_id)?.ok_or(InventoryError::NotFound)?;
+    let tray = fresh_ams_tray(conn, printer_id, &ams_id, slot_index)?;
+    validated_assigned_ams_weight(conn, &spool, &tray, cleared_at.as_deref())
+}
+
+fn assigned_slot_for_unload(
+    conn: &rusqlite::Connection,
+    printer_id: &str,
+    slot_id: &str,
+    spool_id: &str,
+) -> InventoryResult<(String, i64, Option<String>)> {
     let slot: Option<(String, i64, Option<String>, Option<String>)> = conn
         .query_row(
             "SELECT s.ams_id, s.slot_index, s.spool_id, s.live_cache_cleared_at
@@ -2302,9 +2353,16 @@ fn validated_ams_slot_weight(
         ));
     }
 
-    let spool = get_spool_by_id_row(conn, spool_id)?.ok_or(InventoryError::NotFound)?;
     ensure_spool_not_outbound_loan_locked(conn, spool_id)?;
-    let current_grams = spool.remaining_g.or(spool.current_weight_g);
+    Ok((ams_id, slot_index, live_cache_cleared_at))
+}
+
+fn fresh_ams_tray(
+    conn: &rusqlite::Connection,
+    printer_id: &str,
+    ams_id: &str,
+    slot_index: i64,
+) -> InventoryResult<BambuLiveObservedTrayRow> {
     let setting = get_setting_row(conn, &bambu_live_integration_setting_key(printer_id))?
         .ok_or_else(|| {
             ams_weight_accept_rejected(
@@ -2324,7 +2382,7 @@ fn validated_ams_slot_weight(
             "Live printer data is disabled. Refresh printer data and try again.",
         ));
     }
-    let observed = integration.observed_state.as_ref().ok_or_else(|| {
+    let observed = integration.observed_state.ok_or_else(|| {
         ams_weight_accept_rejected(
             "Live printer data is unavailable. Refresh printer data and try again.",
         )
@@ -2346,18 +2404,27 @@ fn validated_ams_slot_weight(
             "The AMS is still reading its slots. Wait for live data to settle and try again.",
         ));
     }
-    let tray = observed
+    observed
         .trays
-        .iter()
+        .into_iter()
         .find(|tray| {
-            bambu_live_slot_matches_tray(&ams_id, slot_index, tray.ams_index, tray.tray_index)
+            bambu_live_slot_matches_tray(ams_id, slot_index, tray.ams_index, tray.tray_index)
         })
         .ok_or_else(|| {
             ams_weight_accept_rejected(
                 "The live AMS slot is unavailable. Refresh printer data and try again.",
             )
-        })?;
+        })
+}
 
+fn validated_assigned_ams_weight(
+    conn: &rusqlite::Connection,
+    spool: &SpoolRow,
+    tray: &BambuLiveObservedTrayRow,
+    live_cache_cleared_at: Option<&str>,
+) -> InventoryResult<ValidatedAmsSlotWeight> {
+    let spool_id = spool.id.as_str();
+    let current_grams = spool.remaining_g.or(spool.current_weight_g);
     if !tray.loaded
         || tray.match_status.as_deref() != Some("clear_match")
         || tray.matched_inventory_mode.as_deref() != Some("exact_rfid")
@@ -2374,34 +2441,27 @@ fn validated_ams_slot_weight(
     })?;
     require_fresh_ams_accept_timestamp(Some(identity_seen_at))?;
 
-    let live_identity = normalized_ams_identity(tray.tray_uuid.as_deref())
-        .or_else(|| normalized_ams_identity(tray.observed_rfid_tag.as_deref()))
+    let live_identity = tray
+        .matching_rfid(spool.rfid_tag.as_deref())
         .ok_or_else(|| {
             ams_weight_accept_rejected(
-                "The live AMS identity is unavailable. Refresh printer data and try again.",
+                "The inventory RFID changed. Refresh printer data and try again.",
             )
         })?;
-    let spool_rfid = normalized_ams_identity(spool.rfid_tag.as_deref()).ok_or_else(|| {
-        ams_weight_accept_rejected(
-            "The inventory spool no longer has the matching RFID. Refresh printer data and try again.",
-        )
-    })?;
-    if !live_identity.eq_ignore_ascii_case(spool_rfid) {
-        return Err(ams_weight_accept_rejected(
-            "The inventory RFID changed. Refresh printer data and try again.",
-        ));
-    }
+    let mut aliases = tray.physical_rfids();
     let mut eligible_match_ids = conn.prepare(
         "SELECT id FROM filament_spools
          WHERE deleted_at IS NULL
-           AND trim(rfid_tag) COLLATE NOCASE = trim(?1) COLLATE NOCASE
+           AND trim(rfid_tag) COLLATE NOCASE IN (?1, ?2)
            AND REPLACE(REPLACE(UPPER(TRIM(COALESCE(status, ''))), '-', '_'), ' ', '_')
                NOT IN ('LOST', 'MISSING', 'DELETED', 'BORROWED', 'LOANED_OUT', 'LOANED')
          ORDER BY id
          LIMIT 2",
     )?;
     let eligible_match_ids = eligible_match_ids
-        .query_map(params![live_identity], |row| row.get::<_, String>(0))?
+        .query_map(params![aliases.next(), aliases.next()], |row| {
+            row.get::<_, String>(0)
+        })?
         .collect::<Result<Vec<_>, _>>()?;
     if eligible_match_ids.as_slice() != [spool_id] {
         return Err(ams_weight_accept_rejected(
@@ -2415,7 +2475,7 @@ fn validated_ams_slot_weight(
         )
     })?;
     require_fresh_ams_accept_timestamp(Some(weight_seen_at))?;
-    if live_cache_cleared_at.as_deref().is_some_and(|cleared_at| {
+    if live_cache_cleared_at.is_some_and(|cleared_at| {
         ams_accept_timestamp_is_at_or_before(identity_seen_at, cleared_at)
             || ams_accept_timestamp_is_at_or_before(weight_seen_at, cleared_at)
     }) {
@@ -2423,35 +2483,17 @@ fn validated_ams_slot_weight(
             "The live AMS snapshot predates a manual slot change. Refresh printer data and try again.",
         ));
     }
-    let remaining_percent = tray
-        .remaining_percent
-        .filter(|value| (0..=100).contains(value));
-    let tray_weight_g = tray
-        .tray_weight_g
-        .filter(|value| (1..=100_000).contains(value));
-    let derived_remaining_grams = remaining_percent
-        .zip(tray_weight_g)
-        .and_then(|(percent, weight)| {
-            weight
-                .checked_mul(percent)?
-                .checked_add(50)
-                .map(|grams| grams / 100)
-        })
-        .ok_or_else(|| {
-            ams_weight_accept_rejected(
-                "The AMS weight estimate is invalid. Refresh printer data and try again.",
-            )
-        })?;
-    if tray.remaining_grams != Some(derived_remaining_grams) {
-        return Err(ams_weight_accept_rejected(
+    let derived_remaining_grams = tray.validated_remaining_grams().ok_or_else(|| {
+        ams_weight_accept_rejected(
             "The AMS weight estimate is invalid. Refresh printer data and try again.",
-        ));
-    }
+        )
+    })?;
     Ok(ValidatedAmsSlotWeight {
+        matched_rfid: live_identity.to_owned(),
         current_grams,
         remaining_grams: derived_remaining_grams,
-        remaining_percent,
-        tray_weight_g,
+        remaining_percent: tray.remaining_percent,
+        tray_weight_g: tray.tray_weight_g,
         weight_seen_at: weight_seen_at.to_string(),
     })
 }
@@ -2462,8 +2504,9 @@ pub(super) fn can_unload_without_weighing(
     slot_id: &str,
     spool_id: &str,
 ) -> InventoryResult<bool> {
-    match validated_ams_slot_weight(conn, printer_id, slot_id, spool_id) {
-        Ok(snapshot) => Ok(snapshot.current_grams == Some(snapshot.remaining_grams)),
+    // Older clients use this flag to decide whether to show a scale prompt.
+    match assigned_slot_for_unload(conn, printer_id, slot_id, spool_id) {
+        Ok(_) => Ok(true),
         Err(InventoryError::InvalidOperation { .. } | InventoryError::NotFound) => Ok(false),
         Err(error) => Err(error),
     }
@@ -2480,11 +2523,7 @@ fn required_ams_accept_text<'a>(value: &'a str, field: &str) -> InventoryResult<
     }
 }
 
-fn normalized_ams_identity(value: Option<&str>) -> Option<&str> {
-    value.map(str::trim).filter(|value| !value.is_empty())
-}
-
-fn require_fresh_ams_accept_timestamp(value: Option<&str>) -> InventoryResult<()> {
+pub(super) fn require_fresh_ams_accept_timestamp(value: Option<&str>) -> InventoryResult<()> {
     let observed_at = value
         .map(str::trim)
         .filter(|value| !value.is_empty())
@@ -2503,7 +2542,7 @@ fn require_fresh_ams_accept_timestamp(value: Option<&str>) -> InventoryResult<()
     Ok(())
 }
 
-fn ams_accept_timestamp_is_at_or_before(observed_at: &str, cleared_at: &str) -> bool {
+pub(super) fn ams_accept_timestamp_is_at_or_before(observed_at: &str, cleared_at: &str) -> bool {
     let observed_at = OffsetDateTime::parse(observed_at.trim(), &Rfc3339);
     let cleared_at = OffsetDateTime::parse(cleared_at.trim(), &Rfc3339).or_else(|_| {
         OffsetDateTime::parse(

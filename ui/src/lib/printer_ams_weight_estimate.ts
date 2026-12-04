@@ -78,23 +78,20 @@ export function buildAcceptableAmsWeightEstimate(
   const identitySeenAtMs = parseDateTimeMs(identitySeenAt);
   const cacheClearedAt = slot.live_cache_cleared_at?.trim() ?? "";
   const cacheClearedAtMs = cacheClearedAt ? parseDateTimeMs(cacheClearedAt) : null;
-  const ageMs = weightSeenAtMs == null ? -1 : nowMs - weightSeenAtMs;
-  const identityAgeMs = identitySeenAtMs == null ? -1 : nowMs - identitySeenAtMs;
+  if (weightSeenAtMs == null || identitySeenAtMs == null) return null;
+  const ageMs = nowMs - weightSeenAtMs;
+  const identityAgeMs = nowMs - identitySeenAtMs;
   if (
     remainingGrams == null ||
     remainingPercent == null ||
     trayWeightG == null ||
     trayWeightG > AMS_WEIGHT_ESTIMATE_MAX_BASIS_G ||
-    !weightSeenAt ||
     ageMs < -AMS_WEIGHT_ESTIMATE_FUTURE_SKEW_MS ||
     ageMs > AMS_WEIGHT_ESTIMATE_MAX_AGE_MS ||
-    !identitySeenAt ||
     identityAgeMs < -AMS_WEIGHT_ESTIMATE_FUTURE_SKEW_MS ||
     identityAgeMs > AMS_WEIGHT_ESTIMATE_MAX_AGE_MS ||
     (cacheClearedAt &&
       (cacheClearedAtMs == null ||
-        weightSeenAtMs == null ||
-        identitySeenAtMs == null ||
         weightSeenAtMs <= cacheClearedAtMs ||
         identitySeenAtMs <= cacheClearedAtMs))
   ) {
@@ -166,20 +163,4 @@ export function sameAmsWeightEstimate(
       current.expectedCurrentGrams === expected.expectedCurrentGrams &&
       current.weightSeenAt === expected.weightSeenAt,
   );
-}
-
-/** The Host advertises support; fresh local evidence still has to agree. */
-export function canUnloadWithoutWeighing(
-  slot: PrinterAmsSlotRow,
-  row: SpoolWithMasterRow | null | undefined,
-  tray: BambuLiveObservedTray | null | undefined,
-  source: "LIVE" | "CACHED" | "OFFLINE",
-  config: BambuLiveIntegrationSettings | null | undefined,
-  nowMs = Date.now(),
-): boolean {
-  if (slot.live_can_unload_without_weighing !== true || !row ||
-      !canOfferAmsWeightEstimateFromSource(source, config)) return false;
-  const estimate = buildAcceptableAmsWeightEstimate(slot, row, tray, nowMs);
-  return !!estimate && estimate.remainingGrams === slot.spool_remaining_g &&
-    estimate.remainingGrams === row.spool.remaining_g;
 }

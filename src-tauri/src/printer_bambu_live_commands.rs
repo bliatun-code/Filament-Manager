@@ -447,6 +447,7 @@ fn save_printer_live_settings(
     if credential_changed {
         cleanup_stale_bambu_credentials(state, &printer_id, &config)?;
     }
+    crate::bambu_live::wake_live_observer();
     Ok(())
 }
 
@@ -474,6 +475,7 @@ fn delete_bambu_live_integration_for_state(
     if let Err(error) = with_db(state, |db| db.delete_bambu_live_integration(printer_id)) {
         return rollback_after_error(&state.credentials, &credential_rollback, true, error);
     }
+    crate::bambu_live::wake_live_observer();
     Ok(())
 }
 

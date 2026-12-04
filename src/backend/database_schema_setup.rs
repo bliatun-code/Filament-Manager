@@ -88,6 +88,24 @@ const STRUCTURAL_MIGRATIONS: &[StructuralMigration] = &[
         sql: include_str!("../database/migrations/011_bambu_live_slot_feeders.sql"),
         to_version: 10,
     },
+    StructuralMigration {
+        from_version: 10,
+        name: "012_bambu_plate_usage.sql",
+        sql: include_str!("../database/migrations/012_bambu_plate_usage.sql"),
+        to_version: 11,
+    },
+    StructuralMigration {
+        from_version: 11,
+        name: "013_estimated_slot_assignments.sql",
+        sql: include_str!("../database/migrations/013_estimated_slot_assignments.sql"),
+        to_version: 12,
+    },
+    StructuralMigration {
+        from_version: 12,
+        name: "014_spool_plate_rounding_remainder.sql",
+        sql: include_str!("../database/migrations/014_spool_plate_rounding_remainder.sql"),
+        to_version: 13,
+    },
 ];
 
 pub(crate) fn apply_schema_migrations(conn: &Connection, schema_sql: &str) -> InventoryResult<()> {
@@ -216,7 +234,7 @@ mod tests {
         let last = STRUCTURAL_MIGRATIONS.last().expect("last migration");
         assert_eq!(first.name, "003_library_domain_revisions.sql");
         assert_eq!(first.from_version, BASELINE_SCHEMA_VERSION);
-        assert_eq!(last.name, "011_bambu_live_slot_feeders.sql");
+        assert_eq!(last.name, "014_spool_plate_rounding_remainder.sql");
         assert_eq!(last.to_version, CURRENT_SCHEMA_VERSION);
     }
 
@@ -699,11 +717,30 @@ mod tests {
                  INSERT INTO ams_slots (id, ams_id, slot_index, spool_id)
                  VALUES ('slot', 'ams', 2, 'preserved-job-spool');",
             ).expect("seed historical data");
+            if starting_version >= 11 {
+                conn.execute_batch(
+                    "INSERT INTO printer_live_usage_sessions
+                         (id,printer_id,session_key,started_at,last_seen_at,finished_at,status,success,total_used_g,plate_estimated_mg,plate_usage_source)
+                     VALUES ('settled','preserved-printer','old','2026-01-01','2026-01-01','2026-01-01','COMPLETED',1,11,11390,'plate');
+                     INSERT INTO printer_live_usage_session_spools (id,session_id,spool_id,used_g,plate_added_mg)
+                     VALUES ('allocation','settled','preserved-job-spool',11,11390);",
+                ).unwrap();
+            }
             apply_schema_migrations(&conn, CURRENT_SCHEMA_SQL).expect("upgrade job storage");
             assert!(table_has_column(&conn, "catalog_refresh_jobs", "result_json").unwrap());
             assert!(table_has_column(&conn, "catalog_spool_batches", "receipt_json").unwrap());
             assert!(table_has_column(&conn, "wishlist_receipt_requests", "receipt_json").unwrap());
             assert!(table_has_column(&conn, "bambu_live_slot_feeders", "held_at").unwrap());
+            assert_eq!(
+                conn.query_row(
+                    "SELECT COUNT(*) FROM bambu_estimated_slot_assignments",
+                    [],
+                    |row| row.get::<_, i64>(0)
+                )
+                .unwrap(),
+                0,
+                "existing assignments must not be marked as automatic estimates on upgrade"
+            );
             assert_eq!(
                 conn.query_row(
                     "SELECT s.spool_id, (SELECT COUNT(*) FROM bambu_live_slot_feeders)
@@ -714,18 +751,29 @@ mod tests {
                 .unwrap(),
                 ("preserved-job-spool".to_owned(), 0)
             );
+            for column in [
+                "plate_evidence_json",
+                "plate_estimated_mg",
+                "plate_usage_source",
+            ] {
+                assert!(table_has_column(&conn, "printer_live_usage_sessions", column).unwrap());
+            }
+            assert!(
+                table_has_column(&conn, "printer_live_usage_session_spools", "plate_added_mg")
+                    .unwrap()
+            );
             assert_eq!(
                 database_schema_version(&conn).unwrap(),
                 CURRENT_SCHEMA_VERSION
             );
             assert_eq!(
                 conn.query_row(
-                    "SELECT remaining_g FROM filament_spools WHERE id = 'preserved-job-spool'",
+                    "SELECT remaining_g, plate_rounding_remainder_mg FROM filament_spools WHERE id = 'preserved-job-spool'",
                     [],
-                    |row| row.get::<_, i64>(0)
+                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
                 )
                 .unwrap(),
-                731
+                (731, 0)
             );
             assert_eq!(
                 conn.query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0))
@@ -755,6 +803,47 @@ mod tests {
                 cookie
             );
         }
+    }
+
+    #[test]
+    fn new_spools_start_with_zero_remainder_and_keep_the_signed_limits_after_restart() {
+        let conn = Connection::open_in_memory().unwrap();
+        apply_schema_migrations(&conn, CURRENT_SCHEMA_SQL).unwrap();
+        conn.execute_batch(
+            "INSERT INTO filament_master_list (id, material, filament_name, color_name)
+             VALUES ('master', 'PLA', 'Test', 'White');
+             INSERT INTO filament_spools (id, master_id, status, remaining_g)
+             VALUES ('roll', 'master', 'IN_STOCK', 100);",
+        )
+        .unwrap();
+        let read = || {
+            conn.query_row(
+                "SELECT remaining_g, plate_rounding_remainder_mg FROM filament_spools WHERE id='roll'",
+                [], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+            ).unwrap()
+        };
+        assert_eq!(read(), (100, 0));
+        let set = |mg: Option<i64>| {
+            conn.execute(
+                "UPDATE filament_spools SET plate_rounding_remainder_mg=?1 WHERE id='roll'",
+                [mg],
+            )
+        };
+        for bound in [-500, 499] {
+            assert_eq!(set(Some(bound)).unwrap(), 1);
+            assert_eq!(read(), (100, bound));
+        }
+        for invalid in [Some(-501), Some(500), None] {
+            assert!(set(invalid).is_err());
+        }
+        assert!(conn
+            .execute(
+                "UPDATE filament_spools SET plate_rounding_remainder_mg=0.5 WHERE id='roll'",
+                [],
+            )
+            .is_err());
+        apply_schema_migrations(&conn, CURRENT_SCHEMA_SQL).unwrap();
+        assert_eq!(read(), (100, 499));
     }
 
     #[test]

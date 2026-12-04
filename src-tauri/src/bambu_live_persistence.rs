@@ -66,7 +66,18 @@ pub(crate) fn log_state_changes(
             "LIVE_PRINT_STARTED",
             &live_print_event_payload(next, false),
         )?;
-    } else if was_printing && !is_printing {
+    } else if was_printing
+        && !is_printing
+        && (next.gcode_state.is_some()
+            || next
+                .raw_payload_json
+                .as_ref()
+                .and_then(|raw| raw.pointer("/_bfm_capture/first_subscription_snapshot"))
+                .and_then(Value::as_bool)
+                != Some(true))
+    {
+        // A fresh subscription can receive a temperature before any lifecycle
+        // report. It cannot establish how the previously observed job ended.
         db.insert_printer_live_event(
             printer_id,
             "LIVE_PRINT_FINISHED",
@@ -128,8 +139,11 @@ fn live_print_event_payload(
         "bed_temp_c": state.bed_temp_c,
         "thermal_state": nozzle_thermal_state_name(state.nozzle_temp_c),
     });
-    if include_last_seen_at && let Value::Object(fields) = &mut payload {
-        fields.insert("last_seen_at".to_string(), json!(state.last_seen_at));
+    if let Some(details) = &state.job_details {
+        payload["job_details"] = json!(details);
+    }
+    if include_last_seen_at {
+        payload["last_seen_at"] = json!(state.last_seen_at);
     }
     payload
 }

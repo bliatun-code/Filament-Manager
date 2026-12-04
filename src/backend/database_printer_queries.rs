@@ -9,6 +9,7 @@ use super::database_printer_models::{
 use super::database_result::InventoryResult;
 use super::low_stock_policy::LowStockPolicy;
 use super::spool_defaults::SPOOL_OWNERSHIP_SELECT_SQL_SP;
+use super::statistics::{mass_from_columns, rounded_grams, LIVE_JOB_MASS};
 
 pub(crate) fn list_printers(conn: &Connection) -> InventoryResult<Vec<PrinterRow>> {
     let mut stmt = conn.prepare(
@@ -111,28 +112,31 @@ fn build_printer_overview(
         },
     )?;
     let live_usage = conn.query_row(
-        "SELECT
+        &format!(
+            "WITH {LIVE_JOB_MASS} SELECT
                 COUNT(*) AS total_jobs,
                 COALESCE(SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END), 0) AS successful_jobs,
                 COALESCE(SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END), 0) AS failed_jobs,
-                COALESCE(SUM(total_used_g), 0) AS total_used_g,
+                COALESCE(SUM(COALESCE(file_mg / 1000, total_used_g)), 0) AS whole_g,
+                COALESCE(SUM(file_mg % 1000), 0) AS fraction_mg,
                 MAX(datetime(COALESCE(finished_at, last_seen_at))) AS last_job_at
-             FROM printer_live_usage_sessions u
+             FROM live_jobs u
              WHERE u.printer_id = ?1
-               AND EXISTS (
+               AND (u.plate_usage_source IS NOT NULL OR EXISTS (
                    SELECT 1
                    FROM printer_live_usage_session_spools us
                    WHERE us.session_id = u.id
                      AND us.used_g > 0
-               )",
+               ))"
+        ),
         params![&printer.id],
         |row| {
             Ok(PrinterUsageRow {
                 total_jobs: row.get(0)?,
                 successful_jobs: row.get(1)?,
                 failed_jobs: row.get(2)?,
-                total_used_g: row.get(3)?,
-                last_job_at: row.get(4)?,
+                total_used_g: rounded_grams(mass_from_columns(row, 3)?),
+                last_job_at: row.get(5)?,
             })
         },
     )?;
@@ -161,10 +165,13 @@ fn build_printer_overview(
                 m.material, m.filament_name, m.color_name, m.hex_color,
                 s.rfid_override_tray_uuid, s.rfid_override_color_hex,
                 s.live_cache_cleared_at,
-                m.id, m.vendor, m.default_weight, sp.initial_weight_g, sp.spool_tare_weight_g
+                m.id, m.vendor, m.default_weight, sp.initial_weight_g, sp.spool_tare_weight_g,
+                estimated.slot_id IS NOT NULL
              FROM ams_slots s
              JOIN ams_units u ON u.id = s.ams_id
              LEFT JOIN filament_spools sp ON sp.id = s.spool_id AND sp.deleted_at IS NULL
+             LEFT JOIN bambu_estimated_slot_assignments estimated
+                ON estimated.slot_id = s.id AND estimated.spool_id = sp.id
              LEFT JOIN filament_master_list m ON m.id = sp.master_id
              WHERE u.printer_id = ?1
              ORDER BY
@@ -235,9 +242,12 @@ fn build_printer_overview(
             live_weight_seen_at: None,
             live_weight_review_samples: None,
             live_can_unload_without_weighing: None,
+            live_can_correct_estimated_assignment: row.get(21)?,
+            live_last_metadata_seen_at: None,
             live_last_identity_seen_at: None,
             live_match_status: None,
             live_match_note: None,
+            live_candidate_spool_ids: Vec::new(),
             live_matched_inventory_spool_id: None,
             live_matched_inventory_mode: None,
             live_is_active: None,
@@ -263,5 +273,6 @@ fn build_printer_overview(
         printer,
         usage,
         slots,
+        active_job: None,
     })
 }

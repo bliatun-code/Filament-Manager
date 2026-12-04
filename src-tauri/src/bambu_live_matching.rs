@@ -1,34 +1,178 @@
+use crate::backend::database_printer_filament_profiles::ArchivedFilamentProfile;
 use crate::backend::database_result::InventoryError;
 use crate::backend::filament_database::{
-    BambuLiveObservedTrayRow, FilamentDatabase, PrinterOverviewRow, SpoolWithMasterRow,
+    BambuLiveObservedStateRow, BambuLiveObservedTrayRow, FilamentDatabase, PrinterOverviewRow,
+    SpoolWithMasterRow,
 };
 use crate::backend::inventory_domain::SpoolStatus;
 use crate::backend::printer_slot_live_mapping::bambu_live_slot_matches_tray;
+use crate::bambu_studio_filament_profiles::{self, StudioFilamentProfile};
+
+#[path = "bambu_live_matching_rank.rs"]
+mod ranked;
+#[cfg(test)]
+#[path = "bambu_live_matching_studio_tests.rs"]
+mod studio_tests;
+pub(crate) use ranked::studio_slot_change;
+pub(crate) use ranked::{configured_roll_conflicts, inventory_facts, InventoryFacts};
+pub(crate) struct StudioMatch {
+    pub(crate) profile: StudioFilamentProfile,
+    pub(crate) changes_slot: bool,
+}
+pub(crate) type StudioProfiles = std::collections::BTreeMap<(Option<i64>, i64), StudioMatch>;
+
+pub(crate) fn ranked_metadata_winner(
+    tray: &BambuLiveObservedTrayRow,
+    rows: &[SpoolWithMasterRow],
+    facts: &InventoryFacts,
+) -> Option<String> {
+    ranked::rank(tray, rows, facts, None, None).winner
+}
 
 pub(crate) fn match_observed_trays(
     db: &FilamentDatabase,
     overview: &PrinterOverviewRow,
-    trays: &mut [BambuLiveObservedTrayRow],
-) -> Result<(), InventoryError> {
-    let mut all_spools = None;
-    for tray in trays {
+    state: &mut BambuLiveObservedStateRow,
+) -> Result<StudioProfiles, InventoryError> {
+    match_with_studio_profiles(db, overview, state, bambu_studio_filament_profiles::resolve)
+}
+
+pub(crate) fn match_with_studio_profiles(
+    db: &FilamentDatabase,
+    overview: &PrinterOverviewRow,
+    state: &mut BambuLiveObservedStateRow,
+    resolve: impl Fn(&str) -> Option<StudioFilamentProfile>,
+) -> Result<StudioProfiles, InventoryError> {
+    let mut inventory = None;
+    let mut studio_profiles = StudioProfiles::new();
+    for i in 0..state.trays.len() {
+        if crate::bambu_live_observation::has_blank_profile(state, &state.trays[i]) {
+            let tray = &mut state.trays[i];
+            reset_tray_inventory_match(tray);
+            tray.match_status = Some("profile_cleared".into());
+            tray.match_note = None;
+            continue;
+        }
+        let confirmed =
+            crate::bambu_live_observation::recent_untagged_preset(state, &state.trays[i]);
+        let tray = &mut state.trays[i];
         reset_tray_inventory_match(tray);
-        if let Some(observed_rfid) = live_tray_identity_text(tray) {
-            let exact_matches = db.list_spools_with_master_by_rfid(observed_rfid)?;
+        if live_tray_identity_text(tray).is_some() {
+            let exact_matches = db.spools_for_tray_rfids(tray)?;
             if apply_exact_rfid_match_status(tray, &exact_matches) {
+                if let Some(spool) = tray.matched_inventory_spool_id.as_deref()
+                    && let Some(slot) = overview.slots.iter().find(|s| {
+                        bambu_live_slot_matches_tray(
+                            &s.ams_id,
+                            s.slot_index,
+                            tray.ams_index,
+                            tray.tray_index,
+                        )
+                    })
+                    && !db.observed_rfid_available_at(spool, &slot.slot_id)?
+                {
+                    reset_tray_inventory_match(tray);
+                    tray.match_status = Some("no_clear_match".into());
+                    tray.match_note =
+                        Some("The registered RFID is assigned elsewhere or on loan.".into());
+                }
                 continue;
             }
         }
-        if all_spools.is_none() {
-            all_spools = Some(db.list_all_spools_with_master()?);
-        }
-        apply_tray_match_status_after_exact(
+        let (rows, facts) = match &inventory {
+            Some(inventory) => inventory,
+            None => inventory.insert((db.list_all_spools_with_master()?, inventory_facts(db)?)),
+        };
+        let physical_at = crate::bambu_live_observation::tray_metadata_clock(
+            state.raw_payload_json.as_ref(),
+            tray,
+        )
+        .or(tray.last_metadata_seen_at.as_deref());
+        let profile =
+            studio_suggestion_profile(db, &overview.printer.id, tray, physical_at, &resolve);
+        let changes_slot = apply_tray_match_status_after_exact(
             tray,
             overview,
-            all_spools.as_deref().unwrap_or_default(),
+            rows,
+            facts,
+            profile.as_ref(),
+            confirmed,
         );
+        if let Some(profile) = profile {
+            studio_profiles.insert(
+                (tray.ams_index, tray.tray_index),
+                StudioMatch {
+                    profile,
+                    changes_slot,
+                },
+            );
+        }
     }
-    Ok(())
+    // One physical roll cannot occupy two loaded slots. A conflicting report must not
+    // move stock or attribute a plate to either tray until the printer resolves it.
+    let mut reported = std::collections::HashMap::new();
+    for tray in state.trays.iter().filter(|t| t.loaded) {
+        let tags: std::collections::HashSet<_> =
+            tray.physical_rfids().map(str::to_ascii_lowercase).collect();
+        for tag in tags {
+            *reported.entry(tag).or_insert(0) += 1;
+        }
+    }
+    for tray in state.trays.iter_mut().filter(|t| t.loaded) {
+        if tray
+            .physical_rfids()
+            .any(|id| reported[&id.to_ascii_lowercase()] > 1)
+        {
+            reset_tray_inventory_match(tray);
+            tray.match_status = Some("ambiguous".into());
+            tray.match_note = Some("Multiple loaded trays report the same physical RFID.".into());
+        }
+    }
+    Ok(studio_profiles)
+}
+
+fn studio_suggestion_profile(
+    db: &FilamentDatabase,
+    printer: &str,
+    tray: &BambuLiveObservedTrayRow,
+    physical_at: Option<&str>,
+    resolve: &impl Fn(&str) -> Option<StudioFilamentProfile>,
+) -> Option<StudioFilamentProfile> {
+    if !tray.loaded || tray.file_filament.is_some() || live_tray_identity_text(tray).is_some() {
+        return None;
+    }
+    let (Some(preset), Some(material), Some(swatch), Some(at)) = (
+        live_identity_text(tray.tray_info_idx.as_deref()),
+        live_identity_text(tray.filament_type.as_deref()),
+        live_identity_text(tray.color_hex.as_deref()),
+        physical_at,
+    ) else {
+        return None;
+    };
+    let named = live_identity_text(tray.filament_name.as_deref()).filter(|name| {
+        !name.eq_ignore_ascii_case(material)
+            && !name.eq_ignore_ascii_case("generic")
+            && !name.eq_ignore_ascii_case(&format!("generic {material}"))
+    });
+    // A different or more specific product reported by the printer takes precedence.
+    // A corroborating name and preset can identify the configured product series.
+    let profile = resolve(preset).filter(|p| {
+        live_material_families_match(Some(&p.material), material)
+            && ranked::named_studio_series(p).is_some()
+            && named.is_none_or(|name| ranked::corroborates_reported_name(name, p))
+    })?;
+    match db
+        .archived_bambu_filament_profile(printer, preset, material, swatch, at)
+        .ok()?
+    {
+        ArchivedFilamentProfile::Ambiguous => None,
+        ArchivedFilamentProfile::Unique(archived, _)
+            if !ranked::studio_agrees_with_archive(&profile, &archived) =>
+        {
+            None
+        }
+        _ => Some(profile),
+    }
 }
 
 pub(crate) fn count_review_trays(trays: &[BambuLiveObservedTrayRow]) -> usize {
@@ -37,7 +181,7 @@ pub(crate) fn count_review_trays(trays: &[BambuLiveObservedTrayRow]) -> usize {
         .filter(|tray| {
             !matches!(
                 tray.match_status.as_deref(),
-                None | Some("clear_match") | Some("unknown_from_printer")
+                None | Some("clear_match" | "unknown_from_printer" | "profile_cleared")
             )
         })
         .count()
@@ -53,10 +197,18 @@ pub(crate) fn apply_tray_match_status(
     if apply_exact_rfid_match_status(tray, all_spools) {
         return;
     }
-    apply_tray_match_status_after_exact(tray, overview, all_spools);
+    apply_tray_match_status_after_exact(
+        tray,
+        overview,
+        all_spools,
+        &InventoryFacts::default(),
+        None,
+        false,
+    );
 }
 
 fn reset_tray_inventory_match(tray: &mut BambuLiveObservedTrayRow) {
+    tray.candidate_spool_ids.clear();
     tray.matched_inventory_spool_id = None;
     tray.matched_inventory_mode = None;
 }
@@ -65,18 +217,22 @@ fn apply_exact_rfid_match_status(
     tray: &mut BambuLiveObservedTrayRow,
     exact_match_candidates: &[SpoolWithMasterRow],
 ) -> bool {
-    if let Some(observed_rfid) = live_tray_identity_text(tray) {
+    if live_tray_identity_text(tray).is_some() {
         let exact_matches: Vec<_> = exact_match_candidates
             .iter()
-            .filter(|row| spool_available_for_exact_live_rfid_match(row))
-            .filter(|row| eq_ignore_case(Some(observed_rfid), row.spool.rfid_tag.as_deref()))
+            .filter(|row| tray.matching_rfid(row.spool.rfid_tag.as_deref()).is_some())
             .collect();
-        if exact_matches.len() == 1 {
-            let spool = exact_matches[0];
+        if let [spool] = exact_matches.as_slice() {
+            if !crate::backend::database_observed_rfid::eligible_rfid_spool(spool) {
+                tray.match_status = Some("no_clear_match".into());
+                tray.match_note =
+                    Some("The registered RFID belongs to an unavailable inventory roll.".into());
+                return true;
+            }
             tray.matched_inventory_spool_id = Some(spool.spool.id.clone());
-            tray.matched_inventory_mode = Some("exact_rfid".to_string());
-            tray.match_status = Some("clear_match".to_string());
-            tray.match_note = Some("Exact RFID/AMS identity match against inventory.".to_string());
+            tray.matched_inventory_mode = Some("exact_rfid".into());
+            tray.match_status = Some("clear_match".into());
+            tray.match_note = Some("Exact RFID/AMS identity match against inventory.".into());
             return true;
         }
         if exact_matches.len() > 1 {
@@ -93,14 +249,17 @@ fn apply_tray_match_status_after_exact(
     tray: &mut BambuLiveObservedTrayRow,
     overview: &PrinterOverviewRow,
     all_spools: &[SpoolWithMasterRow],
-) {
+    facts: &InventoryFacts,
+    studio: Option<&StudioFilamentProfile>,
+    confirmed: bool,
+) -> bool {
     let has_live_unknown_rfid = tray.loaded && live_tray_identity_text(tray).is_some();
     if !tray.loaded {
         tray.match_status = Some("unknown_from_printer".to_string());
         tray.match_note = live_tray_identity_text(tray).map(|_| {
             "Showing last known good RFID/AMS identity until a stronger update arrives.".to_string()
         });
-        return;
+        return false;
     }
 
     let matching_slots: Vec<_> = overview
@@ -119,12 +278,47 @@ fn apply_tray_match_status_after_exact(
     if matching_slots.len() > 1 {
         tray.match_status = Some("ambiguous".to_string());
         tray.match_note = Some("Multiple configured slots share this tray index.".to_string());
-        return;
+        return false;
     }
 
+    let assigned = matching_slots
+        .first()
+        .and_then(|slot| slot.spool_id.as_deref());
+    let silk = studio.is_some_and(ranked::studio_broad_silk);
+    let mut ranked = ranked::rank(tray, all_spools, facts, assigned, studio);
+    let named_conflict = confirmed
+        && studio
+            .zip(matching_slots.first())
+            .is_some_and(|(p, &slot)| ranked::contradicts_named_assignment(slot, tray, p));
+    if assigned.is_some() && studio.is_some() && !silk && !named_conflict {
+        ranked.assigned_compatible |=
+            ranked::rank(tray, all_spools, facts, assigned, None).assigned_compatible;
+    }
+    let changes_slot = studio
+        .zip(matching_slots.first())
+        .is_some_and(|(profile, &slot)| {
+            !matches!(
+                ranked::studio_slot_decision(slot, tray, profile, ranked.winner.clone()),
+                crate::backend::database_printer_facade::StudioSlotChange::Keep
+            )
+        });
+    let ambiguous_estimate = silk
+        && ranked.winner.is_none()
+        && ranked.assigned_compatible
+        && !ranked.ids.is_empty()
+        && matching_slots
+            .first()
+            .is_some_and(|slot| slot.live_can_correct_estimated_assignment);
+    tray.candidate_spool_ids = ranked.ids;
     if let Some(slot) = matching_slots.first()
         && slot.spool_id.is_some()
     {
+        if named_conflict {
+            // A close palette or a generic material match cannot validate the old SKU.
+            tray.match_status = Some(candidate_status(tray.candidate_spool_ids.len()).into());
+            tray.match_note = None;
+            return changes_slot;
+        }
         let material_match = eq_ignore_case(
             tray.filament_type.as_deref(),
             slot.spool_material.as_deref(),
@@ -139,7 +333,12 @@ fn apply_tray_match_status_after_exact(
             .into_iter()
             .filter(|value| *value)
             .count();
-        if score >= 2 {
+        if ambiguous_estimate {
+            tray.match_status = Some("ambiguous".into());
+            tray.match_note = None;
+            return changes_slot;
+        }
+        if score >= 2 || ranked.assigned_compatible {
             tray.matched_inventory_spool_id = slot.spool_id.clone();
             tray.matched_inventory_mode = Some("configured_metadata".to_string());
             if has_live_unknown_rfid {
@@ -153,7 +352,7 @@ fn apply_tray_match_status_after_exact(
                 tray.match_status = Some("clear_match".to_string());
                 tray.match_note = None;
             }
-            return;
+            return changes_slot;
         }
         tray.match_status = Some(
             if has_live_unknown_rfid {
@@ -163,15 +362,37 @@ fn apply_tray_match_status_after_exact(
             }
             .to_string(),
         );
-        let note = if has_live_unknown_rfid {
-            "AMS reported an RFID/AMS identity that is not registered in inventory."
-        } else {
-            "Last known RFID/AMS identity does not map cleanly to the currently configured spool."
-        };
-        tray.match_note = Some(match_note_with_preset_signal(note.to_string(), tray));
-        return;
+        if has_live_unknown_rfid {
+            tray.match_note = Some(match_note_with_preset_signal(
+                "AMS reported an RFID/AMS identity that is not registered in inventory."
+                    .to_string(),
+                tray,
+            ));
+        }
+        return changes_slot;
     }
 
+    if studio.is_none()
+        && !has_live_unknown_rfid
+        && let Some(winner) = ranked.winner
+    {
+        tray.matched_inventory_spool_id = Some(winner);
+        tray.matched_inventory_mode = Some("ranked_metadata".into());
+        tray.match_status = Some("possible_match".into());
+        tray.match_note = None;
+        return changes_slot;
+    }
+    let reported_silk = tray
+        .filament_name
+        .as_deref()
+        .zip(tray.filament_type.as_deref())
+        .is_some_and(|(name, material)| ranked::reported_broad_silk(name, material));
+    if (tray.file_filament.is_some() || studio.is_some() || reported_silk) && !has_live_unknown_rfid
+    {
+        tray.match_status = Some(candidate_status(tray.candidate_spool_ids.len()).into());
+        tray.match_note = None;
+        return changes_slot;
+    }
     let candidates = find_inventory_candidates(tray, all_spools, has_live_unknown_rfid);
     tray.match_status = Some(if has_live_unknown_rfid {
         "unknown_rfid".to_string()
@@ -187,16 +408,21 @@ fn apply_tray_match_status_after_exact(
         tray.matched_inventory_spool_id = Some(candidates[0].spool.id.clone());
         tray.matched_inventory_mode = Some("inventory_metadata".to_string());
     }
-    let note = if has_live_unknown_rfid {
-        "AMS reported an RFID/AMS identity that is not registered in inventory.".to_string()
-    } else {
-        match candidates.len() {
-            0 => "No clear stored spool matches this last known RFID/AMS identity.".to_string(),
-            1 => "One likely stored spool matches this last known RFID/AMS identity.".to_string(),
-            _ => "Multiple stored spools could match this live tray.".to_string(),
-        }
-    };
-    tray.match_note = Some(match_note_with_preset_signal(note, tray));
+    if has_live_unknown_rfid {
+        tray.match_note = Some(match_note_with_preset_signal(
+            "AMS reported an RFID/AMS identity that is not registered in inventory.".to_string(),
+            tray,
+        ));
+    }
+    changes_slot
+}
+
+fn candidate_status(count: usize) -> &'static str {
+    match count {
+        0 => "no_clear_match",
+        1 => "possible_match",
+        _ => "ambiguous",
+    }
 }
 
 fn match_note_with_preset_signal(mut note: String, tray: &BambuLiveObservedTrayRow) -> String {
@@ -305,13 +531,6 @@ pub(crate) fn find_inventory_candidates<'a>(
         .collect()
 }
 
-fn spool_available_for_exact_live_rfid_match(row: &SpoolWithMasterRow) -> bool {
-    !matches!(
-        SpoolStatus::from_raw(Some(&row.spool.status)),
-        SpoolStatus::Lost | SpoolStatus::Missing | SpoolStatus::Deleted | SpoolStatus::Borrowed
-    )
-}
-
 fn spool_available_for_live_metadata_match(row: &SpoolWithMasterRow) -> bool {
     !matches!(
         SpoolStatus::from_raw(Some(&row.spool.status)),
@@ -336,8 +555,7 @@ pub(crate) fn live_identity_text(value: Option<&str>) -> Option<&str> {
 }
 
 pub(crate) fn live_tray_identity_text(tray: &BambuLiveObservedTrayRow) -> Option<&str> {
-    live_identity_text(tray.tray_uuid.as_deref())
-        .or_else(|| live_identity_text(tray.observed_rfid_tag.as_deref()))
+    tray.physical_rfids().next()
 }
 
 fn eq_ignore_case(left: Option<&str>, right: Option<&str>) -> bool {
@@ -456,6 +674,9 @@ fn parse_swatch_colors(value: Option<&str>) -> Option<Vec<String>> {
 
 fn normalize_hex_color(value: &str) -> Option<String> {
     let trimmed = value.trim().trim_start_matches('#');
+    if !trimmed.is_ascii() {
+        return None;
+    }
     let rgb = match trimmed.len() {
         8 => &trimmed[..6],
         6 => trimmed,

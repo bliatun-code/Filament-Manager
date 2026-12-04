@@ -14,6 +14,7 @@ mod bambu_live_sync;
 mod bambu_live_usage;
 mod bambu_mqtt;
 mod bambu_printer_discovery;
+mod bambu_studio_filament_profiles;
 mod bambu_thermal;
 mod catalog_commands;
 mod catalog_refresh_jobs;

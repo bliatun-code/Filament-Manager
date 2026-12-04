@@ -115,6 +115,45 @@ mod tests {
     }
 
     #[test]
+    fn portable_backup_preserves_spool_remainders_and_older_backups_default_to_zero() {
+        let source = Connection::open_in_memory().unwrap();
+        apply_schema_migrations(&source, SCHEMA_SQL).unwrap();
+        source.execute_batch(
+            "INSERT INTO filament_master_list (id,material,filament_name,color_name)
+             VALUES ('master','PLA','Test','White');
+             INSERT INTO filament_spools (id,master_id,status,remaining_g,plate_rounding_remainder_mg)
+             VALUES ('roll','master','IN_STOCK',731,-217);",
+        ).unwrap();
+        let mut backup: serde_json::Value =
+            serde_json::from_str(&export_full_backup_content(&source).unwrap()).unwrap();
+        let dest = Connection::open_in_memory().unwrap();
+        apply_schema_migrations(&dest, SCHEMA_SQL).unwrap();
+        let restore = |data: &serde_json::Value| {
+            PreparedFullBackup::from_json(&data.to_string())?.restore(&dest)
+        };
+        let spool = || {
+            dest.query_row(
+            "SELECT remaining_g, plate_rounding_remainder_mg FROM filament_spools WHERE id='roll'",
+            [], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+        ).unwrap()
+        };
+        restore(&backup).unwrap();
+        assert_eq!(spool(), (731, -217));
+
+        backup["tables"]["filament_spools"][0]["plate_rounding_remainder_mg"] = json!(0.5);
+        assert!(restore(&backup).is_err());
+        assert_eq!(spool(), (731, -217));
+
+        backup["schema_version"] = json!(12);
+        backup["tables"]["filament_spools"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("plate_rounding_remainder_mg");
+        restore(&backup).unwrap();
+        assert_eq!(spool(), (731, 0));
+    }
+
+    #[test]
     fn backup_preflight_requires_complete_versioned_exports_and_addressable_rows() {
         let mut truncated = empty_backup();
         truncated["tables"]

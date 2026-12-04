@@ -1,7 +1,6 @@
 import type { PrinterOverviewRow, SpoolWithMasterRow } from "./tauri_client";
 import {
   filterAllowedSpoolsForSlot,
-  resolveSpoolTareWeightForRow,
 } from "./printer_slot_model";
 import { summarizeEffectivePrinterSlots } from "./printer_profiles";
 
@@ -17,18 +16,6 @@ export function buildSpoolsById<Row extends SpoolWithMasterRow>(spools: Row[]): 
     map.set(row.spool.id, row);
   }
   return map;
-}
-
-export function resolveSpoolTareWeightById<Row extends SpoolWithMasterRow>(
-  spoolsById: ReadonlyMap<string, Row>,
-  spoolId: string | null | undefined,
-): number {
-  const id = (spoolId ?? "").trim();
-  if (!id) {
-    return 0;
-  }
-  const row = spoolsById.get(id) ?? null;
-  return resolveSpoolTareWeightForRow(row);
 }
 
 export function buildPrinterPageSummary(printers: PrinterOverviewRow[]): PrinterPageSummary {

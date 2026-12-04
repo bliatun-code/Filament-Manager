@@ -51,6 +51,7 @@ export const RELEASE_UPGRADE_EMPTY_TABLES = Object.freeze([
   "trusted_lan_pairings",
   "wishlist_receipt_requests",
   "bambu_live_slot_feeders",
+  "bambu_estimated_slot_assignments",
 ]);
 
 const SEED_MANAGED_CATALOG_SOURCES = Object.freeze([
@@ -435,6 +436,7 @@ export function assertReleaseUpgradeFixtureSanitized(database) {
     ["filament_spools", "rfid_observed_at"],
     ["filament_spools", "rfid_tag"],
     ["ams_slots", "rfid_override_tray_uuid"],
+    ["printer_live_usage_sessions", "plate_evidence_json"],
     ["printers", "access_token"],
     ["printers", "ip_address"],
     ["scales", "device_id"],

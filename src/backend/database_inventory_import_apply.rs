@@ -367,6 +367,7 @@ fn update_imported_spool(
              initial_weight_g = CASE WHEN ?10 THEN ?11 ELSE initial_weight_g END,
              current_weight_g = CASE WHEN ?12 THEN ?13 ELSE current_weight_g END,
              remaining_g = CASE WHEN ?14 THEN ?15 ELSE remaining_g END,
+             plate_rounding_remainder_mg = CASE WHEN ?12 OR ?14 THEN 0 ELSE plate_rounding_remainder_mg END,
              spool_tare_weight_g = CASE WHEN ?16 THEN ?17 ELSE spool_tare_weight_g END,
              location_id = CASE WHEN ?18 THEN ?19 ELSE location_id END,
              home_location_id = CASE WHEN ?20 THEN ?21 ELSE home_location_id END,

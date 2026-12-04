@@ -18,6 +18,8 @@ async function buildPrinterWeightHarness() {
     import { flushSync } from "react-dom";
     import { usePrinterSlotInteractions } from ${file("./use_printer_slot_interactions.ts")};
     import { IncomingWeightModal } from ${file("../components/incoming_weight_modal.tsx")};
+    import { PrinterSlotCard } from ${file("../components/printer_slot_card.tsx")};
+    import { SlotCatalogOnboardingModal } from ${file("../components/slot_catalog_onboarding_modal.tsx")};
     import { I18nContext } from ${file("../lib/i18n.ts")};
     const slot = id => ({ slot_id: "slot-1", ams_id: "ams-1", slot_index: 1,
       spool_id: id, spool_remaining_g: id ? 500 : null, spool_material: "PLA",
@@ -79,6 +81,26 @@ async function buildPrinterWeightHarness() {
         live_matched_inventory_mode: "exact_rfid", live_matched_inventory_spool_id: current,
         live_remaining_grams: 400, live_remaining_percent: 40, live_tray_weight_g: 1000,
         live_weight_seen_at: observedAt, live_last_identity_seen_at: observedAt });
+      const testPrinter = {printer:{id:"printer-1",model:"Bambu Lab P1S",name:"P1S"}, slots:[currentSlot]};
+      const catalogWhite = {id:"tough-white", vendor:"Bambu Lab", material:"PLA", filament_name:"PLA Tough+",
+        color_name:"White",hex_color:"#F7F7F7",default_weight:1000};
+      const catalogBlue = {...catalogWhite,id:"silk-cobalt",filament_name:"PLA Silk+",color_name:"Cobalt",hex_color:"#0028A0"};
+      const linkRows = [
+        {...spools[0],master:catalogWhite},
+        {...spools[1],spool:{...spools[1].spool,rfid_tag:options.claimed ? "tag-white" : "OTHER-WHITE"},master:catalogWhite},
+        {...spools[2],master:{...catalogWhite,color_name:"Orange",hex_color:"#F37431"}},
+      ];
+      if (options.linkPicker) {
+        Object.assign(currentSlot,{ams_id:"printer-1_ams_1",slot_index:3,spool_rfid_tag:current === "B" ? "OTHER-WHITE" : null,
+          live_cache_cleared_at:options.clearedAt});
+        integrations["printer-1"]={enabled:true,observed_state:{online:true,mqtt_connected:true,trays:[{
+          ams_index:0,tray_index:2,loaded:true,observed_rfid_tag:options.tag ?? "TAG-WHITE", match_status:"unknown_rfid",
+          filament_type:"PLA",filament_name:"PLA Tough+",color_hex:"#FFFFFF",last_identity_seen_at:options.identityAt ?? observedAt,
+          last_empty_seen_at:options.emptyAt,
+          last_weight_seen_at:observedAt,remaining_grams:980, remaining_percent:98,tray_weight_g:1000,
+        }]}};
+      }
+      const rows = options.linkPicker ? linkRows : spools;
       workflow = usePrinterSlotInteractions({
         bambuLiveIntegrations: integrations, busy, canUseClientHostWrite: allow,
         clientHostBaseUrl: host ? "http://" + host : null,
@@ -87,19 +109,26 @@ async function buildPrinterWeightHarness() {
         ensureLocalWriteAllowed: allow, librarySyncReady: ready, locale: "en",
         printers: [{ printer: { id: "printer-1", model: "P1S", name: "QA" }, slots: [currentSlot] }],
         reloadData, setBusy: trackBusy, setError: trackError, setInfo: trackInfo,
-        spools: compact ? [] : spools, tauri, t,
+        spools: compact ? [] : rows, tauri, t,
       });
       snapshot = () => ({ busy, error, info, options: workflow.allowedSpoolsForSlot(current).length, currentRoll: workflow.findSpoolById(current)?.spool.id, catalogOpen: Boolean(workflow.slotCatalogOnboardingPrompt), recovery: workflow.catalogRecovery, rfidPrompt: workflow.rfidOverridePrompt?.spool.spool.id ?? null, prompt: workflow.incomingWeightPrompt });
       return <I18nContext.Provider value={i18n}>
-        <button onClick={() => workflow.openEmptySlotWeightDialog("printer-1", currentSlot)}>Unload</button>
-        <button onClick={() => workflow.openWeightPromptForDraft({id:"printer-1"}, currentSlot,
-          workflow.getSlotDraft(currentSlot))}>Update weight</button>
-        <button onClick={() => workflow.openIncomingWeightDialog("printer-1", currentSlot, spools[2])}>Load C</button>
+        {options.linkPicker && <table><PrinterSlotCard {...workflow} printer={testPrinter} slot={currentSlot} busy={busy}
+          tauri={tauri} clientReadOnly={Boolean(host)} clientPrinterSource={cached ? "CACHED" : "LIVE"} resolvedTheme="light"
+          bambuLiveIntegrations={integrations} catalogMasters={options.noCatalog ? [] : options.noSuggestion ? [catalogBlue] : [catalogWhite,catalogBlue]} requestPickerSpools={allow}
+          spools={rows} spoolPickerNotice={null} refreshObservedSlot={() => window.printerWeight.render({current:null})} /></table>}
+        {options.linkPicker && workflow.slotCatalogOnboardingPrompt && <SlotCatalogOnboardingModal busy={busy} locale="en"
+          prompt={workflow.slotCatalogOnboardingPrompt} currentSlot={currentSlot} currentLiveTray={integrations["printer-1"].observed_state.trays[0]}
+          onClose={workflow.closeCatalogDialog} onSave={workflow.handleCreateLiveBambuCatalogSpool}
+          onBorrowedFromContactChange={allow} onBorrowedFromNameChange={allow} onBorrowedInNoteChange={allow}
+          onInitialWeightChange={allow} onLocationChange={allow} onOwnershipTypeChange={allow} />}
+        <button onClick={() => workflow.clearPrinterSlot("printer-1", currentSlot)}>Unload</button>
+        <button onClick={() => workflow.openWeightPromptForDraft({id:"printer-1"}, currentSlot)}>Update weight</button>
+        <button onClick={() => workflow.assignPrinterSlotRoll("printer-1", currentSlot, spools[2])}>Load C</button>
         {workflow.incomingWeightPrompt && <IncomingWeightModal
           amsEstimateAvailable={workflow.liveAmsWeightAvailable} busy={busy} error={error} prompt={workflow.incomingWeightPrompt}
-          incomingWeightValue={workflow.incomingWeightValue} outgoingWeightValue={workflow.outgoingWeightValue}
+          incomingWeightValue={workflow.incomingWeightValue}
           onIncomingWeightChange={workflow.setIncomingWeightValue}
-          onOutgoingWeightChange={workflow.setOutgoingWeightValue}
           onCancel={workflow.cancelIncomingWeightDialog} onSave={() => save()} onAcceptAmsEstimate={accept} />}
       </I18nContext.Provider>;
     }
@@ -130,9 +159,13 @@ async function buildPrinterWeightHarness() {
       submitRfid: action => { retained[action]().finally(() => { settled += 1; }); },
       retain: () => {
         const old = workflow, oldSlot = currentSlot;
-        retained = { unload: () => old.openEmptySlotWeightDialog("printer-1", oldSlot),
-          incoming: () => old.openIncomingWeightDialog("printer-1", oldSlot, spools[2]),
+        retained = { unload: () => old.clearPrinterSlot("printer-1", oldSlot),
+          incoming: () => old.assignPrinterSlotRoll("printer-1", oldSlot, spools[2]),
           cancel: old.cancelIncomingWeightDialog };
+      },
+      unloadTwice: () => {
+        const clear = workflow.clearPrinterSlot;
+        clear("printer-1", currentSlot); clear("printer-1", currentSlot);
       },
       invokeRetained: action => flushSync(() => retained[action]()),
       completeWrite: (index,value) => writes[index].resolve(value),
@@ -159,8 +192,8 @@ async function buildPrinterWeightHarness() {
   return script;
 }
 
-async function openUnload(page: Page) {
-  await page.getByRole("button", { name: "Unload", exact: true }).click();
+async function openMeasuredWeight(page: Page) {
+  await page.getByRole("button", { name: "Update weight", exact: true }).click();
   await page.getByRole("spinbutton").fill("600");
 }
 
@@ -178,7 +211,7 @@ async function complete(page: Page, index = 0) {
 
 const clearOperation = {
   printer_id: "printer-1", slot_id: "slot-1", expected_current_spool_id: "A",
-  target_spool_id: null, outgoing_measured_total_g: 600, incoming_measured_total_g: null,
+  target_spool_id: null, outgoing_measured_total_g: null, incoming_measured_total_g: null,
 };
 
 test("rendered printer weight operations keep the original roll and session", async context => {
@@ -212,6 +245,145 @@ test("rendered printer weight operations keep the original roll and session", as
       if (action === "manual") await page.evaluate("printerWeight.openRfid()");
       await page.evaluate("printerWeight.captureRfid()");
     };
+
+    async function openFieldPicker(page: Page, patch: Record<string, unknown> = {}) {
+      await page.evaluate(options => (window as unknown as {printerWeight:{render(data:unknown):void}}).printerWeight.render(options), {
+        current:null, linkPicker:true, modernRfid:true, ...patch,
+      });
+      await page.getByRole("button",{name:/^Link observed roll/}).click();
+      return page.getByRole("dialog");
+    }
+    async function reportSameTag(page: Page, fields: Record<string, string>) {
+      await page.evaluate(fields => (window as unknown as {printerWeight:{render(data:unknown):void}}).printerWeight.render(fields), fields);
+    }
+    const secondsAgo = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+    for (const action of ["existing", "catalog"]) {
+      await scenario(`normal re-observations keep the reviewed reading in the ${action} registration`, async page => {
+        const first = secondsAgo(90);
+        const picker = await openFieldPicker(page, {identityAt:first});
+        await reportSameTag(page, {identityAt:secondsAgo(60)});
+        if (action === "catalog") {
+          await picker.getByRole("button", {name:"Add + save RFID", exact:true}).click();
+          await reportSameTag(page, {identityAt:secondsAgo(30)});
+        }
+        const saveLabel = action === "catalog" ? "Add + save RFID" : "Save RFID";
+        await page.getByRole("dialog").getByRole("button", {name:saveLabel, exact:true}).click();
+        await page.waitForFunction("printerWeight.snapshot().writes.length === 1");
+        const [write] = (await page.evaluate("printerWeight.snapshot()")).writes;
+        const observation = action === "catalog" ? write.payload.input.ams_assignment : write.payload.input.observation;
+        assert.equal(observation.rfid_tag, "TAG-WHITE");
+        assert.equal(observation.observed_at, first);
+      });
+    }
+    await scenario("a manual clear invalidates both open picker actions even after the same tag returns, reopening reviews its new reading", async page => {
+      const picker = await openFieldPicker(page, {identityAt:secondsAgo(90)});
+      const latest = secondsAgo(30);
+      await reportSameTag(page, {clearedAt:secondsAgo(60), identityAt:latest});
+      assert.match(await picker.innerText(), /Reopen the slot action/);
+      assert.equal(await picker.getByRole("button", {name:"Save RFID", exact:true}).count(), 0);
+      assert.equal(await picker.getByRole("button", {name:"Add + save RFID", exact:true}).count(), 0);
+      assert.equal((await page.evaluate("printerWeight.snapshot()")).writes.length, 0);
+      await picker.getByRole("button", {name:"Close", exact:true}).click();
+      await page.getByRole("button", {name:/^Link observed roll/}).click();
+      await picker.getByRole("button", {name:"Save RFID", exact:true}).click();
+      await page.waitForFunction("printerWeight.snapshot().writes.length === 1");
+      const [write] = (await page.evaluate("printerWeight.snapshot()")).writes;
+      assert.equal(write.payload.input.observation.observed_at, latest);
+    });
+    await scenario("a physical removal invalidates the catalog confirmation even if the same tag is already back", async page => {
+      const picker = await openFieldPicker(page, {identityAt:secondsAgo(90)});
+      await picker.getByRole("button", {name:"Add + save RFID", exact:true}).click();
+      await reportSameTag(page, {emptyAt:secondsAgo(60), identityAt:secondsAgo(30)});
+      const modal = page.getByRole("dialog");
+      assert.match(await modal.innerText(), /Reopen the slot action/);
+      assert.equal(await modal.getByRole("button", {name:"Add + save RFID", exact:true}).isEnabled(), false);
+      await page.evaluate("printerWeight.captureCatalog(); printerWeight.saveCatalog()");
+      await page.waitForFunction("printerWeight.snapshot().settled === 1");
+      assert.equal((await page.evaluate("printerWeight.snapshot()")).writes.length, 0);
+    });
+    await scenario("A3 picker filters color-near untagged Tough+ rolls and sends one atomic Host link without an outgoing weight write", async page => {
+      const picker = await openFieldPicker(page, {host:"a"});
+      assert.equal(await picker.getByRole("button",{name:"Save RFID",exact:true}).count(),1);
+      assert.doesNotMatch(await picker.innerText(),/Orange|#B\b|#C\b|Empty slot/);
+      assert.match(await picker.innerText(),/PLA Tough\+.*White/s);
+      await picker.getByRole("button",{name:"Save RFID",exact:true}).click();
+      await page.waitForFunction("printerWeight.snapshot().writes.length === 1");
+      const [write] = (await page.evaluate("printerWeight.snapshot()")).writes;
+      assert.equal(write.command,"register_library_sync_host_existing_spool_rfid");
+      const registration=write.payload.input.batch;
+      assert.equal(registration.spool_id,"A");
+      assert.equal(registration.assign_empty_slot,true);
+      assert.equal(registration.observation.rfid_tag,"TAG-WHITE");
+    });
+    await scenario("A3 catalog action opens a prefilled registration and commits creation, RFID and slot together", async page => {
+      const picker = await openFieldPicker(page);
+      await picker.getByRole("button",{name:"Add + save RFID",exact:true}).click();
+      const modal=page.getByRole("dialog");
+      assert.match(await modal.innerText(),/PLA Tough\+/);
+      assert.match(await modal.innerText(),/TAG-WHITE/);
+      assert.match(await modal.innerText(),/980 g/);
+      assert.equal(await modal.getByRole("spinbutton").inputValue(),"1000");
+      await modal.getByRole("button",{name:"Add + save RFID",exact:true}).click();
+      await page.waitForFunction("printerWeight.snapshot().writes.length === 1");
+      const [write]=(await page.evaluate("printerWeight.snapshot()")).writes;
+      assert.equal(write.command,"create_catalog_spool_batch");
+      assert.deepEqual(write.payload.input.master_ids,["tough-white"]);
+      assert.equal(write.payload.input.initial_weight_g,1000);
+      assert.equal(write.payload.input.ams_assignment.rfid_tag,"TAG-WHITE");
+    });
+    for (const noSuggestion of [true,false]) {
+      await scenario(`browse or search the actual Bambu catalog for a different explicitly selected product (no suggestion: ${noSuggestion})`, async page => {
+        const picker=await openFieldPicker(page,{noSuggestion});
+        if (!noSuggestion) {
+          assert.doesNotMatch(await picker.innerText(),/Cobalt/);
+          await picker.getByRole("button",{name:"Show all",exact:true}).click();
+        }
+        assert.match(await picker.innerText(),/Cobalt/);
+        await picker.getByRole("searchbox").fill("Cobalt");
+        await picker.getByRole("button",{name:"Add + save RFID",exact:true}).click();
+        const modal=page.getByRole("dialog");
+        assert.match(await modal.innerText(),/Cobalt/);
+        assert.match(await modal.innerText(),/TAG-WHITE/);
+        await modal.getByRole("button",{name:"Add + save RFID",exact:true}).click();
+        await page.waitForFunction("printerWeight.snapshot().writes.length === 1");
+        const [write]=(await page.evaluate("printerWeight.snapshot()")).writes;
+        assert.deepEqual(write.payload.input.master_ids,["silk-cobalt"]);
+        assert.equal(write.payload.input.ams_assignment.rfid_tag,"TAG-WHITE");
+      });
+    }
+    await scenario("unknown RFID picker refreshes an occupied slot and invalidates an open review when the observed tag changes", async page => {
+      const picker=await openFieldPicker(page,{current:"B"});
+      assert.equal(await picker.getByRole("button",{name:"Save RFID",exact:true}).isEnabled(),false);
+      await picker.getByRole("button",{name:"Refresh",exact:true}).click();
+      assert.match(await picker.getByRole("status").innerText(), /Reopen the slot action/);
+      assert.equal(await picker.getByRole("button",{name:"Save RFID",exact:true}).count(),0);
+      await picker.getByRole("button",{name:"Close",exact:true}).click();
+      await page.getByRole("button",{name:/^Link observed roll/}).click();
+      assert.equal(await picker.getByRole("button",{name:"Save RFID",exact:true}).isEnabled(),true);
+      await page.evaluate("printerWeight.render({tag:'NEXT-TAG'})");
+      assert.equal(await picker.getByRole("button",{name:"Save RFID",exact:true}).count(),0);
+      assert.equal((await page.evaluate("printerWeight.snapshot()")).writes.length,0);
+    });
+    await scenario("picker registration on a legacy Host sends no non-atomic write", async page => {
+      const picker=await openFieldPicker(page,{host:"a",legacy:true,modernRfid:false});
+      await picker.getByRole("button",{name:"Save RFID",exact:true}).click();
+      await page.waitForFunction("!printerWeight.snapshot().busy && printerWeight.snapshot().error");
+      assert.equal((await page.evaluate("printerWeight.snapshot()")).writes.length,0);
+      await picker.getByRole("button",{name:"Add + save RFID",exact:true}).click();
+      await page.getByRole("dialog").getByRole("button",{name:"Add + save RFID",exact:true}).click();
+      await page.waitForFunction("!printerWeight.snapshot().busy && printerWeight.snapshot().error");
+      assert.equal((await page.evaluate("printerWeight.snapshot()")).writes.length,0);
+    });
+    await scenario("a tag claimed under different casing blocks a duplicate and a missing catalog product has no create action", async page => {
+      const picker=await openFieldPicker(page,{claimed:true});
+      assert.match(await picker.innerText(),/RFID registered/);
+      assert.equal(await picker.getByRole("button",{name:"Save RFID",exact:true}).isEnabled(),false);
+      assert.equal(await picker.getByRole("button",{name:"Add + save RFID",exact:true}).isEnabled(),false);
+      await page.evaluate("printerWeight.render({claimed:false,noCatalog:true})");
+      assert.match(await picker.innerText(),/No results/);
+      assert.equal(await picker.getByRole("button",{name:"Add + save RFID",exact:true}).count(),0);
+      assert.equal((await page.evaluate("printerWeight.snapshot()")).writes.length,0);
+    });
 
     async function openCatalog(page: Page, legacy = false) {
       // Use a real storage origin so recovery survives a dialog remount.
@@ -401,7 +573,7 @@ test("rendered printer weight operations keep the original roll and session", as
     });
 
     await scenario("a silent slot replacement rejects the old measured roll without writes", async page => {
-      await openUnload(page);
+      await openMeasuredWeight(page);
       await page.evaluate("printerWeight.render({ current: 'B' })");
       await page.getByRole("button", { name: "Save", exact: true }).click();
       const state = await page.evaluate("printerWeight.snapshot()");
@@ -413,28 +585,32 @@ test("rendered printer weight operations keep the original roll and session", as
       assert.equal(await page.getByRole("spinbutton").inputValue(), "600");
     });
 
-    await scenario("failed atomic unload retries the same measured total without separate consumption writes", async page => {
-      await openUnload(page);
-      await save(page, 1);
+    await scenario("a rejected unload can be retried explicitly with the reviewed source and no weights", async page => {
+      const unload = page.getByRole("button", { name: "Unload", exact: true });
+      await unload.click();
+      await page.waitForFunction("printerWeight.snapshot().writes.length === 1");
+      assert.equal(await page.getByRole("dialog").count(), 0);
       await page.evaluate("printerWeight.rejectWrite(0)");
       await page.waitForFunction("!printerWeight.snapshot().busy");
       assert.match((await page.evaluate("printerWeight.snapshot()")).error, /roll in this slot changed/);
-      assert.match(await page.getByRole("dialog").getByRole("alert").innerText(), /roll in this slot changed/);
-      await save(page, 2);
+      await unload.click();
+      await page.waitForFunction("printerWeight.snapshot().writes.length === 2");
       const { writes } = await page.evaluate("printerWeight.snapshot()");
-      assert.deepEqual(writes, [0, 1].map(() => ({ command: "operate_printer_slot", payload: { expectedLibraryId: "library-A", expectedTargetGeneration: 1, input: clearOperation } })));
+      assert.deepEqual(writes, [0, 1].map(() => ({
+        command: "operate_printer_slot",
+        payload: { expectedLibraryId: "library-A", expectedTargetGeneration: 1, input: clearOperation },
+      })));
       await page.evaluate("printerWeight.completeWrite(1)");
       await page.waitForFunction("printerWeight.snapshot().reads === 1");
       await page.evaluate("printerWeight.completeRead(0)");
       await page.waitForFunction("!printerWeight.snapshot().busy");
-      assert.equal(await page.getByRole("dialog").count(), 0);
     });
 
     await scenario("validation stays visible in the dialog and fresh prompts clear obsolete feedback", async page => {
-      await openUnload(page);
+      await openMeasuredWeight(page);
       await page.getByRole("spinbutton").fill("");
       await page.getByRole("button", { name: "Save", exact: true }).click();
-      assert.match(await page.getByRole("dialog").getByRole("alert").innerText(), /Enter outgoing spool weight/);
+      assert.match(await page.getByRole("dialog").getByRole("alert").innerText(), /Weight value is invalid/);
       assert.deepEqual((await page.evaluate("printerWeight.snapshot()")).writes, []);
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await page.getByRole("button", { name: "Update weight", exact: true }).click();
@@ -448,7 +624,7 @@ test("rendered printer weight operations keep the original roll and session", as
 
     await scenario("an unsupported Host shows a safe actionable error beside the retained weights", async page => {
       await page.evaluate("printerWeight.render({ host: 'old-host' })");
-      await openUnload(page);
+      await openMeasuredWeight(page);
       await save(page, 1);
       await page.evaluate("printerWeight.rejectWrite(0, 'printers.slot_operation_host_unsupported')");
       await page.waitForFunction("!printerWeight.snapshot().busy");
@@ -487,7 +663,7 @@ test("rendered printer weight operations keep the original roll and session", as
     });
 
     await scenario("same-turn submissions share one synchronous write lock", async page => {
-      await openUnload(page);
+      await openMeasuredWeight(page);
       await page.evaluate("printerWeight.save(2)");
       await page.waitForFunction("printerWeight.snapshot().writes.length === 1");
       await page.waitForFunction("printerWeight.snapshot().busy");
@@ -515,45 +691,41 @@ test("rendered printer weight operations keep the original roll and session", as
         "Weight updated from the current AMS estimate.");
     });
 
-    for (const host of [null,"host-A"]) for (const action of ["Unload","Load C"]) {
-      await scenario(`confirmed AMS weight skips ${action} dialog on ${host??"local"}`,async page=>{
-        await page.evaluate(`printerWeight.render({ams:true,confirmed:true,host:${JSON.stringify(host)}})`);
-        await page.getByRole("button",{name:action,exact:true}).click();
-        await page.waitForFunction("printerWeight.snapshot().writes.length===1");
-        assert.equal(await page.getByRole("dialog").count(),0);
-        const write=(await page.evaluate("printerWeight.snapshot()")).writes[0];
-        assert.equal(write.command,host?"operate_library_sync_host_printer_slot":"operate_printer_slot");
-        const input=host?write.payload.input.operation:write.payload.input;
-        assert.equal(input.outgoing_measured_total_g,null);assert.equal(input.incoming_measured_total_g,null);
-        assert.equal(input.target_spool_id,action==="Unload"?null:"C");
-        await complete(page);
+    for (const host of [null, "host-A"]) {
+      await scenario(`assign, replace and unload write once without weighing on ${host ?? "local"}`, async page => {
+        const actions = [
+          { current: null, button: "Load C", target: "C", ams: false, confirmed: false, cached: false },
+          { current: "A", button: "Load C", target: "C", ams: true, confirmed: false, cached: false },
+          { current: "A", button: "Unload", target: null, ams: true, confirmed: true, cached: false },
+          { current: "C", button: "Unload", target: null, ams: true, confirmed: true, cached: true },
+        ];
+        for (const [index, action] of actions.entries()) {
+          await page.evaluate(settings => {
+            (window as unknown as { printerWeight: { render(patch: unknown): void } }).printerWeight.render(settings);
+          }, { ...action, host });
+          await page.getByRole("button", { name: action.button, exact: true }).click();
+          await page.waitForFunction(`printerWeight.snapshot().writes.length === ${index + 1}`);
+          assert.equal(await page.getByRole("dialog").count(), 0);
+          const write = (await page.evaluate("printerWeight.snapshot()")).writes[index];
+          assert.equal(write.command, host ? "operate_library_sync_host_printer_slot" : "operate_printer_slot");
+          assert.deepEqual(host ? write.payload.input.operation : write.payload.input, {
+            ...clearOperation, expected_current_spool_id: action.current, target_spool_id: action.target,
+          });
+          await complete(page, index);
+        }
+        await page.evaluate("printerWeight.render({current:'C'})");
+        await page.getByRole("button", { name: "Load C", exact: true }).click();
+        assert.equal(await page.getByRole("dialog").count(), 0);
+        assert.equal((await page.evaluate("printerWeight.snapshot()")).writes.length, actions.length);
       });
     }
-    await scenario("cached AMS weight still opens an empty outgoing weigh-in",async page=>{
-      await page.evaluate("printerWeight.render({ams:true,confirmed:true,cached:true})");
-      await page.getByRole("button",{name:"Unload",exact:true}).click();
-      await page.getByRole("dialog").waitFor();assert.equal(await page.getByRole("spinbutton").inputValue(),"");
-      assert.equal((await page.evaluate("printerWeight.snapshot()")).writes.length,0);
-    });
 
-    await scenario("replacement measures only outgoing weight and an empty slot loads without a dialog", async page => {
-      await page.getByRole("button", { name: "Load C", exact: true }).click();
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      assert.equal((await page.evaluate("printerWeight.snapshot()")).writes.length, 0);
-      assert.match((await page.evaluate("printerWeight.snapshot()")).error, /outgoing spool weight/);
-      await page.getByRole("spinbutton").first().fill("700");
-      await save(page, 1);
-      assert.deepEqual((await page.evaluate("printerWeight.snapshot()")).writes[0].payload.input,
-        { ...clearOperation, target_spool_id: "C", outgoing_measured_total_g: 700, incoming_measured_total_g: null });
-      await complete(page);
-      await page.evaluate("printerWeight.render({ current: null })");
-      await page.getByRole("button", { name: "Load C", exact: true }).click();
+    await scenario("two direct unload actions in the same turn share the write lock", async page => {
+      await page.evaluate("printerWeight.unloadTwice()");
+      await page.waitForFunction("printerWeight.snapshot().busy");
+      assert.equal((await page.evaluate("printerWeight.snapshot()")).writes.length, 1);
       assert.equal(await page.getByRole("dialog").count(), 0);
-      await page.waitForFunction("printerWeight.snapshot().writes.length === 2");
-      assert.deepEqual((await page.evaluate("printerWeight.snapshot()")).writes[1].payload.input,
-        { ...clearOperation, expected_current_spool_id: null, target_spool_id: "C",
-          outgoing_measured_total_g: null, incoming_measured_total_g: null });
-      await complete(page, 1);
+      await complete(page);
     });
 
     for (const [name, patch] of Object.entries({
@@ -563,12 +735,12 @@ test("rendered printer weight operations keep the original roll and session", as
     })) {
       await scenario(`${name} changes invalidate pending writes and close the old prompt`, async page => {
         await page.evaluate("printerWeight.render({ host: 'host-A' })");
-        await openUnload(page);
+        await openMeasuredWeight(page);
         await save(page, 1);
         assert.deepEqual((await page.evaluate("printerWeight.snapshot()")).writes[0], {
           command: "operate_library_sync_host_printer_slot", payload: { input: {
             base_url: "http://host-A", expected_library_id: "library-A", expected_target_generation: 1,
-            operation: clearOperation,
+            operation: { ...clearOperation, target_spool_id: "A", incoming_measured_total_g: 600 },
           } },
         });
         await page.evaluate(patch => {
@@ -587,12 +759,11 @@ test("rendered printer weight operations keep the original roll and session", as
     }
 
     await scenario("old success and failure cannot close or unlock a reopened dialog", async page => {
-      await openUnload(page);
+      await openMeasuredWeight(page);
       await save(page, 1);
       await page.evaluate("printerWeight.reset()");
-      await page.getByRole("button", { name: "Load C", exact: true }).click();
-      const outgoing = page.getByRole("spinbutton").first();
-      if (await outgoing.inputValue() === "") await outgoing.fill("700");
+      await page.evaluate("printerWeight.render({ current: 'C' })");
+      await openMeasuredWeight(page);
       await save(page, 2);
       await page.evaluate("printerWeight.completeWrite(0)");
       await page.waitForFunction("printerWeight.snapshot().settled === 1");
@@ -602,35 +773,37 @@ test("rendered printer weight operations keep the original roll and session", as
       assert.equal(state.reads, 0);
       assert.equal(state.info, null);
       await page.evaluate("printerWeight.reset()");
-      await openUnload(page);
+      await openMeasuredWeight(page);
       await page.evaluate("printerWeight.rejectWrite(1)");
       await page.waitForFunction("printerWeight.snapshot().settled === 2");
       state = await page.evaluate("printerWeight.snapshot()");
-      assert.equal(state.prompt.targetSpoolId, null);
+      assert.equal(state.prompt.targetSpoolId, "C");
       assert.equal(state.error, null);
       assert.equal(state.busy, false);
     });
 
     await scenario("retained openers cannot cross scopes and an old Cancel cannot close a new dialog", async page => {
-      await openUnload(page);
+      await openMeasuredWeight(page);
       await page.evaluate("printerWeight.retain()");
       await page.evaluate("printerWeight.render({ host: 'host-B' })");
       await page.evaluate("printerWeight.render({ host: null })");
       await page.evaluate("printerWeight.invokeRetained('unload'); printerWeight.invokeRetained('incoming')");
       assert.equal(await page.getByRole("dialog").count(), 0);
-      await page.getByRole("button", { name: "Load C", exact: true }).click();
+      assert.equal((await page.evaluate("printerWeight.snapshot()")).writes.length, 0);
+      await page.evaluate("printerWeight.render({ current: 'C' })");
+      await openMeasuredWeight(page);
       await page.evaluate("printerWeight.invokeRetained('cancel')");
       assert.equal((await page.evaluate("printerWeight.snapshot()")).prompt.targetSpoolId, "C");
       assert.equal(await page.getByRole("dialog").count(), 1);
     });
 
     await scenario("late refresh failure after a new session does not replace its feedback", async page => {
-      await openUnload(page);
+      await openMeasuredWeight(page);
       await save(page, 1);
       await page.evaluate("printerWeight.completeWrite(0)");
       await page.waitForFunction("printerWeight.snapshot().reads === 1");
       await page.evaluate("printerWeight.render({ generation: 2 })");
-      await openUnload(page);
+      await openMeasuredWeight(page);
       const before = await page.evaluate("printerWeight.snapshot()");
       await page.evaluate("printerWeight.rejectRead(0)");
       await page.waitForFunction("printerWeight.snapshot().settled === 1");
@@ -640,7 +813,7 @@ test("rendered printer weight operations keep the original roll and session", as
     });
 
     await scenario("unmount suppresses refreshes and shared-state callbacks from a pending write", async page => {
-      await openUnload(page);
+      await openMeasuredWeight(page);
       await save(page, 1);
       await page.evaluate("printerWeight.unmount()");
       const before = await page.evaluate("printerWeight.snapshot()");

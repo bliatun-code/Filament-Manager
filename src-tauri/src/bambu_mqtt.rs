@@ -1,5 +1,4 @@
 use serde_json::Value;
-use std::io::{ErrorKind, Read};
 
 pub(crate) fn build_connect_packet(client_id: &str, username: &str, password: &str) -> Vec<u8> {
     let mut variable_header = Vec::new();
@@ -8,15 +7,15 @@ pub(crate) fn build_connect_packet(client_id: &str, username: &str, password: &s
     variable_header.push(0x02 | 0x80 | 0x40);
     variable_header.extend_from_slice(&30_u16.to_be_bytes());
 
-    let mut payload = Vec::new();
-    push_mqtt_string(&mut payload, client_id);
-    push_mqtt_string(&mut payload, username);
-    push_mqtt_string(&mut payload, password);
-
-    let mut packet = vec![0x10];
-    packet.extend(encode_varint(variable_header.len() + payload.len()));
+    let payload_len = 6 + client_id.len() + username.len() + password.len();
+    let length = encode_varint(variable_header.len() + payload_len);
+    let mut packet = Vec::with_capacity(1 + length.len() + variable_header.len() + payload_len);
+    packet.push(0x10);
+    packet.extend(length);
     packet.extend(variable_header);
-    packet.extend(payload);
+    push_mqtt_string(&mut packet, client_id);
+    push_mqtt_string(&mut packet, username);
+    push_mqtt_string(&mut packet, password);
     packet
 }
 
@@ -38,6 +37,17 @@ fn push_mqtt_string(buffer: &mut Vec<u8>, value: &str) {
     buffer.extend_from_slice(bytes);
 }
 
+/// Read-only full status request used once after subscription to seed partial reports.
+pub(crate) fn build_status_request(serial: &str) -> Vec<u8> {
+    let mut message = Vec::new();
+    push_mqtt_string(&mut message, &format!("device/{serial}/request"));
+    message.extend_from_slice(br#"{"pushing":{"sequence_id":"0","command":"pushall"}}"#);
+    let mut packet = vec![0x30];
+    packet.extend(encode_varint(message.len()));
+    packet.extend(message);
+    packet
+}
+
 fn encode_varint(mut value: usize) -> Vec<u8> {
     let mut out = Vec::new();
     loop {
@@ -54,50 +64,106 @@ fn encode_varint(mut value: usize) -> Vec<u8> {
     out
 }
 
-pub(crate) fn read_mqtt_packet(stream: &mut impl Read) -> Result<(u8, Vec<u8>), String> {
-    let mut fixed_header = [0_u8; 1];
-    stream.read_exact(&mut fixed_header).map_err(|error| {
-        if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) {
-            format!("failed to read MQTT fixed header: timed out waiting for MQTT data ({error})")
-        } else {
-            format!("failed to read MQTT fixed header: {error}")
-        }
-    })?;
-
-    let mut multiplier = 1_usize;
-    let mut remaining_length = 0_usize;
-    for byte_index in 0..4 {
-        let mut encoded = [0_u8; 1];
-        stream
-            .read_exact(&mut encoded)
-            .map_err(|error| format!("failed to read MQTT remaining length: {error}"))?;
-        remaining_length += ((encoded[0] & 0x7F) as usize) * multiplier;
-        if encoded[0] & 0x80 == 0 {
-            let mut payload = vec![0_u8; remaining_length];
-            stream
-                .read_exact(&mut payload)
-                .map_err(|error| format!("failed to read MQTT payload: {error}"))?;
-            return Ok((fixed_header[0], payload));
-        }
-        if byte_index == 3 {
-            return Err("invalid MQTT remaining length: exceeds 4 bytes".to_string());
-        }
-        multiplier *= 128;
-    }
-
-    Err("invalid MQTT remaining length".to_string())
+/// Keep partial frames across read ticks. The monitor only accepts QoS 0 messages
+/// on its exact subscription. Retained or duplicate messages are not live evidence.
+pub(crate) struct MqttReader {
+    buffer: Vec<u8>,
+    before_suback: std::collections::VecDeque<(u8, Vec<u8>)>,
 }
 
-pub(crate) fn parse_publish_payload(payload: &[u8]) -> Result<Option<Value>, String> {
-    if payload.len() < 2 {
+impl MqttReader {
+    pub(crate) fn new() -> Self {
+        Self {
+            buffer: Vec::new(),
+            before_suback: Default::default(),
+        }
+    }
+
+    // MQTT permits the broker to send PUBLISH before SUBACK. Deliver those
+    // frames in their original order only after this subscription is accepted.
+    pub(crate) async fn await_subscription(
+        &mut self,
+        stream: &mut (impl tokio::io::AsyncRead + Unpin),
+    ) -> Result<(), String> {
+        let mut early = std::collections::VecDeque::new();
+        let mut bytes = 0;
+        loop {
+            let (header, payload) = self.next(stream).await?;
+            if header == 0x90 && payload.as_slice() == [0, 1, 0] {
+                self.before_suback = early;
+                return Ok(());
+            }
+            if header >> 4 != 3 || early.len() >= 128 || bytes + payload.len() > 1024 * 1024 {
+                return Err("printer rejected or did not acknowledge MQTT subscription".into());
+            }
+            bytes += payload.len();
+            early.push_back((header, payload));
+        }
+    }
+
+    fn take_packet(&mut self) -> Result<Option<(u8, Vec<u8>)>, String> {
+        let mut length = 0_usize;
+        for (i, &byte) in self.buffer.iter().skip(1).take(4).enumerate() {
+            length |= usize::from(byte & 127) << (7 * i);
+            if length > 1024 * 1024 {
+                return Err("MQTT report exceeds 1 MiB".into());
+            }
+            if byte & 128 != 0 {
+                if i == 3 {
+                    return Err("invalid MQTT remaining length: exceeds 4 bytes".into());
+                }
+                continue;
+            }
+            let start = i + 2;
+            let end = start + length;
+            if end > self.buffer.len() {
+                return Ok(None);
+            }
+            let packet = (self.buffer[0], self.buffer[start..end].to_vec());
+            self.buffer.drain(..end);
+            return Ok(Some(packet));
+        }
+        Ok(None)
+    }
+
+    pub(crate) async fn next(
+        &mut self,
+        stream: &mut (impl tokio::io::AsyncRead + Unpin),
+    ) -> Result<(u8, Vec<u8>), String> {
+        if let Some(packet) = self.before_suback.pop_front() {
+            return Ok(packet);
+        }
+        use tokio::io::AsyncReadExt;
+        let mut chunk = [0; 8192];
+        loop {
+            if let Some(packet) = self.take_packet()? {
+                return Ok(packet);
+            }
+            let n = stream
+                .read(&mut chunk)
+                .await
+                .map_err(|e| format!("failed to read MQTT data: {e}"))?;
+            if n == 0 {
+                return Err("printer closed the MQTT connection".into());
+            }
+            self.buffer.extend_from_slice(&chunk[..n]);
+        }
+    }
+}
+
+pub(crate) fn live_report(
+    header: u8,
+    payload: &[u8],
+    expected_topic: &str,
+) -> Result<Option<Value>, String> {
+    if header != 0x30 || payload.len() < 2 {
         return Ok(None);
     }
-    let topic_length = u16::from_be_bytes([payload[0], payload[1]]) as usize;
-    if payload.len() < topic_length + 2 {
+    let topic_end = 2 + usize::from(u16::from_be_bytes([payload[0], payload[1]]));
+    if payload.get(2..topic_end) != Some(expected_topic.as_bytes()) {
         return Ok(None);
     }
-    let message_bytes = &payload[(2 + topic_length)..];
-    serde_json::from_slice::<Value>(message_bytes)
+    serde_json::from_slice(&payload[topic_end..])
         .map(Some)
-        .map_err(|error| format!("failed to parse live MQTT JSON payload: {error}"))
+        .map_err(|e| format!("failed to parse live MQTT JSON: {e}"))
 }

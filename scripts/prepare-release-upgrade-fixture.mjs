@@ -342,6 +342,7 @@ function sanitizePrivateRows(database) {
   });
   updateExistingColumns(database, "printer_live_usage_sessions", {
     job_name: "Release QA print",
+    plate_evidence_json: null,
   });
   updateExistingColumns(database, "printer_live_events", {
     payload_json: "{}",

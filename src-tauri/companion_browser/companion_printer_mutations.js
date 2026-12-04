@@ -1,4 +1,4 @@
-import { parseCompanionMeasuredWeight, resolveSpoolRowTareWeight } from "./companion_spool_weight.js";
+import { parseCompanionMeasuredWeight } from "./companion_spool_weight.js";
 
 export function createCompanionPrinterMutations({
   state,
@@ -10,7 +10,6 @@ export function createCompanionPrinterMutations({
   clearDetailFeedback,
   setDetailFeedback,
   tr,
-  findSpoolRow,
 }) {
   let operationInFlight = false;
   async function submitPrinterSlotAssignment(printerId, slotId, spoolId, mutationOptions = {}) {
@@ -85,83 +84,18 @@ export function createCompanionPrinterMutations({
     }
   }
 
-  async function postPrinterUsage(printerId, spoolId, grams) {
-    await fetchJson(
-      `/api/v1/printers/${encodeURIComponent(printerId)}/spools/${encodeURIComponent(spoolId)}/usage`,
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-csrf-token": state.csrfToken,
-        },
-        body: JSON.stringify({
-          grams,
-          job_name: null,
-          success: true,
-        }),
-      },
-    );
-  }
-
-  async function applyMeasuredWeightWithUsage(printerId, spoolId, previousRemaining, measuredTotalWeight, tareWeight) {
-    const safeMeasuredTotal = Math.max(0, Math.round(measuredTotalWeight));
-    const safeTareWeight = Math.max(0, Math.round(tareWeight));
-    const measuredFilament = Math.max(0, safeMeasuredTotal - safeTareWeight);
-    const baseline =
-      previousRemaining != null && Number.isFinite(previousRemaining)
-        ? Math.max(0, Math.round(previousRemaining))
-        : null;
-    const usedGrams = baseline != null ? Math.max(0, baseline - measuredFilament) : 0;
-
-    if (baseline != null && usedGrams > 0) {
-      await postPrinterUsage(printerId, spoolId, usedGrams);
-      return;
-    }
-    if (baseline == null || measuredFilament !== baseline) {
-      await fetchJson(`/api/v1/spools/${encodeURIComponent(spoolId)}/weight`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-csrf-token": state.csrfToken,
-        },
-        body: JSON.stringify({ grams: safeMeasuredTotal }),
-      });
-    }
-  }
-
-  async function submitPrinterSlotOperation(currentGramsValue, incomingGramsValue, outgoingGramsValue, operationTask = null) {
+  async function submitPrinterSlotOperation(measuredTotal, operation = null) {
     if (operationInFlight || state.busy) return;
-    const task = operationTask || state.activeTaskSheet || null;
-    if (!task || task.type !== "printer-weight") {
-      setStatus(tr("status.printerSlotFailed", "Failed to update printer slot."), "error");
-      render();
-      return;
-    }
-
-    const mode = String(task.mode || "update").trim().toLowerCase();
-    const currentSpoolId = String(task.currentSpoolId || "").trim();
-    const targetSpoolId = String(task.targetSpoolId || "").trim();
-    const requiresOutgoing =
-      Boolean(currentSpoolId) && task.outgoingWeightConfirmed !== true && (mode === "clear" || (mode === "assign" && currentSpoolId !== targetSpoolId));
-    const requiresIncoming = mode === "assign" && Boolean(targetSpoolId) && task.incomingWeightRequired !== false;
-    const currentMeasured =
-      mode === "update" ? parseCompanionMeasuredWeight(currentGramsValue) : null;
-    const incomingMeasured =
-      requiresIncoming ? parseCompanionMeasuredWeight(incomingGramsValue) : null;
-    const outgoingMeasured =
-      requiresOutgoing ? parseCompanionMeasuredWeight(outgoingGramsValue) : null;
-
-    if (mode === "update" && (!Number.isFinite(currentMeasured) || currentMeasured < 0)) {
-      setStatus(tr("status.weightInvalid", "Enter a valid non-negative weight in grams."), "error");
-      render();
-      return;
-    }
-    if (requiresIncoming && (!Number.isFinite(incomingMeasured) || incomingMeasured < 0)) {
-      setStatus(tr("status.weightInvalid", "Enter a valid non-negative weight in grams."), "error");
-      render();
-      return;
-    }
-    if (requiresOutgoing && (!Number.isFinite(outgoingMeasured) || outgoingMeasured < 0)) {
+    const task = operation || state.activeTaskSheet;
+    const mode = task?.mode;
+    const updating = mode === "update" && task.type === "printer-weight";
+    const changing = (mode === "assign" || mode === "clear") && task.type === "printer-slot-change";
+    if ((!updating && !changing) || !task.printerId || !task.slotId) return;
+    const currentSpoolId = task.currentSpoolId || null;
+    const targetSpoolId = updating ? currentSpoolId : mode === "assign" ? task.targetSpoolId : null;
+    if (((updating || mode === "clear") && !currentSpoolId) || (mode === "assign" && !targetSpoolId)) return;
+    const grams = updating ? parseCompanionMeasuredWeight(measuredTotal) : null;
+    if (updating && !Number.isFinite(grams)) {
       setStatus(tr("status.weightInvalid", "Enter a valid non-negative weight in grams."), "error");
       render();
       return;
@@ -178,39 +112,19 @@ export function createCompanionPrinterMutations({
       "default",
     );
     try {
-      if (mode === "update" && currentSpoolId) {
-        const currentRow = findSpoolRow(currentSpoolId);
-        await applyMeasuredWeightWithUsage(
-          task.printerId,
-          currentSpoolId,
-          currentRow?.spool?.remaining_g,
-          currentMeasured,
-          resolveSpoolRowTareWeight(currentRow),
-        );
-      }
-
-      if (mode === "clear" || mode === "assign") {
-        await fetchJson(
-          `/api/v1/printers/${encodeURIComponent(task.printerId)}/slots/${encodeURIComponent(task.slotId)}/operation`,
-          {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              "x-csrf-token": state.csrfToken,
-            },
-            body: JSON.stringify({
-              expected_current_spool_id: currentSpoolId || null,
-              target_spool_id: mode === "assign" ? targetSpoolId || null : null,
-              outgoing_measured_total_g: requiresOutgoing
-                ? Math.max(0, Math.round(outgoingMeasured))
-                : null,
-              incoming_measured_total_g: requiresIncoming
-                ? Math.max(0, Math.round(incomingMeasured))
-                : null,
-            }),
-          },
-        );
-      }
+      await fetchJson(
+        `/api/v1/printers/${encodeURIComponent(task.printerId)}/slots/${encodeURIComponent(task.slotId)}/operation`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-csrf-token": state.csrfToken },
+          body: JSON.stringify({
+            expected_current_spool_id: currentSpoolId,
+            target_spool_id: targetSpoolId,
+            outgoing_measured_total_g: null,
+            incoming_measured_total_g: grams,
+          }),
+        },
+      );
 
       state.activeTaskSheet = null;
       state.pendingPrinterSlotTarget = null;

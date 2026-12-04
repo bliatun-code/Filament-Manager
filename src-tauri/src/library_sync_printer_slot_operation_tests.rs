@@ -119,6 +119,14 @@ fn seed_slot_operation_library(path: &std::path::Path) {
 
 impl SyntheticHost {
     fn start(capable: bool, acknowledgment: serde_json::Value) -> Self {
+        Self::with_weight_correction(capable, capable, acknowledgment)
+    }
+
+    fn with_weight_correction(
+        capable: bool,
+        weight_correction: bool,
+        acknowledgment: serde_json::Value,
+    ) -> Self {
         let directory = TestDirectory::new();
         let db_path = directory.0.join("host.db");
         seed_slot_operation_library(&db_path);
@@ -134,6 +142,20 @@ impl SyntheticHost {
         let stop = Arc::clone(&stopped);
         let transition = Arc::new(Mutex::new((TransitionAt::Never, None::<String>)));
         let transition_state = Arc::clone(&transition);
+        let mut capabilities = if capable {
+            vec![
+                PRINTER_SLOT_OPERATIONS_CAPABILITY,
+                crate::companion_models::INVENTORY_BULK_MUTATION_CAPABILITY,
+                crate::companion_models::INVENTORY_MARK_EMPTY_CAPABILITY,
+                crate::companion_models::INVENTORY_ROLL_STATUS_CAPABILITY,
+                crate::companion_models::INVENTORY_ROLL_WEIGHT_CAPABILITY,
+            ]
+        } else {
+            Vec::new()
+        };
+        if weight_correction {
+            capabilities.push(PRINTER_SLOT_WEIGHT_CORRECTION_CAPABILITY);
+        }
         let host_path = db_path.clone();
         let server = std::thread::spawn(move || {
             let mut printer_saved = false;
@@ -206,7 +228,7 @@ impl SyntheticHost {
                     || printer_post;
                 let (status, body) = if health {
                     ("200 OK", serde_json::json!({"ok":true,"api_version":"v1",
-                        "capabilities": if capable { vec![PRINTER_SLOT_OPERATIONS_CAPABILITY, crate::companion_models::INVENTORY_BULK_MUTATION_CAPABILITY, crate::companion_models::INVENTORY_MARK_EMPTY_CAPABILITY, crate::companion_models::INVENTORY_ROLL_STATUS_CAPABILITY, crate::companion_models::INVENTORY_ROLL_WEIGHT_CAPABILITY] } else { vec![] },
+                        "capabilities": capabilities,
                         "auth_mode":"pairing-session","access_mode":"trusted-lan", "library_id":LIBRARY_ID,
                         "device_name":"Synthetic slot Host","sync_mode":"HOST"}).to_string())
                 } else if printer_delete {
@@ -562,65 +584,135 @@ fn printer_slot_legacy_host_fails_before_authentication_or_post() {
 }
 
 #[test]
-fn printer_slot_unweighed_load_uses_host_weight_and_leaves_client_rows_untouched() {
+fn printer_slot_weight_correction_requires_new_host_semantics_before_post() {
+    let _network_test = NETWORK_TEST_LOCK.lock().unwrap();
+    for supported in [false, true] {
+        let mut host =
+            SyntheticHost::with_weight_correction(true, supported, serde_json::json!({"ok":true}));
+        let (_directory, state, generation) = client(&host, true);
+        FilamentDatabase::open(&host.db_path)
+            .unwrap()
+            .connection()
+            .execute(
+                "UPDATE filament_spools SET spool_tare_weight_g=250 WHERE id='original-host-roll'",
+                [],
+            )
+            .unwrap();
+        let before_client = snapshot(&state.db_path);
+        let before_host = snapshot(host.db_path.to_str().unwrap());
+        let mut request = input(&host, generation);
+        request.operation = serde_json::from_value(serde_json::json!({
+            "printer_id":"printer / one","slot_id":"printer / one_ams_1_slot_1",
+            "expected_current_spool_id":"original-host-roll","target_spool_id":"original-host-roll",
+            "incoming_measured_total_g":450
+        }))
+        .unwrap();
+        let result = operate_library_sync_host_printer_slot_blocking(&state, request);
+        if supported {
+            result.unwrap();
+            let db = FilamentDatabase::open(&host.db_path).unwrap();
+            let jobs: i64 = db
+                .connection()
+                .query_row("SELECT count(*) FROM print_jobs", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(jobs, 0);
+            let measured = db.get_spool_by_id("original-host-roll").unwrap().unwrap();
+            assert_eq!(measured.remaining_g, Some(200));
+            assert_eq!(measured.status, "ASSIGNED");
+        } else {
+            assert!(result
+                .unwrap_err()
+                .contains("printers.slot_operation_host_unsupported"));
+            assert_eq!(
+                host.finish(),
+                [(String::from("GET /api/v1/health HTTP/1.1"), String::new())]
+            );
+            assert_eq!(snapshot(host.db_path.to_str().unwrap()), before_host);
+        }
+        assert_eq!(snapshot(&state.db_path), before_client);
+    }
+}
+
+#[test]
+fn printer_slot_replace_clear_and_load_without_weights_preserve_host_stock_and_client_rows() {
     let _network_test = NETWORK_TEST_LOCK.lock().unwrap();
     let mut host = SyntheticHost::start(true, serde_json::json!({"ok":true}));
-    let engine = InventoryEngine::new(FilamentDatabase::open(&host.db_path).unwrap());
-    engine
-        .assign_printer_slot(AssignPrinterSlotInput {
-            printer_id: "printer / one".into(),
-            slot_id: "printer / one_ams_1_slot_1".into(),
-            spool_id: None,
-            rfid_override_tray_uuid: None,
-            rfid_override_color_hex: None,
-            clear_live_cache_before_next_refresh: None,
-        })
-        .unwrap();
-    drop(engine);
-    let host_db = FilamentDatabase::open(&host.db_path).unwrap();
-    host_db.connection().execute(
-        "UPDATE filament_spools SET current_weight_g = 437, remaining_g = 437 WHERE id = 'incoming-host-roll'", [],
-    ).unwrap();
-    let readings_before: i64 = host_db
-        .connection()
-        .query_row("SELECT COUNT(*) FROM weight_readings", [], |row| row.get(0))
-        .unwrap();
-    drop(host_db);
-    let (_directory, state, generation) = client(&host, true);
-    let before = snapshot(&state.db_path);
-    let mut request = input(&host, generation);
-    request.operation = serde_json::from_value(serde_json::json!({
-        "printer_id": "printer / one", "slot_id": "printer / one_ams_1_slot_1",
-        "expected_current_spool_id": null, "target_spool_id": "incoming-host-roll",
-        "outgoing_measured_total_g": null, "incoming_measured_total_g": null,
-    }))
-    .unwrap();
-    operate_library_sync_host_printer_slot_blocking(&state, request).unwrap();
-    assert_eq!(snapshot(&state.db_path), before);
     let db = FilamentDatabase::open(&host.db_path).unwrap();
-    let spool = db.get_spool_by_id("incoming-host-roll").unwrap().unwrap();
-    assert_eq!(spool.current_weight_g, Some(437));
-    assert_eq!(spool.remaining_g, Some(437));
-    assert_eq!(spool.status, "ASSIGNED");
-    let readings: i64 = db
-        .connection()
-        .query_row("SELECT COUNT(*) FROM weight_readings", [], |row| row.get(0))
+    let original = "original-host-roll";
+    let incoming = "incoming-host-roll";
+    let slot = "printer / one_ams_1_slot_1";
+    db.connection()
+        .execute(
+            "UPDATE filament_spools SET current_weight_g=437, remaining_g=437 WHERE id=?1",
+            [incoming],
+        )
         .unwrap();
-    assert_eq!(readings, readings_before);
+    let accounting_counts = || {
+        db.connection().query_row(
+        "SELECT (SELECT count(*) FROM weight_readings), (SELECT count(*) FROM print_jobs),
+            (SELECT count(*) FROM printer_live_usage_sessions), (SELECT count(*) FROM printer_live_usage_session_spools)",
+        [], |row| Ok((row.get::<_,i64>(0)?,row.get::<_,i64>(1)?,row.get::<_,i64>(2)?,row.get::<_,i64>(3)?)),
+    ).unwrap()
+    };
+    let counts_before = accounting_counts();
+    let (_directory, state, generation) = client(&host, true);
+    let before_client = snapshot(&state.db_path);
+    let operations = [
+        (Some(original), Some(incoming)),
+        (Some(incoming), None),
+        (None, Some(original)),
+    ];
+    for (previous, target) in operations {
+        let mut request = input(&host, generation);
+        request.operation = serde_json::from_value(serde_json::json!({
+            "printer_id":"printer / one","slot_id": slot,
+            "expected_current_spool_id":previous, "target_spool_id":target,
+        }))
+        .unwrap();
+        operate_library_sync_host_printer_slot_blocking(&state, request).unwrap();
+        let assigned = db
+            .connection()
+            .query_row(
+                "SELECT spool_id FROM ams_slots WHERE id=?1",
+                [slot],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .unwrap();
+        assert_eq!(assigned.as_deref(), target);
+        for (id, grams) in [(original, 1000), (incoming, 437)] {
+            let spool = db.get_spool_by_id(id).unwrap().unwrap();
+            assert_eq!(
+                (spool.current_weight_g, spool.remaining_g),
+                (Some(grams), Some(grams))
+            );
+            assert_eq!(
+                spool.status,
+                if Some(id) == target {
+                    "ASSIGNED"
+                } else {
+                    "IN_STOCK"
+                }
+            );
+        }
+        assert_eq!(accounting_counts(), counts_before);
+        assert_eq!(snapshot(&state.db_path), before_client);
+    }
     let requests = host.finish();
     let posts: Vec<_> = requests
         .iter()
         .filter(|(line, _)| line.starts_with("POST "))
         .collect();
-    assert_eq!(posts.len(), 1);
-    assert!(posts[0].0.ends_with("/operation HTTP/1.1"));
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&posts[0].1).unwrap(),
-        serde_json::json!({
-            "expected_current_spool_id": null, "target_spool_id": "incoming-host-roll",
-            "outgoing_measured_total_g": null, "incoming_measured_total_g": null,
-        })
-    );
+    assert_eq!(posts.len(), operations.len());
+    for ((line, body), (previous, target)) in posts.into_iter().zip(operations) {
+        assert!(line.ends_with("/operation HTTP/1.1"));
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(body).unwrap(),
+            serde_json::json!({
+                "expected_current_spool_id":previous, "target_spool_id":target,
+                "outgoing_measured_total_g":null, "incoming_measured_total_g":null,
+            })
+        );
+    }
 }
 
 #[test]

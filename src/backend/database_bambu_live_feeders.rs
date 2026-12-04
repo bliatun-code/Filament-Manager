@@ -1,7 +1,6 @@
 use rusqlite::{params, Connection};
 
 use super::database_core::FilamentDatabase;
-use super::database_printer_slot_assignment::assign_spool_to_ams_slot_in_transaction;
 use super::database_result::InventoryResult;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -170,51 +169,6 @@ impl FilamentDatabase {
                 )?;
             }
             Ok(changed)
-        })
-    }
-
-    /// A fresh, positively identified RFID may replace the expected assignment.
-    /// Never indirectly move a retained spool out of a different slot.
-    pub fn assign_observed_printer_slot(
-        &self,
-        printer_id: &str,
-        slot_id: &str,
-        expected_spool_id: Option<&str>,
-        new_spool_id: &str,
-        release_hold_at: Option<&str>,
-    ) -> InventoryResult<bool> {
-        self.with_inventory_transaction(|conn| {
-            if !observed_slot_can_change(
-                conn,
-                printer_id,
-                slot_id,
-                expected_spool_id,
-                false,
-                release_hold_at,
-            )? {
-                return Ok(false);
-            }
-            let held_elsewhere: bool = conn.query_row(
-                "SELECT EXISTS(
-                    SELECT 1 FROM bambu_live_slot_feeders
-                    WHERE spool_id = ?1 AND slot_id != ?2 AND held_at IS NOT NULL
-                 )",
-                params![new_spool_id, slot_id],
-                |row| row.get(0),
-            )?;
-            if held_elsewhere {
-                return Ok(false);
-            }
-            assign_spool_to_ams_slot_in_transaction(
-                conn,
-                printer_id,
-                slot_id,
-                Some(new_spool_id),
-                None,
-                None,
-                false,
-            )?;
-            Ok(true)
         })
     }
 }
@@ -483,31 +437,41 @@ mod tests {
                 )
                 .unwrap();
         }
-        assert!(!restored
-            .assign_observed_printer_slot(
-                PRINTER,
-                &source.slot_id,
-                Some("source"),
-                "replacement",
-                None
-            )
-            .unwrap());
-        assert!(!restored
-            .assign_observed_printer_slot(PRINTER, &backup.slot_id, Some("backup"), "source", None)
-            .unwrap());
+        restored
+            .connection()
+            .execute("UPDATE filament_spools SET rfid_tag='uuid-' || id", [])
+            .unwrap();
+        // The fixture is replaying a real measurement after the original assignment.
+        restored
+            .connection()
+            .execute("UPDATE ams_slots SET last_seen_at=?1", [RAN_AT])
+            .unwrap();
+        let assign = |slot: &BambuLiveSlotFeeder, new_roll: &str, release_hold_at| {
+            let tray = serde_json::from_value(serde_json::json!({
+                "tray_index":1, "loaded":true, "tray_uuid":format!("uuid-{new_roll}"),
+                "last_identity_seen_at":"2026-11-30T12:03:00Z"
+            }))
+            .unwrap();
+            restored
+                .reconcile_observed_slot_rfid(
+                    super::super::database_observed_rfid::ObservedRfidAssignment {
+                        printer_id: PRINTER,
+                        slot_id: &slot.slot_id,
+                        previous: Some(&slot.spool_id),
+                        target: Some(new_roll),
+                        tray: &tray,
+                        release_hold_at,
+                    },
+                )
+                .unwrap()
+        };
+        assert!(!assign(&source, "replacement", None));
+        assert!(!assign(&backup, "source", None));
         assert_eq!(
             restored.list_bambu_live_slot_feeders(PRINTER).unwrap(),
             [expected]
         );
-        assert!(restored
-            .assign_observed_printer_slot(
-                PRINTER,
-                &source.slot_id,
-                Some("source"),
-                "replacement",
-                Some(SWITCHED_AT)
-            )
-            .unwrap());
+        assert!(assign(&source, "replacement", Some(SWITCHED_AT)));
         assert!(restored
             .list_bambu_live_slot_feeders(PRINTER)
             .unwrap()

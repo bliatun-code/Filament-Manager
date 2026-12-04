@@ -664,9 +664,11 @@ export function buildDiagnosticFallbackSummary(fields: DiagnosticCaptureField[])
     "ams_status",
   ]);
   const splitAmsStatus = splitDiagnosticAmsStatusCode(amsStatusCode);
-  const activeTrayCoordinate = decodeBambuTrayCoordinate(
-    diagnosticFieldNumber(fields, "ams.tray_now") ?? diagnosticFieldNumber(fields, "tray_now"),
-  );
+  const rawActiveTray = firstDiagnosticFieldNumber(fields, ["ams.tray_now", "print.ams.tray_now", "tray_now"]);
+  const activeTray = rawActiveTray == null ? {
+    activeAmsIndex: diagnosticFieldNumber(fields, "_bfm_job.active_ams_index"),
+    activeTrayIndex: diagnosticFieldNumber(fields, "_bfm_job.active_tray_index"),
+  } : decodeBambuTrayCoordinate(rawActiveTray);
   return {
     progressPercent:
       diagnosticFieldNumber(fields, "mc_percent") ??
@@ -674,12 +676,8 @@ export function buildDiagnosticFallbackSummary(fields: DiagnosticCaptureField[])
     remainingMinutes:
       diagnosticFieldNumber(fields, "mc_remaining_time") ??
       diagnosticFieldNumber(fields, "_bfm_job.remaining_minutes"),
-    activeAmsIndex:
-      activeTrayCoordinate.activeAmsIndex ??
-      diagnosticFieldNumber(fields, "_bfm_job.active_ams_index"),
-    activeTrayIndex:
-      activeTrayCoordinate.activeTrayIndex ??
-      diagnosticFieldNumber(fields, "_bfm_job.active_tray_index"),
+    activeAmsIndex: activeTray.activeAmsIndex,
+    activeTrayIndex: activeTray.activeTrayIndex,
     amsHumidityIndex:
       diagnosticFieldNumber(fields, "ams.ams[0].humidity") ??
       diagnosticFieldNumber(fields, "humidity") ??

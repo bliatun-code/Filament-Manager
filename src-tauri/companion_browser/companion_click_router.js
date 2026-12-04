@@ -18,6 +18,11 @@ export function routeCompanionClickAction(action, target, handlers) {
     return true;
   }
 
+  if (action === "show-more-printer-picker") {
+    handlers.showMorePrinterPicker();
+    return true;
+  }
+
   if (action === "show-more-loan-picker") {
     handlers.showMoreLoanPicker();
     return true;

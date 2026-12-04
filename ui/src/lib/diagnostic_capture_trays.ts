@@ -320,7 +320,8 @@ export function countReviewDiagnosticTrays(observedTrays: BambuLiveObservedTray[
       (tray) =>
         tray.match_status &&
         tray.match_status !== "clear_match" &&
-        tray.match_status !== "unknown_from_printer",
+        tray.match_status !== "unknown_from_printer" &&
+        tray.match_status !== "profile_cleared",
     ).length ?? 0
   );
 }

@@ -8,6 +8,7 @@ import {
 } from "./companion_data_controller.js";
 import { installCompanionDomEvents } from "./companion_dom_events.js";
 import { updateCompanionWeightPreviews } from "./companion_spool_weight.js";
+import { schedulePrinterJobExpiry } from "./printer_workspace.js";
 import {
   COMPANION_LOCALE_STORAGE_KEY,
   loadCompanionLocale,
@@ -40,6 +41,7 @@ import { createInitialCompanionState, createBorrowedInDraft, resetSessionState }
 import { applyLocaleToDocument, localeDefinition } from "./supported_locales.js";
 
 const root = document.getElementById("app");
+let jobExpiryTimer = null;
 const THEME_STORAGE_KEY = COMPANION_THEME_STORAGE_KEY;
 const LOCALE_STORAGE_KEY = COMPANION_LOCALE_STORAGE_KEY;
 const COMPANION_ICON_LIGHT_HREF = "/companion/icon-light.png";
@@ -89,7 +91,7 @@ const companionShellState = createCompanionShellState({
   state,
   render,
   resetSessionState,
-  submitUnweighedPrinterOperation: task => submitPrinterSlotOperation("", "", "", task),
+  submitUnweighedPrinterOperation: task => submitPrinterSlotOperation(null, task),
 });
 const {
   applyLayoutMode,
@@ -117,6 +119,7 @@ const {
   showMoreInventory,
   showMoreLoans,
   showMoreLoanPicker,
+  showMorePrinterPicker,
   syncLegacySectionState,
   toggleBorrowedInForm,
   openLiveCatalogSpool,
@@ -535,6 +538,7 @@ function render() {
     markup: companionAppShellRenderer.renderRoot(),
   });
   updateCompanionWeightPreviews(root, state.locale || "en");
+  jobExpiryTimer = schedulePrinterJobExpiry(root, jobExpiryTimer);
   companionOverlayFocusLifecycle.restoreAfterRender(overlayKey);
 }
 
@@ -566,6 +570,7 @@ installCompanionDomEvents({
   showMoreInventory,
   showMoreLoans,
   showMoreLoanPicker,
+  showMorePrinterPicker,
   setLoanStatusFilter,
   setWishlistQueueFilter,
   setPrinterSpoolSearch,

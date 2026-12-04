@@ -1,4 +1,5 @@
-import { isOlderThanMinutes } from "./printer_live_display";
+import { isOlderThanMinutes, isRecentPrinterJobActivity } from "./printer_live_display";
+import { normalizePrinterJobDetails } from "./printer_job_details";
 import {
   formatDisplayCelsius,
   formatDisplayInteger,
@@ -9,7 +10,7 @@ import type { BambuLiveIntegrationSettings } from "./tauri_client";
 
 type TranslateFn = (key: string, fallback?: string) => string;
 
-export type PrinterLiveTelemetryState = "printing" | "preparing" | "paused" | "active" | "idle";
+export type PrinterLiveTelemetryState = "printing" | "preparing" | "paused" | "active" | "idle" | "unknown";
 
 export type PrinterLiveHumidityTelemetry = {
   index: number;
@@ -22,6 +23,8 @@ export type PrinterLiveHumidityTelemetry = {
 export type PrinterLiveTelemetry = {
   state: PrinterLiveTelemetryState;
   stateLabel: string;
+  jobName: string | null;
+  jobDetails: ReturnType<typeof normalizePrinterJobDetails>;
   progressLabel: string | null;
   remainingLabel: string | null;
   nozzleTempLabel: string | null;
@@ -145,7 +148,7 @@ function normalizeGcodeState(value: string | null | undefined): string {
 }
 
 function isTerminalGcodeState(value: string): boolean {
-  return ["FINISH", "FINISHED", "IDLE", "FAILED", "STOP", "STOPPED", "CANCELLED"].includes(value);
+  return ["FINISH", "FINISHED", "IDLE", "FAILED", "STOP", "STOPPED", "CANCEL", "CANCELED", "CANCELLED", "ABORT", "ABORTED"].includes(value);
 }
 
 function isIdlePrintType(value: string | null | undefined): boolean {
@@ -168,7 +171,7 @@ function derivePrinterState(
   if (gcodeState === "PAUSE" || gcodeState === "PAUSED") {
     return "paused";
   }
-  if (gcodeState === "PREPARE" || gcodeState === "SLICING") {
+  if (gcodeState === "PREPARE" || gcodeState === "PREPARING" || gcodeState === "SLICING") {
     return "preparing";
   }
   if (gcodeState === "RUNNING" || (printCapableNozzle && activeProgress)) {
@@ -195,6 +198,8 @@ function stateLabel(state: PrinterLiveTelemetryState, t: TranslateFn): string {
       return t("printers.liveTelemetryActive", "Active");
     case "idle":
       return t("printers.liveTelemetryIdle", "Idle");
+    case "unknown":
+      return t("common.unknown", "Unknown");
   }
 }
 
@@ -208,11 +213,19 @@ export function buildPrinterLiveTelemetry(
     return null;
   }
 
-  const state = derivePrinterState(liveConfig);
-  const showProgressDetails = state !== "idle";
+  // Older Hosts only report last_seen_at. Recent temperature packets on current
+  // Hosts can keep the connection fresh long after the last actual job signal.
+  const jobActivityStale = observed.job_activity_at !== undefined && !isRecentPrinterJobActivity(observed.job_activity_at);
+  const reportedState = derivePrinterState(liveConfig);
+  const state = jobActivityStale && reportedState !== "idle" ? "unknown" : reportedState;
+  const showProgressDetails = state !== "idle" && state !== "unknown";
+  const showJob = showProgressDetails && liveConfig.tls_trust_state === "TRUSTED" &&
+    observed.online && observed.mqtt_connected;
   const telemetry: PrinterLiveTelemetry = {
     state,
     stateLabel: stateLabel(state, t),
+    jobName: showJob && typeof observed.subtask_name === "string" ? observed.subtask_name.trim() || null : null,
+    jobDetails: showJob ? normalizePrinterJobDetails(observed.job_details) : null,
     progressLabel: showProgressDetails
       ? formatPercent(observed.progress_percent, locale)
       : null,

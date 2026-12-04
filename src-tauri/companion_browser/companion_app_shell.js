@@ -405,12 +405,7 @@ function renderTaskSheet(options) {
     return renderTaskSheetShell({
       status: companionOverlayStatus(state),
       layoutMode: state.layoutMode,
-      title:
-        activeTaskSheet.mode === "clear"
-          ? t(state.locale || "en", "printers.clearSlot", "Clear slot")
-          : activeTaskSheet.mode === "assign"
-            ? t(state.locale || "en", "printers.loadFilament", "Load filament")
-            : t(state.locale || "en", "printers.updateWeight", "Update weight"),
+      title: t(state.locale || "en", "printers.updateWeight", "Update weight"),
       subtitle,
       body: renderPrinterWeightTaskSheetBody({
         state,

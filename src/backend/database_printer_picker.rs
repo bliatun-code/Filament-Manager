@@ -30,7 +30,8 @@ const ELIGIBLE_PAGE: &str = "WITH candidates AS MATERIALIZED (
           coalesce(s.location_id, ''), coalesce(loc.name, '')), ?2) > 0)
 ), page AS (
     SELECT id FROM candidates
-    ORDER BY material COLLATE picker_order, filament_name COLLATE picker_order,
+    ORDER BY coalesce((SELECT key FROM json_each(?5) WHERE value = candidates.id), 2147483647),
+             material COLLATE picker_order, filament_name COLLATE picker_order,
              color_name COLLATE picker_order, vendor COLLATE picker_order, id COLLATE picker_order,
              updated_at DESC, id DESC
     LIMIT ?3 OFFSET ?4
@@ -44,6 +45,9 @@ const PAGE_SIZE: i64 = 120;
 #[derive(Debug, Deserialize, Serialize)]
 pub struct PrinterPickerQuery {
     pub slot_id: String,
+    /// Display order from the slot overview. Eligibility is checked by the Host.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub candidate_spool_ids: Vec<String>,
     pub locale: String,
     pub search: String,
     pub offset: u32,
@@ -187,10 +191,15 @@ impl FilamentDatabase {
                 .optional()?
                 .ok_or(InventoryError::NotFound)?;
             let revisions = db.library_domain_revisions()?;
+            let alternatives: Vec<_> = query.candidate_spool_ids.iter()
+                .filter(|id| Some(id.as_str()) != current.as_deref())
+                .take(32)
+                .collect();
             // Keep the count, eligible IDs and resolved weights in the same SQLite snapshot.
             let (total, ids, current_match): (i64, String, Option<String>) = conn.query_row(
                 ELIGIBLE_PAGE,
-                params![current, query.search.trim().to_lowercase(), PAGE_SIZE, query.offset],
+                params![current, query.search.trim().to_lowercase(), PAGE_SIZE, query.offset,
+                    serde_json::json!(alternatives).to_string()],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )?;
             let mut stmt = conn.prepare(&format!(

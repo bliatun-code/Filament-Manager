@@ -63,6 +63,16 @@ impl FilamentDatabase {
         self.with_spool_receipt(&input.batch_id, &request_json, |conn| {
             validate_input(&input)?;
 
+            let reviewed = input
+                .ams_assignment
+                .as_ref()
+                .map(|ams| self.review_ams_registration(conn, ams, None, None))
+                .transpose()?;
+            let starting_balance = reviewed
+                .flatten()
+                .filter(|grams| *grams <= input.initial_weight_g)
+                .unwrap_or(input.initial_weight_g);
+
             let mut spool_ids = Vec::with_capacity(input.master_ids.len());
             for master_id in &input.master_ids {
                 let master_exists: bool = conn.query_row(
@@ -88,7 +98,7 @@ impl FilamentDatabase {
                         owner_contact: input.owner_contact.clone(),
                         ownership_note: input.ownership_note.clone(),
                         initial_weight_g: Some(input.initial_weight_g),
-                        current_weight_g: Some(input.initial_weight_g),
+                        current_weight_g: Some(starting_balance),
                         location_id: input.location.clone(),
                         home_location_id: input.location.clone(),
                         purchase_date: None,
@@ -183,31 +193,35 @@ impl FilamentDatabase {
             if elsewhere {
                 return Err(stale_rfid());
             }
+            let expected_slot = (!input.assign_empty_slot).then_some(input.spool_id.as_str());
+            self.review_ams_registration(conn, ams, expected_slot, Some(&input.spool_id))?;
+            if !input.assign_empty_slot
+                && saved_tag.is_some_and(|tag| tag.eq_ignore_ascii_case(ams.rfid_tag.trim()))
+            {
+                return Ok(vec![input.spool_id.clone()]);
+            }
             self.save_reviewed_ams_rfid(conn, ams, &input.spool_id, input.assign_empty_slot)?;
             Ok(vec![input.spool_id.clone()])
         })
     }
 
-    fn save_reviewed_ams_rfid(
+    // Validate the physical observation and slot assignment under the same writer lock as
+    // creation/linking. An out-of-date weight does not invalidate an otherwise current RFID.
+    fn review_ams_registration(
         &self,
         conn: &Connection,
         ams: &CatalogAmsAssignment,
-        spool_id: &str,
-        assign_empty_slot: bool,
-    ) -> InventoryResult<()> {
-        use super::inventory_engine::{insert_json_history_event, AssignPrinterSlotInput};
+        expected_slot_spool: Option<&str>,
+        existing_spool: Option<&str>,
+    ) -> InventoryResult<Option<i64>> {
+        use super::inventory_engine::{
+            ams_accept_timestamp_is_at_or_before, require_fresh_ams_accept_timestamp,
+        };
         use super::printer_slot_live_mapping::{bambu_live_slot_matches_tray, is_external_slot_id};
         let slot = self
             .get_printer_overview(&ams.printer_id)?
             .and_then(|printer| printer.slots.into_iter().find(|s| s.slot_id == ams.slot_id))
-            .filter(|s| {
-                s.spool_id.as_deref()
-                    == if assign_empty_slot {
-                        None
-                    } else {
-                        Some(spool_id)
-                    }
-            })
+            .filter(|s| s.spool_id.as_deref() == expected_slot_spool)
             .ok_or_else(stale_rfid)?;
         let live = self
             .list_bambu_live_integrations()?
@@ -231,26 +245,65 @@ impl FilamentDatabase {
             })
         }
         .ok_or_else(stale_rfid)?;
-        let tag = tray
-            .tray_uuid
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .or_else(|| tray.observed_rfid_tag.as_deref().map(str::trim));
-        if !tray.loaded || tag != Some(ams.rfid_tag.as_str()) {
+        let fresh_since_slot_clear = |value: Option<&str>| {
+            value.is_some_and(|seen| {
+                require_fresh_ams_accept_timestamp(Some(seen)).is_ok()
+                    && [
+                        slot.live_cache_cleared_at.as_deref(),
+                        tray.last_empty_seen_at.as_deref(),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .all(|boundary| !ams_accept_timestamp_is_at_or_before(seen, boundary))
+            })
+        };
+        let mut aliases = tray.physical_rfids();
+        if !live.online
+            || !live.mqtt_connected
+            || !tray.loaded
+            || !fresh_since_slot_clear(tray.last_identity_seen_at.as_deref())
+            || !fresh_since_slot_clear(Some(&ams.observed_at))
+            || !tray.last_identity_seen_at.as_deref().is_some_and(|latest| {
+                ams_accept_timestamp_is_at_or_before(&ams.observed_at, latest)
+            })
+            || time::OffsetDateTime::parse(
+                ams.observed_at.trim(),
+                &time::format_description::well_known::Rfc3339,
+            )
+            .is_ok_and(|reviewed| reviewed > time::OffsetDateTime::now_utc())
+            || tray.matching_rfid(Some(&ams.rfid_tag)).is_none()
+        {
             return Err(stale_rfid());
         }
         let tag_claimed: bool = conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM filament_spools WHERE deleted_at IS NULL AND rfid_tag = ?1 AND id <> ?2)",
-            params![ams.rfid_tag, spool_id], |row| row.get(0),
+            "SELECT EXISTS(SELECT 1 FROM filament_spools WHERE deleted_at IS NULL
+             AND trim(rfid_tag) COLLATE NOCASE IN (?1, ?2) AND (?3 IS NULL OR id <> ?3))",
+            params![aliases.next(), aliases.next(), existing_spool],
+            |row| row.get(0),
         )?;
         if tag_claimed {
             return Err(stale_rfid());
         }
-        // Reopening the manual dialog after a lost reply may already show the committed tag.
-        if !assign_empty_slot && slot.spool_rfid_tag.as_deref() == Some(ams.rfid_tag.as_str()) {
-            return Ok(());
-        }
+        let reading = live.ams_reading_bits.as_deref().unwrap_or_default().trim();
+        Ok(
+            if reading.trim_matches('0').is_empty()
+                && fresh_since_slot_clear(tray.last_weight_seen_at.as_deref())
+            {
+                tray.validated_remaining_grams()
+            } else {
+                None
+            },
+        )
+    }
+
+    fn save_reviewed_ams_rfid(
+        &self,
+        conn: &Connection,
+        ams: &CatalogAmsAssignment,
+        spool_id: &str,
+        assign_empty_slot: bool,
+    ) -> InventoryResult<()> {
+        use super::inventory_engine::{insert_json_history_event, AssignPrinterSlotInput};
         super::database_spool_updates::update_spool_rfid_tag(
             conn,
             spool_id,

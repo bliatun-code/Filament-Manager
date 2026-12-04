@@ -1,5 +1,6 @@
 import { dashboardOverviewStyles } from "../lib/dashboard_overview_styles";
-import { useEffect, useState } from "react";
+import { usePrinterLiveFreshness } from "../lib/use_printer_live_freshness";
+import { observedPrinterSlots } from "../lib/printer_slot_display";
 import { useI18n } from "../lib/i18n";
 import { printerBrandSurfaceStyle, resolvePrinterBrandTone } from "../lib/printer_branding";
 import { buildDashboardPrinterPresentation } from "../lib/dashboard_printer_overview";
@@ -9,6 +10,7 @@ import type { BambuLiveIntegrationEntry, PrinterOverviewRow } from "../lib/tauri
 import { formatGrams } from "../lib/weight_display";
 import type { ResolvedTheme } from "../lib/theme_mode";
 import { PrinterModelPreview } from "./printer_model_preview";
+import { PrinterJobDetails } from "./printer_job_details";
 import { PrinterSlotSummaryStrip } from "./printer_slot_summary_strip";
 
 export type DashboardPrinterOverviewProps = {
@@ -38,25 +40,11 @@ export function DashboardPrinterOverview({
   onOpenBambuLiveSettings,
 }: DashboardPrinterOverviewProps) {
   const { t, locale } = useI18n();
-  const [, refreshFreshness] = useState(0);
   const hasLiveObservation = (syncSource === "local" || syncSource === "client-live") && printers.some((printer) => {
     const config = bambuLiveIntegrations[printer.printer.id];
     return config?.enabled && config.observed_state?.last_seen_at;
   });
-  useEffect(() => {
-    if (!hasLiveObservation) return;
-    // Age out telemetry even when revision polling finds no new library data.
-    // This clock only redraws visible cards and makes no network requests.
-    const refresh = () => {
-      if (!document.hidden) refreshFreshness((value) => value + 1);
-    };
-    const timer = window.setInterval(refresh, 30_000);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [hasLiveObservation]);
+  usePrinterLiveFreshness(hasLiveObservation);
   return (
     <div className={`grid min-w-0 gap-3 ${stacked ? "" : "lg:grid-cols-2"}`}>
       {printers.map((printer) => {
@@ -66,7 +54,11 @@ export function DashboardPrinterOverview({
         });
         const accent = brandAccents[resolvePrinterBrandTone(printer.printer.model)];
         const { borderColor, ...brandSurface } = printerBrandSurfaceStyle(printer.printer.model, "card", resolvedTheme);
-        const assignedSlots = printer.slots.filter((slot) => Boolean(slot.spool_id));
+        const currentHost = (syncSource === "local" || syncSource === "client-live") && liveConfig?.tls_trust_state === "TRUSTED";
+        // Dashboard's sanitized settings omit trays. Both local and Host overviews
+        // carry the live material, swatch and observation time on each slot.
+        const observations = observedPrinterSlots(printer, bambuLiveIntegrations, currentHost, currentHost ? "LIVE" : "CACHED");
+        const assignedSlots = printer.slots.filter(slot => slot.spool_id || observations.has(slot.slot_id));
         const hasProgress = presentation.progressPercent != null;
         return (
           <article
@@ -102,7 +94,7 @@ export function DashboardPrinterOverview({
             {presentation.jobName || hasProgress ? (
               <div className="mt-4">
                 <div className="flex items-end justify-between gap-3 text-xs text-slate-700 dark:text-slate-200">
-                  <span className="min-w-0 break-words">{presentation.jobName}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{presentation.jobName}</span>
                   {hasProgress ? <span className="shrink-0 font-semibold tabular-nums">{presentation.telemetry?.progressLabel}</span> : null}
                 </div>
                 {hasProgress ? (
@@ -119,6 +111,7 @@ export function DashboardPrinterOverview({
                 ) : null}
               </div>
             ) : null}
+            {presentation.telemetry?.jobDetails && <PrinterJobDetails details={presentation.telemetry.jobDetails} />}
             {presentation.telemetry?.remainingLabel || presentation.telemetry?.nozzleTempLabel ? (
               <div className={`mt-2 flex flex-wrap items-center justify-between gap-2 text-xs ${dashboardOverviewStyles.muted}`}>
                 <span>{presentation.telemetry.remainingLabel ? t("dashboard.printerRemaining", "{time} remaining", { time: presentation.telemetry.remainingLabel }) : null}</span>
@@ -127,10 +120,10 @@ export function DashboardPrinterOverview({
             ) : null}
             <div className={stacked ? "mt-3" : "mt-4 border-t border-slate-200/70 pt-3 dark:border-slate-700/70"}>
               <p className={`${stacked ? "sr-only" : "mb-2 text-[11px]"} font-medium ${dashboardOverviewStyles.subtle}`}>
-                {t("dashboard.printerAssignedFilament", "Assigned filament")}
+                {observations.size ? t("printers.loadedSlots", "Loaded slots") : t("dashboard.printerAssignedFilament", "Assigned filament")}
               </p>
               {assignedSlots.length > 0 ? (
-                <PrinterSlotSummaryStrip model={printer.printer.model} slots={assignedSlots} findSpoolById={() => null} />
+                <PrinterSlotSummaryStrip model={printer.printer.model} slots={assignedSlots} observations={observations} findSpoolById={() => null} />
               ) : <p className={`text-xs ${dashboardOverviewStyles.subtle}`}>{t("dashboard.printerNoAssignedFilament", "No rolls assigned")}</p>}
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">

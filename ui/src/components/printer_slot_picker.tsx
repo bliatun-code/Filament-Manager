@@ -1,5 +1,6 @@
 import { PRINTER_PICKER_PAGE_SIZE, usePrinterPickerPage } from "../lib/printer_picker_page";
 import {
+  Fragment,
   useEffect,
   useId,
   useLayoutEffect,
@@ -16,6 +17,8 @@ import {
 import { useI18n } from "../lib/i18n";
 import {
   formatGrams,
+  liveTrayDisagreesWithTag,
+  liveTrayIdentity,
   printerSwatchInteractiveInsetStyle,
 } from "../lib/printer_live_display";
 import {
@@ -25,11 +28,14 @@ import {
 } from "../lib/printer_slot_model";
 import type { ResolvedTheme } from "../lib/theme_mode";
 import type {
+  BambuLiveObservedTray,
   PrinterAmsSlotRow,
   SpoolWithMasterRow,
 } from "../lib/tauri_client";
 import { formInputChromeClassName } from "./form_control_class";
 import { InventorySwatchChip } from "./inventory_swatch_chip";
+import { PrinterObservedRfidPicker, type ObservedRfidPickerReview } from "./printer_observed_rfid_picker";
+import { isCurrentSlotRfidReview } from "../lib/printer_slot_display";
 
 const slotOptionSwatchClassName =
   "h-4.5 w-4.5 shrink-0 rounded";
@@ -49,6 +55,11 @@ function slotOptionButtonClassName(selected: boolean, selectedExtraClassName = "
 
 type PrinterSlotPickerProps = {
   compact?: boolean;
+  needsRollSelection?: boolean;
+  observedTray?: BambuLiveObservedTray;
+  rfidReview?: ObservedRfidPickerReview;
+  conflictingAssignment?: boolean;
+  suggestedIds: string[];
   printerId: string;
   slot: PrinterAmsSlotRow;
   slotLabel: string;
@@ -66,16 +77,21 @@ type PrinterSlotPickerProps = {
   spoolPickerNotice: string | null;
   setOpenDropdownSlotId: Dispatch<SetStateAction<string | null>>;
   setSlotDraft: (slotId: string, next: SlotSwapDraft) => void;
-  openIncomingWeightDialog: (
+  assignPrinterSlotRoll: (
     printerId: string,
     slot: PrinterAmsSlotRow,
     row: SpoolWithMasterRow,
   ) => void;
-  openEmptySlotWeightDialog: (printerId: string, slot: PrinterAmsSlotRow) => void;
+  clearPrinterSlot: (printerId: string, slot: PrinterAmsSlotRow) => void;
 };
 
 export function PrinterSlotPicker({
   compact = false,
+  needsRollSelection = false,
+  observedTray,
+  rfidReview,
+  conflictingAssignment = false,
+  suggestedIds,
   printerId,
   slot,
   slotLabel,
@@ -93,8 +109,8 @@ export function PrinterSlotPicker({
   spoolPickerNotice,
   setOpenDropdownSlotId,
   setSlotDraft,
-  openIncomingWeightDialog,
-  openEmptySlotWeightDialog,
+  assignPrinterSlotRoll,
+  clearPrinterSlot,
 }: PrinterSlotPickerProps) {
   const { locale, t } = useI18n();
   const popupId = useId();
@@ -106,12 +122,21 @@ export function PrinterSlotPicker({
   const [hoveredTargetSpoolId, setHoveredTargetSpoolId] = useState<string | null>(null);
   const [dropdownPlacement, setDropdownPlacement] = useState<"above" | "below">("below");
   const [visibleOptionLimit, setVisibleOptionLimit] = useState(PRINTER_PICKER_PAGE_SIZE);
-  const paged = usePrinterPickerPage(slot.slot_id, draft.search, isDropdownOpen, requestPickerSpools);
+  const [reviewedTray, setReviewedTray] = useState(isDropdownOpen && rfidReview && observedTray ? {...observedTray} : null);
+  const [reviewedAssignment, setReviewedAssignment] = useState(slot.spool_id ?? null);
+  const assignmentChanged = reviewedAssignment !== (slot.spool_id ?? null);
+  const candidateIds = suggestedIds.filter(id => id !== slot.spool_id);
+  const rank = new Map(candidateIds.map((id, index) => [id, index]));
+  const paged = usePrinterPickerPage(slot.slot_id, draft.search, isDropdownOpen && !reviewedTray && !rfidReview, requestPickerSpools, candidateIds);
   const searchOptions = (options: SpoolWithMasterRow[]) =>
     filterSlotOptionsBySearch(options, draft.search, (row) => formatPrinterSpoolPlacement(t, row, slotLabelById));
-  const filteredSlotOptions = !isDropdownOpen ? [] : paged.enabled ? paged.page?.rows ?? [] : searchOptions(slotOptions);
+  const options = !isDropdownOpen ? [] : paged.enabled ? paged.page?.rows ?? [] : searchOptions(slotOptions);
+  const filteredSlotOptions = rank.size ? [...options].sort((a, b) =>
+    (rank.get(a.spool.id) ?? rank.size) - (rank.get(b.spool.id) ?? rank.size)) : options;
   const total = paged.enabled ? paged.page?.total ?? 0 : filteredSlotOptions.length;
-  const notice = paged.enabled && paged.failed
+  const notice = assignmentChanged
+    ? t("errors.printerSlotChanged", "The roll in this slot changed. Reopen the slot action and confirm the current roll.")
+    : paged.enabled && paged.failed
     ? t("errors.requestFailed", "The request could not be completed.")
     : paged.enabled && paged.page ? null : spoolPickerNotice;
   useEffect(() => {
@@ -210,7 +235,7 @@ export function PrinterSlotPicker({
       <button
         ref={selectorButtonRef}
         type="button"
-        className={slotSelectorButtonClassName}
+        className={`${slotSelectorButtonClassName}${needsRollSelection ? " printer-select-observed" : ""}`}
         aria-controls={popupId}
         aria-expanded={isDropdownOpen}
         aria-haspopup="dialog"
@@ -218,7 +243,9 @@ export function PrinterSlotPicker({
         onMouseLeave={() => setSelectorHovered(false)}
         onClick={() => {
           if (!isDropdownOpen) {
-            if (!paged.enabled) requestPickerSpools();
+            setReviewedAssignment(slot.spool_id ?? null);
+            setReviewedTray(rfidReview && observedTray ? {...observedTray} : null);
+            if (rfidReview || !paged.enabled) requestPickerSpools();
             const selectorBounds = selectorButtonRef.current?.getBoundingClientRect();
             if (selectorBounds) {
               const spaceAbove = selectorBounds.top - 16;
@@ -235,7 +262,9 @@ export function PrinterSlotPicker({
         disabled={!tauri || busy}
         style={renderedSlotSelectorStyle}
       >
-        {compact ? <span>{slot.spool_id ? t("printers.replaceRoll", "Replace roll") : t("printers.selectRoll", "Select roll")}</span> : <span className="flex min-w-0 items-center gap-2">
+        {compact ? <span>{needsRollSelection && !liveTrayIdentity(observedTray) ? t("printers.selectRoll", "Select roll")
+          : observedTray ? t("printers.linkObserved", "Link observed roll")
+          : slot.spool_id ? t("printers.replaceRoll", "Replace roll") : t("printers.selectRoll", "Select roll")}</span> : <span className="flex min-w-0 items-center gap-2">
           <InventorySwatchChip
             className="h-4.5 w-4.5 rounded"
             swatchColor={slotSwatchHex}
@@ -273,6 +302,9 @@ export function PrinterSlotPicker({
             dropdownPlacement === "above" ? "bottom-full mb-2" : "top-full mt-2"
           }`}
         >
+          {reviewedTray || rfidReview ? <PrinterObservedRfidPicker
+            reviewedTray={reviewedTray} review={!assignmentChanged && reviewedTray && isCurrentSlotRfidReview(slot, observedTray, reviewedTray) ? rfidReview : undefined} notice={spoolPickerNotice}
+            busy={!tauri || busy} close={() => setOpenDropdownSlotId(null)}/> : <>
           <div className="mb-2 flex items-center justify-end gap-3">
             <label
               htmlFor={searchInputId}
@@ -321,15 +353,12 @@ export function PrinterSlotPicker({
               onMouseEnter={() => setHoveredTargetSpoolId("")}
               onMouseLeave={() => setHoveredTargetSpoolId(null)}
               onClick={() => {
-                setSlotDraft(slot.slot_id, {
-                  ...draft,
-                  targetSpoolId: "",
-                });
+
                 setOpenDropdownSlotId(null);
                 if (!slot.spool_id) {
                   return;
                 }
-                openEmptySlotWeightDialog(printerId, slot);
+                clearPrinterSlot(printerId, slot);
               }}
               disabled={!tauri || busy}
               style={
@@ -361,7 +390,13 @@ export function PrinterSlotPicker({
                 </span>
               </span>
             </button>
-            {renderedSlotOptions.map((row) => {
+            {renderedSlotOptions.map((row, index) => {
+              const candidate = rank.has(row.spool.id);
+              const unsafeTarget = (conflictingAssignment && row.spool.id === slot.spool_id) ||
+                liveTrayDisagreesWithTag(observedTray, row.spool.rfid_tag);
+              const previousCandidate = index > 0 && rank.has(renderedSlotOptions[index - 1].spool.id);
+              const heading = candidate && index === 0 ? t("printers.suggestedRolls", "Suggested rolls")
+                : !candidate && previousCandidate ? t("printers.otherRolls", "Other rolls") : null;
               const placementLabel = formatPrinterSpoolPlacement(t, row, slotLabelById);
               const displayTitle = formatFilamentDisplayTitle(
                 row.master.material,
@@ -369,8 +404,9 @@ export function PrinterSlotPicker({
                 row.master.color_name,
               );
               return (
+                <Fragment key={row.spool.id}>
+                {heading && <div className="px-3 pt-2 text-xs font-semibold">{heading}</div>}
                 <button
-                  key={row.spool.id}
                   type="button"
                   className={`${slotOptionButtonClassName(draft.targetSpoolId === row.spool.id)} py-1.5`}
                   onMouseEnter={() => setHoveredTargetSpoolId(row.spool.id)}
@@ -385,14 +421,11 @@ export function PrinterSlotPicker({
                         : "default",
                   )}
                   onClick={() => {
-                    setSlotDraft(slot.slot_id, {
-                      ...draft,
-                      targetSpoolId: row.spool.id,
-                    });
+
                     setOpenDropdownSlotId(null);
-                    openIncomingWeightDialog(printerId, slot, row);
+                    assignPrinterSlotRoll(printerId, slot, row);
                   }}
-                  disabled={!tauri || busy}
+                  disabled={!tauri || busy || unsafeTarget}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
                     <InventorySwatchChip
@@ -417,6 +450,7 @@ export function PrinterSlotPicker({
                     </span>
                   </span>
                 </button>
+                </Fragment>
               );
             })}
             {listedCount < total ? (
@@ -438,6 +472,7 @@ export function PrinterSlotPicker({
               </div>
             ) : null}
           </div>
+          </>}
         </div>
       ) : null}
     </div>

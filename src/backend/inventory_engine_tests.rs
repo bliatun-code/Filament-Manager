@@ -100,6 +100,7 @@ fn printer_slot_operation_snapshot(
 ) -> Result<std::collections::BTreeMap<&'static str, Vec<Vec<rusqlite::types::Value>>>, String> {
     [
         "ams_slots",
+        "bambu_estimated_slot_assignments",
         "filament_spools",
         "inventory_locations",
         "library_domain_revisions",
@@ -875,6 +876,14 @@ fn printer_slot_operation_measures_assigned_spool_once_without_reassigning() {
                 [&slot_id],
             )
             .map_err(|error| error.to_string())?;
+        engine
+            .db
+            .connection()
+            .execute(
+                "INSERT INTO bambu_estimated_slot_assignments(slot_id,spool_id) VALUES (?1,?2)",
+                rusqlite::params![slot_id, spool_id],
+            )
+            .map_err(|e| e.to_string())?;
         let before = printer_slot_operation_snapshot(&engine)?;
         let old_spool = engine
             .db
@@ -906,20 +915,10 @@ fn printer_slot_operation_measures_assigned_spool_once_without_reassigning() {
         assert_eq!(spool.home_location_id, old_spool.home_location_id);
         assert_eq!(spool.rfid_tag, old_spool.rfid_tag);
         assert_eq!(spool.rfid_observed_at, old_spool.rfid_observed_at);
-        let used_grams: i64 = engine
-            .db
-            .connection()
-            .query_row(
-                "SELECT material_used_g FROM print_jobs
-                     WHERE printer_id = ?1 AND spool_id = ?2",
-                [&printer_id, &spool_id],
-                |row| row.get(0),
-            )
-            .map_err(|error| error.to_string())?;
-        assert_eq!(used_grams, 100);
         let after = printer_slot_operation_snapshot(&engine)?;
         for table in [
             "ams_slots",
+            "bambu_estimated_slot_assignments",
             "settings",
             "printer_live_events",
             "printer_live_usage_sessions",
@@ -930,7 +929,7 @@ fn printer_slot_operation_measures_assigned_spool_once_without_reassigning() {
                 "{table} must not be reassigned or reset"
             );
         }
-        assert_eq!(after["print_jobs"].len(), before["print_jobs"].len() + 1);
+        assert_eq!(after["print_jobs"].len(), before["print_jobs"].len());
         assert_eq!(
             after["weight_readings"].len(),
             before["weight_readings"].len() + 1
@@ -1011,21 +1010,11 @@ fn printer_slot_operation_same_spool_increase_and_zero_preserve_assignment() {
             .ok_or("missing empty spool")?;
         assert_eq!(empty.remaining_g, Some(0));
         assert_eq!(empty.current_weight_g, Some(0));
-        assert_eq!(empty.status, "EMPTY");
+        assert_eq!(empty.status, "ASSIGNED");
         assert_eq!(empty.location_id, increased.location_id);
-        let used_grams: i64 = engine
-            .db
-            .connection()
-            .query_row(
-                "SELECT material_used_g FROM print_jobs
-                     WHERE printer_id = ?1 AND spool_id = ?2",
-                [&printer_id, &spool_id],
-                |row| row.get(0),
-            )
-            .map_err(|error| error.to_string())?;
-        assert_eq!(used_grams, 1050);
         let after_zero = printer_slot_operation_snapshot(&engine)?;
         assert_eq!(after_zero["ams_slots"], before["ams_slots"]);
+        assert_eq!(after_zero["print_jobs"], before["print_jobs"]);
         engine
             .operate_printer_slot(input)
             .map_err(|error| error.to_string())?;
@@ -1147,7 +1136,7 @@ fn printer_slot_operation_same_spool_rejects_invalid_stale_and_loaned_requests_w
 }
 
 #[test]
-fn printer_slot_operation_same_spool_rolls_back_usage_when_history_fails() {
+fn printer_slot_operation_same_spool_rolls_back_weight_when_history_fails() {
     let db_path = temp_db_path("slot-operation-same-spool-rollback");
     let result = (|| -> Result<(), String> {
         let db = FilamentDatabase::open(&db_path).map_err(|error| error.to_string())?;
@@ -1161,7 +1150,7 @@ fn printer_slot_operation_same_spool_rolls_back_usage_when_history_fails() {
             .execute_batch(
                 "CREATE TRIGGER fail_same_spool_usage_history
              BEFORE INSERT ON spool_history_events
-             WHEN NEW.event_type = 'PRINT_JOB_RECORDED'
+             WHEN NEW.event_type = 'WEIGHT_UPDATED'
              BEGIN
                  SELECT RAISE(ABORT, 'forced same spool history failure');
              END;",
@@ -1177,7 +1166,7 @@ fn printer_slot_operation_same_spool_rolls_back_usage_when_history_fails() {
                 outgoing_measured_total_g: None,
                 incoming_measured_total_g: Some(600),
             })
-            .expect_err("late history failure must roll back usage, readings, and revisions");
+            .expect_err("late history failure must roll back weight, readings, and revisions");
         assert!(error
             .to_string()
             .contains("forced same spool history failure"));
@@ -1186,12 +1175,12 @@ fn printer_slot_operation_same_spool_rolls_back_usage_when_history_fails() {
     })();
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
-        panic!("printer_slot_operation_same_spool_rolls_back_usage_when_history_fails failed: {message}");
+        panic!("printer_slot_operation_same_spool_rolls_back_weight_when_history_fails failed: {message}");
     }
 }
 
 #[test]
-fn printer_slot_operation_clears_slot_and_records_outgoing_consumption() {
+fn printer_slot_operation_legacy_clear_with_an_outgoing_measurement_records_consumption() {
     let db_path = temp_db_path("slot-operation-clear");
 
     let result = (|| -> Result<(), String> {
@@ -1248,7 +1237,7 @@ fn printer_slot_operation_clears_slot_and_records_outgoing_consumption() {
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
         panic!(
-            "printer_slot_operation_clears_slot_and_records_outgoing_consumption failed: {message}"
+            "printer_slot_operation_legacy_clear_with_an_outgoing_measurement_records_consumption failed: {message}"
         );
     }
 }
@@ -1444,7 +1433,7 @@ fn printer_slot_operation_rejects_stale_missing_negative_and_invalid_targets_wit
                 expected_current_spool_id: Some(outgoing_spool_id.clone()),
                 target_spool_id: Some(incoming_spool_id.clone()),
                 outgoing_measured_total_g: None,
-                incoming_measured_total_g: Some(900),
+                incoming_measured_total_g: Some(-1),
             },
             PrinterSlotOperationInput {
                 printer_id: printer_id.clone(),
@@ -2482,6 +2471,11 @@ fn assert_assign_printer_slot_derives_unknown_live_rfid_override(
                         print_type: None,
                         subtask_id: None,
                         subtask_name: None,
+                        job_activity_at: None,
+                        job_details: None,
+                        job_details_only: false,
+                        fresh_rfid_trays: Default::default(),
+                        fresh_blank_profile_trays: Default::default(),
                         active_ams_index: None,
                         active_tray_index: None,
                         nozzle_temp_c: None,
@@ -2515,9 +2509,12 @@ fn assert_assign_printer_slot_derives_unknown_live_rfid_override(
                             tray_id_name: None,
                             nozzle_temp_min_c: None,
                             nozzle_temp_max_c: None,
+                            last_metadata_seen_at: None,
                             last_identity_seen_at: Some("2026-04-16T12:00:00Z".to_string()),
                             last_empty_seen_at: None,
                             empty_observation_count: Some(0),
+                            file_filament: None,
+                            candidate_spool_ids: Vec::new(),
                             matched_inventory_spool_id: None,
                             matched_inventory_mode: None,
                             match_status: Some("unknown_rfid".to_string()),
@@ -5629,6 +5626,188 @@ fn accept_bambu_live_weight_estimate_is_atomic_net_weight_correction_and_idempot
 }
 
 #[test]
+fn accepting_an_ams_estimate_during_a_print_only_offsets_the_final_stock_deduction() {
+    use crate::backend::bambu_print_plate::{BambuPrintPlate, BambuPrintPlateFilament};
+    use crate::backend::database_plate_usage::{LivePlateObservation, LivePlateTerminal};
+    use crate::backend::database_printer_usage_sessions::LiveUsageSessionInput;
+
+    let path = temp_db_path("ams-stock-with-plate");
+    let (engine, mut input) = setup_acceptable_bambu_live_weight(&path).unwrap();
+    let db = &engine.db;
+    db.update_spool_weight(&input.spool_id, Some(305), Some(305))
+        .unwrap();
+    input.expected_current_grams = Some(305);
+    let at = input.expected_weight_seen_at.as_str();
+    let key = "subtask:file";
+    db.touch_live_usage_session(LiveUsageSessionInput {
+        printer_id: &input.printer_id,
+        session_key: key,
+        job_name: Some("Plate"),
+        print_type: Some("local"),
+        observed_at: Some(at),
+    })
+    .unwrap();
+    let plate = BambuPrintPlate {
+        file_name: "plate.gcode.3mf".into(),
+        content_sha256: "archive".into(),
+        plate_index: 2,
+        prediction_seconds: None,
+        weight_g: 7.68,
+        objects: vec![],
+        filaments: vec![BambuPrintPlateFilament {
+            filament_id: 1,
+            material: Some("PLA".into()),
+            profile_id: None,
+            profile_name: None,
+            vendor: None,
+            color: None,
+            used_g: 7.68,
+            used_m: None,
+        }],
+    };
+    db.observe_live_plate_usage(
+        &input.printer_id,
+        key,
+        LivePlateObservation {
+            feeder_slot: Some(&input.slot_id),
+            plate: Some(&plate),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    for _ in 0..2 {
+        engine
+            .accept_bambu_live_weight_estimate(input.clone())
+            .unwrap();
+    }
+    assert_eq!(
+        db.get_spool_by_id(&input.spool_id)
+            .unwrap()
+            .unwrap()
+            .remaining_g,
+        Some(300)
+    );
+    for _ in 0..2 {
+        db.finish_live_usage_with_plate(
+            &input.printer_id,
+            key,
+            Some(at),
+            true,
+            Some(LivePlateTerminal::default()),
+        )
+        .unwrap();
+    }
+    let ledger: (i64, i64) = db
+        .connection()
+        .query_row(
+            "SELECT used_g,plate_added_mg FROM printer_live_usage_session_spools WHERE spool_id=?1",
+            [&input.spool_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(ledger, (8, 7680));
+    assert_eq!(
+        db.get_spool_by_id(&input.spool_id)
+            .unwrap()
+            .unwrap()
+            .remaining_g,
+        Some(297)
+    );
+    drop(engine);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn replayed_manual_ams_acceptance_cannot_reverse_a_plate_debit_but_a_new_reading_can() {
+    use crate::backend::database_plate_usage::{LivePlateObservation, LivePlateTerminal};
+    use crate::backend::database_printer_usage_sessions::LiveUsageSessionInput;
+
+    let path = temp_db_path("ams-accept-replay-after-finish");
+    let (engine, mut input) = setup_acceptable_bambu_live_weight(&path).unwrap();
+    let db = &engine.db;
+    db.update_spool_weight(&input.spool_id, Some(292), Some(292))
+        .unwrap();
+    input.expected_current_grams = Some(292);
+    engine
+        .accept_bambu_live_weight_estimate(input.clone())
+        .unwrap();
+
+    let at = input.expected_weight_seen_at.as_str();
+    let key = "subtask:replay";
+    db.touch_live_usage_session(LiveUsageSessionInput {
+        printer_id: &input.printer_id,
+        session_key: key,
+        job_name: None,
+        print_type: None,
+        observed_at: Some(at),
+    })
+    .unwrap();
+    let plate = serde_json::from_value(serde_json::json!({
+        "file_name":"test.3mf", "content_sha256":"archive", "plate_index":2,
+        "weight_g":7.68,"objects":[],"filaments":[{"filament_id":1,"used_g":7.68}]
+    }))
+    .unwrap();
+    db.finish_live_usage_with_plate(
+        &input.printer_id,
+        key,
+        Some(at),
+        true,
+        Some(LivePlateTerminal {
+            observation: LivePlateObservation {
+                feeder_slot: Some(&input.slot_id),
+                plate: Some(&plate),
+                ..Default::default()
+            },
+            progress: None,
+        }),
+    )
+    .unwrap();
+    let saved = || {
+        db.get_spool_by_id(&input.spool_id)
+            .unwrap()
+            .unwrap()
+            .remaining_g
+    };
+    let readings = || {
+        db.connection().query_row(
+        "SELECT COUNT(*) FROM weight_readings WHERE spool_id=?1 AND source='BAMBU_AMS_ACCEPTED'",
+        [&input.spool_id],|row|row.get::<_,i64>(0)).unwrap()
+    };
+    assert_eq!(saved(), Some(292));
+    let error = engine
+        .accept_bambu_live_weight_estimate(input.clone())
+        .unwrap_err();
+    assert!(error.to_string().contains("already accepted"));
+    assert_eq!((saved(), readings()), (Some(292), 1));
+
+    // Identical grams in a genuinely new AMS observation can still be explicitly accepted.
+    let later: String = db
+        .connection()
+        .query_row(
+            "SELECT strftime('%Y-%m-%dT%H:%M:%fZ',?1,'+1 second')",
+            [at],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let mut integration = db
+        .get_bambu_live_integration(&input.printer_id)
+        .unwrap()
+        .unwrap();
+    let state = integration.observed_state.as_mut().unwrap();
+    state.last_seen_at = Some(later.clone());
+    state.trays[0].last_weight_seen_at = Some(later.clone());
+    db.save_bambu_live_integration(&input.printer_id, &integration)
+        .unwrap();
+    input.expected_weight_seen_at = later;
+    engine
+        .accept_bambu_live_weight_estimate(input.clone())
+        .unwrap();
+    assert_eq!((saved(), readings()), (Some(300), 2));
+    drop(engine);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn accept_bambu_live_weight_estimate_rejects_changed_stored_weight_without_side_effects() {
     let db_path = temp_db_path("reject-changed-bambu-live-weight");
     let result = (|| -> Result<(), String> {
@@ -5776,6 +5955,46 @@ fn accept_bambu_live_weight_estimate_rejects_changed_live_snapshot() {
     let _ = std::fs::remove_file(&db_path);
     if let Err(message) = result {
         panic!("accept_bambu_live_weight_estimate_rejects_changed_live_snapshot failed: {message}");
+    }
+}
+
+#[test]
+fn accepted_ams_weight_matches_either_tag_alias_and_rejects_two_different_rolls() {
+    for conflicting_roll in [false, true] {
+        let path = temp_db_path("manual-ams-weight-aliases");
+        let (engine, input) = setup_acceptable_bambu_live_weight(&path).unwrap();
+        let db = &engine.db;
+        let mut config = db
+            .get_bambu_live_integration(&input.printer_id)
+            .unwrap()
+            .unwrap();
+        let tray = &mut config.observed_state.as_mut().unwrap().trays[0];
+        tray.tray_uuid = Some("different-tray-uuid".into());
+        if conflicting_roll {
+            let mut other = db.get_spool_by_id(&input.spool_id).unwrap().unwrap();
+            other.id = "other".into();
+            other.qr_code = None;
+            other.rfid_tag = tray.tray_uuid.clone();
+            other.status = "IN_STOCK".into();
+            db.insert_spool(&other).unwrap();
+        }
+        db.save_bambu_live_integration(&input.printer_id, &config)
+            .unwrap();
+        let result = engine.accept_bambu_live_weight_estimate(input.clone());
+        assert_eq!(result.is_err(), conflicting_roll, "{result:?}");
+        assert_eq!(
+            db.get_spool_by_id(&input.spool_id)
+                .unwrap()
+                .unwrap()
+                .remaining_g,
+            if conflicting_roll {
+                Some(1000)
+            } else {
+                Some(300)
+            }
+        );
+        drop(engine);
+        std::fs::remove_file(path).unwrap();
     }
 }
 
@@ -6338,6 +6557,11 @@ fn setup_acceptable_bambu_live_weight(
                     print_type: None,
                     subtask_id: None,
                     subtask_name: None,
+                    job_activity_at: None,
+                    job_details: None,
+                    job_details_only: false,
+                    fresh_rfid_trays: Default::default(),
+                    fresh_blank_profile_trays: Default::default(),
                     active_ams_index: None,
                     active_tray_index: None,
                     nozzle_temp_c: None,
@@ -6371,9 +6595,12 @@ fn setup_acceptable_bambu_live_weight(
                         tray_id_name: None,
                         nozzle_temp_min_c: None,
                         nozzle_temp_max_c: None,
+                        last_metadata_seen_at: None,
                         last_identity_seen_at: Some(observed_at.clone()),
                         last_empty_seen_at: None,
                         empty_observation_count: Some(0),
+                        file_filament: None,
+                        candidate_spool_ids: Vec::new(),
                         matched_inventory_spool_id: Some("ams_weight_spool".to_string()),
                         matched_inventory_mode: Some("exact_rfid".to_string()),
                         match_status: Some("clear_match".to_string()),
@@ -7163,7 +7390,7 @@ fn roll_weight_rejects_outbound_removed_and_invalid_measurements() {
 }
 
 #[test]
-fn printer_slot_operation_unweighed_replacement_records_only_outgoing_usage() {
+fn printer_slot_operation_legacy_replace_with_outgoing_weight_preserves_incoming_weight() {
     for rollback in [false, true] {
         let path = temp_db_path("unweighed-replacement");
         {
@@ -7189,12 +7416,6 @@ fn printer_slot_operation_unweighed_replacement_records_only_outgoing_usage() {
                 incoming_measured_total_g: None,
             };
             let before = printer_slot_operation_snapshot(&engine).unwrap();
-            assert!(engine.operate_printer_slot(input.clone()).is_err());
-            assert_eq!(
-                printer_slot_operation_snapshot(&engine).unwrap(),
-                before,
-                "no outgoing weight means no writes"
-            );
             if rollback {
                 engine.db.connection().execute_batch("CREATE TRIGGER fail_replace_history BEFORE INSERT ON spool_history_events WHEN NEW.event_type='ASSIGNED_TO_AMS' BEGIN SELECT RAISE(ABORT,'forced replace failure'); END;").unwrap();
             }
@@ -7260,12 +7481,135 @@ fn printer_slot_operation_unweighed_replacement_records_only_outgoing_usage() {
 }
 
 #[test]
+fn manual_ams_unload_accepts_registered_unknown_or_absent_rfid_without_touching_weight_or_usage() {
+    for evidence in [
+        "registered_offline",
+        "unknown",
+        "tag_uid_only",
+        "old",
+        "cleared",
+        "reading",
+        "wrong_slot",
+        "zeros",
+        "untagged",
+        "offline",
+    ] {
+        for replace in [false, true] {
+            let path = temp_db_path("manual-rfid-unload");
+            let (engine, input) = setup_acceptable_bambu_live_weight(&path).unwrap();
+            let db = &engine.db;
+            let conn = db.connection();
+            let registered = evidence == "registered_offline";
+            if !registered {
+                conn.execute("UPDATE filament_spools SET rfid_tag=NULL, remaining_g=510, current_weight_g=510 WHERE id=?1", [&input.spool_id]).unwrap();
+            }
+            let mut config = db
+                .get_bambu_live_integration(&input.printer_id)
+                .unwrap()
+                .unwrap();
+            let observed = config.observed_state.as_mut().unwrap();
+            let tray = &mut observed.trays[0];
+            tray.match_status = Some("unknown_rfid".into());
+            tray.matched_inventory_mode = None;
+            tray.matched_inventory_spool_id = None;
+            tray.tray_uuid = Some("white-tray".into());
+            tray.observed_rfid_tag = Some("white-tag".into());
+            tray.remaining_grams = Some(980);
+            tray.remaining_percent = Some(98);
+            match evidence {
+                "registered_offline" | "offline" => observed.mqtt_connected = false,
+                "tag_uid_only" => {
+                    tray.tray_uuid = Some("0000".into());
+                    tray.remaining_grams = None;
+                }
+                "old" => tray.last_identity_seen_at = Some("2000-01-01T00:00:00Z".into()),
+                "cleared" => {
+                    conn.execute(
+                        "UPDATE ams_slots SET live_cache_cleared_at=?1 WHERE id=?2",
+                        rusqlite::params![tray.last_identity_seen_at, input.slot_id],
+                    )
+                    .unwrap();
+                }
+                "reading" => observed.ams_reading_bits = Some("1".into()),
+                "wrong_slot" => tray.tray_index += 1,
+                "zeros" => {
+                    tray.tray_uuid = Some("00000000".into());
+                    tray.observed_rfid_tag = None;
+                }
+                "untagged" => {
+                    tray.tray_uuid = None;
+                    tray.observed_rfid_tag = None;
+                    tray.match_status = Some("configured_metadata".into());
+                }
+                _ => {}
+            }
+            db.save_bambu_live_integration(&input.printer_id, &config)
+                .unwrap();
+            assert!(
+                db.can_unload_without_weighing(&input.printer_id, &input.slot_id, &input.spool_id)
+                    .unwrap(),
+                "{evidence}"
+            );
+            assert!(!db
+                .can_unload_without_weighing("different-printer", &input.slot_id, &input.spool_id)
+                .unwrap());
+            let outgoing = db.get_spool_by_id(&input.spool_id).unwrap().unwrap();
+            if replace {
+                engine.create_spool(serde_json::from_value(serde_json::json!({
+                    "id":"replacement","master_id":outgoing.master_id,"status":"IN_STOCK","initial_weight_g":1000
+                })).unwrap()).unwrap();
+            }
+            let counts = || {
+                conn.query_row(
+                "SELECT (SELECT COUNT(*) FROM weight_readings), (SELECT COUNT(*) FROM print_jobs)", [],
+                |row| Ok((row.get::<_,i64>(0)?,row.get::<_,i64>(1)?)),
+            ).unwrap()
+            };
+            let before = counts();
+            let result = engine.operate_printer_slot(PrinterSlotOperationInput {
+                printer_id: input.printer_id.clone(),
+                slot_id: input.slot_id.clone(),
+                expected_current_spool_id: Some(input.spool_id.clone()),
+                target_spool_id: replace.then(|| "replacement".into()),
+                outgoing_measured_total_g: None,
+                incoming_measured_total_g: None,
+            });
+            result.unwrap();
+            let after_slot = db
+                .get_printer_overview(&input.printer_id)
+                .unwrap()
+                .unwrap()
+                .slots
+                .into_iter()
+                .find(|s| s.slot_id == input.slot_id)
+                .unwrap()
+                .spool_id;
+            assert_eq!(after_slot.as_deref(), replace.then_some("replacement"));
+            assert_eq!(
+                db.get_spool_by_id(&input.spool_id)
+                    .unwrap()
+                    .unwrap()
+                    .remaining_g,
+                outgoing.remaining_g
+            );
+            assert_eq!(counts(), before);
+            drop(engine);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+}
+
+#[test]
 fn manual_ams_unload_preserves_confirmed_weight_without_new_measurements() {
     for replace in [false, true] {
         let path = temp_db_path("manual-ams-unload");
         {
             let (engine, input) = setup_acceptable_bambu_live_weight(&path).unwrap();
-            assert!(!engine
+            engine.db.connection().execute(
+                "UPDATE filament_master_list SET vendor='Other' WHERE id=(SELECT master_id FROM filament_spools WHERE id=?1)",
+                [&input.spool_id],
+            ).unwrap();
+            assert!(engine
                 .db
                 .can_unload_without_weighing(&input.printer_id, &input.slot_id, &input.spool_id)
                 .unwrap());
@@ -7331,7 +7675,85 @@ fn manual_ams_unload_preserves_confirmed_weight_without_new_measurements() {
 }
 
 #[test]
-fn manual_ams_unload_requires_weighing_for_uncertain_or_unaccepted_live_evidence() {
+fn manual_clear_remembers_the_physical_profile_after_restart() {
+    let path = temp_db_path("slot-clear-profile");
+    let (engine, input) = setup_acceptable_bambu_live_weight(&path).unwrap();
+    let mut config = engine
+        .db
+        .get_bambu_live_integration(&input.printer_id)
+        .unwrap()
+        .unwrap();
+    let state = config.observed_state.as_mut().unwrap();
+    let original = {
+        let tray = &mut state.trays[0];
+        tray.observed_rfid_tag = None;
+        tray.tray_uuid = None;
+        tray.tray_info_idx = Some("Pa000bc2".into());
+        tray.filament_type = Some("PLA".into());
+        tray.color_hex = Some("#F85E0B".into());
+        let prefix = format!(
+            "ams_{}_tray_{}",
+            tray.ams_index.unwrap_or(0),
+            tray.tray_index
+        );
+        let at = state.last_seen_at.clone().unwrap();
+        state.raw_payload_json = Some(serde_json::json!({"_bfm_observed_fields": {
+            format!("{prefix}_metadata_at"): at,
+            format!("{prefix}_untagged_profile_at"): at,
+            format!("{prefix}_untagged_preset_at"): at
+        }}));
+        tray.clone()
+    };
+    engine
+        .db
+        .save_bambu_live_integration(&input.printer_id, &config)
+        .unwrap();
+    engine
+        .operate_printer_slot(PrinterSlotOperationInput {
+            printer_id: input.printer_id.clone(),
+            slot_id: input.slot_id.clone(),
+            expected_current_spool_id: Some(input.spool_id.clone()),
+            target_spool_id: None,
+            incoming_measured_total_g: None,
+            outgoing_measured_total_g: None,
+        })
+        .unwrap();
+    drop(engine);
+    let db = FilamentDatabase::open(&path).unwrap();
+    // Later MQTT writes can replace the saved observation without changing the user's decision.
+    config.observed_state = None;
+    db.save_bambu_live_integration(&input.printer_id, &config)
+        .unwrap();
+    let slot = db
+        .get_printer_overview(&input.printer_id)
+        .unwrap()
+        .unwrap()
+        .slots
+        .into_iter()
+        .find(|s| s.slot_id == input.slot_id)
+        .unwrap();
+    let differs = |tray: &BambuLiveObservedTrayRow| {
+        db.manual_clear_profile_differs(&input.printer_id, &slot, tray)
+            .unwrap()
+    };
+    assert!(!differs(&original));
+    let mut changed = original.clone();
+    changed.color_hex = Some("#B92600".into());
+    assert!(differs(&changed));
+    changed = original.clone();
+    changed.tray_info_idx = Some("Panother".into());
+    assert!(differs(&changed));
+    changed.tray_info_idx = None;
+    assert!(!differs(&changed));
+    changed.color_hex = Some("#B92600".into());
+    changed.observed_rfid_tag = Some("other-physical-roll".into());
+    assert!(!differs(&changed));
+    drop(db);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn manual_ams_unload_preserves_inventory_despite_uncertain_live_evidence() {
     for reason in [
         "unaccepted",
         "duplicate",
@@ -7346,6 +7768,10 @@ fn manual_ams_unload_requires_weighing_for_uncertain_or_unaccepted_live_evidence
         let path = temp_db_path("manual-ams-unload-guard");
         {
             let (engine, input) = setup_acceptable_bambu_live_weight(&path).unwrap();
+            engine.db.connection().execute(
+                "UPDATE filament_master_list SET vendor='Other' WHERE id=(SELECT master_id FROM filament_spools WHERE id=?1)",
+                [&input.spool_id],
+            ).unwrap();
             if reason != "unaccepted" {
                 engine
                     .accept_bambu_live_weight_estimate(input.clone())
@@ -7385,7 +7811,10 @@ fn manual_ams_unload_requires_weighing_for_uncertain_or_unaccepted_live_evidence
                     observed.trays[0].remaining_grams = Some(290);
                     observed.trays[0].remaining_percent = Some(29);
                 }
-                "changed_identity" => observed.trays[0].tray_uuid = Some("replacement-rfid".into()),
+                "changed_identity" => {
+                    observed.trays[0].tray_uuid = Some("replacement-tray".into());
+                    observed.trays[0].observed_rfid_tag = Some("replacement-tag".into());
+                }
                 _ => {}
             }
             engine
@@ -7399,7 +7828,7 @@ fn manual_ams_unload_requires_weighing_for_uncertain_or_unaccepted_live_evidence
                 .unwrap()
                 .remaining_g;
             assert!(
-                !engine
+                engine
                     .db
                     .can_unload_without_weighing(&input.printer_id, &input.slot_id, &input.spool_id)
                     .unwrap(),
@@ -7415,7 +7844,7 @@ fn manual_ams_unload_requires_weighing_for_uncertain_or_unaccepted_live_evidence
                         outgoing_measured_total_g: None,
                         incoming_measured_total_g: None,
                     })
-                    .is_err(),
+                    .is_ok(),
                 "{reason}"
             );
             assert_eq!(
@@ -7436,7 +7865,7 @@ fn manual_ams_unload_requires_weighing_for_uncertain_or_unaccepted_live_evidence
                     .slots[0]
                     .spool_id
                     .as_deref(),
-                Some(input.spool_id.as_str())
+                None
             );
         }
         std::fs::remove_file(path).unwrap();

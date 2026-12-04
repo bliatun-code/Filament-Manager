@@ -12,6 +12,7 @@ import {
   type BambuLiveCatalogMatchResult,
 } from "../lib/bambu_live_catalog_match";
 import { buildBambuLiveObservedInventoryMatchInput } from "../lib/bambu_live_observed_match";
+import { formatSpoolReference } from "../lib/display_format";
 import { isBorrowedInOwnership } from "../lib/inventory_domain";
 import { liveTrayMatchesSlot } from "../lib/printer_live_display";
 import {
@@ -179,7 +180,7 @@ export function buildSettingsBambuLiveObservedRfid(
 }
 
 function currentTrayCapture(tray: BambuLiveObservedTray, capture: DiagnosticTraySnapshot | null) {
-  if (!tray.loaded || !capture || capture.trayPresentInAms === false) return null;
+  if (!tray.loaded || tray.match_status === "profile_cleared" || !capture || capture.trayPresentInAms === false) return null;
   // UUID and tag UID are separate identifiers. Compare the strongest common field.
   for (const [liveField, capturedField] of [
     [tray.tray_uuid, capture.trayUuid],
@@ -188,6 +189,13 @@ function currentTrayCapture(tray: BambuLiveObservedTray, capture: DiagnosticTray
     const live = usableRfid(liveField);
     const captured = usableRfid(capturedField);
     if (live && captured) return live.toLowerCase() === captured.toLowerCase() ? capture : null;
+  }
+  // Native metadata candidates describe an untagged roll. An old captured tag belongs
+  // to a previous occupant even if we missed the empty-slot report between them.
+  const untagged = tray.candidate_spool_ids?.length || tray.match_status === "no_clear_match" ||
+    [tray.tray_uuid, tray.observed_rfid_tag].some((value) => /^0+$/.test(value?.trim() ?? ""));
+  if (untagged && !buildSettingsBambuLiveObservedRfid(null, tray) && buildSettingsBambuLiveObservedRfid(capture)) {
+    return null;
   }
   // An unidentified new roll cannot inherit fields from before a known unload.
   return tray.last_empty_seen_at ? null : capture;
@@ -324,7 +332,7 @@ export function buildSettingsBambuLiveTrayDisplayText({
       ]
         .filter(Boolean)
         .join(" · ") || "—",
-    statusText: tray.loaded
+    statusText: tray.loaded && tray.match_status !== "profile_cleared"
       ? tray.filament_name || tray.filament_type || t("settings.bambuLiveTrayLoaded", "Loaded")
       : t("settings.bambuLiveTrayEmptyUnknown", "Empty / unknown"),
   };
@@ -359,33 +367,36 @@ export function buildSettingsBambuLiveInventoryMatchPresentation({
 
 export function buildSettingsBambuLiveTrayReviewState({
   amsReadInProgress,
+  observedRfid,
   t,
   tray,
 }: {
   amsReadInProgress: boolean;
   t: TranslateFn;
   tray: BambuLiveObservedTray;
+  observedRfid?: string | null;
 }) {
   const hasReview =
     !amsReadInProgress &&
     tray.match_status &&
     tray.match_status !== "clear_match" &&
-    tray.match_status !== "unknown_from_printer";
-  // Older Hosts attached a last-known-identity note even to trays without an identity.
-  const note =
-    tray.match_status === "unknown_from_printer" && !buildSettingsBambuLiveObservedRfid(null, tray)
-      ? null
-      : tray.match_note;
-
+    tray.match_status !== "unknown_from_printer" &&
+    tray.match_status !== "profile_cleared";
+  const currentRfid = observedRfid ?? buildSettingsBambuLiveObservedRfid(null, tray);
+  const rawNote = tray.match_note?.trim();
+  const legacyIdentityNote = rawNote && (
+    /last known (?:RFID\/AMS |tray )identity/i.test(rawNote) ||
+    rawNote === "rfid_mismatch"
+  );
+  const note = !currentRfid && (tray.match_status === "unknown_from_printer" || legacyIdentityNote)
+    ? null : rawNote;
+  const translatedNote = note
+    ? translateObservedMatchNote(note, (key, fallback, params) => t(key, fallback ?? "", params))
+    : null;
   return {
     hasReview: Boolean(hasReview),
-    matchNote:
-      note && !amsReadInProgress
-        ? translateObservedMatchNote(note, (key, fallback, params) =>
-            t(key, fallback ?? "", params),
-          )
-        : null,
-    reviewTitle: note ?? "",
+    matchNote: amsReadInProgress ? null : translatedNote,
+    reviewTitle: translatedNote ?? (hasReview ? t("settings.diagnosticsNeedsAttention", "Needs attention") : ""),
   };
 }
 
@@ -423,11 +434,14 @@ export function formatSettingsBambuLiveSummaryTrayIndexLabel(
   t: TranslateFn,
   amsIndex?: number | null,
 ): string {
-  if (trayIndex === BAMBU_LIVE_EXTERNAL_TRAY_INDEX) {
-    return t("settings.bambuLiveSummaryExternalTray", "External tray");
+  // Active feeder values use ams.tray_now, independently of virtual tray IDs.
+  if (trayIndex === 255) {
+    return t("settings.bambuLiveNoActiveTray", "No active tray");
   }
-  if (trayIndex === BAMBU_LIVE_SECONDARY_EXTERNAL_TRAY_INDEX) {
-    return t("settings.bambuLiveSummarySecondaryExternalTray", "Secondary external tray");
+  if (trayIndex === 254) {
+    return amsIndex == null
+      ? t("settings.bambuLiveSummaryExternalTray", "External tray")
+      : t("common.unknown", "Unknown");
   }
   if (typeof amsIndex === "number") {
     return `${t("settings.bambuLiveAmsLabel", "AMS")} ${amsIndex + 1} · ${formatSettingsBambuLiveSlotIndexLabel(
@@ -501,13 +515,37 @@ export function buildSettingsBambuLiveDiagnosticTrayCard({
       filamentName: capturedTraySnapshot?.filamentName ?? null,
       colorHex: capturedTraySnapshot?.colorHex ?? null,
     }) ?? (observedRfid ? { rfid: observedRfid } : null);
-  const inventoryMatch = observedMatchInput
-    ? buildBambuUnknownRfidInventoryDecision(spoolRows, observedMatchInput, {
-        enableMetadataCandidates: Boolean(observedRfid),
-        preferredSpoolId: preferredSlot?.spool_id ?? null,
-      }).suggestedInventoryMatch
-    : { kind: "none" as const, candidates: [] };
-  const primaryInventoryMatch = inventoryMatch.candidates[0] ?? null;
+  // Use the Host's material/profile/color ranking for untagged rolls. A palette color
+  // can differ from the catalog swatch, so recomputing locally can hide its candidate.
+  const rankedIds = tray.loaded && !observedRfid ? tray.candidate_spool_ids : undefined;
+  const lookup = (id: string) => spoolRows.find((row) => row.spool.id === id);
+  const inventoryMatch: InventoryMatchResult<NormalizedSpoolWithMasterRow> = rankedIds?.length
+    ? {
+        kind: rankedIds.length === 1 ? "metadata_single" : "metadata_multiple",
+        candidates: rankedIds.map(lookup).filter((row) => row != null),
+      }
+    : observedMatchInput
+      ? buildBambuUnknownRfidInventoryDecision(spoolRows, { ...observedMatchInput, rfid: observedRfid }, {
+          enableMetadataCandidates: Boolean(observedRfid),
+          preferredSpoolId: preferredSlot?.spool_id ?? null,
+        }).suggestedInventoryMatch
+      : { kind: "none", candidates: [] };
+  const inventoryIds = rankedIds?.length ? rankedIds : inventoryMatch.candidates.map((row) => row.spool.id);
+  const primaryId = inventoryIds[0];
+  const primaryInventoryMatch = inventoryMatch.candidates.find((row) => row.spool.id === primaryId) ?? null;
+  const assignedId = preferredSlot?.spool_id;
+  const assignmentDiffers = Boolean(assignedId && inventoryIds.length && !inventoryIds.includes(assignedId));
+  const assignedMaster = assignedId ? lookup(assignedId)?.master : null;
+  const assignment = assignedId && (inventoryMatch.kind !== "rfid_exact" || assignmentDiffers)
+    ? {
+        label: t("inventory.slotAssignment", "Slot assignment"),
+        value: [
+          preferredSlot?.spool_filament_name ?? assignedMaster?.filament_name,
+          preferredSlot?.spool_color_name ?? assignedMaster?.color_name,
+          formatSpoolReference(assignedId),
+        ].filter(Boolean).join(" · "),
+      }
+    : null;
   const catalogTray: BambuLiveObservedTray = {
     ...tray,
     color_hex: tray.color_hex ?? capturedTraySnapshot?.colorHex ?? null,
@@ -548,15 +586,16 @@ export function buildSettingsBambuLiveDiagnosticTrayCard({
     t,
     tray,
   });
-  const { matchLabel, matchSwatchColor } = buildSettingsBambuLiveInventoryMatchPresentation({
+  const presentation = buildSettingsBambuLiveInventoryMatchPresentation({
     capturedTraySnapshot,
     primaryCatalogMatch,
     primaryInventoryMatch,
     t,
     tray,
   });
-  const { hasReview, matchNote, reviewTitle } = buildSettingsBambuLiveTrayReviewState({
+  const review = buildSettingsBambuLiveTrayReviewState({
     amsReadInProgress,
+    observedRfid,
     t,
     tray,
   });
@@ -567,9 +606,13 @@ export function buildSettingsBambuLiveDiagnosticTrayCard({
   });
 
   return {
+    assignment,
+    suggestionLabel: assignmentDiffers && inventoryMatch.kind !== "rfid_exact"
+      ? t("printers.suggestedRolls", "Suggested rolls")
+      : null,
     candidateCountText:
       inventoryMatch.kind === "metadata_multiple"
-        ? `${formatDisplayInteger(inventoryMatch.candidates.length, locale)} ${t("settings.bambuLiveCandidateCount", "candidates")}`
+        ? `${formatDisplayInteger(inventoryIds.length, locale)} ${t("settings.bambuLiveCandidateCount", "candidates")}`
         : catalogMatch.kind === "catalog_multiple"
           ? `${formatDisplayInteger(catalogMatch.candidates.length, locale)} ${t("settings.bambuLiveCatalogCandidateCount", "catalog entries")}`
         : null,
@@ -586,9 +629,9 @@ export function buildSettingsBambuLiveDiagnosticTrayCard({
     detailText,
     hasMoreCandidates:
       inventoryMatch.kind !== "none"
-        ? inventoryMatch.candidates.length > 3
+        ? inventoryIds.length > 3
         : catalogMatch.candidates.length > 3,
-    hasReview,
+    hasReview: review.hasReview || (!amsReadInProgress && assignmentDiffers),
     key,
     matchDescription,
     matchKind: activeMatchKind,
@@ -597,15 +640,19 @@ export function buildSettingsBambuLiveDiagnosticTrayCard({
       inventoryMatch.kind === "metadata_multiple" ||
       catalogMatch.kind === "catalog_single" ||
       catalogMatch.kind === "catalog_multiple",
-    matchLabel,
-    matchNote,
-    matchSwatchColor,
+    matchLabel: primaryId && !primaryInventoryMatch
+      ? formatSpoolReference(primaryId)
+      : assignmentDiffers && primaryId
+        ? `${presentation.matchLabel} · ${formatSpoolReference(primaryId)}`
+        : presentation.matchLabel,
+    matchNote: review.matchNote,
+    matchSwatchColor: presentation.matchSwatchColor,
     amsWeightLabel,
     mqttTrayLabel,
     nozzleRangeLabel,
     observedRfidLabel,
     presetSignalLabel,
-    reviewTitle,
+    reviewTitle: review.reviewTitle || (assignmentDiffers ? t("settings.diagnosticsNeedsAttention", "Needs attention") : ""),
     slotLabel,
     statusText,
   };

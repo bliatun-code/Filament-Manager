@@ -1,7 +1,8 @@
+import { randomReceiptId } from "./wishlist_receipt_attempt.js";
 import { parseCompanionMeasuredWeight } from "./companion_spool_weight.js";
 import {
-  liveSlotHasLoadedRoll,
-  liveSlotObservedRfid,
+  slotRfidReviewIsCurrent,
+  unknownSlotObservation,
   rowCanReceiveLiveBambuRfid,
 } from "./companion_live_rfid_candidates.js";
 import {
@@ -311,7 +312,7 @@ export function createCompanionSpoolMutations({
       state.printers.find((row) => String(row?.printer?.id || "").trim() === trimmedPrinterId) || null;
     const currentSlot =
       printerRow?.slots?.find((slot) => String(slot?.slot_id || "").trim() === trimmedSlotId) || null;
-    const currentObservedRfid = liveSlotObservedRfid(currentSlot);
+    const observation = unknownSlotObservation(trimmedPrinterId, currentSlot, trimmedSpoolId);
     const currentSlotSpoolId = String(currentSlot?.spool_id || "").trim();
 
     if (!trimmedSpoolId) {
@@ -357,9 +358,8 @@ export function createCompanionSpoolMutations({
     if (
       !currentSlot ||
       (currentSlotSpoolId && currentSlotSpoolId !== trimmedSpoolId) ||
-      !liveSlotHasLoadedRoll(currentSlot) ||
-      currentSlot.live_match_status !== "unknown_rfid" ||
-      currentObservedRfid !== normalizedRfidTag
+      !observation || observation.rfid_tag !== normalizedRfidTag ||
+      !slotRfidReviewIsCurrent(currentSlot, observedAtValue)
     ) {
       setStatus(
         tr(
@@ -372,11 +372,33 @@ export function createCompanionSpoolMutations({
       return;
     }
 
-    const currentObservedAt =
-      String(currentSlot?.live_last_identity_seen_at || currentSlot?.live_printer_last_seen_at || "").trim() ||
-      observedAtValue;
-
-    await submitSpoolRfidUpdate(trimmedSpoolId, normalizedRfidTag, currentObservedAt);
+    setBusy(true);
+    try {
+      const requestId = randomReceiptId();
+      const result = await fetchJson("/api/v1/spools/ams-rfid", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-csrf-token": state.csrfToken },
+        body: JSON.stringify({
+          request_id: requestId, spool_id: trimmedSpoolId, expected_rfid: null,
+          assign_empty_slot: !currentSlotSpoolId,
+          observation,
+        }),
+      });
+      if (result?.batch_id !== requestId || result?.spool_ids?.[0] !== trimmedSpoolId) {
+        throw Error(tr("status.rfidSaveFailed", "Failed to save RFID."));
+      }
+      if (state.activeTaskSheet?.type === "printer-picker") {
+        state.activeTaskSheet = null;
+        state.pendingPrinterSlotTarget = null;
+      }
+      await refreshOverview();
+      setStatus(tr("status.rfidSaved", "RFID saved."), "success");
+    } catch (error) {
+      setStatus(error.message || tr("status.rfidSaveFailed", "Failed to save RFID."), "error");
+      render();
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submitQrLookup(qrCodeValue) {

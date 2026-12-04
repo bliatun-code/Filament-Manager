@@ -40,19 +40,13 @@ impl LiveRefill {
             .unwrap_or("")
             .trim()
             .to_ascii_uppercase();
-        if matches!(
-            print_state.as_str(),
-            "IDLE"
-                | "FINISH"
-                | "FINISHED"
-                | "FAILED"
-                | "STOP"
-                | "STOPPED"
-                | "CANCELLED"
-                | "PREPARE"
-                | "PREPARING"
-                | "SLICING"
-        ) && state.online
+        let clear_previous_feeder =
+            matches!(
+                print_state.as_str(),
+                "IDLE" | "FINISH" | "FINISHED" | "PREPARE" | "PREPARING" | "SLICING"
+            ) || crate::bambu_live_observation::is_aborted_print_phase(Some(&print_state));
+        if clear_previous_feeder
+            && state.online
             && state.mqtt_connected
             && recent_field(state, "gcode_state_at").is_some()
             && feeders.iter().any(|f| f.held_at.is_none())

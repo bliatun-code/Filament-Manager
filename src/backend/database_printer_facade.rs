@@ -26,6 +26,16 @@ use super::database_printer_usage_sessions::{
 };
 use super::database_result::InventoryResult;
 
+#[path = "database_studio_slot.rs"]
+mod studio_slot;
+pub use studio_slot::StudioSlotChange;
+
+#[derive(Clone, Copy)]
+pub enum ObservedSlotEvidence<'a> {
+    ActiveRun(&'a str),
+    IdleProfile(&'a str),
+}
+
 impl FilamentDatabase {
     pub fn count_printers(&self) -> InventoryResult<i64> {
         Ok(self
@@ -137,12 +147,14 @@ impl FilamentDatabase {
         })
     }
 
-    /// Atomically resolve an observed candidate and assign it only to an empty
-    /// destination. Candidate resolution runs in the same write snapshot.
-    pub fn assign_observed_spool_to_empty_slot(
+    /// Recheck the candidate and expected assignment under the same write lock. Replacing
+    /// an occupied slot requires evidence later than the existing assignment.
+    pub fn assign_observed_spool(
         &self,
         printer_id: &str,
         slot_id: &str,
+        untagged_metadata: bool,
+        replacement: Option<(&str, ObservedSlotEvidence<'_>)>,
         select: impl FnOnce(
             &Self,
             &super::database_printer_models::PrinterAmsSlotRow,
@@ -150,23 +162,92 @@ impl FilamentDatabase {
     ) -> InventoryResult<Option<String>> {
         self.with_inventory_transaction(|conn| {
             let overview = self.get_printer_overview(printer_id)?;
-            let Some(slot) = overview.as_ref().and_then(|row| row.slots.iter().find(|slot| slot.slot_id == slot_id)) else { return Ok(None) };
-            if slot.spool_id.is_some() { return Ok(None); }
-            let Some(spool_id) = select(self, slot)? else { return Ok(None) };
-            let Some(row) = self.get_spool_with_master_by_id(&spool_id)? else { return Ok(None) };
-            if super::inventory_domain::SpoolStatus::from_raw(Some(&row.spool.status)) != super::inventory_domain::SpoolStatus::InStock {
+            let Some(slot) = overview.as_ref().and_then(|row| row.slots.iter().find(|slot| slot.slot_id == slot_id)) else {
+                return Ok(None);
+            };
+            let expected_assignment = replacement.map(|(previous, _)| previous);
+            if slot.spool_id.as_deref() != expected_assignment {
                 return Ok(None);
             }
-            let assigned: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM ams_slots WHERE spool_id = ?1)", [&spool_id], |row| row.get(0))?;
-            if assigned { return Ok(None); }
+            if let Some((previous, evidence)) = replacement {
+                let predates_evidence: bool = match evidence {
+                    ObservedSlotEvidence::ActiveRun(run) => conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM ams_slots s JOIN printer_live_usage_sessions j ON j.id = ?3
+                           WHERE s.id = ?1 AND j.printer_id = ?2 AND j.status = 'RUNNING' AND j.finished_at IS NULL
+                             AND unixepoch(s.last_seen_at) < unixepoch(j.started_at))",
+                        [slot_id, printer_id, run], |row| row.get(0),
+                    )?,
+                    ObservedSlotEvidence::IdleProfile(_) if super::inventory_domain::OwnershipType::from_raw(slot.spool_ownership_type.as_deref())
+                            == super::inventory_domain::OwnershipType::BorrowedIn
+                        || super::database_loan_queries::spool_is_outbound_loan_locked(conn,previous)? => return Ok(None),
+                    ObservedSlotEvidence::IdleProfile(at) => conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM ams_slots s
+                           WHERE s.id = ?1 AND unixepoch(s.last_seen_at) < unixepoch(?3)
+                             AND NOT EXISTS (SELECT 1 FROM printer_live_usage_sessions j
+                                WHERE j.printer_id = ?2 AND j.finished_at IS NULL))",
+                        [slot_id, printer_id, at], |row| row.get(0),
+                    )?,
+                };
+                if !untagged_metadata || !predates_evidence
+                    || !super::database_bambu_live_feeders::observed_slot_can_change(
+                        conn, printer_id, slot_id, Some(previous), false, None,
+                    )? {
+                    return Ok(None);
+                }
+            }
+            let Some(spool_id) = select(self, slot)? else { return Ok(None); };
+            let Some(row) = self.get_spool_with_master_by_id(&spool_id)? else { return Ok(None); };
+            let status = super::inventory_domain::SpoolStatus::from_raw(Some(&row.spool.status));
+            if matches!(replacement, Some((_,ObservedSlotEvidence::IdleProfile(_))))
+                && super::inventory_domain::OwnershipType::from_raw(Some(&row.spool.ownership_type))
+                    == super::inventory_domain::OwnershipType::BorrowedIn { return Ok(None); }
+            if status != super::inventory_domain::SpoolStatus::InStock {
+                return Ok(None);
+            }
+            let assigned: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM ams_slots WHERE spool_id = ?1)", [&spool_id], |row| row.get(0),
+            )?;
+            if assigned {
+                return Ok(None);
+            }
             super::database_printer_slot_assignment::assign_spool_to_ams_slot_in_transaction(
                 conn, printer_id, slot_id, Some(&spool_id), None, None, false,
             )?;
+            if untagged_metadata && row.spool.rfid_tag.as_deref().is_none_or(|tag| tag.trim().is_empty()) {
+                conn.execute(
+                    "INSERT INTO bambu_estimated_slot_assignments(slot_id, spool_id) VALUES (?1, ?2)",
+                    [slot_id, &spool_id],
+                )?;
+            }
+            let reason = match (replacement, untagged_metadata) {
+                (Some((_,ObservedSlotEvidence::ActiveRun(_))), _) => "active_plate_and_tray_replaced_stale_assignment",
+                (Some((_,ObservedSlotEvidence::IdleProfile(_))), _) => "idle_profile_and_tray_replaced_stale_assignment",
+                (None, true) => "ranked_inventory_candidate",
+                (None, false) => "single_inventory_candidate",
+            };
             self.insert_printer_live_event(printer_id, "LIVE_AUTO_SLOT_METADATA_MATCHED", &serde_json::json!({
-                "slot_id": slot_id, "spool_id": spool_id, "reason": "single_inventory_candidate", "weight_preserved": true,
+                "slot_id": slot_id, "spool_id": spool_id, "previous_spool_id": expected_assignment,
+                "reason": reason, "weight_preserved": true,
             }))?;
             Ok(Some(spool_id))
         })
+    }
+
+    pub fn invalidate_estimated_slot_assignment(
+        &self,
+        printer_id: &str,
+        slot_id: &str,
+        spool_id: &str,
+        observed_at: &str,
+    ) -> InventoryResult<()> {
+        self.connection().execute(
+            "DELETE FROM bambu_estimated_slot_assignments
+             WHERE slot_id = ?2 AND spool_id = ?3 AND unixepoch(?4) >= unixepoch(estimated_at)
+               AND EXISTS (SELECT 1 FROM ams_slots s JOIN ams_units u ON u.id = s.ams_id
+                           WHERE s.id = ?2 AND u.printer_id = ?1 AND s.spool_id = ?3)",
+            [printer_id, slot_id, spool_id, observed_at],
+        )?;
+        Ok(())
     }
 
     pub fn insert_print_job(

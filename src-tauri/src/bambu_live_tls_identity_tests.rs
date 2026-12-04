@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use x509_parser::prelude::{parse_x509_certificate, X509Version};
 
-const TEST_PRINTER_SERIAL: &str = "01TESTSERIAL1234";
+pub(super) const TEST_PRINTER_SERIAL: &str = "01TESTSERIAL1234";
 const TEST_CERTIFICATE_DER_BASE64: &str = "\
 MIIC5DCCAcwCCQDQNWy3jOC+NzANBgkqhkiG9w0BAQsFADA0MRcwFQYDVQQDDA5CYW1idSBM\
 YWIgVGVzdDEZMBcGA1UEBRMQMDFURVNUU0VSSUFMMTIzNDAeFw0yNjA4MjkwMTM3NDBaFw00\
@@ -61,7 +61,7 @@ pDz0BTf29wKBgD8W6kCT5VptF2+8g7PcNOQeuEWDqHRyJXDPkx/U2JFuHLtHvwDBDHoBr4z4\
 hWpoxWhgnPZjEUx+7aWrYdhuoPaxcso9OUxzML6j++vVj1VuFjm3fNolDwElIGz9Jm3f7MdE\
 OQpcAi+g2sXB01/lpsFnEaNIlNbe+u0z+7caal96";
 
-fn certificate_der() -> Vec<u8> {
+pub(super) fn certificate_der() -> Vec<u8> {
     base64::engine::general_purpose::STANDARD
         .decode(TEST_CERTIFICATE_DER_BASE64)
         .expect("valid test certificate")
@@ -133,15 +133,7 @@ fn bambu_tls_keeps_serial_out_of_plaintext_sni() {
     assert!(!config.enable_sni);
 }
 
-#[test]
-fn pinned_verifier_completes_a_signed_tls12_handshake_with_v1_certificate() {
-    let certificate_der = certificate_der();
-    let (_, certificate) = parse_x509_certificate(&certificate_der).expect("parse v1 certificate");
-    assert_eq!(certificate.version(), X509Version::V1);
-    let observed = identity_from_leaf_der(&certificate_der).expect("parse handshake certificate");
-    let pin = BambuTlsPin::from_observed(TEST_PRINTER_SERIAL, &observed).expect("build test pin");
-    let client_config =
-        test_bambu_client_config(TEST_PRINTER_SERIAL, Some(&pin)).expect("build client config");
+pub(super) fn server_config(certificate_der: Vec<u8>) -> ServerConfig {
     let server_provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let signing_key = server_provider
         .key_provider
@@ -155,11 +147,23 @@ fn pinned_verifier_completes_a_signed_tls12_handshake_with_v1_certificate() {
     // cannot configure an X.509 v1 test server. A fixed resolver lets rustls
     // emit the representative v1 leaf; the successful client handshake below
     // proves that the private key matches and CertificateVerify is validated.
-    let server_config = ServerConfig::builder_with_provider(server_provider)
+    ServerConfig::builder_with_provider(server_provider)
         .with_protocol_versions(&[&rustls::version::TLS12])
         .expect("TLS 1.2 server configuration")
         .with_no_client_auth()
-        .with_cert_resolver(Arc::new(FixedTestServerCertificate { certified_key }));
+        .with_cert_resolver(Arc::new(FixedTestServerCertificate { certified_key }))
+}
+
+#[test]
+fn pinned_verifier_completes_a_signed_tls12_handshake_with_v1_certificate() {
+    let certificate_der = certificate_der();
+    let (_, certificate) = parse_x509_certificate(&certificate_der).expect("parse v1 certificate");
+    assert_eq!(certificate.version(), X509Version::V1);
+    let observed = identity_from_leaf_der(&certificate_der).expect("parse handshake certificate");
+    let pin = BambuTlsPin::from_observed(TEST_PRINTER_SERIAL, &observed).expect("build test pin");
+    let client_config =
+        test_bambu_client_config(TEST_PRINTER_SERIAL, Some(&pin)).expect("build client config");
+    let server_config = server_config(certificate_der);
     let server_name =
         ServerName::try_from(TEST_PRINTER_SERIAL.to_string()).expect("valid printer serial name");
     let mut client =

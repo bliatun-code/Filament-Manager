@@ -13,6 +13,8 @@ function diagnosticTray(
   overrides: Partial<SettingsBambuLiveDiagnosticTrayCard> = {},
 ): SettingsBambuLiveDiagnosticTrayCard {
   return {
+    assignment: { label: "Slot assignment", value: "Bambu PLA Matte · Matte Charcoal · #coal01" },
+    suggestionLabel: "Suggested rolls",
     amsWeightLabel: "AMS estimate: 620 g / 1000 g · 62%",
     candidateCountText: "2 candidates",
     candidates: [
@@ -67,13 +69,16 @@ test("tray cards keep operational and match context visible before collapsed tec
   assert.ok(detailsEnd > detailsStart);
   for (const visibleText of [
     "AMS 1 · Slot 2",
+    "Slot assignment",
+    "Bambu PLA Matte · Matte Charcoal · #coal01",
+    "Suggested rolls",
     "Loaded · 62% remaining",
     "PLA · 62%",
     "PLA Basic · Green",
     "Multiple inventory rolls could match this filament.",
   ]) {
     assert.ok(
-      html.indexOf(visibleText) < detailsStart,
+      html.indexOf(visibleText) >= 0 && html.indexOf(visibleText) < detailsStart,
       `${visibleText} should stay outside the technical disclosure`,
     );
   }

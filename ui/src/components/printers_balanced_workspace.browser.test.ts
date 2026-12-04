@@ -18,6 +18,47 @@ async function buildPrintersPreview() {
  return { script, css, out };
 }
 
+test("Update weight on an assigned printer row submits one same-roll scale correction", async () => {
+ const {script, css} = await buildPrintersPreview();
+ const browser = await chromium.launch();
+ try {
+  for (const client of [false, true]) {
+   const page = await browser.newPage({viewport: {width: 1440, height: 1050}});
+   try {
+    await page.route("http://printers-preview.local/**", route => route.fulfill({
+     contentType: "text/html", body: '<html lang="en"><body><div id="root"></div></body></html>',
+    }));
+    await page.goto("http://printers-preview.local/");
+    await page.addStyleTag({content: css});
+    await page.addScriptTag({content: script.code});
+    await page.evaluate(client => (window as unknown as {PrintersPreview: {
+     mountPrintersWorkspace: (locale: string, theme: string, mode: string, client: boolean) => Promise<void>;
+    }}).PrintersPreview.mountPrintersWorkspace("en", "dark", "normal", client), client);
+
+    const row = page.getByRole("table", {name: "Brutus"}).locator("tbody").filter({
+     has: page.getByRole("rowheader", {name: /Slot 2$/}),
+    });
+    await row.getByRole("button", {name: "Update weight", exact: true}).click();
+    const dialog = page.getByRole("dialog", {name: "Update weight"});
+    const gross = dialog.getByRole("spinbutton");
+    assert.equal(await gross.inputValue(), "760");  // 560 g filament + 200 g tare.
+    await gross.fill("700");
+    await dialog.getByRole("button", {name: "Save", exact: true}).click();
+    await dialog.waitFor({state: "hidden"});
+    const writes = await page.evaluate(() => (window as unknown as {
+      printerWrites: {command:string; payload:{input:Record<string,unknown>}}[];
+    }).printerWrites);
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].command, client ? "operate_library_sync_host_printer_slot" : "operate_printer_slot");
+    assert.deepEqual(writes[0].payload.input.operation ?? writes[0].payload.input, {
+     printer_id: "brutus", slot_id: "brutus-slot-2", expected_current_spool_id: "spool_029379",
+     target_spool_id: "spool_029379", outgoing_measured_total_g: null, incoming_measured_total_g: 700,
+    });
+   } finally { await page.close(); }
+  }
+ } finally { await browser.close(); }
+});
+
 test("AMS runout keeps the recorded roll and distinguishes the live refill on desktop and mobile", async () => {
  const {script, css, out} = await buildPrintersPreview();
  const browser = await chromium.launch();
@@ -35,7 +76,7 @@ test("AMS runout keeps the recorded roll and distinguishes the live refill on de
      mountPrintersWorkspace: (locale: string, theme: string, mode: string, client: boolean) => Promise<void>;
     }}).PrintersPreview.mountPrintersWorkspace("en", "dark", "runout", false));
 
-    const printer = page.getByRole("table").filter({hasText: "#aa0002"});
+    const printer = page.getByRole("table", {name: "Brutus"});
     const usedUp = printer.locator("tbody").filter({has: page.getByRole("rowheader", {name: /Slot 2$/})});
     const refill = printer.locator("tbody").filter({has: page.getByRole("rowheader", {name: /Slot 3$/})});
     await usedUp.waitFor();
@@ -50,8 +91,14 @@ test("AMS runout keeps the recorded roll and distinguishes the live refill on de
 
     await usedUp.locator("summary").click();
     await usedUp.getByRole("button", {name: "Remove current roll from this slot"}).click();
-    await page.getByRole("dialog").waitFor();
-    assert.deepEqual(await page.evaluate(() => (window as unknown as {printerWrites: unknown[]}).printerWrites), []);
+    await page.waitForFunction(() => (window as unknown as {printerWrites: unknown[]}).printerWrites.length === 1);
+    assert.equal(await page.getByRole("dialog").count(), 0);
+    const [write] = await page.evaluate(() => (window as unknown as {printerWrites: {payload: {input: unknown}}[]}).printerWrites);
+    assert.deepEqual(write.payload.input, {
+      printer_id: "brutus", slot_id: "brutus-slot-2", expected_current_spool_id: "spool_aa0002",
+      target_spool_id: null, outgoing_measured_total_g: null, incoming_measured_total_g: null,
+    });
+    assert.equal(await refill.locator(".printer-weight-cell").innerText(), "930 g");
    } finally { await page.close(); }
   }
  } finally { await browser.close(); }
@@ -59,7 +106,7 @@ test("AMS runout keeps the recorded roll and distinguishes the live refill on de
 
 // The complete 21-locale screenshot/axe matrix needs headroom on shared CI runners.
 // Individual interactions still fail within the eight-second page timeout below.
-test("balanced printers show all slots, rank manual candidates and require measured unload before writes", {timeout:600_000}, async testContext => {
+test("balanced printers show all slots, rank manual candidates and change assignments without weighing", {timeout:600_000}, async testContext => {
  const {script, css, out} = await buildPrintersPreview();
  const browser=await chromium.launch();
  try {
@@ -90,8 +137,10 @@ test("balanced printers show all slots, rank manual candidates and require measu
     await page.route("http://printers-preview.local/**",r=>r.fulfill({contentType:"text/html",body:'<html><head><title>Printer workflow QA</title></head><body><div id="root"></div></body></html>'}));
     await page.goto("http://printers-preview.local/");await page.addStyleTag({content:css});await page.addScriptTag({content:script.code});
     await page.evaluate(({mode,client})=>(window as unknown as {PrintersPreview:{mountPrintersWorkspace:(locale:string,theme:string,mode:string,client:boolean)=>Promise<void>}}).PrintersPreview.mountPrintersWorkspace("en","dark",mode,client),{mode,client});
-    const row=page.locator(".printer-slot-rowgroup").first();await row.locator("summary").click();
+    const slots=page.getByRole("table",{name:"Brutus"}).locator(".printer-slot-rowgroup");
+    const row=slots.filter({has:page.getByRole("rowheader",{name:/Slot 1$/})});
     if(mode==="manual") {
+      await row.locator("summary").click();
       const candidates=row.locator(".printer-candidate-list > div");assert.equal(await candidates.count(),2);
       assert.match(await candidates.first().innerText(),/824 g/);assert.match(await candidates.last().innerText(),/1,000 g/);
       await page.screenshot({path:resolve(out,`manual-candidates-${client?"client":"host"}.png`),fullPage:true});
@@ -104,22 +153,27 @@ test("balanced printers show all slots, rank manual candidates and require measu
       assert.equal(operation.incoming_measured_total_g,null);
       assert.equal(operation.outgoing_measured_total_g,null);
     } else {
-      const candidate=row.locator(".printer-candidate-list > div").first();
-      await candidate.getByRole("button",{name:"Select roll",exact:true}).click();
-      const dialog=page.getByRole("dialog");await dialog.waitFor();
-      const inputs=dialog.getByRole("spinbutton");assert.equal(await inputs.first().inputValue(),"");
-      await dialog.getByRole("button",{name:"Save",exact:true}).click();
+      await row.getByRole("button",{name:/^Link observed roll/}).click();
+      const review=page.getByRole("dialog");
+      assert.match(await review.innerText(),/UNKNOWN-BAMBU/);
+      const linkActions=review.getByRole("button",{name:"Save RFID",exact:true});
+      assert.equal(await linkActions.count(),2);
+      for (const action of await linkActions.all()) assert.ok(await action.isDisabled());
       assert.deepEqual(await page.evaluate(()=>(window as unknown as {printerWrites:unknown[]}).printerWrites),[]);
-      assert.match(await dialog.getByRole("alert").innerText(),/outgoing spool weight/);
-      assert.equal(await inputs.count(),1);await inputs.first().fill("950");
-      await page.screenshot({path:resolve(out,`measured-replacement-${client?"client":"host"}.png`),fullPage:true});
-      await dialog.getByRole("button",{name:"Save",exact:true}).click();
+      await review.getByRole("button",{name:"Close",exact:true}).click();
+
+      const assigned=slots.filter({has:page.getByRole("rowheader",{name:/Slot 2$/})});
+      await assigned.getByRole("button",{name:/^Replace roll/}).click();
+      await page.getByRole("dialog").getByRole("button",{name:/#3fc0da/}).click();
+      await page.getByRole("dialog").waitFor({state: "hidden"});
+      assert.equal(await page.getByRole("spinbutton").count(), 0);
       await page.waitForFunction(()=>(window as unknown as {printerWrites:unknown[]}).printerWrites.length===1);
       const writes=await page.evaluate(()=>(window as unknown as {printerWrites:{command:string;payload:{input:Record<string,unknown>}}[]}).printerWrites);
       assert.equal(writes[0].command,client?"operate_library_sync_host_printer_slot":"operate_printer_slot");
       const operation=(writes[0].payload.input.operation ?? writes[0].payload.input) as Record<string,unknown>;
-      assert.equal(operation.expected_current_spool_id,"spool_z-used");
-      assert.equal(operation.outgoing_measured_total_g,950);
+      assert.equal(operation.expected_current_spool_id,"spool_029379");
+      assert.equal(operation.target_spool_id,"spool_3fc0da");
+      assert.equal(operation.outgoing_measured_total_g,null);
       assert.equal(operation.incoming_measured_total_g,null);
       await page.waitForFunction(()=>document.querySelectorAll('[role="dialog"]').length===0);
     }

@@ -100,7 +100,7 @@ function catalogRow(
 test("derivePrinterSlotDisplayState marks Bambu external virtual tray as live in use", () => {
   const state = derivePrinterSlotDisplayState({
     slot: slot({ ams_id: "printer_ext", slot_index: 1 }),
-    liveConfig: liveConfig(255),
+    liveConfig: liveConfig(254),
     liveTray: tray(),
     selectedTargetSpool: null,
     clientReadOnly: false,
@@ -118,7 +118,7 @@ test("derivePrinterSlotDisplayState marks Bambu external virtual tray as live in
 test("derivePrinterSlotDisplayState keeps Bambu external active tray away from internal slots", () => {
   const state = derivePrinterSlotDisplayState({
     slot: slot({ ams_id: "printer_ams_1", slot_index: 1 }),
-    liveConfig: liveConfig(255),
+    liveConfig: liveConfig(254),
     liveTray: tray({ tray_index: 0 }),
     selectedTargetSpool: null,
     clientReadOnly: false,
@@ -130,6 +130,68 @@ test("derivePrinterSlotDisplayState keeps Bambu external active tray away from i
 
   assert.equal(state.liveSignalEnabled, true);
   assert.equal(state.liveSlotInUse, false);
+});
+
+test("a fresh unloaded feeder clears earlier slot activity without hiding a loaded virtual roll", () => {
+  const state = derivePrinterSlotDisplayState({
+    slot: slot({ ams_id: "printer_ext", slot_index: 1, live_is_active: true }),
+    liveConfig: liveConfig(255), liveTray: tray({ tray_index: 255 }),
+    selectedTargetSpool: null, clientReadOnly: true, clientPrinterSource: "LIVE",
+    locale: "en", t, findSpoolById: () => null,
+  });
+  assert.equal(state.liveSignalEnabled, true);
+  assert.equal(state.liveSlotInUse, false);
+});
+
+test("independent Host reads use the newest feeder and an older Host cannot mark an empty external holder in use", () => {
+  const now = new Date().toISOString();
+  const earlier = new Date(Date.parse(now) - 5_000).toISOString();
+  const a2 = slot({ slot_index: 2, spool_id: "abs", live_loaded: true });
+  const ext = slot({ ams_id: "printer_ext", live_loaded: null });
+  function inUse(row: PrinterAmsSlotRow, info: BambuLiveIntegrationSettings | null, observedTray: BambuLiveObservedTray | null) {
+    return derivePrinterSlotDisplayState({
+      slot: row, liveConfig: info, liveTray: observedTray, selectedTargetSpool: null,
+      clientReadOnly: true, clientPrinterSource: "LIVE", locale: "en", t, findSpoolById: () => null,
+    }).liveSlotInUse;
+  }
+  const config = liveConfig(255);
+  config.observed_state!.last_seen_at = earlier;
+  const newerA2 = { ...a2, live_is_active: true, live_printer_last_seen_at: now };
+  assert.equal(inUse(newerA2, config, tray({ loaded: false })), true);
+  // A new explicit unload takes precedence even if the last inventory snapshot still had A2 active.
+  config.observed_state!.last_seen_at = now;
+  assert.equal(inUse({ ...newerA2, live_printer_last_seen_at: earlier }, config, tray()), false);
+  // A pre-fix Host may report an active flag on a holder with no loaded roll.
+  config.observed_state!.last_seen_at = earlier;
+  const legacyExt = { ...ext, live_is_active: true, live_printer_last_seen_at: now };
+  assert.equal(inUse(legacyExt, config, null), false);
+  const external = liveConfig(254);
+  external.observed_state!.last_seen_at = now;
+  assert.equal(inUse({ ...ext, live_is_active: false, live_printer_last_seen_at: earlier }, external, null), true);
+});
+
+test("an identified active feeder needs fresh job activity to show running or paused before the first progress report", () => {
+  const now = new Date().toISOString();
+  function inUse(phase: string, activity: string | null, activeTray: number, connected = true) {
+    const config = liveConfig(activeTray, 0);
+    config.observed_state = {
+      ...config.observed_state!, last_seen_at: now, mqtt_connected: connected, progress_percent: null,
+      remaining_minutes: null, gcode_state: phase, job_activity_at: activity,
+    };
+    return derivePrinterSlotDisplayState({
+      slot: slot(), liveConfig: config, liveTray: tray({ ams_index: 0, tray_index: 0 }),
+      selectedTargetSpool: null, clientReadOnly: false, clientPrinterSource: "LIVE",
+      locale: "en", t, findSpoolById: () => null,
+    }).liveSlotInUse;
+  }
+  for (const phase of ["RUNNING", "PAUSE", "PAUSED"]) {
+    assert.equal(inUse(phase, now, 0), true);
+    assert.equal(inUse(phase, now, 1), false);
+    assert.equal(inUse(phase, now, 0, false), false);
+    assert.equal(inUse(phase, "2000-01-01T00:00:00Z", 0), false);
+    assert.equal(inUse(phase, null, 0), false);
+  }
+  assert.equal(inUse("FINISH", now, 0), false);
 });
 
 test("derivePrinterSlotDisplayState uses packed AMS coordinates for active internal slots", () => {

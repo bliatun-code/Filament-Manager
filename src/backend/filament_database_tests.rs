@@ -751,6 +751,7 @@ fn reset_app_state_table_list_tracks_all_backup_tables() {
         "printer_trust_versions",
         "catalog_spool_batches",
         "wishlist_receipt_requests",
+        "bambu_estimated_slot_assignments",
     ]
     .into_iter()
     .collect();
@@ -1503,6 +1504,11 @@ fn bambu_live_heartbeat_updates_refresh_at_most_once_per_minute() {
                 "last_seen_at": last_seen_at,
                 "mqtt_connected": true,
                 "progress_percent": progress_percent,
+                "job_details": {
+                    "plate_index": 2,
+                    "observed_at": last_seen_at,
+                    "tray_mapping": {"source": "mapping", "observed_at": last_seen_at, "slots": []}
+                },
                 "raw_payload_json": { "_bfm_capture": { "poll_elapsed_ms": capture } },
                 "trays": [{
                     "tray_index": 0,
@@ -1950,6 +1956,7 @@ fn printer_picker_searches_all_eligible_rows_and_returns_one_stable_page() {
         })
         .unwrap();
     let mut query = PrinterPickerQuery {
+        candidate_spool_ids: vec![],
         slot_id: "printer_1_ams_1_slot_1".into(),
         locale: "nb-NO".into(),
         search: String::new(),
@@ -1980,6 +1987,13 @@ fn printer_picker_searches_all_eligible_rows_and_returns_one_stable_page() {
         "roll-10000"
     );
     query.offset = 0;
+    query.candidate_spool_ids = vec!["roll-9999".into(), "roll-700".into(), "missing".into()];
+    let ranked = db.printer_picker_page(&query).unwrap();
+    assert_eq!(ranked.rows[0].spool.id, "roll-9999");
+    assert_eq!(ranked.rows[1].spool.id, "roll-700");
+    assert_eq!(ranked.rows[2].spool.id, "roll-1");
+    assert_eq!(ranked.total, first.total);
+    query.candidate_spool_ids.clear();
     for term in ["rØD roll-10000", "ROLL-10000 uten plassering"] {
         query.search = term.into();
         let search = db.printer_picker_page(&query).unwrap();

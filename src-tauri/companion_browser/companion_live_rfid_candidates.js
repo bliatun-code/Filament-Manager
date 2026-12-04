@@ -1,3 +1,4 @@
+import { parsePrinterObservationTime } from "./companion_spool_weight.js";
 import { isSpoolStatusLiveRfidCandidate } from "./companion_domain.js";
 
 function normalizedText(value) {
@@ -99,11 +100,61 @@ function swatchMatchesObservedColor(observedHex, candidateHexes) {
 }
 
 export function liveSlotObservedRfid(slot) {
-  return String(slot?.live_tray_uuid || slot?.live_observed_rfid_tag || "").trim();
+  return [slot?.live_tray_uuid, slot?.live_observed_rfid_tag]
+    .map(tag => String(tag || "").trim()).find(tag => tag && !/^0+$/.test(tag)) || "";
+}
+
+function freshRfidTime(time, now) {
+  return Number.isFinite(time) && now - time >= -5000 && now - time <= 10 * 60 * 1000;
+}
+
+export function slotRfidReviewIsCurrent(slot, reviewedAt, now = Date.now()) {
+  const at = parsePrinterObservationTime(reviewedAt);
+  return freshRfidTime(at, now) && at <= parsePrinterObservationTime(slot?.live_last_identity_seen_at) &&
+    (!slot?.live_cache_cleared_at || at > parsePrinterObservationTime(slot.live_cache_cleared_at));
+}
+
+export function unknownSlotObservation(printerId, slot, assignedSpoolId = null, now = Date.now()) {
+  const tag = liveSlotObservedRfid(slot);
+  if (!tag || !slot?.live_loaded || slot.live_mqtt_connected !== true ||
+      slot.live_match_status !== "unknown_rfid" || (slot.spool_id && slot.spool_id !== assignedSpoolId)) return null;
+  const observedAt = slot.live_last_identity_seen_at;
+  if (!slotRfidReviewIsCurrent(slot, observedAt, now) ||
+      !freshRfidTime(parsePrinterObservationTime(slot.live_printer_last_seen_at), now)) return null;
+  return {printer_id: printerId, slot_id: slot.slot_id, rfid_tag: tag, observed_at: observedAt};
 }
 
 export function liveSlotHasLoadedRoll(slot) {
   return slot?.live_loaded === true || slot?.loaded === true;
+}
+
+// Compare the two identities without treating a manually selected palette or a preset as a tag.
+export function observedRollConflictsWithAssignment(slot) {
+  if (!slot.spool_id || !slot.live_loaded || !slot.live_mqtt_connected) return false;
+  const ids = [slot.live_tray_uuid, slot.live_observed_rfid_tag]
+    .map(value => String(value || "").trim().toUpperCase())
+    .filter(value => value && !/^0+$/.test(value));
+  const color = normalizedHex(slot.live_color_hex);
+  const override = String(slot.rfid_override_tray_uuid || "").trim().toUpperCase();
+  if (color && color === normalizedHex(slot.rfid_override_color_hex) &&
+      (override ? ids.includes(override) : !ids.length)) return false;
+  if (ids.length && slot.spool_rfid_tag) {
+    return !ids.includes(slot.spool_rfid_tag.trim().toUpperCase());
+  }
+  if (slot.live_matched_inventory_mode === "exact_rfid" && slot.live_matched_inventory_spool_id) {
+    return slot.live_matched_inventory_spool_id !== slot.spool_id;
+  }
+  const liveMaterial = materialFamilyFromText(slot.live_filament_type);
+  const savedMaterial = materialFamilyFromText(slot.spool_material);
+  if (liveMaterial && savedMaterial && liveMaterial !== savedMaterial) return true;
+  if (!ids.length && slot.live_match_status === "clear_match" &&
+      slot.live_matched_inventory_mode === "configured_metadata" && slot.live_matched_inventory_spool_id) {
+    return slot.live_matched_inventory_spool_id !== slot.spool_id;
+  }
+  const colors = normalizedSwatchHexes(slot.spool_hex_color);
+  return !!color && colors.length > 0 &&
+    (slot.live_match_status === "unknown_rfid" || slot.live_candidate_spool_ids?.some(id => id !== slot.spool_id)) &&
+    !swatchMatchesObservedColor(color, colors);
 }
 
 export function rowCanReceiveLiveBambuRfid(row) {
@@ -196,5 +247,5 @@ export function buildLiveInventoryCandidateRows(slot, spoolRows) {
     seenIds.add(spoolId);
   }
 
-  return candidates.slice(0, 3);
+  return candidates;
 }

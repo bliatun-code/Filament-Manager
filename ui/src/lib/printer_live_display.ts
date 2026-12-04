@@ -60,6 +60,11 @@ export function isOlderThanMinutes(raw?: string | null, minutes = 10): boolean {
   return Date.now() - parsedMs > minutes * 60_000;
 }
 
+export function isRecentPrinterJobActivity(raw?: string | null): boolean {
+  const time = typeof raw === "string" ? parseDateTimeMs(raw) : null;
+  return time !== null && Math.abs(Date.now() - time) <= 5 * 60_000;
+}
+
 export function compareObservedTimestamps(
   left?: string | null,
   right?: string | null,
@@ -217,7 +222,14 @@ export function formatPrinterSpoolStatusTone(status?: string | null) {
 }
 
 export function liveTrayIdentity(tray?: BambuLiveObservedTray | null): string {
-  return tray?.tray_uuid?.trim() || tray?.observed_rfid_tag?.trim() || "";
+  return [tray?.tray_uuid, tray?.observed_rfid_tag].map(value => value?.trim())
+    .find(value => value && !/^0+$/.test(value)) ?? "";
+}
+
+export function liveTrayDisagreesWithTag(tray: BambuLiveObservedTray | null | undefined, saved?: string | null): boolean {
+  const tag = saved?.trim().toUpperCase();
+  return Boolean(tag && !/^0+$/.test(tag) && liveTrayIdentity(tray) &&
+    ![tray?.tray_uuid, tray?.observed_rfid_tag].some(value => value?.trim().toUpperCase() === tag));
 }
 
 export function isUnknownLiveRfid(tray?: BambuLiveObservedTray | null): boolean {
@@ -274,7 +286,8 @@ export function liveActiveTrayMatchesSlot(
   activeAmsIndex?: number | null,
 ): boolean {
   if (isExternalSlot(slot)) {
-    return isBambuExternalTrayIndex(activeTrayIndex);
+    // Legacy ams.tray_now uses 254 for external feed and 255 for unloaded.
+    return activeAmsIndex == null && activeTrayIndex === 254;
   }
   if (typeof activeAmsIndex === "number" && typeof activeTrayIndex === "number") {
     return parseInternalAmsUnitIndex(slot.ams_id) === activeAmsIndex + 1 && activeTrayIndex === slot.slot_index - 1;
@@ -366,14 +379,15 @@ export function resolveLiveConnectionIndicator(
 
 function slotLiveTrayFallback(
   slot: PrinterAmsSlotRow,
-  clientReadOnly: boolean,
+  allowOverviewTray: boolean,
   clientPrinterSource: "LIVE" | "CACHED" | "OFFLINE",
 ): BambuLiveObservedTray | null {
-  if (!clientReadOnly || clientPrinterSource !== "LIVE") {
+  if (!allowOverviewTray || clientPrinterSource !== "LIVE") {
     return null;
   }
   if (
     !slot.live_last_identity_seen_at &&
+    !slot.live_last_metadata_seen_at &&
     !slot.live_tray_uuid &&
     !slot.live_observed_rfid_tag &&
     !slot.live_match_status
@@ -393,6 +407,7 @@ function slotLiveTrayFallback(
     tray_weight_g: slot.live_tray_weight_g ?? null,
     remaining_percent: slot.live_remaining_percent ?? null,
     remaining_grams: slot.live_remaining_grams ?? null,
+    ...(slot.live_weight_seen_at && {last_weight_seen_at: slot.live_weight_seen_at}),
     observed_rfid_tag: slot.live_observed_rfid_tag ?? null,
     tray_uuid: slot.live_tray_uuid ?? null,
     chip_id: slot.live_chip_id ?? null,
@@ -401,12 +416,14 @@ function slotLiveTrayFallback(
     nozzle_temp_min_c: slot.live_nozzle_temp_min_c ?? null,
     nozzle_temp_max_c: slot.live_nozzle_temp_max_c ?? null,
     last_identity_seen_at: slot.live_last_identity_seen_at ?? null,
+    ...(slot.live_last_metadata_seen_at && {last_metadata_seen_at: slot.live_last_metadata_seen_at}),
     last_empty_seen_at: null,
     empty_observation_count: null,
     matched_inventory_spool_id: slot.live_matched_inventory_spool_id ?? null,
     matched_inventory_mode: slot.live_matched_inventory_mode ?? null,
     match_status: slot.live_match_status ?? null,
     match_note: slot.live_match_note ?? null,
+    ...(slot.live_candidate_spool_ids && {candidate_spool_ids: slot.live_candidate_spool_ids}),
   };
 }
 
@@ -414,17 +431,33 @@ export function findLiveTrayForSlot(
   printerId: string,
   slot: PrinterAmsSlotRow,
   bambuLiveIntegrations: Record<string, BambuLiveIntegrationEntry["config"]>,
-  clientReadOnly: boolean,
+  allowOverviewTray: boolean,
   clientPrinterSource: "LIVE" | "CACHED" | "OFFLINE",
 ): {
   liveConfig: BambuLiveIntegrationEntry["config"] | null;
   tray: BambuLiveObservedTray | null;
 } {
   const liveConfig = bambuLiveIntegrations[printerId] ?? null;
-  const tray = isExternalSlot(slot)
-    ? findBambuExternalLiveTray(liveConfig?.observed_state?.trays) ??
-      slotLiveTrayFallback(slot, clientReadOnly, clientPrinterSource)
-    : liveConfig?.observed_state?.trays.find((candidate) => liveTrayMatchesSlot(slot, candidate)) ??
-      slotLiveTrayFallback(slot, clientReadOnly, clientPrinterSource);
-  return { liveConfig, tray };
+  const state = liveConfig?.observed_state;
+  const tray = isExternalSlot(slot) ? findBambuExternalLiveTray(state?.trays)
+    : state?.trays.find(candidate => liveTrayMatchesSlot(slot, candidate));
+  const connected = !!(liveConfig?.enabled && state?.online && state.mqtt_connected && slot.live_mqtt_connected);
+  const overview = slotLiveTrayFallback(slot, allowOverviewTray || connected, clientPrinterSource);
+  if (connected && tray && overview && !liveTrayIdentity(tray) && !liveTrayIdentity(overview)) {
+    // Settings and overview are independent reads. Keep each palette and its ranked rolls together.
+    const reportOrder = compareObservedTimestamps(slot.live_printer_last_seen_at, state?.last_seen_at);
+    if (tray.match_status === "profile_cleared" || overview.match_status === "profile_cleared") {
+      return {liveConfig, tray: (reportOrder ?? 0) > 0 ? overview : tray};
+    }
+    const sparse = tray.loaded && !tray.color_hex && !tray.filament_type && !tray.last_metadata_seen_at
+      && (!tray.tray_info_idx || tray.tray_info_idx === overview.tray_info_idx);
+    const previousPalette = sparse && overview.loaded && overview.last_metadata_seen_at &&
+      (!tray.last_empty_seen_at || (compareObservedTimestamps(overview.last_metadata_seen_at, tray.last_empty_seen_at) ?? 0) > 0);
+    const overviewHasNewerTray = (reportOrder ?? 0) > 0 && (!overview.loaded ||
+      (overview.last_metadata_seen_at && (compareObservedTimestamps(overview.last_metadata_seen_at, tray.last_metadata_seen_at) ?? 0) >= 0));
+    if (overviewHasNewerTray || previousPalette) {
+      return {liveConfig, tray: overview};
+    }
+  }
+  return {liveConfig, tray: tray ?? overview};
 }

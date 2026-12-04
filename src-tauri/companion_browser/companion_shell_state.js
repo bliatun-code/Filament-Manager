@@ -1,6 +1,7 @@
-import { rowMatchesLiveBambuSlot, liveSlotHasLoadedRoll } from "./companion_live_rfid_candidates.js";
+import { rowMatchesLiveBambuSlot, unknownSlotObservation } from "./companion_live_rfid_candidates.js";
+import { randomReceiptId } from "./wishlist_receipt_attempt.js";
 import { formatPrinterSlotLabelForModel } from "./printer_slot_labels.js";
-import { canUnloadPrinterSlotWithoutWeighing, resolveSpoolRowTareWeight } from "./companion_spool_weight.js";
+import { resolveSpoolTareWeight } from "./companion_spool_weight.js";
 import { normalizeOwnershipType } from "./companion_domain.js";
 
 const ROOT_FLOW_STORAGE = "storage";
@@ -188,7 +189,8 @@ export function createCompanionShellState(options) {
   function openLiveCatalogSpool(printerId, slotId) {
     const printer = state.printers?.find(row => row.printer?.id === printerId);
     const slot = printer?.slots?.find(row => row.slot_id === slotId);
-    if (!slot || slot.spool_id || !liveSlotHasLoadedRoll(slot)) return;
+    const observation = unknownSlotObservation(printerId, slot);
+    if (!observation) return;
     const matches = (state.catalogMasters || []).filter(master => rowMatchesLiveBambuSlot(slot, {
       spool: {status:"IN_STOCK",rfid_tag:null}, master,
     }));
@@ -204,9 +206,8 @@ export function createCompanionShellState(options) {
       catalogSearch:String(slot.live_filament_name || slot.live_filament_type || ""),
       initialWeight:String(selected?.default_weight || 1000),
     };
-    // Creation adds stock only. The user confirms the live RFID separately,
-    // using the normal identity checks after returning to this printer.
-    setActiveTaskSheet({type:"storage-add",returnFlow:"printers",printerId,slotId});
+    setActiveTaskSheet({type: "storage-add", returnFlow: "printers", printerId, slotId,
+      observation, registrationId: randomReceiptId()});
   }
 
   function setFilamentOwnership(nextOwnershipType) {
@@ -324,7 +325,14 @@ export function createCompanionShellState(options) {
     }
     state.activeRootFlow = ROOT_FLOW_PRINTERS;
     state.activePrinterId = normalizedPrinterId;
+    state.printerPickerRenderLimit = 18;
+    const printer = state.printers?.find(row => row.printer?.id === normalizedPrinterId);
+    const slot = printer?.slots?.find(row => row.slot_id === normalizedSlotId);
+    const observation = unknownSlotObservation(normalizedPrinterId, slot);
     state.pendingPrinterSlotTarget = {
+      ...(slot?.live_match_status === "unknown_rfid" ? {reviewUnknownRfid: true} : {}),
+      ...(observation ? {observation} : {}),
+      expectedSpoolId: slot?.spool_id ?? null,
       printerId: normalizedPrinterId,
       printerName: normalizedPrinterName,
       slotId: normalizedSlotId,
@@ -356,7 +364,12 @@ export function createCompanionShellState(options) {
       printers.find((row) => String(row?.printer?.id || "").trim() === normalizedPrinterId) || null;
     const slotRow =
       printerRow?.slots?.find((slot) => String(slot?.slot_id || "").trim() === normalizedSlotId) || null;
-    const currentSpoolId = String(slotRow?.spool_id || taskOptions.spoolId || "").trim();
+    const selection = state.pendingPrinterSlotTarget;
+    const pickerSelection = normalizedMode === "assign" && selection?.slotId === normalizedSlotId &&
+      selection.printerId === normalizedPrinterId;
+    const currentSpoolId = pickerSelection
+      ? selection.expectedSpoolId
+      : (taskOptions.spoolId || slotRow?.spool_id || null);
     const targetSpoolId = String(taskOptions.targetSpoolId || "").trim();
     if (!normalizedPrinterId || !normalizedSlotId) {
       return;
@@ -371,79 +384,56 @@ export function createCompanionShellState(options) {
       return;
     }
 
-    const spoolRows = Array.isArray(state.spools) ? state.spools : [];
-    const currentSpoolRow =
-      spoolRows.find((row) => String(row?.spool?.id || "").trim() === currentSpoolId) || null;
-    const targetSpoolRow =
-      spoolRows.find((row) => String(row?.spool?.id || "").trim() === targetSpoolId) || null;
+    if (normalizedMode === "assign" || normalizedMode === "clear") {
+      if (normalizedMode === "assign" && targetSpoolId === currentSpoolId) {
+        state.pendingPrinterSlotTarget = null;
+        setActiveTaskSheet(null);
+        return;
+      }
+      void options.submitUnweighedPrinterOperation({
+        type: "printer-slot-change", mode: normalizedMode,
+        printerId: normalizedPrinterId, slotId: normalizedSlotId, currentSpoolId, targetSpoolId,
+      });
+      return;
+    }
+    if (normalizedMode !== "update" || slotRow?.spool_id !== currentSpoolId) return;
+    const currentSpoolRow = state.spools?.find(row => row.spool?.id === currentSpoolId);
+    const details = slotRow.assigned_spool_details;
+    const vendor = currentSpoolRow?.master?.vendor || details?.vendor || "";
+    const tare = resolveSpoolTareWeight(currentSpoolRow?.spool || details, vendor);
+    const remaining = currentSpoolRow?.spool?.remaining_g ?? slotRow.spool_remaining_g;
     state.activeRootFlow = ROOT_FLOW_PRINTERS;
     state.activePrinterId = normalizedPrinterId;
     state.detailOpen = false;
     state.activeTaskSheet = {
-      type: "printer-weight",
-      mode: normalizedMode,
-      printerId: normalizedPrinterId,
-      printerName: String(taskOptions.printerName || printerRow?.printer?.name || "").trim(),
+      type: "printer-weight", mode: "update", printerId: normalizedPrinterId,
+      printerName: String(taskOptions.printerName || printerRow.printer?.name || "").trim(),
       slotId: normalizedSlotId,
-      slotIndex: String(taskOptions.slotIndex || slotRow?.slot_index || "").trim(),
-      slotLabel: String(
-        taskOptions.slotLabel ||
-          (slotRow
-            ? formatPrinterSlotLabelForModel(slotRow, state.locale || "en", printerRow?.printer?.model || "")
-            : ""),
-      ).trim(),
+      slotIndex: String(taskOptions.slotIndex || slotRow.slot_index || "").trim(),
+      slotLabel: taskOptions.slotLabel || formatPrinterSlotLabelForModel(slotRow, state.locale || "en", printerRow.printer?.model || ""),
       currentSpoolId,
-      outgoingWeightConfirmed: canUnloadPrinterSlotWithoutWeighing(slotRow, currentSpoolRow),
-      incomingWeightRequired: normalizedMode === "assign" && targetSpoolId === currentSpoolId,
       currentSpoolTitle: currentSpoolRow
         ? `${String(currentSpoolRow.master?.filament_name || "").trim()}${currentSpoolRow.master?.color_name ? ` · ${String(currentSpoolRow.master.color_name).trim()}` : ""}`
-        : String(taskOptions.spoolTitle || "").trim(),
-      currentVendor: String(currentSpoolRow?.master?.vendor || "").trim(),
+        : [slotRow.spool_filament_name, slotRow.spool_color_name].filter(Boolean).join(" · ") || taskOptions.spoolTitle || "",
+      currentVendor: vendor,
       currentReference: currentSpoolId ? `#${currentSpoolId.replace(/^spool[-_]?/, "").slice(-6)}` : "",
       currentLocationLabel: String(currentSpoolRow?.location_name || "").trim(),
       currentLocationId: String(currentSpoolRow?.spool?.location_id || "").trim(),
-      currentRemainingWeight: String(currentSpoolRow?.spool?.remaining_g ?? slotRow?.spool_remaining_g ?? "").trim(),
-      currentMeasuredWeight:
-        currentSpoolRow?.spool?.remaining_g != null
-          ? String(Math.max(0, currentSpoolRow.spool.remaining_g + resolveSpoolRowTareWeight(currentSpoolRow)))
-          : "",
-      currentTareWeight: String(resolveSpoolRowTareWeight(currentSpoolRow)).trim(),
+      currentRemainingWeight: remaining,
+      currentMeasuredWeight: remaining == null ? "" : String(remaining + tare),
+      currentTareWeight: tare,
       currentSwatchColor:
         String(currentSpoolRow?.master?.hex_color || slotRow?.spool_hex_color || taskOptions.swatchColor || "").trim(),
-      targetSpoolId,
-      targetSpoolTitle: targetSpoolRow
-        ? `${String(targetSpoolRow.master?.filament_name || "").trim()}${targetSpoolRow.master?.color_name ? ` · ${String(targetSpoolRow.master.color_name).trim()}` : ""}`
-        : "",
-      targetVendor: String(targetSpoolRow?.master?.vendor || "").trim(),
-      targetReference: targetSpoolId ? `#${targetSpoolId.replace(/^spool[-_]?/, "").slice(-6)}` : "",
-      targetLocationLabel: String(targetSpoolRow?.location_name || "").trim(),
-      targetLocationId: String(targetSpoolRow?.spool?.location_id || "").trim(),
-      targetRemainingWeight: String(targetSpoolRow?.spool?.remaining_g ?? "").trim(),
-      targetMeasuredWeight:
-        targetSpoolRow?.spool?.remaining_g != null
-          ? String(Math.max(0, targetSpoolRow.spool.remaining_g + resolveSpoolRowTareWeight(targetSpoolRow)))
-          : "",
-      targetTareWeight: String(resolveSpoolRowTareWeight(targetSpoolRow)).trim(),
-      targetSwatchColor: String(targetSpoolRow?.master?.hex_color || "").trim(),
     };
     syncTaskSheetState();
     ensureActivePrinterSelection();
     syncLegacySectionState();
-    if (((normalizedMode === "clear" && state.activeTaskSheet.outgoingWeightConfirmed) ||
-         (normalizedMode === "assign" && targetSpoolId !== currentSpoolId &&
-          (!currentSpoolId || state.activeTaskSheet.outgoingWeightConfirmed))) &&
-        options.submitUnweighedPrinterOperation) {
-      const task = state.activeTaskSheet;
-      state.activeTaskSheet = null;
-      syncTaskSheetState();
-      void options.submitUnweighedPrinterOperation(task);
-      return;
-    }
     render();
   }
 
   function setPrinterSpoolSearch(value) {
     state.printerSpoolSearch = String(value || "");
+    state.printerPickerRenderLimit = 18;
     render();
   }
 
@@ -460,6 +450,11 @@ export function createCompanionShellState(options) {
 
   function showMoreLoans() {
     state.loanRenderLimit = Math.max(150, Number(state.loanRenderLimit) || 150) + 150;
+    render();
+  }
+
+  function showMorePrinterPicker() {
+    state.printerPickerRenderLimit = Math.max(18, Number(state.printerPickerRenderLimit) || 18) + 36;
     render();
   }
 
@@ -567,6 +562,7 @@ export function createCompanionShellState(options) {
     showMoreInventory,
     showMoreLoans,
     showMoreLoanPicker,
+    showMorePrinterPicker,
     syncLegacySectionState,
     toggleBorrowedInForm,
     openLiveCatalogSpool,

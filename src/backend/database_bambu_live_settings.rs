@@ -175,7 +175,8 @@ pub(crate) fn recover_bambu_live_connection_if_current(
     Ok(true)
 }
 
-pub(super) fn same_poll_binding(
+/// Fields that authorize one observer connection, independent of subsequent telemetry.
+pub fn same_poll_binding(
     expected: &BambuLiveIntegrationRow,
     current: &BambuLiveIntegrationRow,
 ) -> bool {
@@ -248,6 +249,12 @@ fn bambu_live_revision_view(config: &BambuLiveIntegrationRow) -> BambuLiveIntegr
     if let Some(observed) = view.observed_state.as_mut() {
         observed.last_seen_at = None;
         observed.raw_payload_json = None;
+        if let Some(job) = &mut observed.job_details {
+            job.observed_at = None;
+            if let Some(mapping) = &mut job.tray_mapping {
+                mapping.observed_at = None;
+            }
+        }
         for tray in &mut observed.trays {
             tray.last_weight_seen_at = None;
             tray.last_identity_seen_at = None;

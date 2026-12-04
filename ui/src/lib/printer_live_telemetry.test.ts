@@ -134,10 +134,12 @@ test("explicit pause and preparation states take priority over a hot nozzle and 
 });
 
 test("terminal printer states keep carried hot-nozzle progress hidden", () => {
-  for (const gcodeState of ["FINISH", "FINISHED", "IDLE", "FAILED", "STOP", "STOPPED", "CANCELLED"]) {
+  for (const gcodeState of ["FINISH", "FINISHED", "IDLE", "FAILED", "STOP", "STOPPED", "CANCEL", "CANCELED", "CANCELLED", "ABORT", "ABORTED"]) {
     const telemetry = buildPrinterLiveTelemetry(
       liveConfig({
         gcode_state: gcodeState,
+        subtask_name: "Last job",
+        job_details: { gcode_file: "last-job.3mf" },
         progress_percent: 100,
         remaining_minutes: 0,
         nozzle_temp_c: 220,
@@ -146,6 +148,8 @@ test("terminal printer states keep carried hot-nozzle progress hidden", () => {
     );
 
     assert.equal(telemetry?.state, "idle", gcodeState);
+    assert.equal(telemetry?.jobName, null, gcodeState);
+    assert.equal(telemetry?.jobDetails, null, gcodeState);
     assert.equal(telemetry?.progressLabel, null, gcodeState);
     assert.equal(telemetry?.remainingLabel, null, gcodeState);
   }

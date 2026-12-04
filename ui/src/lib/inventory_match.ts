@@ -145,7 +145,7 @@ const MATERIAL_FAMILY_TOKENS = [
   "support",
 ] as const;
 
-function materialFamily(raw?: string | null): string | null {
+export function materialFamily(raw?: string | null): string | null {
   const normalized = normalizeInventoryMatchToken(raw);
   if (!normalized) {
     return null;
@@ -322,6 +322,12 @@ function swatchColors(raw?: string | null): string[] {
     return [];
   }
   return parseSwatchSpec(normalized).colors.map((color) => color.toUpperCase());
+}
+
+export function inventorySwatchConflicts(observed?: string | null, assigned?: string | null): boolean {
+  const seen = swatchColors(observed);
+  const saved = swatchColors(assigned);
+  return seen.length > 0 && saved.length > 0 && !swatchMatchesObserved(seen, saved);
 }
 
 function nearestSwatchDistance(

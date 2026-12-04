@@ -449,19 +449,20 @@ test("Bambu live summary builders keep display order and omit missing values", (
   }
   assert.deepEqual(
     buildSettingsBambuLiveObservedSummaryParts(externalLiveConfig.observed_state ?? null, t),
-    ["42%", "18 min", "External tray", "AMS humidity 3", "Job state: Unknown", "AMS status 3/1"],
+    ["42%", "18 min", "No active tray", "AMS humidity 3", "Job state: Unknown", "AMS status 3/1"],
   );
 
   const externalTraySession = updateDiagnosticCaptureSessionFromPayload({
     session: null,
     rawPayload: {
       tray_now: 254,
+      _bfm_job: { active_ams_index: 1, active_tray_index: 3 },
     },
     observedAt: "2026-05-15T10:04:00Z",
   });
   assert.deepEqual(
     buildSettingsBambuLiveFallbackSummaryParts(externalTraySession?.fields ?? [], t),
-    ["Secondary external tray"],
+    ["External tray"],
   );
 });
 
@@ -1122,6 +1123,7 @@ test("Bambu live tray review state suppresses review while reading AMS", () => {
       amsReadInProgress: false,
       t,
       tray: createObservedTray({
+        tray_uuid: "REAL-TAG",
         match_note: "rfid_mismatch",
         match_status: "rfid_mismatch",
       }),
@@ -1138,6 +1140,7 @@ test("Bambu live tray review state suppresses review while reading AMS", () => {
       amsReadInProgress: true,
       t,
       tray: createObservedTray({
+        tray_uuid: "REAL-TAG",
         match_note: "rfid_mismatch",
         match_status: "rfid_mismatch",
       }),
@@ -1343,6 +1346,20 @@ test("a cleared tray cannot regain an inventory match from its previous capture 
   assert.equal(card.matchKind, "none");
   assert.equal(card.matchNote, null);
   assert.equal(card.amsWeightLabel, null);
+});
+
+test("a cleared Studio profile hides the old capture while the AMS presence bit is set", () => {
+  const card = buildSettingsBambuLiveDiagnosticTrayCard({
+    amsReadInProgress: false, t, spoolRows: [createSpoolRow()],
+    capturedTraySnapshot: createDiagnosticTraySnapshot({trayUuid: "ABC123", remainingGrams: 645, colorHex: "#E29072"}),
+    tray: createObservedTray({loaded: true, match_status: "profile_cleared", filament_type: null,
+      filament_name: null, color_hex: null, remaining_percent: null}),
+  });
+  assert.equal(card.statusText, "Empty / unknown");
+  assert.equal(card.matchKind, "none");
+  assert.equal(card.observedRfidLabel, null);
+  assert.equal(card.amsWeightLabel, null);
+  assert.equal(card.hasReview, false);
 });
 
 test("a newly loaded tray cannot take its RFID or weight from a capture of the previous roll", () => {
@@ -2051,4 +2068,43 @@ test("printer job summaries use reported states and keep unknown numeric codes i
     const summary = buildSettingsBambuLiveObservedSummaryParts({online:true,mqtt_connected:true,trays:[],gcode_state,job_state_code:12345},t);
     assert.deepEqual(summary,[`Job state: ${label}`]);
   }
+});
+
+test("A4 distinguishes the assigned charcoal roll from the Host's untagged Mint Green candidate", () => {
+  const mint = createSpoolRow({
+    spool: { id: "spool-mint01", master_id: "mint", rfid_tag: null, status: "IN_STOCK" },
+    master: { vendor: "eSUN", filament_name: "eSUN PLA-Matte", color_name: "Mint Green", hex_color: "#69C296" },
+  });
+  const oldNote = "Last known RFID/AMS identity does not map cleanly to the currently configured spool.";
+  const configured = {
+    slot_id: "p_ams_1_slot_4", ams_id: "p_ams_1", slot_index: 4,
+    spool_id: "spool-coal01", spool_color_name: "Matte Charcoal", spool_filament_name: "Bambu PLA Matte",
+  };
+  const input = {
+    amsReadInProgress: false, printerSlots: [configured], spoolRows: [mint], t,
+    capturedTraySnapshot: createDiagnosticTraySnapshot({ trayUuid: "PREVIOUS-RFID", remainingGrams: 450 }),
+    tray: createObservedTray({ ams_index: 0, tray_index: 3, filament_name: null, filament_type: "PLA",
+      color_hex: "#0EE2A0", tray_info_idx: "P0000a01", candidate_spool_ids: [mint.spool.id],
+      tray_uuid: "0000000000000000", observed_rfid_tag: "00000000", remaining_percent: null,
+      match_status: "no_clear_match", match_note: oldNote }),
+  };
+  const card = buildSettingsBambuLiveDiagnosticTrayCard(input);
+  assert.deepEqual(card.assignment, { label: "Slot assignment", value: "Bambu PLA Matte · Matte Charcoal · #coal01" });
+  assert.equal(card.suggestionLabel, "Suggested rolls");
+  assert.equal(card.matchLabel, "eSUN PLA-Matte · Mint Green · #mint01");
+  assert.equal(card.candidates[0].key, mint.spool.id);
+  assert.equal(card.matchKind, "metadata_single");
+  assert.equal(card.hasReview, true);
+  assert.equal(card.observedRfidLabel, null);
+  assert.equal(card.amsWeightLabel, null);
+  assert.equal(card.matchNote, null);
+  assert.equal(card.reviewTitle, "Needs attention");
+
+  const tagged = buildSettingsBambuLiveDiagnosticTrayCard({
+    ...input, capturedTraySnapshot: null,
+    tray: { ...input.tray, tray_uuid: null, observed_rfid_tag: "LIVE-TAG", match_note: oldNote },
+  });
+  assert.equal(tagged.observedRfidLabel, "Observed RFID/AMS identity: LIVE-TAG");
+  assert.equal(tagged.matchNote, oldNote);
+  assert.equal(tagged.hasReview, true);
 });

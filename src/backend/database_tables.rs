@@ -49,7 +49,7 @@ pub(crate) fn is_required_full_backup_table(table: &str, schema_version: Option<
     }
 }
 
-pub const RESET_APP_STATE_TABLES: [&str; 27] = [
+pub const RESET_APP_STATE_TABLES: [&str; 28] = [
     "catalog_refresh_jobs",
     "printer_trust_versions",
     "catalog_spool_batches",
@@ -66,6 +66,7 @@ pub const RESET_APP_STATE_TABLES: [&str; 27] = [
     "printer_live_usage_session_spools",
     "printer_live_usage_sessions",
     "bambu_live_slot_feeders",
+    "bambu_estimated_slot_assignments",
     "ams_slots",
     "ams_units",
     "filament_spools",

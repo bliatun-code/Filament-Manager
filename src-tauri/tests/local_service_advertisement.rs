@@ -66,19 +66,25 @@ fn native_registration_smoke_test() {
 #[test]
 #[ignore = "requires an active private interface and explicit smoke-test environment values"]
 fn native_name_collision_fails_closed() {
-    let first = LocalServiceAdvertisement::register(native_smoke_config(
+    let first_config = native_smoke_config(
         "filament-manager-native-collision-smoke",
         "Filament Manager Native Collision Smoke",
-    ))
-    .expect("first native registration");
-
-    let second = LocalServiceAdvertisement::register(native_smoke_config(
-        "filament-manager-native-collision-smoke",
-        "Filament Manager Native Collision Smoke",
-    ));
+    );
+    // Identical records can coexist (RFC 6762 §9). A different SRV port
+    // claims the same service instance for a competing endpoint.
+    let second_config = LocalServiceAdvertisementConfig {
+        port: first_config.port + 1,
+        ..first_config.clone()
+    };
+    let first =
+        LocalServiceAdvertisement::register(first_config).expect("first native registration");
+    let second = LocalServiceAdvertisement::register(second_config);
+    #[cfg(target_os = "macos")]
+    assert_eq!(second.err(), Some(AdvertisementError::NameConflict));
+    #[cfg(target_os = "windows")]
     assert!(
         second.is_err(),
-        "a duplicate stable identity must fail closed"
+        "a competing endpoint for the same service instance must fail closed"
     );
     first.health().expect("first registration remains healthy");
 }

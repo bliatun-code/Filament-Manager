@@ -60,10 +60,13 @@ export type PrinterAmsSlotRow = {
   live_weight_review_samples?: number | null;
   live_can_unload_without_weighing?: boolean | null;
   live_last_identity_seen_at?: string | null;
+  live_last_metadata_seen_at?: string | null;
   live_match_status?: string | null;
   live_match_note?: string | null;
   live_matched_inventory_spool_id?: string | null;
   live_matched_inventory_mode?: string | null;
+  live_candidate_spool_ids?: string[];
+  live_can_correct_estimated_assignment?: boolean;
   live_is_active?: boolean | null;
   live_progress_percent?: number | null;
   live_remaining_minutes?: number | null;
@@ -103,18 +106,30 @@ export type BambuLiveObservedTray = {
   nozzle_temp_min_c?: number | null;
   nozzle_temp_max_c?: number | null;
   last_identity_seen_at?: string | null;
+  last_metadata_seen_at?: string | null;
   last_empty_seen_at?: string | null;
   empty_observation_count?: number | null;
+  candidate_spool_ids?: string[];
   matched_inventory_spool_id?: string | null;
   matched_inventory_mode?: string | null;
   match_status?: string | null;
   match_note?: string | null;
 };
 
+export type BambuLiveJobDetails = {
+  planned_weight_g?: number | null;
+  print_plate?: { weight_g?: number; plate_index?: number } | null;
+  gcode_file?: string | null;
+  plate_index?: number | null;
+  current_layer?: number | null;
+  total_layers?: number | null;
+};
+
 export type BambuLiveObservedState = {
   online: boolean;
   last_seen_at?: string | null;
   mqtt_connected: boolean;
+  job_activity_at?: string | null;
   progress_percent?: number | null;
   remaining_minutes?: number | null;
   prepare_percent?: number | null;
@@ -125,6 +140,7 @@ export type BambuLiveObservedState = {
   print_type?: string | null;
   subtask_id?: string | null;
   subtask_name?: string | null;
+  job_details?: BambuLiveJobDetails | null;
   active_ams_index?: number | null;
   active_tray_index?: number | null;
   nozzle_temp_c?: number | null;
@@ -267,6 +283,7 @@ export type PrinterPickerPage = {
 };
 
 export type PrinterPickerQuery = {
+  candidate_spool_ids?: string[];
   slot_id: string;
   search: string;
   offset: number;

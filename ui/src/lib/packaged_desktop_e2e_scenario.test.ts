@@ -87,7 +87,7 @@ function spoolRows(currentWeight: number) {
   ];
 }
 
-function printerRows(spoolId = baseConfiguration.spool_id, totalUsedGrams = 100, totalJobs = 1) {
+function printerRows(spoolId = baseConfiguration.spool_id, totalUsedGrams = 0, totalJobs = 0) {
   return [
     {
       printer: {
@@ -116,9 +116,9 @@ function printerRows(spoolId = baseConfiguration.spool_id, totalUsedGrams = 100,
 }
 
 function mutationHarness(options: {
-  ignoredLoadWeight?: "current" | "remaining" | "both";
-  duplicateReplayUsage?: boolean;
-  duplicateReplayJob?: boolean;
+  ignoredMeasurement?: "current" | "remaining" | "both";
+  unexpectedUsage?: boolean;
+  unexpectedJob?: boolean;
 } = {}) {
   const events: string[] = [];
   const completions: PackagedDesktopE2eCompletion[] = [];
@@ -150,11 +150,11 @@ function mutationHarness(options: {
     async listSpools() {
       events.push("list_spools");
       const rows = spoolRows(weight);
-      if (operations.length === 1) {
-        if (options.ignoredLoadWeight === "current" || options.ignoredLoadWeight === "both") {
+      if (operations.length === 2) {
+        if (options.ignoredMeasurement === "current" || options.ignoredMeasurement === "both") {
           rows[0]!.spool.current_weight_g = baseConfiguration.returned_weight_g;
         }
-        if (options.ignoredLoadWeight === "remaining" || options.ignoredLoadWeight === "both") {
+        if (options.ignoredMeasurement === "remaining" || options.ignoredMeasurement === "both") {
           rows[0]!.spool.remaining_g = baseConfiguration.returned_weight_g;
         }
       }
@@ -214,17 +214,14 @@ function mutationHarness(options: {
       assert.equal(input.expected_current_spool_id, assigned ? baseConfiguration.spool_id : null);
       assert.equal(input.target_spool_id, baseConfiguration.spool_id);
       assert.equal(input.outgoing_measured_total_g, null);
-      assert.equal(input.incoming_measured_total_g, baseConfiguration.returned_weight_g + (assigned ? 0 : 100));
-      const consumed = assigned ? Math.max(0, weight - input.incoming_measured_total_g!) : 0;
-      if (consumed > 0) {
-        totalUsedGrams += consumed;
-        totalJobs++;
+      if (input.incoming_measured_total_g !== null) {
+        assert.equal(assigned, true);
+        weight = input.incoming_measured_total_g;
       }
       if (operations.length === 3) {
-        if (options.duplicateReplayUsage) totalUsedGrams += 100;
-        if (options.duplicateReplayJob) totalJobs++;
+        if (options.unexpectedUsage) totalUsedGrams += 100;
+        if (options.unexpectedJob) totalJobs++;
       }
-      weight = input.incoming_measured_total_g!;
       assigned = true;
     },
     async listPrinterOverview() {
@@ -262,6 +259,9 @@ test("packaged desktop mutation uses the real atomic command sequence and replay
     "operate_printer_slot",
     "list_spools",
     "operate_printer_slot",
+    "list_spools",
+    "operate_printer_slot",
+    "list_spools",
     "operate_printer_slot",
     "list_spools",
     "list_spool_loans",
@@ -281,8 +281,8 @@ test("packaged desktop mutation uses the real atomic command sequence and replay
     incoming_measured_total_g: baseConfiguration.returned_weight_g,
   };
   assert.deepEqual(operations, [
-    { ...measurement, expected_current_spool_id: null,
-      incoming_measured_total_g: baseConfiguration.returned_weight_g + 100 },
+    { ...measurement, expected_current_spool_id: null, incoming_measured_total_g: null },
+    { ...measurement, incoming_measured_total_g: baseConfiguration.returned_weight_g + 100 },
     measurement,
     measurement,
   ]);
@@ -304,31 +304,31 @@ test("packaged desktop mutation uses the real atomic command sequence and replay
   ]);
 });
 
-test("packaged desktop mutation rejects ignored intermediate weight updates before measurement or completion", async () => {
-  for (const ignoredLoadWeight of ["current", "remaining", "both"] as const) {
-    const { dependencies, operations, completions } = mutationHarness({ ignoredLoadWeight });
+test("packaged desktop checks both stored weights after the first explicit correction", async () => {
+  for (const ignoredMeasurement of ["current", "remaining", "both"] as const) {
+    const { dependencies, operations, completions } = mutationHarness({ ignoredMeasurement });
     await assert.rejects(() => runPackagedDesktopE2eScenario(baseConfiguration, dependencies), (error: unknown) => {
       assert.ok(error instanceof PackagedDesktopE2eScenarioError);
-      assert.equal(error.step, "assign-printer-slot");
+      assert.equal(error.step, "measure-printer-slot");
       assert.match(error.message, /Loaded QA spool (current|remaining) weight expected 860, found 760/);
       return true;
     });
-    assert.equal(operations.length, 1);
+    assert.equal(operations.length, 2);
     assert.equal(completions.length, 0);
   }
 });
 
-test("packaged desktop mutation rejects doubled usage or jobs after identical measurement replay", async () => {
-  for (const options of [{ duplicateReplayUsage: true }, { duplicateReplayJob: true }]) {
+test("packaged desktop rejects any job or usage from a slot measurement and its replay", async () => {
+  for (const options of [{ unexpectedUsage: true }, { unexpectedJob: true }]) {
     const { dependencies, operations, completions } = mutationHarness(options);
     await assert.rejects(() => runPackagedDesktopE2eScenario(baseConfiguration, dependencies), (error: unknown) => {
       assert.ok(error instanceof PackagedDesktopE2eScenarioError);
       assert.equal(error.step, "validate-mutated-state");
-      assert.match(error.message, /QA printer (used grams expected 100, found 200|total jobs expected 1, found 2)/);
+      assert.match(error.message, /QA printer (used grams expected 0, found 100|total jobs expected 0, found 1)/);
       return true;
     });
-    assert.equal(operations.length, 3);
-    assert.deepEqual(operations[1], operations[2]);
+    assert.equal(operations.length, 4);
+    assert.deepEqual(operations[2], operations[3]);
     assert.equal(completions.length, 0);
   }
 });

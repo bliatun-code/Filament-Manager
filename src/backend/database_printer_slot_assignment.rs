@@ -55,6 +55,14 @@ pub(crate) fn assign_spool_to_ams_slot_in_transaction(
 
     let (previous_spool_id, printer_name) = slot_entry.ok_or(InventoryError::NotFound)?;
 
+    if clear_live_cache_before_next_refresh || previous_spool_id.as_deref() != spool_id {
+        for roll in [previous_spool_id.as_deref(), spool_id]
+            .into_iter()
+            .flatten()
+        {
+            super::database_plate_usage::ams_discrepancy::clear(conn, roll)?;
+        }
+    }
     if let Some(candidate_spool_id) = spool_id {
         ensure_spool_exists(conn, candidate_spool_id)?;
         ensure_spool_not_outbound_loan_locked(conn, candidate_spool_id)?;

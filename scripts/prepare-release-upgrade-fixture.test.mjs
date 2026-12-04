@@ -102,7 +102,7 @@ function createLegacyDatabase(databasePath) {
     CREATE TABLE trusted_lan_paired_browsers (id TEXT PRIMARY KEY);
     CREATE TABLE inventory_locations (id TEXT PRIMARY KEY, name TEXT);
     CREATE TABLE print_jobs (id TEXT PRIMARY KEY, job_name TEXT);
-    CREATE TABLE printer_live_usage_sessions (id TEXT PRIMARY KEY, job_name TEXT);
+    CREATE TABLE printer_live_usage_sessions (id TEXT PRIMARY KEY, job_name TEXT, plate_evidence_json TEXT);
     CREATE TABLE wishlist_items (id TEXT PRIMARY KEY, note TEXT);
     CREATE TABLE sync_queue (id TEXT PRIMARY KEY, payload_json TEXT NOT NULL);
     CREATE TABLE scales (id TEXT PRIMARY KEY, name TEXT, device_id TEXT);
@@ -256,9 +256,9 @@ function createLegacyDatabase(databasePath) {
     .run("job-1", secret);
   database
     .prepare(
-      "INSERT INTO printer_live_usage_sessions (id, job_name) VALUES (?, ?)",
+      "INSERT INTO printer_live_usage_sessions (id, job_name, plate_evidence_json) VALUES (?, ?, ?)",
     )
-    .run("session-1", secret);
+    .run("session-1", secret, JSON.stringify({ sha256: secret }));
   database
     .prepare("INSERT INTO wishlist_items (id, note) VALUES (?, ?)")
     .run("wishlist-1", secret);
@@ -522,11 +522,13 @@ test(
                  (SELECT name FROM inventory_locations WHERE id = 'location-1') AS location_name,
                  (SELECT job_name FROM print_jobs WHERE id = 'job-1') AS print_name,
                  (SELECT job_name FROM printer_live_usage_sessions WHERE id = 'session-1') AS live_name,
+                 (SELECT plate_evidence_json FROM printer_live_usage_sessions WHERE id = 'session-1') AS plate_evidence,
                  (SELECT name FROM scales WHERE id = 'scale-1') AS scale_name`,
             )
             .get(),
           {
             live_name: "Release QA print",
+            plate_evidence: null,
             location_name: "Release QA location",
             print_name: "Release QA print",
             scale_name: "Release QA scale",
@@ -950,7 +952,7 @@ test("invalid catalog jobs never publish a fixture or modify the source database
   }
 });
 
-test("release upgrade fixtures remove wishlist receipt requests and AMS feeder identities", {
+test("release upgrade fixtures remove wishlist receipts, AMS feeder evidence and correctable local assignments", {
   skip: process.platform === "win32",
 }, async () => {
   const directory = mkdtempSync(path.join(tmpdir(), "release-wishlist-receipt-fixture-"));
@@ -966,15 +968,20 @@ test("release upgrade fixtures remove wishlist receipt requests and AMS feeder i
         "009_wishlist_receipt_requests.sql",
         "010_printer_trust_versions.sql",
         "011_bambu_live_slot_feeders.sql",
+        "012_bambu_plate_usage.sql",
+        "013_estimated_slot_assignments.sql",
+        "014_spool_plate_rounding_remainder.sql",
       ]) {
         source.exec(readFileSync(new URL(`../src/database/migrations/${file}`, import.meta.url), "utf8"));
       }
-      source.pragma("user_version = 10");
+      source.pragma("user_version = 13");
+      source.prepare("UPDATE filament_spools SET plate_rounding_remainder_mg = ? WHERE id = ?").run(-217, "compat-spool-1");
       source.exec(`
         INSERT INTO printers (id, model, name) VALUES ('printer-1', 'P1S', 'Test printer');
         INSERT INTO ams_units (id, printer_id) VALUES ('ams-1', 'printer-1');
         INSERT INTO ams_slots (id, ams_id, slot_index, spool_id)
         VALUES ('slot-1', 'ams-1', 2, 'compat-spool-1');
+        INSERT INTO bambu_estimated_slot_assignments (slot_id, spool_id) VALUES ('slot-1', 'compat-spool-1');
       `);
       source.prepare(`INSERT INTO bambu_live_slot_feeders
         (slot_id, spool_id, job_key, last_fed_at, tray_uuid, held_at) VALUES (?, ?, ?, ?, ?, ?)`)
@@ -995,9 +1002,11 @@ test("release upgrade fixtures remove wishlist receipt requests and AMS feeder i
     await prepareReleaseUpgradeFixture({ sourcePath, outputPath });
     const fixture = new Database(outputPath, { readonly: true });
     try {
-      assert.equal(fixture.pragma("user_version", { simple: true }), 10);
+      assert.equal(fixture.pragma("user_version", { simple: true }), 13);
+      assert.equal(fixture.prepare("SELECT plate_rounding_remainder_mg FROM filament_spools WHERE id = ?").get("compat-spool-1").plate_rounding_remainder_mg, -217);
       assert.equal(fixture.prepare("SELECT count(*) AS count FROM wishlist_receipt_requests").get().count, 0);
       assert.equal(fixture.prepare("SELECT count(*) AS count FROM bambu_live_slot_feeders").get().count, 0);
+      assert.equal(fixture.prepare("SELECT count(*) AS count FROM bambu_estimated_slot_assignments").get().count, 0);
       assert.equal(fixture.prepare("SELECT spool_id FROM ams_slots WHERE id = 'slot-1'").get().spool_id, "compat-spool-1");
     } finally {
       fixture.close();

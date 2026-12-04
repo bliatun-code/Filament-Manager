@@ -5,6 +5,17 @@ use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap};
 use time::{format_description::well_known::Rfc3339, Duration as TimeDuration, OffsetDateTime};
 
+#[path = "bambu_live_observation_blank.rs"]
+mod blank_profile;
+pub(crate) use blank_profile::{
+    carry_blank_profile_intervals, current_blank_profile_at, has_blank_profile,
+};
+#[path = "bambu_live_job_details.rs"]
+mod job_details;
+#[path = "bambu_live_rfid_read.rs"]
+mod rfid_read;
+pub(crate) use rfid_read::{reading_physical_rfid, tray_weight_read, TrayWeightRead};
+
 pub(crate) const MQTT_TIMEOUT_SECS: u64 = 8;
 pub(crate) const MQTT_BURST_SETTLE_MS: u64 = 1_200;
 
@@ -35,6 +46,11 @@ pub(crate) fn default_offline_state() -> BambuLiveObservedStateRow {
         print_type: None,
         subtask_id: None,
         subtask_name: None,
+        job_activity_at: None,
+        job_details: None,
+        job_details_only: false,
+        fresh_rfid_trays: Default::default(),
+        fresh_blank_profile_trays: Default::default(),
         active_ams_index: None,
         active_tray_index: None,
         nozzle_temp_c: None,
@@ -62,14 +78,48 @@ pub(crate) fn merge_idle_observation(
         return next;
     };
 
-    let drop_carried_job_identity = should_drop_carried_job_identity(previous, &next);
-    let drop_carried_job_progress = should_drop_carried_job_progress(previous, &next);
+    let confirmed_execution = job_details::confirms_different_execution(
+        Some(previous),
+        next.gcode_state.as_deref(),
+        next.job_details.as_ref(),
+    );
+    let new_execution = confirmed_execution
+        || explicit_execution_change(&next, previous)
+        || (!next
+            .subtask_id
+            .as_deref()
+            .is_some_and(job_details::is_execution_id)
+            && anonymous_execution_restarted(
+                previous,
+                next.gcode_state.as_deref(),
+                next.progress_percent,
+                next.remaining_minutes,
+                next.nozzle_temp_c,
+            ));
+    let drop_carried_job_progress =
+        new_execution || should_drop_carried_job_progress(previous, &next);
     // MQTT tray deltas already used the persisted trays as their baseline. Re-merging
     // them would restore a previous RFID after a remove/insert in the same burst.
     if next.trays.is_empty() || next.raw_payload_json.is_none() {
         next.trays = merge_tray_snapshots(&previous.trays, &next.trays);
     }
 
+    // The last tagged row may arrive while the reader is busy. Keep this batch’s
+    // permission until the first settled report about the same roll. Deserialization
+    // and the first report on a new subscription both discard this transient permission.
+    for position in &previous.fresh_rfid_trays {
+        let at_position =
+            |t: &&BambuLiveObservedTrayRow| (t.ams_index.unwrap_or(0), t.tray_index) == *position;
+        if let Some(old) = previous.trays.iter().find(at_position)
+            && reading_physical_rfid(previous, old)
+            && let Some(new) = next.trays.iter().find(at_position)
+            && new.loaded
+            && old.tray_uuid == new.tray_uuid
+            && old.observed_rfid_tag == new.observed_rfid_tag
+        {
+            next.fresh_rfid_trays.insert(*position);
+        }
+    }
     next.last_seen_at = next.last_seen_at.or_else(|| previous.last_seen_at.clone());
     if !drop_carried_job_progress {
         next.progress_percent = next.progress_percent.or(previous.progress_percent);
@@ -81,7 +131,7 @@ pub(crate) fn merge_idle_observation(
         next.gcode_state = next.gcode_state.or_else(|| previous.gcode_state.clone());
         next.print_type = next.print_type.or_else(|| previous.print_type.clone());
     }
-    if !drop_carried_job_identity {
+    if !new_execution {
         next.subtask_id = next.subtask_id.or_else(|| previous.subtask_id.clone());
         next.subtask_name = next.subtask_name.or_else(|| previous.subtask_name.clone());
         if next.active_tray_index.is_none() {
@@ -110,6 +160,10 @@ pub(crate) fn merge_idle_observation(
     next.ams_status_main = next.ams_status_main.or(previous.ams_status_main);
     next.ams_status_sub = next.ams_status_sub.or(previous.ams_status_sub);
     if next.raw_payload_json.is_none() {
+        // No MQTT report arrived in this poll. Retain the original observation time.
+        if next.online && next.mqtt_connected {
+            next.job_details = previous.job_details.clone();
+        }
         next.raw_payload_json = previous.raw_payload_json.clone();
     } else if let Some(previous_fields) = previous
         .raw_payload_json
@@ -135,6 +189,31 @@ pub(crate) fn merge_idle_observation(
     next
 }
 
+pub(crate) fn project_job_activity(observed: &mut BambuLiveObservedStateRow) {
+    let Some(fields) = observed
+        .raw_payload_json
+        .as_ref()
+        .and_then(|raw| raw.get("_bfm_observed_fields"))
+    else {
+        observed.job_activity_at = observed.last_seen_at.clone();
+        return;
+    };
+    observed.job_activity_at = [
+        "gcode_state_at",
+        "progress_percent_at",
+        "remaining_minutes_at",
+    ]
+    .iter()
+    .filter_map(|key| fields.get(key)?.as_str())
+    .filter_map(|value| Some((parse_flexible_timestamp(Some(value))?, value)))
+    .max_by_key(|(timestamp, _)| *timestamp)
+    .map(|(_, value)| value.to_owned());
+    if observed.job_activity_at.is_none() {
+        observed.job_details = None;
+        observed.subtask_name = None;
+    }
+}
+
 /// Filter the display copy only. The MQTT baseline and diagnostics retain the original report.
 pub(crate) fn hide_finished_job_fields(
     observed: &mut BambuLiveObservedStateRow,
@@ -156,10 +235,9 @@ pub(crate) fn hide_finished_job_fields(
         parse_flexible_timestamp(at).is_some_and(|seen| seen <= end)
     };
     // A late 100% report must not turn a previously explicit stop into an active job.
-    let terminal = matches!(
-        normalized_gcode_state(observed.gcode_state.as_deref()).as_deref(),
-        Some("FINISH" | "FINISHED" | "IDLE" | "FAILED" | "STOP" | "STOPPED" | "CANCELLED")
-    );
+    let phase = normalized_gcode_state(observed.gcode_state.as_deref());
+    let terminal = matches!(phase.as_deref(), Some("FINISH" | "FINISHED" | "IDLE"))
+        || is_aborted_print_phase(phase.as_deref());
     if !terminal && belongs_to_finished_job("gcode_state_at") {
         observed.gcode_state = None;
     }
@@ -169,19 +247,34 @@ pub(crate) fn hide_finished_job_fields(
     if belongs_to_finished_job("remaining_minutes_at") {
         observed.remaining_minutes = None;
     }
+    // A reconnect can deliver the printer's reset counters after the last job
+    // closed. Keep a real new warmup visible even when both counters are zero.
+    if !has_positive_job_counters(observed) && !is_live_print_running(observed) {
+        observed.progress_percent = None;
+        observed.remaining_minutes = None;
+    }
     if belongs_to_finished_job("job_identity_at") {
         observed.subtask_id = None;
         observed.subtask_name = None;
     }
-}
-
-fn should_drop_carried_job_identity(
-    previous: &BambuLiveObservedStateRow,
-    next: &BambuLiveObservedStateRow,
-) -> bool {
-    previous.subtask_id.is_some()
-        && previous_looks_near_complete(previous)
-        && next_looks_like_new_print_without_identity(next)
+    // A late layer, filename or mapping can arrive after the last job closed. Only
+    // a new active run, with fresh lifecycle evidence, may publish job details.
+    if terminal
+        || belongs_to_finished_job("gcode_state_at")
+        || observed
+            .job_details
+            .as_ref()
+            .and_then(|details| parse_flexible_timestamp(details.observed_at.as_deref()))
+            .is_some_and(|at| at <= end)
+    {
+        observed.job_details = None;
+    } else {
+        job_details::discard_closed_fields(
+            &mut observed.job_details,
+            fields.and_then(|clocks| clocks.get("job_details")),
+            end,
+        );
+    }
 }
 
 fn should_drop_carried_job_progress(
@@ -206,6 +299,11 @@ fn next_looks_like_cold_jobless_stop(
     );
     is_live_print_running(previous)
         && !preparing_or_paused
+        && !observed_recorded_field_is_recent(
+            next,
+            "execution_warmup_at",
+            LIVE_USAGE_SIGNAL_FRESH_MAX_AGE_SECS,
+        )
         && next
             .nozzle_temp_c
             .is_some_and(|temperature| temperature < 80.0)
@@ -214,11 +312,10 @@ fn next_looks_like_cold_jobless_stop(
 
 fn has_terminal_or_idle_print_state(state: &BambuLiveObservedStateRow) -> bool {
     let gcode_state = normalized_carried_print_state(state.gcode_state.as_deref());
-    matches!(
-        gcode_state.as_deref(),
-        Some("IDLE" | "FAILED" | "STOP" | "STOPPED" | "CANCELLED")
-    ) || (matches!(gcode_state.as_deref(), Some("FINISH" | "FINISHED"))
-        && is_credible_finished_print_state(state))
+    is_aborted_print_phase(gcode_state.as_deref())
+        || gcode_state.as_deref() == Some("IDLE")
+        || (matches!(gcode_state.as_deref(), Some("FINISH" | "FINISHED"))
+            && !is_live_print_running(state))
         || (state
             .print_type
             .as_deref()
@@ -227,27 +324,63 @@ fn has_terminal_or_idle_print_state(state: &BambuLiveObservedStateRow) -> bool {
             && !is_live_print_running(state))
 }
 
-fn previous_looks_near_complete(previous: &BambuLiveObservedStateRow) -> bool {
-    matches!(
-        normalized_carried_print_state(previous.gcode_state.as_deref()).as_deref(),
-        Some("FINISH" | "FINISHED")
-    ) || previous
+fn anonymous_execution_restarted(
+    previous: &BambuLiveObservedStateRow,
+    phase: Option<&str>,
+    progress: Option<i64>,
+    remaining: Option<i64>,
+    nozzle_temp: Option<f64>,
+) -> bool {
+    let phase = normalized_carried_print_state(phase);
+    if matches!(phase.as_deref(), Some("FINISH" | "FINISHED" | "IDLE"))
+        || is_aborted_print_phase(phase.as_deref())
+    {
+        return false;
+    }
+    let finished = has_terminal_or_idle_print_state(previous);
+    let near_end = previous
         .progress_percent
-        .is_some_and(|progress| progress >= 95)
-        || previous
-            .remaining_minutes
-            .is_some_and(|minutes| (0..=2).contains(&minutes))
+        .is_some_and(|percent| percent >= 95);
+    // The P1S resets its counter to zero after stopping. A new phase, time
+    // remaining or positive progress can still identify the next execution.
+    let early_progress = progress.is_some_and(|percent| (1..=10).contains(&percent))
+        || (progress == Some(0) && (!finished || remaining.is_some_and(|minutes| minutes > 0)));
+    let preparing = matches!(phase.as_deref(), Some("PREPARE" | "PREPARING" | "SLICING"));
+    // A late RUNNING/temperature/prepare-percent delta is normal on the final
+    // layers. A restart requires an actual reset or a transition out of a terminal state.
+    (near_end && early_progress)
+        || (preparing && (near_end || finished))
+        || (finished
+            && (phase.as_deref() == Some("RUNNING")
+                || early_progress
+                || (remaining.is_some_and(|minutes| minutes > 2)
+                    && nozzle_temp.is_some_and(is_print_capable_temp))))
 }
 
-fn next_looks_like_new_print_without_identity(next: &BambuLiveObservedStateRow) -> bool {
-    !raw_payload_has_explicit_job_identity(next)
-        && (next.prepare_percent.is_some()
-            || next.progress_percent.is_some_and(|progress| progress <= 10)
-            || next.nozzle_temp_c.is_some_and(is_print_capable_temp)
-            || matches!(
-                normalized_carried_print_state(next.gcode_state.as_deref()).as_deref(),
-                Some("PREPARE" | "PREPARING" | "RUNNING" | "SLICING")
-            ))
+fn early_execution(phase: Option<&str>, print: &Value) -> bool {
+    matches!(phase, Some("RUNNING" | "PREPARE" | "PREPARING" | "SLICING"))
+        && as_i64(print.get("mc_percent")) == Some(0)
+        && (as_i64(print.get("layer_num")) == Some(0)
+            || (print
+                .get("gcode_file")
+                .and_then(Value::as_str)
+                .is_some_and(|name| !name.trim().is_empty())
+                && as_i64(print.get("mc_remaining_time")).is_some_and(|minutes| minutes > 0)))
+}
+
+pub(crate) fn explicit_execution_change(
+    current: &BambuLiveObservedStateRow,
+    previous: &BambuLiveObservedStateRow,
+) -> bool {
+    fn marker(state: &BambuLiveObservedStateRow) -> Option<&str> {
+        state
+            .raw_payload_json
+            .as_ref()
+            .and_then(|raw| raw.pointer("/_bfm_observed_fields/execution_restart_at"))
+            .and_then(Value::as_str)
+    }
+    let next = marker(current);
+    next.is_some() && next != marker(previous)
 }
 
 fn normalized_carried_print_state(value: Option<&str>) -> Option<String> {
@@ -255,22 +388,6 @@ fn normalized_carried_print_state(value: Option<&str>) -> Option<String> {
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(|value| value.to_ascii_uppercase())
-}
-
-fn raw_payload_has_explicit_job_identity(state: &BambuLiveObservedStateRow) -> bool {
-    if state
-        .subtask_id
-        .as_deref()
-        .is_some_and(|value| !value.trim().is_empty())
-    {
-        return true;
-    }
-    state
-        .raw_payload_json
-        .as_ref()
-        .and_then(|payload| payload.pointer("/_bfm_last_message/has_job_identity"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
 }
 
 fn raw_payload_has_no_current_job_fields(state: &BambuLiveObservedStateRow) -> bool {
@@ -350,6 +467,7 @@ pub(crate) fn merge_tray_snapshots(
             let should_carry_previous_identity =
                 !identity_replaced && (same_loaded_metadata || carry_forward_observed_identity);
             let can_carry_previous_weight = !identity_replaced && same_loaded_metadata;
+            let prior_profile = can_carry_previous_weight.then_some(*previous);
             BambuLiveObservedTrayRow {
                 ams_index: next.ams_index,
                 tray_index: next.tray_index,
@@ -357,15 +475,15 @@ pub(crate) fn merge_tray_snapshots(
                 filament_type: next
                     .filament_type
                     .clone()
-                    .or_else(|| previous.filament_type.clone()),
+                    .or_else(|| prior_profile.and_then(|t| t.filament_type.clone())),
                 filament_name: next
                     .filament_name
                     .clone()
-                    .or_else(|| previous.filament_name.clone()),
+                    .or_else(|| prior_profile.and_then(|t| t.filament_name.clone())),
                 color_hex: next
                     .color_hex
                     .clone()
-                    .or_else(|| previous.color_hex.clone()),
+                    .or_else(|| prior_profile.and_then(|t| t.color_hex.clone())),
                 tray_weight_g: next.tray_weight_g.or_else(|| {
                     can_carry_previous_weight
                         .then_some(previous.tray_weight_g)
@@ -411,8 +529,13 @@ pub(crate) fn merge_tray_snapshots(
                         .then(|| previous.tray_id_name.clone())
                         .flatten()
                 }),
-                nozzle_temp_min_c: next.nozzle_temp_min_c.or(previous.nozzle_temp_min_c),
-                nozzle_temp_max_c: next.nozzle_temp_max_c.or(previous.nozzle_temp_max_c),
+                nozzle_temp_min_c: next
+                    .nozzle_temp_min_c
+                    .or_else(|| prior_profile.and_then(|t| t.nozzle_temp_min_c)),
+                nozzle_temp_max_c: next
+                    .nozzle_temp_max_c
+                    .or_else(|| prior_profile.and_then(|t| t.nozzle_temp_max_c)),
+                last_metadata_seen_at: None,
                 last_identity_seen_at: next.last_identity_seen_at.clone().or_else(|| {
                     should_carry_previous_identity
                         .then(|| previous.last_identity_seen_at.clone())
@@ -425,6 +548,8 @@ pub(crate) fn merge_tray_snapshots(
                 empty_observation_count: next
                     .empty_observation_count
                     .or(previous.empty_observation_count),
+                file_filament: None,
+                candidate_spool_ids: Vec::new(),
                 matched_inventory_spool_id: next.matched_inventory_spool_id.clone(),
                 matched_inventory_mode: next.matched_inventory_mode.clone(),
                 match_status: next.match_status.clone(),
@@ -432,6 +557,29 @@ pub(crate) fn merge_tray_snapshots(
             }
         })
         .collect()
+}
+
+/// Firmware and print sources use several spellings for a failed or explicitly stopped run.
+pub(crate) fn is_aborted_print_phase(phase: Option<&str>) -> bool {
+    phase.is_some_and(|phase| {
+        [
+            "FAILED",
+            "STOP",
+            "STOPPED",
+            "CANCEL",
+            "CANCELED",
+            "CANCELLED",
+            "ABORT",
+            "ABORTED",
+        ]
+        .iter()
+        .any(|name| phase.trim().eq_ignore_ascii_case(name))
+    })
+}
+
+fn has_positive_job_counters(state: &BambuLiveObservedStateRow) -> bool {
+    state.progress_percent.is_some_and(|p| p > 0)
+        || state.remaining_minutes.is_some_and(|minutes| minutes > 0)
 }
 
 pub(crate) fn is_live_print_running(state: &BambuLiveObservedStateRow) -> bool {
@@ -442,10 +590,10 @@ pub(crate) fn is_live_print_running(state: &BambuLiveObservedStateRow) -> bool {
     match normalized_gcode_state(state.gcode_state.as_deref()).as_deref() {
         Some("RUNNING" | "PAUSE" | "PAUSED" | "PREPARE" | "PREPARING" | "SLICING") => true,
         Some("FINISH" | "FINISHED") => {
-            !is_credible_finished_print_state(state)
-                && (state.progress_percent.is_some() || state.remaining_minutes.is_some())
+            !is_credible_finished_print_state(state) && has_positive_job_counters(state)
         }
-        Some("IDLE" | "FAILED" | "STOP" | "STOPPED" | "CANCELLED") => false,
+        Some("IDLE") => false,
+        phase if is_aborted_print_phase(phase) => false,
         _ if state
             .print_type
             .as_deref()
@@ -454,7 +602,7 @@ pub(crate) fn is_live_print_running(state: &BambuLiveObservedStateRow) -> bool {
         {
             false
         }
-        _ => state.progress_percent.is_some() || state.remaining_minutes.is_some(),
+        _ => has_positive_job_counters(state),
     }
 }
 
@@ -553,7 +701,49 @@ pub(crate) fn merge_poll_payload(
         print.get("ams_status"),
         message.get("ams_status"),
     ]);
-    let has_supported_live_fields = print.get("ams").is_some()
+    let details = job_details::parse(print, message, state.last_seen_at.as_deref());
+    if job_details::predates_run(state, previous, details.as_ref()) {
+        return false;
+    }
+    let baseline = if state.raw_payload_json.is_some() {
+        Some(&*state)
+    } else {
+        previous
+    };
+    let phase = print.get("gcode_state").and_then(Value::as_str);
+    let subtask_id = first_value_string([
+        print.get("subtask_id"),
+        message.get("subtask_id"),
+        message.get("project_id"),
+        message.get("task_id"),
+        message.get("job_id"),
+    ]);
+    let anonymous_restart = !subtask_id
+        .as_deref()
+        .is_some_and(job_details::is_execution_id)
+        && baseline.is_some_and(|prior| {
+            anonymous_execution_restarted(
+                prior,
+                phase,
+                as_i64(print.get("mc_percent")),
+                as_i64(print.get("mc_remaining_time")),
+                as_f64(print.get("nozzle_temper")),
+            ) || (early_execution(normalized_gcode_state(phase).as_deref(), print)
+                && prior.progress_percent.is_some_and(|p| p >= 15)
+                && !matches!(
+                    normalized_gcode_state(prior.gcode_state.as_deref()).as_deref(),
+                    Some("PAUSE" | "PAUSED")
+                )
+                && !prior
+                    .job_details
+                    .as_ref()
+                    .and_then(|job| job.gcode_start_time)
+                    .zip(details.as_ref().and_then(|job| job.gcode_start_time))
+                    .is_some_and(|(before, after)| before == after))
+        });
+    let new_execution = anonymous_restart
+        || job_details::confirms_different_execution(baseline, phase, details.as_ref());
+    let has_printer_status = print.get("ams").is_some()
         || print.get("hms").is_some_and(Value::is_array)
         || print.get("mc_percent").is_some()
         || print.get("mc_remaining_time").is_some()
@@ -562,18 +752,28 @@ pub(crate) fn merge_poll_payload(
         || print.get("print_error").is_some()
         || print.get("gcode_state").is_some()
         || print.get("print_type").is_some()
-        || print.get("subtask_id").is_some()
-        || print.get("subtask_name").is_some()
-        || message.get("subtask_id").is_some()
-        || message.get("subtask_name").is_some()
         || print.get("nozzle_temper").is_some()
         || print.get("bed_temper").is_some()
         || job_state_signal.is_some()
         || ams_status_signal.is_some()
         || print.pointer("/ams/tray_exist_bits").is_some();
-    if !has_supported_live_fields {
+    let has_job_status = contains_job_report(print);
+    if !has_job_status && job_details::belongs_to_another_subtask(baseline, details.as_ref()) {
         return false;
     }
+    let has_supported_live_fields = has_printer_status
+        || print.get("subtask_id").is_some()
+        || print.get("subtask_name").is_some()
+        || message.get("subtask_id").is_some()
+        || message.get("subtask_name").is_some();
+    if !has_supported_live_fields && details.is_none() {
+        return false;
+    }
+
+    let detail_clocks = job_details::merge(state, previous, print, details, anonymous_restart);
+    let has_supported_live_fields = has_supported_live_fields && !detail_clocks.prestart_command;
+    state.job_details_only =
+        !has_supported_live_fields && (state.raw_payload_json.is_none() || state.job_details_only);
 
     // Start with the recorded field times, never their old raw MQTT payload.
     // Each report then updates only the evidence it actually contains.
@@ -600,8 +800,24 @@ pub(crate) fn merge_poll_payload(
             fields.insert("feeder".to_owned(), Value::Null);
             fields.insert("refill_hms_active".to_owned(), Value::Null);
             fields.insert("refill_hms_events".to_owned(), Value::Null);
+            fields.insert("rfid_read_cycles".to_owned(), Value::Null);
+            fields.insert("rfid_read_busy".to_owned(), Value::Null);
+            fields.insert("rfid_read_departures".to_owned(), Value::Null);
+            fields.insert("execution_boundary_at".to_owned(), Value::Null);
+            fields.insert("execution_warmup_at".to_owned(), Value::Null);
+            fields.insert("feeder_warmup_at".to_owned(), Value::Null);
+            fields.insert("execution_restart_at".to_owned(), Value::Null);
         }
         state.raw_payload_json = Some(json!({"_bfm_observed_fields": fields}));
+    }
+    if new_execution {
+        clear_previous_execution(state);
+    }
+    detail_clocks.apply(state);
+    if !has_supported_live_fields {
+        // Keep these diagnostics independent of legacy identity fallbacks and all weight evidence.
+        merge_raw_payload_snapshot(state, print, message, false);
+        return true;
     }
     let prior_job_id = state
         .subtask_id
@@ -626,14 +842,7 @@ pub(crate) fn merge_poll_payload(
         message.get("job_type"),
     ])
     .or_else(|| state.print_type.clone());
-    state.subtask_id = first_value_string([
-        print.get("subtask_id"),
-        message.get("subtask_id"),
-        message.get("project_id"),
-        message.get("task_id"),
-        message.get("job_id"),
-    ])
-    .or_else(|| state.subtask_id.clone());
+    state.subtask_id = subtask_id.or_else(|| state.subtask_id.clone());
     state.subtask_name =
         first_value_string([print.get("subtask_name"), message.get("subtask_name")])
             .or_else(|| state.subtask_name.clone());
@@ -668,19 +877,58 @@ pub(crate) fn merge_poll_payload(
         }
     }
 
-    merge_raw_payload_snapshot(state, print, message);
-    let changed_job =
-        substantive_value_changed(state.subtask_id.as_deref(), prior_job_id.as_deref())
-            || substantive_value_changed(state.subtask_name.as_deref(), prior_job_name.as_deref())
-            || (prior_job_id.is_none()
-                && prior_job_name.is_none()
-                && (state.subtask_id.is_some() || state.subtask_name.is_some()));
+    merge_raw_payload_snapshot(state, print, message, true);
+    let changed_job = new_execution
+        || substantive_value_changed(state.subtask_id.as_deref(), prior_job_id.as_deref())
+        || substantive_value_changed(state.subtask_name.as_deref(), prior_job_name.as_deref())
+        || (prior_job_id.is_none()
+            && prior_job_name.is_none()
+            && (state.subtask_id.is_some() || state.subtask_name.is_some()));
     let running = refill_print_is_running(state, previous);
     update_feeder_handover(state, running, changed_job, print);
     if let Some(ams) = print.get("ams") {
         merge_ams_trays(state, ams, previous);
     }
     true
+}
+
+fn clear_previous_execution(state: &mut BambuLiveObservedStateRow) {
+    state.gcode_state = None;
+    state.print_type = None;
+    state.progress_percent = None;
+    state.remaining_minutes = None;
+    state.prepare_percent = None;
+    state.print_stage = None;
+    state.print_error_code = None;
+    state.job_state_code = None;
+    state.subtask_id = None;
+    state.subtask_name = None;
+    state.active_ams_index = None;
+    state.active_tray_index = None;
+    if let Some(fields) = state
+        .raw_payload_json
+        .as_mut()
+        .and_then(|raw| raw.get_mut("_bfm_observed_fields"))
+        .and_then(Value::as_object_mut)
+    {
+        fields.insert("execution_restart_at".into(), json!(state.last_seen_at));
+        for key in [
+            "gcode_state_at",
+            "execution_warmup_at",
+            "feeder_warmup_at",
+            "progress_percent_at",
+            "remaining_minutes_at",
+            "prepare_percent_at",
+            "print_stage_at",
+            "job_state_at",
+            "job_identity_at",
+            "active_tray_index_at",
+            "feeder",
+            "refill_hms_events",
+        ] {
+            fields.insert(key.to_owned(), Value::Null);
+        }
+    }
 }
 
 fn update_feeder_handover(
@@ -806,7 +1054,9 @@ fn merge_ams_trays(
     previous: Option<&BambuLiveObservedStateRow>,
 ) {
     let global_mask = parse_ams_mask(ams.get("tray_exist_bits").and_then(Value::as_str));
+    let global_read = parse_ams_mask(ams.get("tray_reading_bits").and_then(Value::as_str));
     let mut unit_masks = HashMap::new();
+    let mut unit_reads = HashMap::new();
     let mut reports = BTreeMap::new();
     for (position, unit) in ams
         .get("ams")
@@ -816,6 +1066,9 @@ fn merge_ams_trays(
         .enumerate()
     {
         let unit_index = as_i64(unit.get("id")).unwrap_or(position as i64);
+        if let Some(read) = parse_ams_mask(unit.get("tray_reading_bits").and_then(Value::as_str)) {
+            unit_reads.insert(unit_index, read);
+        }
         if let Some(mask) = parse_ams_mask(unit.get("tray_exist_bits").and_then(Value::as_str)) {
             unit_masks.insert(unit_index, mask);
         }
@@ -830,7 +1083,12 @@ fn merge_ams_trays(
             }
         }
     }
-    if global_mask.is_none() && unit_masks.is_empty() && reports.is_empty() {
+    if global_mask.is_none()
+        && unit_masks.is_empty()
+        && reports.is_empty()
+        && global_read.is_none()
+        && unit_reads.is_empty()
+    {
         return;
     }
 
@@ -872,14 +1130,33 @@ fn merge_ams_trays(
             }
         }
     }
+    let previous_busy = observed_fields
+        .as_deref_mut()
+        .map(|fields| rfid_read::update_busy(fields, global_read, &unit_reads))
+        .unwrap_or(Value::Null);
     for ((unit, slot), report) in reports {
+        if report.is_some_and(|report| {
+            ["tray_uuid", "tag_uid"].into_iter().any(|field| {
+                crate::backend::database_observed_rfid::positive_rfid(
+                    report.get(field).and_then(Value::as_str),
+                )
+                .is_some()
+            })
+        }) {
+            state.fresh_rfid_trays.insert((unit, slot));
+        }
         let prior = previous_trays.remove(&(unit, slot));
         // Unit masks use local tray indexes. The top-level mask packs four
         // trays per standard AMS. A carried mask is never another reading.
         let presence = tray_presence(unit, slot, unit_masks.get(&unit).copied(), global_mask);
+        let reading = tray_presence(unit, slot, unit_reads.get(&unit).copied(), global_read)
+            .filter(|on| !*on || !rfid_read::busy(&previous_busy, unit, slot));
         if report.is_none() && presence.is_none() {
-            if let Some(prior) = prior {
-                state.trays.push(prior);
+            if let Some(row) = prior {
+                if let Some(fields) = observed_fields.as_deref_mut() {
+                    rfid_read::record(fields, Some(&row), &row, &observed_at, reading, presence);
+                }
+                state.trays.push(row);
             }
             continue;
         }
@@ -892,6 +1169,85 @@ fn merge_ams_trays(
             presence,
         );
         if let Some(fields) = observed_fields.as_deref_mut() {
+            if let Some(row) = report {
+                let confirmed = blank_profile::record(fields, &tray, row, &observed_at);
+                if confirmed {
+                    state
+                        .fresh_blank_profile_trays
+                        .insert((unit, slot), observed_at.clone());
+                } else if !blank_profile::interval_active(fields, &tray) {
+                    state.fresh_blank_profile_trays.remove(&(unit, slot));
+                }
+            }
+            rfid_read::record(
+                fields,
+                prior.as_ref(),
+                &tray,
+                &observed_at,
+                reading,
+                presence,
+            );
+            if presence == Some(false) {
+                fields.insert(
+                    tray_absence_time_key(&tray, "physical_removal"),
+                    json!(observed_at),
+                );
+            }
+            let metadata_key = tray_absence_time_key(&tray, "metadata");
+            if !tray.loaded {
+                fields.insert(metadata_key, Value::Null);
+            } else if report.is_some_and(|row| {
+                row.get("tray_type")
+                    .and_then(Value::as_str)
+                    .is_some_and(|m| !m.trim().is_empty())
+                    && normalize_color(as_string(row.get("tray_color"))).is_some()
+            }) {
+                fields.insert(metadata_key, Value::String(observed_at.clone()));
+                let explicit_no_tag = report.is_some_and(explicit_empty_rfid_aliases);
+                if explicit_no_tag
+                    && report
+                        .and_then(|r| as_string(r.get("tray_info_idx")))
+                        .is_some()
+                {
+                    let profile = json!([
+                        tray.tray_info_idx.as_deref().map(str::to_ascii_lowercase),
+                        tray.filament_type.as_deref().map(str::to_ascii_uppercase),
+                        tray.color_hex
+                    ]);
+                    let key = format!("ams_{unit}_tray_{slot}_physical_profile");
+                    if fields
+                        .get(&key)
+                        .is_some_and(|previous| previous != &profile)
+                    {
+                        fields.insert(
+                            tray_absence_time_key(&tray, "profile_change"),
+                            json!(observed_at),
+                        );
+                    }
+                    fields.insert(key, profile);
+                    fields.insert(
+                        tray_absence_time_key(&tray, "untagged_preset"),
+                        json!(observed_at),
+                    );
+                } else {
+                    fields.insert(tray_absence_time_key(&tray, "untagged_preset"), Value::Null);
+                }
+                fields.insert(
+                    tray_absence_time_key(&tray, "untagged_profile"),
+                    if explicit_no_tag {
+                        json!(observed_at)
+                    } else {
+                        Value::Null
+                    },
+                );
+            } else if prior.as_ref().is_some_and(|old| {
+                old.color_hex != tray.color_hex
+                    || old.filament_type != tray.filament_type
+                    || old.tray_info_idx != tray.tray_info_idx
+            }) {
+                // A partial replacement cannot reuse the previous roll's physical evidence.
+                fields.insert(metadata_key, Value::Null);
+            }
             for (field, reported) in [
                 ("unloaded", !tray.loaded),
                 ("absent", presence == Some(false)),
@@ -949,6 +1305,178 @@ pub(crate) fn last_reported_tray_presence(
     )
 }
 
+pub(crate) fn physical_tray_metadata_seen_at<'a>(
+    state: &'a BambuLiveObservedStateRow,
+    tray: &BambuLiveObservedTrayRow,
+) -> Option<&'a str> {
+    tray_metadata_clock(state.raw_payload_json.as_ref(), tray)
+}
+
+fn explicit_empty_rfid_aliases(row: &Value) -> bool {
+    ["tray_uuid", "tag_uid"].into_iter().all(|key| {
+        row.get(key).is_some_and(|value| {
+            value.is_null()
+                || value
+                    .as_str()
+                    .is_some_and(|s| s.trim().bytes().all(|b| b == b'0'))
+        })
+    })
+}
+
+/// Physical profile reported within this packet or the current coalesced MQTT batch.
+pub(crate) fn current_tray_profile<'a>(
+    state: &'a BambuLiveObservedStateRow,
+    tray: &BambuLiveObservedTrayRow,
+) -> Option<(&'a str, bool)> {
+    let raw = state.raw_payload_json.as_ref()?;
+    let at = physical_tray_metadata_seen_at(state, tray)?;
+    if state.last_seen_at.as_deref() != Some(at) {
+        let profile = parse_flexible_timestamp(Some(at))?;
+        let first = parse_flexible_timestamp(
+            raw.pointer("/_bfm_capture/first_payload_at")
+                .and_then(Value::as_str),
+        )?;
+        let last = parse_flexible_timestamp(state.last_seen_at.as_deref())?;
+        if profile < first || profile > last {
+            return None;
+        }
+    }
+    let explicit = raw
+        .get("_bfm_observed_fields")
+        .and_then(|fields| fields.get(tray_absence_time_key(tray, "untagged_profile")))
+        .and_then(Value::as_str)
+        == Some(at);
+    Some((at, explicit))
+}
+
+pub(crate) fn tray_metadata_clock<'a>(
+    raw: Option<&'a Value>,
+    tray: &BambuLiveObservedTrayRow,
+) -> Option<&'a str> {
+    raw?.get("_bfm_observed_fields")?
+        .get(tray_absence_time_key(tray, "metadata"))?
+        .as_str()
+}
+
+/// Mutation needs the physical preset, palette, material and both empty RFID aliases
+/// from the same report. A newly opened subscription must witness these again.
+pub(crate) fn current_untagged_preset_at<'a>(
+    state: &'a BambuLiveObservedStateRow,
+    tray: &BambuLiveObservedTrayRow,
+) -> Option<&'a str> {
+    let (at, explicit) = current_tray_profile(state, tray)?;
+    if !explicit {
+        return None;
+    }
+    let raw = state.raw_payload_json.as_ref()?;
+    if let Some(clock) = raw
+        .get("_bfm_observed_fields")?
+        .get(tray_absence_time_key(tray, "untagged_preset"))
+    {
+        if clock.as_str() != Some(at) {
+            return None;
+        }
+        let first = raw
+            .pointer("/_bfm_capture/first_payload_at")
+            .and_then(Value::as_str);
+        if let Some(begin) = parse_flexible_timestamp(first)
+            && let Some(end) = parse_flexible_timestamp(state.last_seen_at.as_deref())
+            && begin < end
+            && parse_flexible_timestamp(Some(at)).is_some_and(|seen| (begin..=end).contains(&seen))
+        {
+            return Some(at);
+        }
+    }
+    // For a single report (and older snapshots without the preset clock), verify the
+    // original row. Different packets can share a timestamp on second-resolution callers.
+    if state.last_seen_at.as_deref() != Some(at) {
+        return None;
+    }
+    let units = raw.pointer("/ams/ams")?.as_array()?;
+    let (_, unit) = units.iter().enumerate().find(|(position, unit)| {
+        as_i64(unit.get("id")).unwrap_or(*position as i64) == tray.ams_index.unwrap_or(0)
+    })?;
+    let row = unit
+        .get("tray")?
+        .as_array()?
+        .iter()
+        .find(|row| as_i64(row.get("id")) == Some(tray.tray_index))?;
+    (explicit_empty_rfid_aliases(row)
+        && row.get("tray_info_idx")?.as_str()?.trim() == tray.tray_info_idx.as_deref()?
+        && row
+            .get("tray_type")?
+            .as_str()?
+            .eq_ignore_ascii_case(tray.filament_type.as_deref()?)
+        && normalize_color(as_string(row.get("tray_color"))).as_deref()
+            == tray.color_hex.as_deref())
+    .then_some(at)
+}
+
+/// Display may reuse the last complete original report. Temperature and other tray
+/// deltas do not refresh the clock. Slot mutations still require the current report.
+pub(crate) fn recent_untagged_preset(
+    state: &BambuLiveObservedStateRow,
+    tray: &BambuLiveObservedTrayRow,
+) -> bool {
+    if !state.online
+        || !state.mqtt_connected
+        || !tray.loaded
+        || tray.physical_rfids().next().is_some()
+        || reading_physical_rfid(state, tray)
+    {
+        return false;
+    }
+    let at = physical_tray_metadata_seen_at(state, tray);
+    if !identity_is_recent(at, 10) {
+        return false;
+    }
+    let fields = state
+        .raw_payload_json
+        .as_ref()
+        .and_then(|r| r.get("_bfm_observed_fields"));
+    if let Some(clock) = fields.and_then(|f| f.get(tray_absence_time_key(tray, "untagged_preset")))
+    {
+        return clock.as_str() == at;
+    }
+    current_untagged_preset_at(state, tray).is_some()
+}
+
+pub(crate) fn identity_is_recent(raw: Option<&str>, max_age_minutes: i64) -> bool {
+    let Some(observed_at) = parse_flexible_timestamp(raw) else {
+        return false;
+    };
+    let age = OffsetDateTime::now_utc() - observed_at;
+    age >= TimeDuration::ZERO && age <= TimeDuration::minutes(max_age_minutes)
+}
+
+pub(crate) fn physical_slot_changed_after(
+    state: &BambuLiveObservedStateRow,
+    tray: &BambuLiveObservedTrayRow,
+    cleared_at: &str,
+) -> bool {
+    let Some(clear) = parse_flexible_timestamp(Some(cleared_at)) else {
+        return false;
+    };
+    ["physical_removal", "profile_change"].iter().any(|key| {
+        let recorded = state
+            .raw_payload_json
+            .as_ref()
+            .and_then(|v| v.get("_bfm_observed_fields"))
+            .and_then(|fields| fields.get(tray_absence_time_key(tray, key)))
+            .and_then(Value::as_str);
+        parse_flexible_timestamp(recorded)
+            .is_some_and(|at| at.unix_timestamp() > clear.unix_timestamp())
+    })
+}
+
+/// Expose per-tray observation times before removing the raw payload from a paired Host response.
+pub(crate) fn project_tray_metadata_clocks(state: &mut BambuLiveObservedStateRow) {
+    for tray in &mut state.trays {
+        tray.last_metadata_seen_at =
+            tray_metadata_clock(state.raw_payload_json.as_ref(), tray).map(str::to_owned);
+    }
+}
+
 fn tray_absence_time_key(tray: &BambuLiveObservedTrayRow, field: &str) -> String {
     format!(
         "ams_{}_tray_{}_{field}_at",
@@ -991,6 +1519,7 @@ fn merge_raw_payload_snapshot(
     state: &mut BambuLiveObservedStateRow,
     print: &Value,
     message: &Value,
+    record_live_fields: bool,
 ) {
     let job_state_signal = first_value_ref([
         print.pointer("/job/job_state"),
@@ -1041,7 +1570,18 @@ fn merge_raw_payload_snapshot(
             .get("_bfm_observed_fields")
             .cloned()
             .unwrap_or_else(|| Value::Object(Map::new()));
-        if let Some(fields) = observed_fields.as_object_mut() {
+        if record_live_fields && let Some(fields) = observed_fields.as_object_mut() {
+            let phase = normalized_gcode_state(print.get("gcode_state").and_then(Value::as_str));
+            if matches!(phase.as_deref(), Some("IDLE" | "FINISH" | "FINISHED"))
+                || is_aborted_print_phase(phase.as_deref())
+            {
+                fields.insert("execution_boundary_at".into(), json!(state.last_seen_at));
+                fields.insert("execution_warmup_at".into(), Value::Null);
+            } else if early_execution(phase.as_deref(), print) {
+                // The P1S can report a real local start well before its cold nozzle heats.
+                // Only the explicit phase and start fields can refresh this protection.
+                fields.insert("execution_warmup_at".into(), json!(state.last_seen_at));
+            }
             record_observed_field_time(
                 fields,
                 "gcode_state_at",
@@ -1248,12 +1788,22 @@ pub(crate) fn merge_tray_payload(
     observed_at: &str,
     slot_present_from_exist_bits: Option<bool>,
 ) -> BambuLiveObservedTrayRow {
+    // The transparent swatch is the printer's cleared-profile placeholder. Its
+    // default temperatures, weight and colour do not describe the loaded roll.
+    let blank = blank_profile::reported(tray);
+    let tray = if blank { &Value::Null } else { tray };
     let substantive_fields = tray
         .as_object()
         .map(has_substantive_tray_fields)
         .unwrap_or(false);
-    let observed_rfid_tag = normalize_identity_text(as_string(tray.get("tag_uid")));
-    let tray_uuid = normalize_identity_text(as_string(tray.get("tray_uuid")));
+    let observed_rfid_tag = crate::backend::database_observed_rfid::positive_rfid(
+        tray.get("tag_uid").and_then(Value::as_str),
+    )
+    .map(str::to_owned);
+    let tray_uuid = crate::backend::database_observed_rfid::positive_rfid(
+        tray.get("tray_uuid").and_then(Value::as_str),
+    )
+    .map(str::to_owned);
     let chip_id = normalize_identity_text(as_string(tray.pointer("/chip_id")));
     let tray_info_idx = normalize_identity_text(as_string(tray.get("tray_info_idx")));
     let tray_id_name = normalize_identity_text(as_string(tray.get("tray_id_name")));
@@ -1273,7 +1823,10 @@ pub(crate) fn merge_tray_payload(
     let present_by_exist_bits = slot_present_from_exist_bits == Some(true);
     let empty_by_exist_bits = slot_present_from_exist_bits == Some(false);
     let empty_observation = empty_by_exist_bits
-        || (!present_by_exist_bits && !substantive_fields && !has_live_observation_signal);
+        || (!blank
+            && !present_by_exist_bits
+            && !substantive_fields
+            && !has_live_observation_signal);
     let metadata_replacement_signal = previous.is_some()
         && substantive_tray_metadata_changed(
             previous,
@@ -1284,9 +1837,19 @@ pub(crate) fn merge_tray_payload(
     let identity_replacement_signal = previous.is_some_and(|previous| {
         observed_identity_changed(previous, tray_uuid.as_deref(), observed_rfid_tag.as_deref())
     });
-    let should_reset_observed_identity =
-        empty_observation || metadata_replacement_signal || identity_replacement_signal;
-    let should_reset_weight = should_reset_observed_identity;
+    // An untagged full tray can explicitly clear an ABS name and weight cached by
+    // older versions, even after the PLA material/color have already been persisted.
+    let full_profile = filament_type.is_some() && color_hex.is_some();
+    let explicitly_untagged = full_profile && explicit_empty_rfid_aliases(tray);
+    let should_reset_observed_identity = blank
+        || empty_observation
+        || metadata_replacement_signal
+        || identity_replacement_signal
+        || (explicitly_untagged
+            && previous.is_some_and(|prior| prior.physical_rfids().next().is_some()));
+    let prior_profile = previous.filter(|_| !should_reset_observed_identity);
+    let should_reset_weight = should_reset_observed_identity
+        || (explicitly_untagged && tray.get("remain").is_some() && remaining_percent.is_none());
     let prior_tray_weight_g = (!should_reset_weight)
         .then(|| previous.and_then(|value| value.tray_weight_g))
         .flatten();
@@ -1309,24 +1872,20 @@ pub(crate) fn merge_tray_payload(
         loaded,
         filament_type: if empty_by_exist_bits {
             None
-        } else if empty_observation {
-            filament_type
         } else {
-            filament_type.or_else(|| previous.and_then(|value| value.filament_type.clone()))
+            filament_type.or_else(|| prior_profile.and_then(|t| t.filament_type.clone()))
         },
-        filament_name: if empty_by_exist_bits {
+        filament_name: if empty_by_exist_bits
+            || (full_profile && tray.get("tray_sub_brands").is_some() && filament_name.is_none())
+        {
             None
-        } else if empty_observation {
-            filament_name
         } else {
-            filament_name.or_else(|| previous.and_then(|value| value.filament_name.clone()))
+            filament_name.or_else(|| prior_profile.and_then(|t| t.filament_name.clone()))
         },
         color_hex: if empty_by_exist_bits {
             None
-        } else if empty_observation {
-            color_hex
         } else {
-            color_hex.or_else(|| previous.and_then(|value| value.color_hex.clone()))
+            color_hex.or_else(|| prior_profile.and_then(|t| t.color_hex.clone()))
         },
         tray_weight_g: if empty_by_exist_bits {
             None
@@ -1383,7 +1942,7 @@ pub(crate) fn merge_tray_payload(
         },
         tray_info_idx: if empty_by_exist_bits {
             None
-        } else if should_reset_observed_identity {
+        } else if should_reset_observed_identity || tray.get("tray_info_idx").is_some() {
             tray_info_idx
         } else {
             tray_info_idx.or_else(|| previous.and_then(|value| value.tray_info_idx.clone()))
@@ -1398,13 +1957,14 @@ pub(crate) fn merge_tray_payload(
         nozzle_temp_min_c: if empty_by_exist_bits {
             None
         } else {
-            nozzle_temp_min_c.or_else(|| previous.and_then(|value| value.nozzle_temp_min_c))
+            nozzle_temp_min_c.or_else(|| prior_profile.and_then(|t| t.nozzle_temp_min_c))
         },
         nozzle_temp_max_c: if empty_by_exist_bits {
             None
         } else {
-            nozzle_temp_max_c.or_else(|| previous.and_then(|value| value.nozzle_temp_max_c))
+            nozzle_temp_max_c.or_else(|| prior_profile.and_then(|t| t.nozzle_temp_max_c))
         },
+        last_metadata_seen_at: None,
         last_identity_seen_at: if empty_by_exist_bits {
             None
         } else if has_rfid_identity_signal {
@@ -1431,6 +1991,8 @@ pub(crate) fn merge_tray_payload(
         } else {
             previous.and_then(|value| value.empty_observation_count)
         },
+        file_filament: None,
+        candidate_spool_ids: Vec::new(),
         matched_inventory_spool_id: if should_reset_observed_identity {
             None
         } else {
@@ -1473,31 +2035,22 @@ fn observed_identity_changed(
     tray_uuid: Option<&str>,
     observed_rfid_tag: Option<&str>,
 ) -> bool {
-    let next_uuid = tray_uuid.map(str::trim).filter(|value| !value.is_empty());
-    let previous_uuid = previous
-        .tray_uuid
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    let next_tag = observed_rfid_tag
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    let previous_tag = previous
-        .observed_rfid_tag
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    if let Some(next_uuid) = next_uuid {
-        return previous_uuid
-            .or(previous_tag)
-            .is_none_or(|previous_identity| !previous_identity.eq_ignore_ascii_case(next_uuid));
-    }
-    if let Some(next_tag) = next_tag {
-        return previous_tag
-            .or(previous_uuid)
-            .is_none_or(|previous_identity| !previous_identity.eq_ignore_ascii_case(next_tag));
-    }
-    false
+    let changed = |next: Option<&str>, previous: Option<&str>, other: Option<&str>| {
+        next.is_some_and(|next| {
+            previous
+                .or(other)
+                .is_none_or(|id| !id.eq_ignore_ascii_case(next))
+        })
+    };
+    changed(
+        tray_uuid,
+        previous.tray_uuid.as_deref(),
+        previous.observed_rfid_tag.as_deref(),
+    ) || changed(
+        observed_rfid_tag,
+        previous.observed_rfid_tag.as_deref(),
+        previous.tray_uuid.as_deref(),
+    )
 }
 
 fn substantive_value_changed(next: Option<&str>, previous: Option<&str>) -> bool {
@@ -1562,6 +2115,15 @@ fn percent_to_grams(value: i64, tray_weight_g: i64) -> Option<i64> {
         .checked_mul(value)?
         .checked_add(50)
         .map(|grams| grams / 100)
+}
+
+pub(crate) fn contains_job_report(print: &Value) -> bool {
+    print
+        .get("gcode_state")
+        .and_then(Value::as_str)
+        .is_some_and(|v| !v.trim().is_empty())
+        || as_i64(print.get("mc_percent")).is_some()
+        || as_i64(print.get("mc_remaining_time")).is_some()
 }
 
 fn as_i64(value: Option<&Value>) -> Option<i64> {
@@ -1682,7 +2244,6 @@ fn chrono_like_utc(timestamp: u64) -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 
-#[cfg(test)]
 pub(crate) fn tray_exist_bits_slot_present(bits: Option<&str>, tray_index: i64) -> Option<bool> {
     mask_slot_present(parse_ams_mask(bits)?, tray_index)
 }

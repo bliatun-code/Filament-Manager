@@ -231,6 +231,7 @@ fn reload_trusted_lan_after_library_authority_change(
     library_authority_changed: bool,
 ) -> Result<(), String> {
     if library_authority_changed {
+        crate::bambu_live::wake_live_observer();
         reload_trusted_lan_runtime_after_library_change(state)?;
     }
     Ok(())

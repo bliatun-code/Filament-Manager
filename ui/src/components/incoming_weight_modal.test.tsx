@@ -11,16 +11,11 @@ const prompt: IncomingWeightPrompt = {
   printerId: "printer-1",
   slotId: "slot-1",
   expectedCurrentSpoolId: "spool-1",
-  targetSpoolId: "spool-2",
+  targetSpoolId: "spool-1",
   targetMaterial: "PLA",
   targetFilamentName: "Basic",
   targetColorName: "Blue",
   targetHexColor: "#2563EB",
-  requiresOutgoingWeight: true,
-  requiresIncomingWeight: true,
-  currentMaterial: "ABS",
-  currentFilamentName: "Basic",
-  currentColorName: "Black",
 };
 
 const i18nValue: I18nContextValue = {
@@ -46,9 +41,7 @@ function renderModal(
         error: null,
         prompt: promptOverride,
         incomingWeightValue: "1000",
-        outgoingWeightValue: "600",
         onIncomingWeightChange: () => {},
-        onOutgoingWeightChange: () => {},
         onCancel: () => {},
         onAcceptAmsEstimate: () => {},
         onSave: () => {},
@@ -66,6 +59,8 @@ test("IncomingWeightModal presents explicit secondary cancel and primary save ac
   assert.ok(html.indexOf(">Cancel</button>") < html.indexOf(">Save</button>"));
   assert.match(html, /grid grid-cols-2 gap-3/);
   assert.match(html, /app-primary-action/);
+  assert.match(html, /PLA · Basic · Blue/);
+  assert.equal((html.match(/type="number"/g) ?? []).length, 1);
   assert.doesNotMatch(html, /background-image:/);
 });
 
@@ -78,8 +73,6 @@ test("IncomingWeightModal disables both actions while a save is in progress", ()
 test("IncomingWeightModal presents a dedicated exact-match AMS estimate action", () => {
   const amsPrompt: IncomingWeightPrompt = {
     ...prompt,
-    requiresOutgoingWeight: false,
-    updatesCurrentRollWeight: true,
     amsWeightEstimate: {
       spoolId: "spool-2",
       remainingGrams: 280,

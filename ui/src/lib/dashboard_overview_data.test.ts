@@ -44,3 +44,20 @@ test("dashboard live projections allow only read-only display fields and isolate
   source[0].config.observed_state!.gcode_state = "IDLE";
   assert.equal(projected[0].config.observed_state?.gcode_state, "PAUSE");
 });
+
+test("job details keep only validated display fields through the dashboard cache projection", () => {
+  const details = { gcode_file: "cache/model.gcode", plate_index: 2, current_layer: 24, total_layers: 100, extra: "private" };
+  const source = { online: true, mqtt_connected: true, trays: [], job_details: details, job_activity_at: "2026-11-20T20:00:00Z" };
+  function project() {
+    const [entry] = sanitizeDashboardBambuLiveIntegrations([{ printer_id: "p", config: { enabled: true, observed_state: source } }]);
+    assert.equal(entry.config.observed_state?.job_activity_at, source.job_activity_at);
+    return entry.config.observed_state?.job_details;
+  }
+  const projected = project();
+  assert.deepEqual(projected, { gcode_file: "model.gcode", plate_index: 2, current_layer: 24, total_layers: 100 });
+  details.current_layer = 101;
+  details.plate_index = -1;
+  details.gcode_file = "https://host.invalid/project?secret=1";
+  assert.equal(project(), null);
+  assert.equal(projected?.current_layer, 24);
+});

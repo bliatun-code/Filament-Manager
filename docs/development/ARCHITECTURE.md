@@ -89,13 +89,15 @@ locale changes.
 
 The real exit path has three phases: running, stopping, and exit allowed. The
 first exit request is prevented while a single coordinator signals the LAN
-watcher and Bambu Live observer, stops scheduling new blocking polls, and joins
-or aborts the owned async tasks within fixed deadlines. It then shuts down the
+watcher and Bambu Live observer. The observer cancels each printer’s MQTT
+subscription, including pending connections and reconnect delays. The
+coordinator joins or aborts its owned async tasks within fixed deadlines. It then shuts down the
 Companion HTTP listener and local-service advertisement under the reconciliation
 gate before allowing the final process exit. This prevents a network watcher or
-late startup reconciliation from rebinding Companion during shutdown. A sync
-printer poll already executing on a blocking thread remains best-effort and is
-bounded by its network timeouts. Native operating-system termination paths such
+late startup reconciliation from rebinding Companion during shutdown. A
+blocking address recovery probe already in flight has its own network
+timeouts and rechecks cancellation before saving the recovered address.
+Native operating-system termination paths such
 as macOS Dock Quit, forced quit, logout, shutdown, or process kill can still
 bypass asynchronous cleanup; committed SQLite transactions remain durable and
 the OS closes process sockets.
@@ -206,12 +208,18 @@ The current seams are:
   while `workspace.css` contains the application shell and workflow layouts.
   Their order in `index.html` is part of the visual contract.
 
-`use_printer_slot_interactions.ts` remains cohesive around stateful slot
-operations, permissions, validation, and writes. Pure incoming-weight dialog
-preparation and draft discard behavior live in
-`printer_slot_weight_interaction_model.ts`. Extract further only when a changed
-interaction exposes another small effect boundary that can be tested
-independently; do not move code merely to reduce the file length.
+`use_printer_slot_interactions.ts` owns desktop slot selection, replacement
+and clearing. Desktop and Companion send the expected current spool and the
+target spool in one slot operation. A change of spool preserves both inventory
+balances and records the assignment history. This applies to tagged and
+untagged spools. **Update weight** targets the spool already in the slot and
+submits a measured total, including the carrier. The Host subtracts the tare
+and records a weight correction. A lower manual reading alone creates no print
+usage. The desktop form and draft handling live in
+`printer_slot_weight_interaction_model.ts`. The Host also accepts explicit
+outgoing measurements from older clients. A legacy unload that supplies such
+a measurement can record manual usage. Current slot changes omit both
+measurement fields.
 
 ## Startup And Storage
 
@@ -391,7 +399,7 @@ reviewed library ID and generation when reading the saved connection and again
 when committing the new address. The TLS handshake runs outside the shared
 role-transition and credential lock. Discovery and recovery never read or send an access code.
 
-When a trusted Live poll fails before any different TLS identity is observed,
+When a trusted Live connection fails before any different TLS identity is observed,
 automatic address recovery uses a cooldown scoped to the printer, library,
 generation and credential profile. It discovers
 private-LAN candidates, considers only the saved serial, applies the same TLS
@@ -410,15 +418,95 @@ The live-printer path is intentionally ordered:
    configured serial plus locally approved SPKI before authentication.
 3. `credential_store.rs` resolves reusable secrets through a machine-local
    profile backed by macOS Keychain or Windows Credential Manager.
-4. `bambu_live.rs` owns bounded polling and writes MQTT authentication only
-   after the exact TLS connection passes the identity gate.
-5. `bambu_live_observation.rs` parses payloads and merges partial observations.
-6. `bambu_live_matching.rs` evaluates exact RFID and conservative metadata
-   candidates without writing inventory.
+4. `bambu_live_poll_scheduler.rs` owns one cancellable worker per enabled
+   printer in the authoritative library. `bambu_live_stream.rs` authenticates on
+   the verified TLS connection and subscribes to that printer’s report topic.
+   `bambu_live_stream_reports.rs` processes deltas in arrival order, writes
+   run and spool transitions promptly, and groups routine telemetry writes.
+   Reconnects begin with a new observation baseline.
+5. `bambu_live_observation.rs` merges partial observations.
+   `bambu_live_job_details.rs` records the filename, plate, layers, distinct
+   reported IDs and explicit slicer-to-tray mapping, with per-field
+   timestamps. An early `project_file` mapping can attach to an active run
+   only with a fresh matching positive subtask ID and compatible start time.
+6. `bambu_live_matching.rs` evaluates exact RFID and metadata candidates.
+   For an untagged tray, the MQTT host looks up the reported preset ID in local
+   Bambu Studio user or system filament profiles. A system profile can inherit
+   its material or manufacturer. A unique named product supplies vendor and
+   series for the existing AMS palette comparison. The eSUN PLA Silk and
+   Generic PLA Silk presets cover eSUN Silk Magic. Each stored component
+   color can match the AMS palette. Generic PLA Silk supplies a finish
+   across vendors, while plain Generic PLA supplies only the material.
+   Conflicting profiles leave the comparison to other available evidence. Paired
+   clients receive the resulting assignment and candidate spool IDs from the Host.
+   Candidates with comparable profile evidence need a four-point color-distance
+   lead for automatic selection. Among otherwise identical rolls, one roll
+   with documented use can take precedence over its unused duplicates.
 7. `bambu_live_usage.rs` applies slot and weight/session rules after matching.
+   For an idle printer, a fresh untagged profile can disprove an older assignment.
+   A resolved vendor and product series can contradict the assigned roll even
+   when its color is close. The margin for choosing a replacement still applies.
+   Slot reconciliation releases that roll and assigns an eligible, clearly
+   leading candidate in one transaction. An unresolved replacement leaves
+   the slot open for review. The swap preserves recorded weights and usage.
+   An explicit blank AMS profile releases an older untagged assignment while
+   the printer is idle. The first report in a continuous blank period dates
+   the clear so a later manual choice survives repeated reports and reconnects.
 8. `bambu_live_persistence.rs` stores the final observation and state-change
    events.
 9. `bambu_live_sync.rs` keeps the matching-before-usage orchestration explicit.
+
+Desktop and paired clients read the same printer overview. Its optional
+`active_job` contains the display name, filename, plate, layers and last job
+activity for an online, trusted printer. Phase, progress and remaining-time
+reports advance job activity. A temperature or layer update retains that
+activity time. After subscribing, the trusted Host requests one full status, and downloads the
+identified 3MF from the printer’s cache using pinned FTPS. The reported plate
+index has priority. For a multi-plate archive without an index, Live compares
+the execution’s reported total layers with each sliced plate’s G-code header.
+Only a unique match across readable headers supplies the estimate. A later
+index or corrected layer count updates the selection. Plate metadata supplies
+planned consumption and identifies slicer settings. A physical feeder
+or an explicit filament mapping ties the profile to a slot. Ranked inventory
+alternatives use the palette color and relative evidence in the current library.
+Existing RFID and deliberate assignments take precedence. At a confirmed end,
+the usage session records the plate estimate once. A cancellation uses the
+last fresh progress percentage and plate grams. For an interrupted multi-filament
+plate, a single confirmed feeder can receive the estimated mass up to its planned
+share when observation covers the run from startup through the stop. The
+current MQTT subscription must have observed the active phase, zero progress
+and layer zero for that execution. These values may arrive in separate reports.
+A reconnect or a gap longer than three minutes clears that startup evidence.
+When all planned filaments map to distinct slots and all those slots have fed, their
+planned masses determine the proportional shares of the estimate. Uncertain
+shares stay unallocated in the job total. Accepted AMS estimates update
+remaining stock independently. A net reduction already applied to a confirmed
+feeding roll during the run counts toward that roll’s final stock deduction.
+For each roll, the app adds the prior signed milligram remainder to the
+uncovered file estimate, debits stock in whole grams and carries the difference
+forward on that roll. The remainder and stock debit commit with the finished execution.
+Absolute weight readings establish a fresh balance, while slot changes preserve the remainder.
+The job keeps its file-based quantity, including when its allocation across
+several rolls is unknown. An AMS weight update alone cannot create a job or
+change the usage of a completed job.
+A printer can leave filament loaded after a cancellation. During layer zero,
+Live keeps the reported AMS position visible. Once printing reaches a positive
+layer, a recent feeder reading from the same run can identify the spool even
+if its slot number never changed. A layer update can confirm that reading for
+an open run before the plate file arrives. When the printer supplies no layer
+number, a fresh positive progress report from the run serves as the fallback.
+A file download alone supplies no new feeder evidence. If an additional feeder
+appears during printing, the allocation rules account for a possible refill.
+
+MQTT diagnostics starts from the Settings snapshot already on screen and
+samples later published snapshots. The observer subscribes to the printer’s
+report topic at QoS 0. Job observation accepts recognized status or job
+fields and rejects reports from a known older or conflicting execution.
+Recognized job fields retain individual observation timestamps. Routine
+updates may be merged before publication, so an intermediate raw field, its
+arrival time, and the original order or repetition of reports can be absent
+from the CSV. Capture counts refer to values sampled by Settings. A paired
+Client sees the Host’s filtered projection without the raw MQTT payload.
 
 Desktop and Companion printer deletion share the Bambu access-code cleanup in
 `printer_credentials.rs`. Before removing a printer or its Live connection,
@@ -432,15 +520,29 @@ Weak color or name hints must never outrank an exact RFID identity or a
 deliberate manual override. Persistence remains after enrichment so readers do
 not observe a partially processed state.
 
-Large AMS weight discontinuities are rejected by automatic sync. Explicit
-acceptance is narrower than a manual scale reading: the authoritative engine
-requires an online, MQTT-connected and settled observation, fresh identity and
-weight evidence newer than any manual cache clear, the assigned loaded slot,
-and one unique exact RFID match. It re-derives the estimate and compares the
-expected stored weight inside a `BEGIN IMMEDIATE` transaction, then writes only
-the corrected spool weight and assigned status, the reviewed virtual AMS scale,
-a weight reading, and correction history. It must not create a print job or
-live-usage session for an interval the app did not observe.
+An initially implausible AMS change stays pending for its exact RFID roll and
+assigned slot. A completed RFID reread can corroborate a weight observed before
+the reader started. For a large discrepancy, another print fed by that roll or
+three fresh weight reports at least five minutes apart can also confirm the
+estimate. Each series spans at most seven days. Its readings must stay on the
+same side of the inventory balance and fit within two percent of nominal
+capacity. An ordinary repeated estimate within that tolerance of inventory
+preserves the file-based debit. A change in roll, slot, capacity or a manual
+weight correction invalidates the earlier evidence.
+
+The pending series follows a known plate debit across jobs. For example, an
+earlier 490 g reading can confirm a new job's 490 g starting balance after an
+offline period. The inventory difference that predates the new job covers
+none of its plate consumption. Each completed plate retains its full usage.
+
+Explicit acceptance remains available while the Host awaits corroboration.
+The authoritative engine requires an online, MQTT-connected and settled
+observation, fresh identity and weight evidence newer than any manual cache
+clear, the assigned loaded slot, and one unique exact RFID match. It re-derives
+the estimate and compares the expected stored weight inside a
+`BEGIN IMMEDIATE` transaction. The virtual AMS scale, its weight reading,
+and correction history record the inventory change. Historical jobs are
+created only from observed executions.
 
 Automatic live-weight sync starts its own immediate transaction before reading
 the spool and holds it through classification and all related writes. This

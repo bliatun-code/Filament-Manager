@@ -1,32 +1,25 @@
 use crate::backend::filament_database::{BambuLiveIntegrationEntryRow, BambuLiveObservedStateRow};
-use crate::bambu_live_authority::{
-    capture_bambu_live_poll_batch, with_current_bambu_live_authority, BambuLivePollAuthority,
-};
+use crate::bambu_live_authority::{with_current_bambu_live_authority, BambuLivePollAuthority};
 use crate::bambu_live_observation::{
     annotate_capture_poll_metadata, default_offline_state, merge_idle_observation,
-    merge_poll_payload, now_iso_string, MQTT_BURST_SETTLE_MS, MQTT_TIMEOUT_SECS,
+    merge_poll_payload, MQTT_TIMEOUT_SECS,
 };
 use crate::bambu_live_persistence::persist_observation;
-use crate::bambu_live_poll_scheduler::run_bounded_blocking_polls;
+pub(crate) use crate::bambu_live_poll_scheduler::{run_live_observer, wake_live_observer};
 use crate::bambu_live_sync::enrich_with_match_status;
-use crate::bambu_mqtt::{
-    build_connect_packet, build_subscribe_packet, parse_publish_payload, read_mqtt_packet,
-};
+
 use crate::credential_store::{CredentialKey, CredentialStore};
 use crate::printer_bambu_discovery_commands::{
     auto_recover_bambu_live_host, discover_bambu_live_recovery_hosts,
 };
-use crate::state::AppState;
+
 use std::collections::HashMap;
-use std::io::Write;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use zeroize::Zeroize;
 
 const BAMBU_MQTT_PORT: u16 = 8883;
-const OBSERVER_INTERVAL_SECS: u64 = 20;
-const MAX_CONCURRENT_PRINTER_POLLS: usize = 3;
+
 const AUTO_RECOVERY_COOLDOWN: Duration = Duration::from_secs(5 * 60);
 type RecoveryAttempts = HashMap<(BambuLivePollAuthority, String), Instant>;
 static AUTO_RECOVERY_ATTEMPTS: OnceLock<Mutex<RecoveryAttempts>> = OnceLock::new();
@@ -38,189 +31,252 @@ pub(crate) mod tls_identity;
 mod live_security;
 #[cfg(test)]
 pub(crate) use live_security::format_mqtt_connect_errors_for_platform;
-use live_security::{
-    connect_printer_tls, format_mqtt_connect_errors, has_live_observation, is_mqtt_read_timeout,
-    peer_leaf_der, record_observed_tls_identity, run_after_trusted_identity, BambuLivePollError,
-};
+use live_security::{format_mqtt_connect_errors, record_observed_tls_identity, BambuLivePollError};
 pub(crate) use live_security::{
     probe_printer_tls_identity, probe_printer_tls_identity_with_pin, trusted_pin_from_config,
 };
 
-pub async fn run_live_observer(state: AppState, mut shutdown: tokio::sync::watch::Receiver<bool>) {
-    loop {
-        if *shutdown.borrow() {
-            return;
-        }
-        if let Err(error) = poll_enabled_integrations(&state, &shutdown).await {
-            eprintln!("Bambu live observer error: {error}");
-        }
-        tokio::select! {
-            _ = tokio::time::sleep(Duration::from_secs(OBSERVER_INTERVAL_SECS)) => {}
-            changed = shutdown.changed() => {
-                if changed.is_err() || *shutdown.borrow() {
-                    return;
-                }
-            }
-        }
-    }
+#[path = "bambu_plate_archive.rs"]
+mod plate_archive;
+#[path = "bambu_plate_ftps.rs"]
+mod plate_ftps;
+#[path = "bambu_live_plate_lookup.rs"]
+pub(crate) mod plate_lookup;
+#[path = "bambu_live_stream_reports.rs"]
+mod reports;
+#[path = "bambu_live_stream.rs"]
+mod stream;
+pub(crate) use plate_ftps::fetch_print_plate;
+
+#[derive(Clone)]
+pub(crate) struct PrinterObserver {
+    pub(crate) db_path: String,
+    pub(crate) credentials: CredentialStore,
+    pub(crate) authority: BambuLivePollAuthority,
+    pub(crate) entry: BambuLiveIntegrationEntryRow,
 }
 
-async fn poll_enabled_integrations(
-    state: &AppState,
-    shutdown: &tokio::sync::watch::Receiver<bool>,
-) -> Result<(), String> {
-    if *shutdown.borrow() {
-        return Ok(());
-    }
-    let load_path = state.db_path.clone();
-    let poll_credentials = state.credentials.clone();
-    let Some((authority, poll_credentials, integrations)) =
-        tauri::async_runtime::spawn_blocking(move || {
-            capture_bambu_live_poll_batch(&load_path, &poll_credentials)
-        })
+// The permit follows the blocking task even if the awaiting worker is cancelled.
+static DATABASE_WORKERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+
+async fn database_work<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let permit = DATABASE_WORKERS
+        .acquire()
         .await
-        .map_err(|join_error| format!("live integration list join failed: {join_error}"))??
-    else {
-        return Ok(());
-    };
-    let enabled_integrations = integrations
-        .into_iter()
-        .filter(|entry| entry.config.enabled)
-        .collect::<Vec<_>>();
-    let poll_path = state.db_path.clone();
-    let poll_shutdown = shutdown.clone();
-    let errors = run_bounded_blocking_polls(
-        enabled_integrations,
-        MAX_CONCURRENT_PRINTER_POLLS,
-        shutdown.clone(),
-        move |entry| {
-            poll_single_integration(
-                &poll_path,
-                &poll_credentials,
-                &poll_shutdown,
-                &authority,
-                entry,
-            )
-        },
-    )
-    .await;
-    for error in errors {
-        eprintln!("Bambu live integration poll failed: {error}");
-    }
-    Ok(())
+        .map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        work()
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
-fn poll_single_integration(
-    db_path: &str,
-    credentials: &CredentialStore,
-    shutdown: &tokio::sync::watch::Receiver<bool>,
-    authority: &BambuLivePollAuthority,
-    mut entry: BambuLiveIntegrationEntryRow,
-) -> Result<(), String> {
-    if *shutdown.borrow() {
-        return Ok(());
-    }
-    let host = entry
-        .config
-        .host
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| "missing host".to_string())?;
-    let printer_serial = entry
-        .config
-        .printer_serial
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| "missing printer serial".to_string())?;
-    let trusted_pin = trusted_pin_from_config(printer_serial, entry.config.tls_identity.as_ref())?;
+fn subscription_cancelled(stop: &tokio::sync::watch::Receiver<bool>) -> bool {
+    *stop.borrow() || stop.has_changed().is_err()
+}
 
-    let previous_state = entry.config.observed_state.clone();
-    match observe_printer_state(
-        host,
-        printer_serial,
-        trusted_pin.as_ref(),
-        credentials,
-        &entry.printer_id,
-        entry.config.access_code_binding_id.as_deref(),
-        previous_state.as_ref(),
-    ) {
-        Ok((raw, tls_identity)) => {
-            record_observed_tls_identity(&mut entry, &tls_identity);
-            let Some(()) = with_current_bambu_live_authority(db_path, authority, |db| {
-                let merged = merge_idle_observation(previous_state.as_ref(), raw);
-                let observed = enrich_with_match_status(db, &entry.printer_id, merged)
-                    .map_err(|error| error.to_string())?;
-                persist_observation(
-                    db_path,
-                    &entry,
-                    Some(observed.clone()),
-                    None,
-                    entry.config.tls_identity.as_ref(),
-                    previous_state.as_ref(),
-                    Some(&observed),
-                )?;
-                Ok(())
-            })?
-            else {
-                return Ok(());
-            };
-        }
-        Err(error) => {
-            if error.observed_identity.is_none()
-                && trusted_pin.is_some()
-                && !*shutdown.borrow()
-                && claim_auto_recovery_attempt(authority, &entry.printer_id, Instant::now())
+// Limit handshakes and credential work. An established printer must never
+// reserve a permit while other printers are waiting for their first report.
+async fn start_subscription<T>(
+    slots: &tokio::sync::Semaphore,
+    stop: &mut tokio::sync::watch::Receiver<bool>,
+    connect: impl std::future::Future<Output = T>,
+) -> Option<T> {
+    if subscription_cancelled(stop) {
+        return None;
+    }
+    tokio::select! {
+        biased;
+        _ = stop.changed() => None,
+        result = async {
+            let _permit = slots.acquire().await.ok()?;
+            Some(connect.await)
+        } => result,
+    }
+}
+
+impl PrinterObserver {
+    // Matching and usage accounting can write before the final observation CAS.
+    // Check the complete printer binding under the same role/credential gate first.
+    pub(super) fn with_binding<T>(
+        &self,
+        work: impl FnOnce(&crate::backend::filament_database::FilamentDatabase) -> Result<T, String>,
+    ) -> Result<Option<T>, String> {
+        with_current_bambu_live_authority(&self.db_path, &self.authority, |db| {
+            if !db
+                .bambu_live_connection_is_current(&self.entry.printer_id, &self.entry.config)
+                .map_err(|e| e.to_string())?
             {
-                let recovery = auto_recover_bambu_live_host(
-                    db_path,
-                    authority,
-                    &entry,
-                    discover_bambu_live_recovery_hosts,
-                    probe_printer_tls_identity_with_pin,
-                );
-                match recovery {
-                    Ok(Some(recovered_host)) => {
-                        eprintln!(
-                            "Automatically recovered Bambu printer {} at {recovered_host}",
-                            entry.printer_id
-                        );
-                        return Ok(());
-                    }
-                    Ok(None) => {}
-                    Err(recovery_error) => eprintln!(
-                        "Automatic Bambu address recovery failed for {}: {recovery_error}",
-                        entry.printer_id
-                    ),
-                }
+                return Ok(None);
             }
-            let observed_tls_identity = if let Some(tls_identity) = error.observed_identity.as_ref()
-            {
-                record_observed_tls_identity(&mut entry, tls_identity);
-                entry.config.tls_identity.as_ref()
-            } else {
-                None
+            work(db).map(Some)
+        })
+        .map(Option::flatten)
+    }
+
+    pub(crate) async fn monitor(
+        &mut self,
+        mut stop: tokio::sync::watch::Receiver<bool>,
+        slots: std::sync::Arc<tokio::sync::Semaphore>,
+    ) {
+        let mut retry_secs = 2;
+        while !subscription_cancelled(&stop) {
+            let started = Instant::now();
+            let connect_stop = stop.clone();
+            let Some(connection) =
+                start_subscription(&slots, &mut stop, stream::subscribe(self, connect_stop)).await
+            else {
+                return;
             };
-            let mut next = previous_state.unwrap_or_else(default_offline_state);
+            let failure = match connection {
+                Ok((stream, reader, identity)) => {
+                    record_observed_tls_identity(&mut self.entry, &identity);
+                    match reports::read_reports(
+                        self,
+                        stream,
+                        reader,
+                        &mut stop,
+                        reports::PING_INTERVAL,
+                    )
+                    .await
+                    {
+                        Ok(()) => return,
+                        Err(error) => BambuLivePollError::with_identity(error, identity),
+                    }
+                }
+                Err(error) => error,
+            };
+            if subscription_cancelled(&stop) {
+                return;
+            }
+            let observer = self.clone();
+            let stop_check = stop.clone();
+            // Discovery can include blocking OS address probes. Keep their permit
+            // until the blocking work exits, including when its owner is cancelled.
+            let recovery_slot = tokio::select! {
+                biased;
+                _ = stop.changed() => return,
+                permit = slots.clone().acquire_owned() => match permit { Ok(p) => p, Err(_) => return },
+            };
+            let handle = tokio::task::spawn_blocking(move || {
+                let _permit = recovery_slot;
+                observer.record_failure(failure, &stop_check)
+            });
+            let result = tokio::select! {
+                biased;
+                _ = stop.changed() => return,
+                result = handle => result,
+            };
+            match result {
+                Ok(Ok(Some(offline))) => self.entry.config.observed_state = Some(offline),
+                Ok(Ok(None)) => return,
+                Ok(Err(e)) => eprintln!("Bambu live observation failed: {e}"),
+                Err(e) => eprintln!("Bambu live error handler failed: {e}"),
+            }
+            if started.elapsed() >= Duration::from_secs(60) {
+                retry_secs = 2;
+            }
+            tokio::select! {
+                _ = stop.changed() => return,
+                _ = tokio::time::sleep(Duration::from_secs(retry_secs)) => {}
+            }
+            retry_secs = (retry_secs * 2).min(120);
+        }
+    }
+
+    fn record_failure(
+        &self,
+        error: BambuLivePollError,
+        stop: &tokio::sync::watch::Receiver<bool>,
+    ) -> Result<Option<BambuLiveObservedStateRow>, String> {
+        if subscription_cancelled(stop) {
+            return Ok(None);
+        }
+        if error.observed_identity.is_none()
+            && self
+                .entry
+                .config
+                .tls_identity
+                .as_ref()
+                .is_some_and(|i| i.trusted_spki_sha256.is_some())
+            && self.with_binding(|_| Ok(()))?.is_some()
+            && claim_auto_recovery_attempt(&self.authority, &self.entry.printer_id, Instant::now())
+        {
+            match auto_recover_bambu_live_host(
+                &self.db_path,
+                &self.authority,
+                &self.entry,
+                || subscription_cancelled(stop),
+                discover_bambu_live_recovery_hosts,
+                probe_printer_tls_identity_with_pin,
+            ) {
+                Ok(Some(_)) => {
+                    wake_live_observer();
+                    return Ok(None);
+                }
+                Ok(None) => {}
+                Err(e) => eprintln!("Bambu live address recovery failed: {e}"),
+            }
+        }
+        self.with_binding(|_| {
+            let mut entry = self.entry.clone();
+            let mut next = entry
+                .config
+                .observed_state
+                .clone()
+                .unwrap_or_else(default_offline_state);
             next.online = false;
             next.mqtt_connected = false;
             next.raw_status_note = Some(error.message.clone());
-            with_current_bambu_live_authority(db_path, authority, |_db| {
+            if !subscription_cancelled(stop) {
+                if let Some(i) = error.observed_identity.as_ref() {
+                    record_observed_tls_identity(&mut entry, i);
+                }
                 persist_observation(
-                    db_path,
+                    &self.db_path,
                     &entry,
                     Some(next.clone()),
                     Some(error.message),
-                    observed_tls_identity,
+                    error
+                        .observed_identity
+                        .as_ref()
+                        .and(entry.config.tls_identity.as_ref()),
+                    self.entry.config.observed_state.as_ref(),
                     Some(&next),
-                    None,
-                )
-            })?;
-            return Ok(());
-        }
+                )?;
+            }
+            Ok(next)
+        })
     }
-    Ok(())
+
+    fn save_report(
+        &self,
+        raw: BambuLiveObservedStateRow,
+        stop: &tokio::sync::watch::Receiver<bool>,
+    ) -> Result<Option<BambuLiveObservedStateRow>, String> {
+        self.with_binding(|db| {
+            if subscription_cancelled(stop) {
+                return Ok(None);
+            }
+            let previous = self.entry.config.observed_state.as_ref();
+            let next = enrich_with_match_status(db, &self.entry.printer_id, raw)
+                .map_err(|e| e.to_string())?;
+            persist_observation(
+                &self.db_path,
+                &self.entry,
+                Some(next.clone()),
+                None,
+                self.entry.config.tls_identity.as_ref(),
+                previous,
+                Some(&next),
+            )?;
+            Ok(Some(next))
+        })
+        .map(Option::flatten)
+    }
 }
 
 fn claim_auto_recovery_attempt(
@@ -239,181 +295,6 @@ fn claim_auto_recovery_attempt(
     }
     attempts.insert(key, now);
     true
-}
-
-fn observe_printer_state(
-    host: &str,
-    printer_serial: &str,
-    trusted_pin: Option<&tls_identity::BambuTlsPin>,
-    credentials: &CredentialStore,
-    printer_id: &str,
-    access_code_binding_id: Option<&str>,
-    previous: Option<&BambuLiveObservedStateRow>,
-) -> Result<(BambuLiveObservedStateRow, tls_identity::BambuTlsIdentity), BambuLivePollError> {
-    let tcp_stream =
-        connect_printer_mqtt_tcp(host).map_err(BambuLivePollError::without_identity)?;
-    tcp_stream
-        .set_read_timeout(Some(Duration::from_secs(MQTT_TIMEOUT_SECS)))
-        .map_err(|error| {
-            BambuLivePollError::without_identity(format!(
-                "failed to set MQTT read timeout: {error}"
-            ))
-        })?;
-    tcp_stream
-        .set_write_timeout(Some(Duration::from_secs(MQTT_TIMEOUT_SECS)))
-        .map_err(|error| {
-            BambuLivePollError::without_identity(format!(
-                "failed to set MQTT write timeout: {error}"
-            ))
-        })?;
-
-    let mut stream = connect_printer_tls(tcp_stream, printer_serial, trusted_pin).map_err(
-        |error| match error.observed_identity {
-            Some(observed) => BambuLivePollError::with_identity(error.message, observed),
-            None => BambuLivePollError::without_identity(error.message),
-        },
-    )?;
-    let peer_leaf_der = peer_leaf_der(&stream).map_err(BambuLivePollError::without_identity)?;
-    let observed_identity =
-        tls_identity::identity_from_leaf_der(&peer_leaf_der).map_err(|error| {
-            BambuLivePollError::without_identity(format!(
-                "failed to inspect printer TLS identity: {error}"
-            ))
-        })?;
-
-    // The access code is intentionally loaded only after this exact TLS
-    // connection has passed the saved SPKI and printer-serial checks.
-    let trust_decision =
-        tls_identity::assess_trust(printer_serial, trusted_pin, &observed_identity)
-            .map_err(BambuLivePollError::without_identity)?;
-    let (access_code, observed_identity) = run_after_trusted_identity(trust_decision, || {
-        let access_code_binding_id = access_code_binding_id.ok_or_else(|| {
-            "Printer access code has no secure credential binding; re-enter it in Settings."
-                .to_string()
-        })?;
-        let credential_key =
-            CredentialKey::bambu_access_code(printer_id, access_code_binding_id)
-                .map_err(|error| format!("failed to identify the printer credential: {error}"))?;
-        credentials
-            .get(&credential_key)
-            .map_err(|error| format!("failed to read the printer access code: {error}"))?
-            .ok_or_else(|| "Printer access code is not configured in secure storage.".to_string())
-    })?;
-    let access_code_text = access_code.expose_utf8().map_err(|error| {
-        BambuLivePollError::with_identity(
-            format!("printer access code could not be decoded: {error}"),
-            observed_identity.clone(),
-        )
-    })?;
-
-    let client_id = format!("bfm-{}", std::process::id());
-    let mut connect_packet = build_connect_packet(&client_id, "bblp", access_code_text);
-    drop(access_code);
-    let connect_result = tls_identity::write_connect_after_trust(
-        &mut stream,
-        printer_serial,
-        trusted_pin,
-        &peer_leaf_der,
-        &connect_packet,
-    );
-    connect_packet.zeroize();
-    connect_result.map_err(|error| {
-        BambuLivePollError::with_identity(error.to_string(), observed_identity.clone())
-    })?;
-    let (packet_type, packet_payload) = read_mqtt_packet(&mut stream)
-        .map_err(|error| BambuLivePollError::with_identity(error, observed_identity.clone()))?;
-    if packet_type != 0x20 || packet_payload.len() < 2 || packet_payload[1] != 0x00 {
-        return Err(BambuLivePollError::with_identity(
-            "printer rejected MQTT connection",
-            observed_identity,
-        ));
-    }
-
-    let topic = format!("device/{printer_serial}/report");
-    let subscribe_packet = build_subscribe_packet(&topic);
-    stream.write_all(&subscribe_packet).map_err(|error| {
-        BambuLivePollError::with_identity(
-            format!("failed to send MQTT subscribe packet: {error}"),
-            observed_identity.clone(),
-        )
-    })?;
-    let (packet_type, _) = read_mqtt_packet(&mut stream)
-        .map_err(|error| BambuLivePollError::with_identity(error, observed_identity.clone()))?;
-    if packet_type != 0x90 {
-        return Err(BambuLivePollError::with_identity(
-            "printer rejected MQTT subscription",
-            observed_identity,
-        ));
-    }
-
-    let started = std::time::Instant::now();
-    let mut merged = default_offline_state();
-    merged.online = true;
-    merged.mqtt_connected = true;
-    let mut received_live_payload = false;
-    let mut supported_message_count = 0_i64;
-    let mut first_payload_at: Option<String> = None;
-    let mut last_payload_at: Option<String> = None;
-
-    while started.elapsed() < Duration::from_secs(MQTT_TIMEOUT_SECS) {
-        let (packet_type, payload) = match read_mqtt_packet(&mut stream) {
-            Ok(packet) => packet,
-            Err(error) if is_mqtt_read_timeout(&error) => {
-                if !received_live_payload {
-                    merged.raw_status_note =
-                        Some("Connected, waiting for the next MQTT status burst.".to_string());
-                }
-                break;
-            }
-            Err(error) => {
-                return Err(BambuLivePollError::with_identity(error, observed_identity));
-            }
-        };
-        if packet_type >> 4 != 3 {
-            continue;
-        }
-        if let Some(message) = parse_publish_payload(&payload)
-            .map_err(|error| BambuLivePollError::with_identity(error, observed_identity.clone()))?
-        {
-            let received_at = now_iso_string();
-            let previous_last_seen_at = merged.last_seen_at.clone();
-            merged.last_seen_at = Some(received_at.clone());
-            if merge_poll_payload(&mut merged, &message, previous) {
-                supported_message_count += 1;
-                if first_payload_at.is_none() {
-                    first_payload_at = Some(received_at.clone());
-                }
-                last_payload_at = Some(received_at);
-                if has_live_observation(&merged) && !received_live_payload {
-                    received_live_payload = true;
-                    stream
-                        .get_ref()
-                        .set_read_timeout(Some(Duration::from_millis(MQTT_BURST_SETTLE_MS)))
-                        .map_err(|error| {
-                            BambuLivePollError::with_identity(
-                                format!("failed to set MQTT burst settle timeout: {error}"),
-                                observed_identity.clone(),
-                            )
-                        })?;
-                }
-            } else {
-                merged.last_seen_at = previous_last_seen_at;
-            }
-        }
-    }
-
-    if merged.last_seen_at.is_none() {
-        merged.raw_status_note =
-            Some("Connected, but no live MQTT status arrived during this poll.".to_string());
-    }
-    annotate_capture_poll_metadata(
-        &mut merged,
-        supported_message_count,
-        first_payload_at.as_deref(),
-        last_payload_at.as_deref(),
-        started.elapsed().as_millis().min(i64::MAX as u128) as i64,
-    );
-    Ok((merged, observed_identity))
 }
 
 pub(crate) fn connect_printer_mqtt_tcp(host: &str) -> Result<TcpStream, String> {
@@ -444,8 +325,11 @@ fn resolve_printer_mqtt_addresses(host: &str) -> Result<Vec<SocketAddr>, String>
 }
 
 #[cfg(test)]
+use crate::bambu_live_authority::capture_bambu_live_poll_batch;
+#[cfg(test)]
 use crate::bambu_live_observation::{
     is_live_print_running, merge_print_payload, merge_tray_payload, merge_tray_snapshots,
+    now_iso_string,
 };
 #[cfg(test)]
 use crate::bambu_live_persistence::log_state_changes;

@@ -696,3 +696,32 @@ test("printer picker keeps legacy storage labels and unassigned fallbacks", () =
   assert.equal(formatPrinterSpoolPlacement(placementTestTranslate, placementTestRow("Old Shelf", "  ")), "Old Shelf");
   assert.equal(formatPrinterSpoolPlacement(placementTestTranslate, placementTestRow(null)), "Unassigned");
 });
+
+test("submitting the same untagged replacement preserves its Host palette without issuing a write", () => {
+  const slot = {
+    slot_id: "p_ams_1_slot_4", ams_id: "p_ams_1", slot_index: 4, spool_id: "mint",
+    rfid_override_tray_uuid: null, rfid_override_color_hex: "#0EE2A0",
+  };
+  const tray = { ams_index: 0, tray_index: 3, loaded: true, color_hex: "#0EE2A0" };
+  const same = preparePrinterSlotAssignment("p", slot, "mint", tray);
+  assert.equal(same.overrideChanged, false);
+  assert.equal(same.shouldAssignSlot, false);
+  assert.equal(same.assignInput.rfid_override_color_hex, "#0EE2A0");
+  assert.equal(same.assignInput.rfid_override_tray_uuid, null);
+
+  const swapped = preparePrinterSlotAssignment("p", slot, "peach", tray);
+  assert.equal(swapped.shouldAssignSlot, true);
+  assert.equal(swapped.assignInput.rfid_override_color_hex, null);
+
+  const previouslyTagged = preparePrinterSlotAssignment(
+    "p", { ...slot, rfid_override_tray_uuid: "OTHER" }, "mint", tray,
+  );
+  assert.equal(previouslyTagged.overrideChanged, true);
+  assert.equal(previouslyTagged.assignInput.rfid_override_color_hex, null);
+
+  const nowTagged = preparePrinterSlotAssignment(
+    "p", slot, "mint", { ...tray, tray_uuid: "NEW", match_status: "unknown_rfid" },
+  );
+  assert.equal(nowTagged.overrideChanged, true);
+  assert.equal(nowTagged.assignInput.rfid_override_tray_uuid, "NEW");
+});

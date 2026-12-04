@@ -155,6 +155,7 @@ test("submitSpoolLoanReturn subtracts the Bambu spool weight from measured total
 });
 
 test("submitLiveSlotCandidateRfidUpdate saves a current unknown live RFID candidate", async () => {
+  const observedAt = new Date().toISOString();
   const fetchCalls = [];
   const harness = createMutationHarness({
     state: {
@@ -178,10 +179,11 @@ test("submitLiveSlotCandidateRfidUpdate saves a current unknown live RFID candid
             {
               slot_id: "slot-1",
               spool_id: null,
-              live_loaded: true,
+              live_loaded: true, live_mqtt_connected: true,
+              live_printer_last_seen_at: observedAt,
               live_match_status: "unknown_rfid",
               live_tray_uuid: "RFID-1",
-              live_last_identity_seen_at: "2026-04-17T18:46:30Z",
+              live_last_identity_seen_at: observedAt,
             },
           ],
         },
@@ -189,7 +191,8 @@ test("submitLiveSlotCandidateRfidUpdate saves a current unknown live RFID candid
     },
     fetchJson: async (path, init) => {
       fetchCalls.push([path, JSON.parse(String(init?.body || "{}"))]);
-      return {};
+      const request = fetchCalls.at(-1)[1];
+      return {batch_id:request.request_id, spool_ids:[request.spool_id]};
     },
   });
 
@@ -198,15 +201,16 @@ test("submitLiveSlotCandidateRfidUpdate saves a current unknown live RFID candid
     "printer-1",
     "slot-1",
     "RFID-1",
-    "2026-04-17T18:45:56Z",
+    observedAt,
   );
 
   assert.deepEqual(fetchCalls, [
     [
-      "/api/v1/spools/spool-candidate/rfid",
+      "/api/v1/spools/ams-rfid",
       {
-        rfid_tag: "RFID-1",
-        rfid_observed_at: "2026-04-17T18:46:30Z",
+        request_id: fetchCalls[0][1].request_id, spool_id: "spool-candidate",
+        expected_rfid: null, assign_empty_slot: true,
+        observation: {printer_id:"printer-1",slot_id:"slot-1",rfid_tag:"RFID-1",observed_at:observedAt},
       },
     ],
   ]);
@@ -216,6 +220,7 @@ test("submitLiveSlotCandidateRfidUpdate saves a current unknown live RFID candid
 });
 
 test("submitLiveSlotCandidateRfidUpdate saves RFID on the already assigned candidate", async () => {
+  const observedAt = new Date().toISOString();
   const fetchCalls = [];
   const harness = createMutationHarness({
     state: {
@@ -240,10 +245,11 @@ test("submitLiveSlotCandidateRfidUpdate saves RFID on the already assigned candi
             {
               slot_id: "slot-1",
               spool_id: "spool-candidate",
-              live_loaded: true,
+              live_loaded: true, live_mqtt_connected: true,
+              live_last_identity_seen_at: observedAt,
               live_match_status: "unknown_rfid",
               live_tray_uuid: "RFID-1",
-              live_printer_last_seen_at: "2026-04-17T18:47:00Z",
+              live_printer_last_seen_at: observedAt,
             },
           ],
         },
@@ -251,7 +257,8 @@ test("submitLiveSlotCandidateRfidUpdate saves RFID on the already assigned candi
     },
     fetchJson: async (path, init) => {
       fetchCalls.push([path, JSON.parse(String(init?.body || "{}"))]);
-      return {};
+      const request = fetchCalls.at(-1)[1];
+      return {batch_id:request.request_id, spool_ids:[request.spool_id]};
     },
   });
 
@@ -260,15 +267,16 @@ test("submitLiveSlotCandidateRfidUpdate saves RFID on the already assigned candi
     "printer-1",
     "slot-1",
     "RFID-1",
-    "2026-04-17T18:45:56Z",
+    observedAt,
   );
 
   assert.deepEqual(fetchCalls, [
     [
-      "/api/v1/spools/spool-candidate/rfid",
+      "/api/v1/spools/ams-rfid",
       {
-        rfid_tag: "RFID-1",
-        rfid_observed_at: "2026-04-17T18:47:00Z",
+        request_id: fetchCalls[0][1].request_id, spool_id: "spool-candidate",
+        expected_rfid: null, assign_empty_slot: false,
+        observation: {printer_id:"printer-1",slot_id:"slot-1",rfid_tag:"RFID-1",observed_at:observedAt},
       },
     ],
   ]);
@@ -1430,14 +1438,37 @@ test("weight mutations reject exponent and fractional drafts before sending requ
   }
 });
 
-test('catalog creation from a printer returns there without silently binding an RFID', async () => {
-  const requests=[];
-  const harness=createMutationHarness({state:{activeTaskSheet:{type:'storage-add',returnFlow:'printers'},
-    catalogMasters:[{id:'tough',material:'PLA',filament_name:'PLA Tough+',color_name:'White',vendor:'Bambu',default_weight:1000}]},
-    fetchJson:async(path)=>{requests.push(path);return {spool_id:'new-roll'};}});
-  await harness.mutations.submitManualSpoolRegistration({source:'bambu',masterId:'tough',ownershipType:'OWNED',initialWeight:'1000'});
-  assert.deepEqual(requests,['/api/v1/spools/owned']);
-  assert.equal(harness.state.activeRootFlow,'printers');
+test("catalog creation from an observed slot registers and assigns the new roll in one request", async () => {
+  const requests = [];
+  const observedAt = new Date().toISOString();
+  const observation = {printer_id: "p", slot_id: "a3", rfid_tag: "white-tag", observed_at: observedAt};
+  const sheet = {type: "storage-add", returnFlow: "printers", printerId: "p", slotId: "a3",
+    registrationId: "reviewed-white", observation};
+  const harness = createMutationHarness({state: {activeTaskSheet: sheet,
+    printers: [{printer: {id:"p"}, slots: [{slot_id:"a3", live_loaded:true, live_tray_uuid:"white-tag",
+      live_match_status:"unknown_rfid", live_last_identity_seen_at:observedAt, live_printer_last_seen_at:observedAt, live_mqtt_connected:true}]}],
+    catalogMasters:[{id:"tough",material:"PLA",filament_name:"PLA Tough+",color_name:"White",vendor:"Bambu",default_weight:1000}]},
+    fetchJson:async (path, init) => {
+      requests.push([path, JSON.parse(init.body)]);
+      return {batch_id: "reviewed-white", spool_ids: ["new-roll"]};
+    }});
+  const values = {source:"bambu",masterId:"tough",ownershipType:"OWNED",initialWeight:"1000"};
+  const previous = new Date(Date.parse(observedAt) - 5_000).toISOString();
+  sheet.observation.observed_at = previous;
+  harness.state.printers[0].slots[0].live_cache_cleared_at = previous;
+  await harness.mutations.submitManualSpoolRegistration(values);
+  assert.equal(requests.length,0,"a new reading of the same tag cannot revive a draft opened before a manual clear");
+  sheet.observation.observed_at = observedAt;
+  harness.state.printers[0].slots[0].live_tray_uuid = "another-tag";
+  await harness.mutations.submitManualSpoolRegistration(values);
+  assert.equal(requests.length, 0);
+  harness.state.printers[0].slots[0].live_tray_uuid = "white-tag";
+  await harness.mutations.submitManualSpoolRegistration(values);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0][0], "/api/v1/spools/catalog-batch");
+  assert.deepEqual(requests[0][1].ams_assignment, observation);
+  assert.deepEqual(requests[0][1].master_ids, ["tough"]);
+  assert.equal(harness.state.activeRootFlow,"printers");
   assert.equal(harness.state.detailOpen,false);
   assert.equal(harness.state.activeTaskSheet,null);
 });

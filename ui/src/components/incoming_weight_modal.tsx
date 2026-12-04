@@ -14,9 +14,7 @@ type IncomingWeightModalProps = {
   error: string | null;
   prompt: IncomingWeightPrompt;
   incomingWeightValue: string;
-  outgoingWeightValue: string;
   onIncomingWeightChange: (value: string) => void;
-  onOutgoingWeightChange: (value: string) => void;
   onCancel: () => void;
   onAcceptAmsEstimate: () => void;
   onSave: () => void;
@@ -28,9 +26,7 @@ export function IncomingWeightModal({
   error,
   prompt,
   incomingWeightValue,
-  outgoingWeightValue,
   onIncomingWeightChange,
-  onOutgoingWeightChange,
   onCancel,
   onAcceptAmsEstimate,
   onSave,
@@ -40,13 +36,7 @@ export function IncomingWeightModal({
 
   return (
     <SaveOnlyModal
-      title={
-        prompt.updatesCurrentRollWeight
-          ? t("printers.updateWeight", "Update weight")
-          : prompt.requiresIncomingWeight
-          ? t("printers.incomingWeightPromptTitle", "Set incoming roll weight")
-          : t("printers.outgoingWeightPromptTitle", "Set outgoing roll weight")
-      }
+      title={t("printers.updateWeight", "Update weight")}
       subtitle={formatFilamentDisplayTitle(
         prompt.targetMaterial,
         prompt.targetFilamentName,
@@ -103,37 +93,16 @@ export function IncomingWeightModal({
             </button>
           </div>
         ) : null}
-        {prompt.requiresOutgoingWeight ? (
-          <ModalFormField
-            label={`${t("printers.outgoingWeight", "Outgoing weight (g)")} · ${t("inventory.measuredTotalWeight", "Measured total weight (g)")}`}
-            hint={formatFilamentDisplayTitle(
-              prompt.currentMaterial,
-              prompt.currentFilamentName,
-              prompt.currentColorName,
-            )}
-          >
-            <input
-              type="number"
-              min={0}
-              value={outgoingWeightValue}
-              onChange={(event) => onOutgoingWeightChange(event.target.value)}
-              className={modalFormInputClassName}
-              autoFocus={!prompt.requiresIncomingWeight}
-            />
-          </ModalFormField>
-        ) : null}
-        {prompt.requiresIncomingWeight ? (
-          <ModalFormField label={t("inventory.measuredTotalWeight", "Measured total weight (g)")}>
-            <input
-              type="number"
-              min={0}
-              value={incomingWeightValue}
-              onChange={(event) => onIncomingWeightChange(event.target.value)}
-              className={modalFormInputClassName}
-              autoFocus
-            />
-          </ModalFormField>
-        ) : null}
+        <ModalFormField label={t("inventory.measuredTotalWeight", "Measured total weight (g)")}>
+          <input
+            type="number"
+            min={0}
+            value={incomingWeightValue}
+            onChange={(event) => onIncomingWeightChange(event.target.value)}
+            className={modalFormInputClassName}
+            autoFocus
+          />
+        </ModalFormField>
       </div>
     </SaveOnlyModal>
   );

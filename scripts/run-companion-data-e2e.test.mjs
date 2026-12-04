@@ -105,6 +105,7 @@ test("Companion data E2E reader returns an empty workflow state for a clean fixt
       loanMatches: [],
       printerAssignment: null,
       printerAssignments: undefined,
+      printerUsage: { jobs: 2, grams: 160 },
       spool: null,
       spoolMatches: [],
       wishlistItem: null,
