@@ -94,16 +94,15 @@ uploaded diagnostic logs.
 
 ## Runtime database safeguards
 
-On startup, an existing database is inspected read-only before schema writes.
-The app runs SQLite `quick_check` and verifies that the recorded schema is not
-newer than schema v8 supported by this build. A failed integrity or compatibility
-check stops startup instead of silently modifying the database.
+On startup, the app inspects the existing database in read-only mode, runs
+SQLite `quick_check` and checks the recorded schema against the version
+supported by the installed app. A failed integrity or compatibility check
+stops startup before any schema changes.
 
-An existing supported database older than schema v8
-receives an automatically created and verified local recovery snapshot before
-its schema v8 upgrade. Verified snapshots are also used before a full restore
-and storage migrations that replace or merge an existing database. If snapshot
-creation or verification fails, the destructive operation does not continue.
+When a supported database needs a schema upgrade, the app creates and verifies
+a local recovery snapshot before migrating it. It also verifies a snapshot
+before restoring a backup or replacing or merging an existing database
+during a storage migration. A snapshot error stops the operation.
 
 If an older inventory is found under the previous Roaming location, the
 app performs a one-time, transactional recovery into Local storage. It
@@ -128,5 +127,5 @@ candidate by digest and uses it for the installed-app, MSI migration and
 published NSIS upgrade gates. While the repository version still matches the
 published NSIS baseline, the rehearsal candidate uses the next patch version
 with `-rc.1` in a temporary build config. Once the repository version is newer,
-the rehearsal uses that version. For v0.37.0, it upgrades the published
-v0.36.5 installer in place and uploads the candidate and test artifacts.
+the rehearsal uses that version. For v0.38.0, it upgrades the published
+v0.37.0 installer in place and uploads the candidate and test artifacts.
