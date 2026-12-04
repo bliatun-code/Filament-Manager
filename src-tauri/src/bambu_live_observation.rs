@@ -805,6 +805,7 @@ pub(crate) fn merge_poll_payload(
             fields.insert("rfid_read_departures".to_owned(), Value::Null);
             fields.insert("execution_boundary_at".to_owned(), Value::Null);
             fields.insert("execution_warmup_at".to_owned(), Value::Null);
+            fields.insert("feeder_warmup_at".to_owned(), Value::Null);
             fields.insert("execution_restart_at".to_owned(), Value::Null);
         }
         state.raw_payload_json = Some(json!({"_bfm_observed_fields": fields}));
@@ -914,6 +915,7 @@ fn clear_previous_execution(state: &mut BambuLiveObservedStateRow) {
         for key in [
             "gcode_state_at",
             "execution_warmup_at",
+            "feeder_warmup_at",
             "progress_percent_at",
             "remaining_minutes_at",
             "prepare_percent_at",

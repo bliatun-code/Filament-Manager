@@ -10,6 +10,88 @@ use tokio::sync::{mpsc, Semaphore};
 const TOPIC: &str = "device/TEST/report";
 
 #[test]
+fn feeder_warmup_accepts_split_reports_and_expires_at_subscription_or_execution_boundaries() {
+    let at = |seconds| {
+        (OffsetDateTime::UNIX_EPOCH + time::Duration::seconds(seconds))
+            .format(&Rfc3339)
+            .unwrap()
+    };
+    let deliver = |stream: &mut PendingReports,
+                   previous: Option<&BambuLiveObservedStateRow>,
+                   second: i64,
+                   print: Value| {
+        if let Some(next) = stream.merge(&json!({"print": print}), &at(second), previous) {
+            stream.queue(next);
+        }
+        stream.take().unwrap()
+    };
+    let marker = |s: &BambuLiveObservedStateRow| {
+        s.raw_payload_json.as_ref().unwrap()["_bfm_observed_fields"]["feeder_warmup_at"].clone()
+    };
+    let mut stream = PendingReports::new();
+    let start = deliver(
+        &mut stream,
+        None,
+        0,
+        json!({"subtask_id":"11","gcode_state":"RUNNING"}),
+    );
+    let progress = deliver(&mut stream, Some(&start), 1, json!({"mc_percent":0}));
+    assert!(marker(&progress).is_null());
+    let warmup = deliver(&mut stream, Some(&progress), 2, json!({"layer_num":0}));
+    assert_eq!(marker(&warmup), at(0));
+    let printing = deliver(
+        &mut stream,
+        Some(&warmup),
+        15,
+        json!({"mc_percent":12,"layer_num":5}),
+    );
+    assert_eq!(marker(&printing), at(0));
+
+    // Even a one-second disconnect could hide the feeding slot of the last layer.
+    let mut reconnected = PendingReports::new();
+    let cold_abort = deliver(
+        &mut reconnected,
+        Some(&printing),
+        16,
+        json!({"gcode_state":"FAILED"}),
+    );
+    assert!(marker(&cold_abort).is_null());
+
+    let abort = deliver(
+        &mut stream,
+        Some(&printing),
+        20,
+        json!({"gcode_state":"FAILED","mc_percent":12}),
+    );
+    assert_eq!(marker(&abort), at(0));
+    let mid_print = deliver(
+        &mut stream,
+        Some(&abort),
+        30,
+        json!({
+            "subtask_id":"12","gcode_state":"RUNNING","mc_percent":55,"layer_num":0
+        }),
+    );
+    assert!(marker(&mid_print).is_null());
+
+    let mut quiet = PendingReports::new();
+    let last = deliver(
+        &mut quiet,
+        None,
+        0,
+        json!({"gcode_state":"RUNNING","mc_percent":0,"layer_num":0}),
+    );
+    assert_eq!(marker(&last), at(0));
+    let late = deliver(
+        &mut quiet,
+        Some(&last),
+        181,
+        json!({"gcode_state":"FAILED"}),
+    );
+    assert!(marker(&late).is_null());
+}
+
+#[test]
 fn reconnected_blank_profile_keeps_first_clear_and_only_the_current_raw_confirmation() {
     use crate::bambu_live_observation::{current_blank_profile_at, has_blank_profile};
     let now = OffsetDateTime::now_utc();

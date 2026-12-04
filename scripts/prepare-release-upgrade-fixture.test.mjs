@@ -970,10 +970,12 @@ test("release upgrade fixtures remove wishlist receipts, AMS feeder evidence and
         "011_bambu_live_slot_feeders.sql",
         "012_bambu_plate_usage.sql",
         "013_estimated_slot_assignments.sql",
+        "014_spool_plate_rounding_remainder.sql",
       ]) {
         source.exec(readFileSync(new URL(`../src/database/migrations/${file}`, import.meta.url), "utf8"));
       }
-      source.pragma("user_version = 12");
+      source.pragma("user_version = 13");
+      source.prepare("UPDATE filament_spools SET plate_rounding_remainder_mg = ? WHERE id = ?").run(-217, "compat-spool-1");
       source.exec(`
         INSERT INTO printers (id, model, name) VALUES ('printer-1', 'P1S', 'Test printer');
         INSERT INTO ams_units (id, printer_id) VALUES ('ams-1', 'printer-1');
@@ -1000,7 +1002,8 @@ test("release upgrade fixtures remove wishlist receipts, AMS feeder evidence and
     await prepareReleaseUpgradeFixture({ sourcePath, outputPath });
     const fixture = new Database(outputPath, { readonly: true });
     try {
-      assert.equal(fixture.pragma("user_version", { simple: true }), 12);
+      assert.equal(fixture.pragma("user_version", { simple: true }), 13);
+      assert.equal(fixture.prepare("SELECT plate_rounding_remainder_mg FROM filament_spools WHERE id = ?").get("compat-spool-1").plate_rounding_remainder_mg, -217);
       assert.equal(fixture.prepare("SELECT count(*) AS count FROM wishlist_receipt_requests").get().count, 0);
       assert.equal(fixture.prepare("SELECT count(*) AS count FROM bambu_live_slot_feeders").get().count, 0);
       assert.equal(fixture.prepare("SELECT count(*) AS count FROM bambu_estimated_slot_assignments").get().count, 0);

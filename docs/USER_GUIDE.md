@@ -63,13 +63,26 @@ For a multi-plate file, the printer’s plate number takes priority. If it repor
 
 During warm-up, the printer may still show the previous roll. For example, if it switches from A2 to A3 before the first layer and then prints with the registered roll in A3, the app charges only A3 for the plate. A roll that stays in the feeder as printing starts can count even when the printer reports the first layer and the slot in separate messages.
 
-On completion, the job records the selected plate’s full planned weight. If the file is unavailable or its plate remains ambiguous, the gram estimate stays unknown. On a confirmed stop or failure, the app uses the latest progress reported within three minutes of the stop. For example, 50% of an 11.39 g plate gives a 5.695 g estimate or 6 g rounded for inventory. A confirmed stop at 0% can give 0 g. With no usable plate or progress for an interrupted print, usage stays unknown. Reconnecting or reopening the app preserves a recorded settlement. A confirmed reprint is a separate job.
+On completion, the job records the selected plate’s full planned weight. If the file is unavailable or its plate remains ambiguous, the gram estimate stays unknown. On a confirmed stop or failure, the app uses the latest progress reported within three minutes of the stop. For example, 50% of an 11.39 g plate gives a 5.695 g estimate. A confirmed stop at 0% can give 0 g. With no usable plate or progress for an interrupted print, usage stays unknown. Reconnecting or reopening the app preserves a recorded settlement. A confirmed reprint is a separate job.
 
-For a completed multi-filament plate, the file gives each filament’s share and the printer maps the filaments to AMS slots. The app deducts the shares it can tie to the rolls that fed the print. For example, an 8.22 g plate can deduct 3 g from A2 and 5 g from A3. An unresolved share stays in the job total. For an interrupted multi-filament job, progress gives a total estimate only. The app records that estimate against the job without splitting it across rolls.
+For a completed multi-filament plate, the file gives each filament’s share and the printer maps the filaments to AMS slots. The app deducts the shares it can tie to the rolls that fed the print. An unresolved share stays in the job total.
+
+On an interrupted print, the app uses reported progress to estimate consumption. If it followed the print from startup and saw only one identified roll feed, it assigns the estimate to that roll, up to its planned share for the whole plate. For example, stopping at 55% of an 8.83 g plate gives a 4.857 g estimate. If only A2 fed and the file planned 5.34 g from A2, the app records 4.857 g against A2 and 0 g against A3.
+
+When all planned slots have fed, the app divides the estimated consumption in proportion to each filament’s planned weight. For example, stopping at 10% of a 50.11 g plate gives a job estimate of 5.011 g. If both rolls start with zero rounding remainder and have no AMS weight corrections, the app records the following amounts.
+
+| Roll | Planned for the plate | Estimated at 10% | Stock deduction | Remainder carried forward |
+| --- | ---: | ---: | ---: | ---: |
+| A2 | 22.48 g | 2.248 g | 2 g | +0.248 g |
+| A3 | 27.63 g | 2.763 g | 3 g | −0.237 g |
+
+The next time each roll feeds a print, the app adds its signed remainder before rounding that roll’s stock deduction. If the app connects halfway through a multi-color print and sees only one slot feed, the estimated job consumption stays unallocated.
 
 ### Check remaining weight
 
-Plausible AMS readings can correct a roll’s remaining weight independently of print history. At the end of a print the app records the plate estimate once and deducts only the part still due on each identified roll. For example, a 7.68 g plate counts as 7.68 g for the job. Stock is kept in whole grams, so if an AMS correction has already lowered that roll by 5 g during this print, the remaining deduction is 3 g.
+Plausible AMS readings can correct a roll’s remaining weight independently of print history. At the end of a print the app records the plate estimate once and deducts only the part still due on each identified roll. For example, a 7.68 g plate counts as 7.68 g for the job. If the roll starts without a rounding remainder and an AMS correction has already deducted 5 g during this print, the remaining stock deduction is 3 g.
+
+Inventory shows whole grams. The app carries the rounding remainder forward on the same physical roll. Ten new prints that use 0.40 g each from one identified roll reduce its remaining weight by 4 g in total. Each job keeps its own 0.40 g estimate in history. Statistics add the file estimates before rounding the displayed total to whole grams. The stock remainder starts with prints settled after the update. Earlier prints and stock deductions stay as recorded.
 
 Printing while Filament Manager is closed can leave a gap between stock and the next AMS estimate. The app waits for confirmation of a large change on the same RFID roll. A completed reread, use in a later print, or three consistent reports at least five minutes apart can confirm the change. On a 1 kg roll, readings can vary by up to 20 g. This corrects the inventory balance. A print that ran entirely while the app was offline cannot be reconstructed from the weight difference. To accept a fresh estimate yourself, open **Update weight → Use AMS estimate** on the RFID-matched roll.
 

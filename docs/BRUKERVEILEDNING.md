@@ -63,13 +63,26 @@ For en fil med flere plater har skriverens platenummer forrang. Hvis skriveren b
 
 Under oppvarming kan skriveren fortsatt vise den forrige rullen. Bytter den for eksempel fra A2 til A3 før første lag og bruker den registrerte rullen i A3 gjennom hele utskriften, føres plateforbruket på A3 alene. En rull som blir stående i materen når utskriften begynner, kan telle selv om skriveren melder første lag og aktivt spor i separate meldinger.
 
-Når utskriften fullføres, registreres hele den planlagte vekten for platen. Hvis filen er utilgjengelig eller flere plater fortsatt passer, står gramestimatet som ukjent. Ved bekreftet avbrudd eller feil bruker appen siste fremdrift meldt innen tre minutter før stopp. For eksempel gir 50 % av en plate på 11,39 g et estimat på 5,695 g, avrundet til 6 g i lageret. Et bekreftet avbrudd ved 0 % kan gi 0 g. Mangler platen eller en gyldig fremdriftsmelding ved avbrudd, står forbruket som ukjent. Et registrert forbruk beholdes ved ny tilkobling eller omstart av appen. En bekreftet ny utskrift av samme fil teller som en egen jobb.
+Når utskriften fullføres, registreres hele den planlagte vekten for platen. Hvis filen er utilgjengelig eller flere plater fortsatt passer, står gramestimatet som ukjent. Ved bekreftet avbrudd eller feil bruker appen siste fremdrift meldt innen tre minutter før stopp. For eksempel gir 50 % av en plate på 11,39 g et estimat på 5,695 g. Et bekreftet avbrudd ved 0 % kan gi 0 g. Mangler platen eller en gyldig fremdriftsmelding ved avbrudd, står forbruket som ukjent. Et registrert forbruk beholdes ved ny tilkobling eller omstart av appen. En bekreftet ny utskrift av samme fil teller som en egen jobb.
 
-For en fullført plate med flere filamenter oppgir filen hver andel, og skriveren kobler filamentene til AMS-sporene. Appen trekker de andelene den kan knytte til rullene som matet utskriften. En plate på 8,22 g kan for eksempel gi et lagertrekk på 3 g fra A2 og 5 g fra A3. En uavklart andel inngår fortsatt i jobbsummen. Ved avbrudd i en utskrift med flere filamenter gir fremdriften bare et samlet estimat. Appen fører dette på jobben uten å fordele det mellom rullene.
+For en fullført plate med flere filamenter oppgir filen hver andel, og skriveren kobler filamentene til AMS-sporene. Appen trekker de andelene den kan knytte til rullene som matet utskriften. En uavklart andel inngår fortsatt i jobbsummen.
+
+Ved avbrudd bruker appen den meldte fremdriften til å anslå forbruket. Har appen fulgt utskriften siden oppstart og sett at bare én kjent rull har matet, føres estimatet på den rullen, opptil rullens planlagte andel av hele platen. Eksempelvis gir 55 % av 8,83 g et estimat på 4,857 g. Hvis bare A2 har matet og filen planla 5,34 g fra A2, føres 4,857 g på A2 og 0 g på A3.
+
+Når alle planlagte spor har matet, fordeler appen det anslåtte forbruket i forhold til den planlagte vekten for hvert filament. Et avbrudd ved 10 % av en plate på 50,11 g gir for eksempel et jobbestimat på 5,011 g. Hvis begge rullene starter uten avrundingsrest og AMS ikke korrigerer vekten underveis, blir fordelingen slik.
+
+| Rull | Planlagt for platen | Anslått ved 10 % | Lagertrekk | Rest til neste utskrift |
+| --- | ---: | ---: | ---: | ---: |
+| A2 | 22,48 g | 2,248 g | 2 g | +0,248 g |
+| A3 | 27,63 g | 2,763 g | 3 g | −0,237 g |
+
+Neste gang rullen brukes, regner appen med 0,248 g ekstra for A2 eller 0,237 g mindre for A3 før den avrunder lagertrekket. Hvis appen kobler seg til midt i en flerfargeutskrift og bare ser ett spor mate, står jobbens anslåtte forbruk ufordelt.
 
 ### Kontroller restvekten
 
-Plausible AMS-avlesninger kan korrigere restvekten på en rull uavhengig av jobbhistorikken. Når utskriften avsluttes, registrerer appen plateforbruket én gang og trekker den delen som gjenstår på hver identifisert rull. En plate på 7,68 g gir dermed 7,68 g på jobben. Lageret føres i hele gram. Har en AMS-korreksjon allerede redusert den aktuelle rullen med 5 g under utskriften, gjenstår et lagertrekk på 3 g.
+Plausible AMS-avlesninger kan korrigere restvekten på en rull uavhengig av jobbhistorikken. Når utskriften avsluttes, registrerer appen plateforbruket én gang og trekker den delen som gjenstår på hver identifisert rull. En plate på 7,68 g gir dermed 7,68 g på jobben. Hvis rullen starter uten avrundingsrest og en AMS-korreksjon allerede har trukket 5 g under utskriften, gjenstår 3 g å trekke fra lageret.
+
+Lageret viser hele gram. Appen tar med avrundingsresten videre på den samme fysiske rullen. Ti nye utskrifter på 0,40 g fra én kjent rull reduserer restvekten med til sammen 4 g. Hver jobb beholder sitt eget estimat på 0,40 g i historikken. Statistikken summerer filestimatene før totalsummen avrundes til hele gram. Lageret begynner å samle avrundingsrest med utskrifter som avsluttes etter oppdateringen. Tidligere utskrifter og lagertrekk beholdes slik de ble registrert.
 
 Har du skrevet ut mens Filament Manager var avslått, kan neste AMS-estimat avvike fra lageret. Appen venter på bekreftelse av et stort avvik på samme RFID-rull. En fullført ny avlesning, bruk i en senere utskrift eller tre samsvarende rapporter med minst fem minutter mellom hver kan bekrefte endringen. På en kilosrull kan avlesningene variere med opptil 20 g. Dette korrigerer restvekten i lageret. En utskrift som foregikk i sin helhet mens appen var frakoblet, kan ikke rekonstrueres fra vektforskjellen. Vil du bruke et ferskt estimat selv, åpner du **Oppdater vekt → Bruk AMS-estimat** på den RFID-identifiserte rullen.
 

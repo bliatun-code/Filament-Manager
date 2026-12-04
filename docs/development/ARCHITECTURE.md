@@ -471,9 +471,21 @@ or an explicit filament mapping ties the profile to a slot. Ranked inventory
 alternatives use the palette color and relative evidence in the current library.
 Existing RFID and deliberate assignments take precedence. At a confirmed end,
 the usage session records the plate estimate once. A cancellation uses the
-last fresh progress percentage and plate grams. Accepted AMS estimates update
+last fresh progress percentage and plate grams. For an interrupted multi-filament
+plate, a single confirmed feeder can receive the estimated mass up to its planned
+share when observation covers the run from startup through the stop. The
+current MQTT subscription must have observed the active phase, zero progress
+and layer zero for that execution. These values may arrive in separate reports.
+A reconnect or a gap longer than three minutes clears that startup evidence.
+When all planned filaments map to distinct slots and all those slots have fed, their
+planned masses determine the proportional shares of the estimate. Uncertain
+shares stay unallocated in the job total. Accepted AMS estimates update
 remaining stock independently. A net reduction already applied to a confirmed
 feeding roll during the run counts toward that roll’s final stock deduction.
+For each roll, the app adds the prior signed milligram remainder to the
+uncovered file estimate, debits stock in whole grams and carries the difference
+forward on that roll. The remainder and stock debit commit with the finished execution.
+Absolute weight readings establish a fresh balance, while slot changes preserve the remainder.
 The job keeps its file-based quantity, including when its allocation across
 several rolls is unknown. An AMS weight update alone cannot create a job or
 change the usage of a completed job.

@@ -683,9 +683,13 @@ fn measure_roll(
         && spool.spool.current_weight_g == Some(remaining)
         && !reactivate
     {
+        let changed = super::database_spool_updates::confirm_unchanged_spool_weight(
+            connection,
+            &expected.spool_id,
+        )?;
         return Ok(InventoryBulkMutationResult {
             committed: true,
-            affected_count: 0,
+            affected_count: i64::from(changed),
             history_spool_count: 0,
         });
     }

@@ -14,6 +14,50 @@ use tokio::time::Instant;
 const UPDATE_INTERVAL: Duration = Duration::from_secs(20);
 pub(super) const PING_INTERVAL: Duration = Duration::from_secs(15);
 
+// Firmware can publish the phase, layer and percentage in separate packets.
+// Keep the earliest contributing clock, so nothing from before a job's start
+// can attest that its entire feeder history was observed.
+fn record_feeder_warmup(state: &mut BambuLiveObservedStateRow) {
+    use crate::bambu_live_observation::{observed_field_is_fresh, parse_flexible_timestamp};
+    if state.progress_percent != Some(0)
+        || state.job_details.as_ref().and_then(|job| job.current_layer) != Some(0)
+        || !matches!(
+            state.gcode_state.as_deref(),
+            Some("PREPARE" | "PREPARING" | "RUNNING" | "SLICING")
+        )
+    {
+        return;
+    }
+    let clocks = [
+        "gcode_state_at",
+        "progress_percent_at",
+        "job_details/current_layer",
+    ];
+    if !clocks.iter().all(|key| observed_field_is_fresh(state, key)) {
+        return;
+    }
+    let Some(fields) = state
+        .raw_payload_json
+        .as_mut()
+        .and_then(|raw| raw.get_mut("_bfm_observed_fields"))
+    else {
+        return;
+    };
+    let earliest = clocks
+        .iter()
+        .filter_map(|key| {
+            let raw = fields.pointer(&format!("/{key}"))?.as_str()?;
+            Some((parse_flexible_timestamp(Some(raw))?, raw))
+        })
+        .min();
+    if let Some((at, raw)) = earliest
+        && parse_flexible_timestamp(fields["execution_boundary_at"].as_str())
+            .is_none_or(|end| at > end)
+    {
+        fields["feeder_warmup_at"] = Value::from(raw.to_owned());
+    }
+}
+
 fn run_or_spool_changed(a: &BambuLiveObservedStateRow, b: &BambuLiveObservedStateRow) -> bool {
     use crate::bambu_live_observation::is_live_print_running;
     let details_changed = match (&a.job_details, &b.job_details) {
@@ -122,7 +166,8 @@ impl PendingReports {
         if !merge_poll_payload(&mut next, message, previous) {
             return None;
         }
-        let next = merge_idle_observation(previous, next);
+        let mut next = merge_idle_observation(previous, next);
+        record_feeder_warmup(&mut next);
         if previous.is_none_or(|old| run_or_spool_changed(old, &next)) {
             Some(next)
         } else {

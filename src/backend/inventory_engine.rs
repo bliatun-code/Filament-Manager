@@ -1830,6 +1830,8 @@ impl InventoryEngine {
                         conn, &spool, "manual-entry", "Manual Entry", "MANUAL",
                         measured_total_g, WeightSource::Manual,
                     )?;
+                } else {
+                    super::database_spool_updates::confirm_unchanged_spool_weight(conn, spool_id)?;
                 }
                 return Ok(());
             }
@@ -1986,11 +1988,13 @@ impl InventoryEngine {
                 success,
             )?;
             ensure_scale_row(conn, "print-job", "Print Job Usage", "VIRTUAL")?;
-            update_spool_weight_row(
+            super::database_plate_usage::ams_discrepancy::clear(conn, &input.spool_id)?;
+            super::database_spool_updates::set_spool_weight(
                 conn,
                 &input.spool_id,
                 Some(next_remaining),
                 Some(next_remaining),
+                None,
             )?;
             insert_weight_reading_row(
                 conn,

@@ -52,7 +52,7 @@ impl FilamentDatabase {
     ) -> InventoryResult<std::collections::HashSet<String>> {
         let mut statement = self.connection().prepare(
             "SELECT spool_id FROM print_jobs WHERE spool_id IS NOT NULL AND material_used_g > 0
-             UNION SELECT spool_id FROM printer_live_usage_session_spools WHERE used_g > 0
+             UNION SELECT spool_id FROM printer_live_usage_session_spools WHERE used_g > 0 OR plate_added_mg > 0
              UNION SELECT spool_id FROM spool_loans WHERE consumed_grams > 0 AND returned_at IS NOT NULL"
         )?;
         let ids = statement

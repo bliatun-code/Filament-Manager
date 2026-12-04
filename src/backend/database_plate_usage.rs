@@ -22,6 +22,8 @@ pub use ams_corrections::LiveAmsInventoryCorrection;
 #[derive(Default)]
 pub struct LivePlateObservation<'a> {
     pub session_id: Option<&'a str>,
+    /// The terminal MQTT frame was monitored on the same live subscription since layer zero.
+    pub observed_from_start: bool,
     pub plate: Option<&'a BambuPrintPlate>,
     pub reported_plate_index: Option<i64>,
     pub total_layers: Option<i64>,
@@ -92,8 +94,16 @@ struct Evidence {
     ams_net_decrease_g: BTreeMap<String, i64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     file_usage_settled: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    feeder_history_from_start: bool,
     progress: Option<(i64, String)>,
     start_time: Option<i64>,
+}
+
+impl Evidence {
+    fn observed_from_start(&self) -> bool {
+        self.feeder_history_from_start
+    }
 }
 
 fn mg(g: f64) -> Option<i64> {
@@ -102,6 +112,40 @@ fn mg(g: f64) -> Option<i64> {
 
 fn whole_grams(mg: i64) -> i64 {
     (mg + 500) / 1000
+}
+
+/// The signed remainder belongs to this physical roll, even when a job rounds to zero grams.
+fn debit_plate_balance(
+    conn: &Connection,
+    spool: &str,
+    balance_g: i64,
+    remainder_mg: i64,
+    uncovered_mg: i64,
+) -> InventoryResult<i64> {
+    let due_mg = remainder_mg + uncovered_mg;
+    let debited_g = whole_grams(due_mg).min(balance_g);
+    let remaining_g = balance_g - debited_g;
+    let mut next_remainder_mg = due_mg - debited_g * 1000;
+    if remaining_g == 0 {
+        // Do not carry an overdraft into a subsequent weighing.
+        next_remainder_mg = next_remainder_mg.min(0);
+    }
+    if debited_g > 0 {
+        set_spool_weight(
+            conn,
+            spool,
+            Some(remaining_g),
+            Some(remaining_g),
+            Some(next_remainder_mg),
+        )?;
+        ams_discrepancy::after_plate(conn, spool, balance_g, remaining_g)?;
+    } else if next_remainder_mg != remainder_mg {
+        conn.execute(
+            "UPDATE filament_spools SET plate_rounding_remainder_mg = ?2 WHERE id = ?1",
+            params![spool, next_remainder_mg],
+        )?;
+    }
+    Ok(debited_g)
 }
 
 impl Plan {
@@ -272,6 +316,9 @@ pub(super) fn observe_in_transaction(
         }
         data.start_time = Some(start);
     }
+    // Replace on every observation. A new subscription cannot rely on a previous
+    // process' feeder history to prove that only one material was used.
+    data.feeder_history_from_start = input.observed_from_start;
     // A corrected layer count can make a previously unique plate ambiguous.
     // Discard its estimate even if the replacement file read never finishes.
     if let Some(plan) = &data.plan {
@@ -566,7 +613,6 @@ fn bound_spool<'a>(data: &'a Evidence, slot: &str) -> Option<&'a str> {
     (ids.len() == 1).then(|| ids.first().unwrap().as_str())
 }
 
-/// An interrupted multi-material print need not have used the same fraction of every filament.
 fn allocations(
     data: &Evidence,
     plan: &Plan,
@@ -587,7 +633,7 @@ fn allocations(
         }
         return result;
     }
-    if !success || used.is_empty() {
+    if used.is_empty() {
         return result;
     }
     // A refill or unknown extra feeder makes the slicer's original allocation ambiguous.
@@ -599,8 +645,35 @@ fn allocations(
         return result;
     }
     let parts: i64 = used.iter().map(|(_, g)| **g).sum();
-    if parts == 0 || (parts - target_mg).abs() > 10 * used.len() as i64 {
+    if (parts - plan.total_mg).abs() > 10 * used.len() as i64 {
         return result;
+    }
+    if !success {
+        // A physical feed can identify a filament's plan only with an unambiguous mapping.
+        let mut slot_plans = BTreeMap::new();
+        for (filament, grams) in &used {
+            let Some(slot) = data.mapped_slots.get(filament) else {
+                return result;
+            };
+            if slot_plans.insert(slot, **grams).is_some() {
+                return result;
+            }
+        }
+        if data.feeders.len() == 1 {
+            let slot = data.feeders.first_key_value().unwrap().0;
+            if data.observed_from_start()
+                && !data.feeder_uncertainty.contains_key(slot)
+                && let Some(spool) = bound_spool(data, slot)
+                && let Some(planned) = slot_plans.get(slot)
+            {
+                result.insert(spool.to_owned(), target_mg.min(*planned));
+            }
+            return result;
+        }
+        // Seeing all planned feeders allows a proportional estimate even after a late join.
+        if !slot_plans.keys().copied().eq(data.feeders.keys()) {
+            return result;
+        }
     }
     // Each cumulative boundary is rounded once, so the final parts sum to the plate total.
     let mut cumulative = 0_i64;
@@ -611,6 +684,7 @@ fn allocations(
         if let Some(spool) = data
             .mapped_slots
             .get(filament)
+            .filter(|slot| success || !data.feeder_uncertainty.contains_key(*slot))
             .and_then(|slot| bound_spool(data, slot))
         {
             *result.entry(spool.to_owned()).or_default() += next - boundary;
@@ -673,10 +747,10 @@ pub(crate) fn settle(
     let mut debited = 0;
     let mut attributed = 0;
     let mut covered_by_ams = 0;
+    let mut covered_mg = 0;
     if let Some(target) = target {
         let budget = (whole_grams(target) - measured).max(0);
         let allocation = allocations(&data, plan, target, success);
-        let mut covered_mg = 0;
         let mut cumulative = 0;
         let mut boundary = 0;
         for (spool, planned) in allocation {
@@ -690,13 +764,13 @@ pub(crate) fn settle(
                 params![id, spool],
                 |r| r.get(0),
             )?;
-            let current: Option<(String, Option<i64>)> = conn.query_row(
-                "SELECT s.id, COALESCE(f.current_weight_g, f.remaining_g) FROM filament_spools f
+            let current: Option<(String, Option<i64>, i64)> = conn.query_row(
+                "SELECT s.id, COALESCE(f.current_weight_g, f.remaining_g), f.plate_rounding_remainder_mg FROM filament_spools f
                  JOIN ams_slots s ON s.spool_id = f.id JOIN ams_units u ON u.id = s.ams_id
                  WHERE f.id = ?1 AND f.deleted_at IS NULL AND f.status IN ('ASSIGNED','IN_USE') AND u.printer_id = ?2",
-                params![spool, printer], |row| Ok((row.get(0)?, row.get(1)?)),
+                params![spool, printer], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             ).optional()?;
-            let Some((slot, weight)) = current else {
+            let Some((slot, weight, remainder_mg)) = current else {
                 continue;
             };
             if bound_spool(&data, &slot) != Some(&spool)
@@ -713,18 +787,23 @@ pub(crate) fn settle(
             } else {
                 spool_target
             };
-            let already_debited = data
+            let ams_decrease_g = data
                 .ams_net_decrease_g
                 .get(&spool)
                 .copied()
                 .unwrap_or(0)
-                .clamp(0, outstanding);
-            let added = (outstanding - already_debited).min(available);
-            if added > 0 {
-                let remaining = available - added;
-                set_spool_weight(conn, &spool, Some(remaining), Some(remaining))?;
-                ams_discrepancy::after_plate(conn, &spool, available, remaining)?;
-            }
+                .max(0);
+            let already_debited = ams_decrease_g.min(outstanding);
+            let uncovered_mg = if legacy {
+                (outstanding - already_debited) * 1000
+            } else {
+                (planned - ams_decrease_g.saturating_mul(1000)).max(0)
+            };
+            let added = if weight.is_some() {
+                debit_plate_balance(conn, &spool, available, remainder_mg, uncovered_mg)?
+            } else {
+                0
+            };
             let (used_g, plate_mg) = if legacy {
                 (
                     added + already_debited,
@@ -772,6 +851,7 @@ pub(crate) fn settle(
             "inventory_debited_g": debited, "attributed_job_g": attributed + measured,
             "covered_by_ams_g": covered_by_ams,
             "unallocated_g": target.map(|n|(whole_grams(n)-measured-attributed).max(0)),
+            "unallocated_mg": target.filter(|_| !legacy).map(|n| (n - covered_mg).max(0)),
         }),
     )?;
     Ok(())

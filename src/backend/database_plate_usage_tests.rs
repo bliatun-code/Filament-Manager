@@ -3,6 +3,11 @@ use crate::backend::bambu_print_plate::BambuPrintPlateFilament;
 use crate::backend::database_printer_usage_sessions::{LiveUsageDeltaInput, LiveUsageSessionInput};
 use std::path::Path;
 
+#[path = "database_interrupted_plate_tests.rs"]
+mod interrupted;
+#[path = "database_plate_usage_rounding_tests.rs"]
+mod rounding;
+
 const RUN: &str = "subtask:test";
 const AT: &str = "2026-12-03T00:30:00Z";
 const END: &str = "2026-12-03T00:31:00Z";
@@ -35,12 +40,16 @@ fn database(path: &Path) -> FilamentDatabase {
 }
 
 fn touch(db: &FilamentDatabase) -> String {
+    touch_at(db, AT)
+}
+
+fn touch_at(db: &FilamentDatabase, observed_at: &str) -> String {
     db.touch_live_usage_session(LiveUsageSessionInput {
         printer_id: "p",
         session_key: RUN,
         job_name: None,
         print_type: None,
-        observed_at: Some(AT),
+        observed_at: Some(observed_at),
     })
     .unwrap()
 }
@@ -77,6 +86,17 @@ fn observe(
     progress: Option<i64>,
     start: i64,
 ) {
+    observe_at(db, plan, slot, progress, start, AT);
+}
+
+fn observe_at(
+    db: &FilamentDatabase,
+    plan: &BambuPrintPlate,
+    slot: i64,
+    progress: Option<i64>,
+    start: i64,
+    at: &str,
+) {
     let mapped_slots = plan
         .filaments
         .iter()
@@ -92,10 +112,11 @@ fn observe(
             total_layers: None,
             mapped_slots,
             feeder_slot: Some(&format!("p_ams_1_slot_{slot}")),
-            feeder_at: Some(AT),
+            feeder_at: Some(at),
             feeder_identity: LiveFeederIdentity::Confirmed,
-            progress: progress.map(|p| (p, AT)),
+            progress: progress.map(|p| (p, at)),
             start_time: Some(start),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -123,6 +144,18 @@ fn weight(db: &FilamentDatabase, spool: &str) -> i64 {
         .unwrap()
         .remaining_g
         .unwrap()
+}
+
+fn balance(db: &FilamentDatabase, spool: &str) -> (i64, i64) {
+    let remainder = db
+        .connection()
+        .query_row(
+            "SELECT plate_rounding_remainder_mg FROM filament_spools WHERE id = ?1",
+            [spool],
+            |row| row.get(0),
+        )
+        .unwrap();
+    (weight(db, spool), remainder)
 }
 
 #[test]
@@ -256,37 +289,23 @@ fn completed_plate_adds_only_uncovered_grams_and_rolls_back_late_failure() {
 }
 
 #[test]
-fn completed_multiple_feeders_follow_filament_mapping_but_stopped_multicolor_keeps_job_total_only()
-{
-    for success in [false, true] {
-        let db = database(Path::new(":memory:"));
-        let id = touch(&db);
-        let plan = plate(&[4.0, 7.39]);
-        observe(&db, &plan, 1, Some(50), 1);
-        observe(&db, &plan, 2, Some(50), 1);
-        finish(&db, END, success).unwrap();
-        let expected = if success {
-            (96, 93, 11390)
-        } else {
-            (100, 100, 5695)
-        };
-        assert_eq!(
-            (
-                weight(&db, "a"),
-                weight(&db, "b"),
-                session(&db, &id).0.unwrap()
-            ),
-            expected
-        );
-        assert_eq!(
-            db.get_printer_overview("p")
-                .unwrap()
-                .unwrap()
-                .usage
-                .total_jobs,
-            1
-        );
-    }
+fn completed_multiple_feeders_follow_filament_mapping() {
+    let db = database(Path::new(":memory:"));
+    let id = touch(&db);
+    let plan = plate(&[4.0, 7.39]);
+    observe(&db, &plan, 1, Some(50), 1);
+    observe(&db, &plan, 2, Some(50), 1);
+    finish(&db, END, true).unwrap();
+    assert_eq!(session(&db, &id).0, Some(11390));
+    assert_eq!((weight(&db, "a"), weight(&db, "b")), (96, 93));
+    assert_eq!(
+        db.get_printer_overview("p")
+            .unwrap()
+            .unwrap()
+            .usage
+            .total_jobs,
+        1
+    );
 }
 
 #[test]

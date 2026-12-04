@@ -145,6 +145,25 @@ fn file_only(state: &BambuLiveObservedStateRow) -> bool {
         == Some(true)
 }
 
+fn observed_from_start(
+    state: &BambuLiveObservedStateRow,
+    session_start: Option<OffsetDateTime>,
+) -> bool {
+    if file_only(state)
+        || state
+            .raw_payload_json
+            .as_ref()
+            .and_then(|raw| raw.pointer("/_bfm_capture/snapshot_kind"))
+            .and_then(|kind| kind.as_str())
+            != Some("persistent_mqtt_subscription")
+    {
+        return false;
+    }
+    let warmup = parse_flexible_timestamp(source_timestamp(state, "/feeder_warmup_at"));
+    let end = parse_flexible_timestamp(terminal_time(state));
+    matches!((session_start, warmup, end), (Some(start), Some(warmup), Some(end)) if start <= warmup && warmup <= end)
+}
+
 pub(super) fn current_positive_layer_report(state: &BambuLiveObservedStateRow) -> bool {
     if file_only(state)
         || !state
@@ -276,6 +295,7 @@ pub(super) fn observation<'a>(
     }
     LivePlateObservation {
         session_id: None,
+        observed_from_start: observed_from_start(state, session_start),
         plate: details.and_then(|d| d.print_plate.as_ref()),
         reported_plate_index: details.and_then(|d| d.plate_index),
         total_layers: details.and_then(|d| d.total_layers),
@@ -319,6 +339,27 @@ mod tests {
     fn accepts_feeder(frame: &BambuLiveObservedStateRow, start: &str) -> bool {
         let context = super::super::live_print_usage_context(frame).unwrap();
         confirmed_feeder_at(frame, &context, parse_flexible_timestamp(Some(start))).is_some()
+    }
+
+    #[test]
+    fn sole_feeder_requires_a_terminal_report_covering_the_current_session() {
+        let start = "2026-12-04T01:00:00Z";
+        let end = "2026-12-04T01:15:00Z";
+        let mut frame = feeder_frame(end, json!({"gcode_state":"FAILED"}), None);
+        let clock = parse_flexible_timestamp(Some(start));
+        let raw = frame.raw_payload_json.as_mut().unwrap();
+        raw["_bfm_observed_fields"]["feeder_warmup_at"] = json!(start);
+        assert!(!observed_from_start(&frame, clock));
+        frame.raw_payload_json.as_mut().unwrap()["_bfm_capture"] =
+            json!({"snapshot_kind":"persistent_mqtt_subscription"});
+        assert!(observed_from_start(&frame, clock));
+        assert!(!observed_from_start(&frame, None));
+        assert!(!observed_from_start(
+            &frame,
+            parse_flexible_timestamp(Some(end))
+        ));
+        frame.raw_payload_json.as_mut().unwrap()["_bfm_capture"]["file_only"] = json!(true);
+        assert!(!observed_from_start(&frame, clock));
     }
 
     #[test]

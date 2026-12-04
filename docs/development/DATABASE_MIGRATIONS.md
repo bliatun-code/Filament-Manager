@@ -27,8 +27,10 @@ migration.
   (schema 7 to 8, durable wishlist receipt requests), `010` (schema 8 to 9,
   per-printer trust versions), `011` (schema 9 to 10, last observed AMS
   feeder and retained runout assignments), `012` (schema 10 to 11,
-  job-scoped plate estimates and spool allocations), and `013` (schema 11 to
-  12, correctable metadata-based slot assignments).
+  job-scoped plate estimates and spool allocations), `013` (schema 11 to
+  12, correctable metadata-based slot assignments), and `014` (schema 12 to
+  13, a signed milligram remainder per spool for plate usage rounding).
+  Existing spools start with zero remainder and retain their recorded weights.
 - `src/database/migrations/manifest.json` records every numbered SQL file, its
   role and SHA-256. Entries through `publishedThroughSequence` are checked
   against the pinned release tag and commit as well as the working tree.

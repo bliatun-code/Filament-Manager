@@ -134,6 +134,7 @@ pub(super) fn apply_outgoing_measured_total_in_transaction(
         );
     }
 
+    super::database_spool_updates::confirm_unchanged_spool_weight(conn, &spool.spool.id)?;
     Ok(())
 }
 

@@ -178,34 +178,86 @@ fn validate_statistics_period(
     })
 }
 
-// Unallocated plate usage contributes to printer totals without inventing a material or owner.
-const USAGE_ROWS: &str = "usage_rows AS (
-                    SELECT 'manual:' || p.id AS usage_job_id,
-                           p.printer_id,
-                           p.spool_id,
-                           p.started_at AS used_at,
-                           p.material_used_g AS used_g,
-                           p.success
-                    FROM print_jobs p
-                    UNION ALL
-                    SELECT 'live:' || u.id AS usage_job_id,
-                           u.printer_id,
-                           us.spool_id,
-                           COALESCE(u.finished_at, u.last_seen_at, u.started_at) AS used_at,
-                           us.used_g,
-                           u.success
-                    FROM printer_live_usage_session_spools us
-                    JOIN printer_live_usage_sessions u ON u.id = us.session_id
-                    WHERE us.used_g > 0
-                    UNION ALL
-                    SELECT 'live:' || u.id, u.printer_id, NULL,
-                           COALESCE(u.finished_at,u.last_seen_at,u.started_at),
-                           MAX(0, u.total_used_g - COALESCE((
-                                SELECT SUM(part.used_g) FROM printer_live_usage_session_spools part
-                                WHERE part.session_id=u.id
-                           ), 0)), u.success
-                    FROM printer_live_usage_sessions u WHERE u.plate_usage_source IS NOT NULL
-                 )";
+// Only file-only settlements have an exact job and per-roll mass. Earlier or mixed
+// settlements retain their recorded whole grams, even when part of a plate is known.
+pub(super) const LIVE_JOB_MASS: &str = "live_jobs AS NOT MATERIALIZED (
+    SELECT u.*, CASE WHEN u.plate_estimated_mg IS NOT NULL AND json_valid(u.plate_evidence_json)
+                     THEN CASE WHEN json_extract(u.plate_evidence_json, '$.file_usage_settled') = 1
+                               THEN u.plate_estimated_mg END END AS file_mg
+    FROM printer_live_usage_sessions u
+)";
+
+pub(super) fn rounded_grams(milligrams: i128) -> i64 {
+    let rounded = milligrams.saturating_add(500 * milligrams.signum()) / 1000;
+    rounded.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
+}
+
+// Keep legacy INTEGER grams in their native unit: multiplying an i64 by 1000
+// in SQLite can silently promote it to REAL before aggregation.
+pub(super) fn mass_from_columns(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<i128> {
+    let grams: i64 = row.get(column)?;
+    let fraction_mg: i64 = row.get(column + 1)?;
+    Ok(i128::from(grams) * 1000 + i128::from(fraction_mg))
+}
+
+const MASS_COLUMNS: &str =
+    "CAST(COALESCE(SUM(u.used_g), 0) AS INTEGER), COALESCE(SUM(u.fraction_mg), 0)";
+const MASS_ORDER: &str =
+    "SUM(u.used_g) + SUM(u.fraction_mg) / 1000 DESC, SUM(u.fraction_mg) % 1000 DESC";
+
+fn ownership_mass_columns() -> String {
+    let owned = format!(
+        "u.spool_id IS NOT NULL AND ({SPOOL_OWNERSHIP_SELECT_SQL_S} = 'OWNED' OR s.id IS NULL)"
+    );
+    let borrowed = format!("{SPOOL_OWNERSHIP_SELECT_SQL_S} = 'BORROWED_IN'");
+    format!(
+        "{MASS_COLUMNS},
+        CAST(COALESCE(SUM(u.used_g) FILTER (WHERE {owned}), 0) AS INTEGER),
+        COALESCE(SUM(u.fraction_mg) FILTER (WHERE {owned}), 0),
+        CAST(COALESCE(SUM(u.used_g) FILTER (WHERE {borrowed}), 0) AS INTEGER),
+        COALESCE(SUM(u.fraction_mg) FILTER (WHERE {borrowed}), 0)"
+    )
+}
+
+fn usage_rows() -> String {
+    format!("{LIVE_JOB_MASS},
+        live_parts AS (
+            SELECT u.id AS session_id, u.printer_id, us.spool_id, u.success,
+                   COALESCE(u.finished_at, u.last_seen_at, u.started_at) AS used_at,
+                   CASE WHEN u.file_mg IS NOT NULL THEN us.plate_added_mg END AS file_part_mg,
+                   us.used_g AS recorded_g
+            FROM printer_live_usage_session_spools us JOIN live_jobs u ON u.id = us.session_id
+        ),
+        assigned_usage AS (
+            SELECT 'manual:' || p.id AS usage_job_id, p.printer_id, p.spool_id,
+                   p.started_at AS used_at, p.material_used_g AS used_g, 0 AS fraction_mg, p.success
+            FROM print_jobs p
+            UNION ALL
+            SELECT 'live:' || session_id, printer_id, spool_id, used_at,
+                   COALESCE(file_part_mg / 1000, recorded_g), COALESCE(file_part_mg % 1000, 0), success
+            FROM live_parts WHERE COALESCE(file_part_mg, recorded_g) > 0
+        ),
+        allocated AS (
+            SELECT session_id, SUM(file_part_mg) AS file_mg,
+                   SUM(recorded_g) FILTER (WHERE file_part_mg IS NULL) AS recorded_g
+            FROM live_parts GROUP BY session_id
+        ),
+        unallocated AS (
+            SELECT u.id, u.printer_id, u.success, COALESCE(u.finished_at, u.last_seen_at, u.started_at) AS used_at,
+                   MAX(0, u.file_mg - COALESCE(a.file_mg, 0)) AS remaining_file_mg,
+                   u.total_used_g, COALESCE(a.recorded_g, 0) AS allocated_g
+            FROM live_jobs u LEFT JOIN allocated a ON a.session_id = u.id
+            WHERE u.plate_usage_source IS NOT NULL
+        ),
+        usage_rows AS (
+            SELECT * FROM assigned_usage
+            UNION ALL
+            SELECT 'live:' || id, printer_id, NULL, used_at,
+                   MAX(0, COALESCE(remaining_file_mg / 1000, total_used_g) - allocated_g),
+                   CASE WHEN remaining_file_mg / 1000 >= allocated_g THEN remaining_file_mg % 1000 ELSE 0 END, success
+            FROM unallocated
+        )")
+}
 
 pub struct StatisticsEngine {
     conn: Connection,
@@ -223,29 +275,21 @@ impl StatisticsEngine {
     }
 
     pub fn top_materials(&self, limit: i64) -> Result<Vec<MaterialUsageRow>, rusqlite::Error> {
-        let mut stmt = self.conn.prepare(
-            "WITH usage_rows AS (
-                SELECT p.spool_id, p.material_used_g AS used_g
-                FROM print_jobs p
-                UNION ALL
-                SELECT us.spool_id, us.used_g
-                FROM printer_live_usage_session_spools us
-                JOIN printer_live_usage_sessions u ON u.id = us.session_id
-                WHERE us.used_g > 0
-             )
-             SELECT m.material, COALESCE(SUM(u.used_g), 0) AS used
-             FROM usage_rows u
+        let mut stmt = self.conn.prepare(&format!(
+            "WITH {} SELECT m.material, {MASS_COLUMNS}
+             FROM assigned_usage u
              LEFT JOIN filament_spools s ON u.spool_id = s.id
              LEFT JOIN filament_master_list m ON s.master_id = m.id
              GROUP BY m.material
-             ORDER BY used DESC
+             ORDER BY {MASS_ORDER}
              LIMIT ?1",
-        )?;
+            usage_rows()
+        ))?;
 
         let rows = stmt.query_map(params![limit], |row| {
             Ok(MaterialUsageRow {
                 material: row.get(0)?,
-                used_grams: row.get(1)?,
+                used_grams: rounded_grams(mass_from_columns(row, 1)?),
             })
         })?;
 
@@ -305,6 +349,8 @@ impl StatisticsEngine {
         trace: Option<StatisticsTrace>,
         after_snapshot_started: impl FnOnce() -> Result<(), StatisticsPeriodError>,
     ) -> Result<StatisticsPeriodReport, StatisticsPeriodError> {
+        let usage = usage_rows();
+        let ownership_mass = ownership_mass_columns();
         let (
             total_used_g,
             owned_used_g,
@@ -314,17 +360,9 @@ impl StatisticsEngine {
             failed_jobs,
         ): (i64, i64, i64, i64, i64, i64) = connection.query_row(
             &format!(
-                "WITH {USAGE_ROWS}
+                "WITH {usage}
                  SELECT
-                    CAST(COALESCE(SUM(u.used_g), 0) AS INTEGER) AS total_used_g,
-                    CAST(COALESCE(SUM(CASE
-                        WHEN u.spool_id IS NOT NULL AND ({SPOOL_OWNERSHIP_SELECT_SQL_S} = 'OWNED' OR s.id IS NULL)
-                        THEN u.used_g ELSE 0
-                    END), 0) AS INTEGER) AS owned_used_g,
-                    CAST(COALESCE(SUM(CASE
-                        WHEN {SPOOL_OWNERSHIP_SELECT_SQL_S} = 'BORROWED_IN'
-                        THEN u.used_g ELSE 0
-                    END), 0) AS INTEGER) AS borrowed_in_used_g,
+                    {ownership_mass},
                     COUNT(DISTINCT u.usage_job_id) AS total_jobs,
                     COUNT(DISTINCT CASE WHEN u.success = 1 THEN u.usage_job_id END)
                         AS successful_jobs,
@@ -338,19 +376,19 @@ impl StatisticsEngine {
             params![bounds.start_unix_seconds, bounds.end_unix_seconds],
             |row| {
                 Ok((
-                    row.get(0)?,
-                    row.get(1)?,
-                    row.get(2)?,
-                    row.get(3)?,
-                    row.get(4)?,
-                    row.get(5)?,
+                    rounded_grams(mass_from_columns(row, 0)?),
+                    rounded_grams(mass_from_columns(row, 2)?),
+                    rounded_grams(mass_from_columns(row, 4)?),
+                    row.get(6)?,
+                    row.get(7)?,
+                    row.get(8)?,
                 ))
             },
         )?;
         after_snapshot_started()?;
 
         let mut printer_stmt = connection.prepare(&format!(
-            "WITH {USAGE_ROWS}
+            "WITH {usage}
              SELECT
                 pr.id,
                 COUNT(DISTINCT u.usage_job_id) AS total_jobs,
@@ -358,7 +396,7 @@ impl StatisticsEngine {
                     AS successful_jobs,
                 COUNT(DISTINCT CASE WHEN u.success = 0 THEN u.usage_job_id END)
                     AS failed_jobs,
-                CAST(COALESCE(SUM(u.used_g), 0) AS INTEGER) AS total_used_g,
+                {MASS_COLUMNS},
                 MAX(datetime(u.used_at)) AS last_job_at
              FROM printers pr
              LEFT JOIN usage_rows u
@@ -377,8 +415,8 @@ impl StatisticsEngine {
                         total_jobs: row.get(1)?,
                         successful_jobs: row.get(2)?,
                         failed_jobs: row.get(3)?,
-                        total_used_g: row.get(4)?,
-                        last_job_at: row.get(5)?,
+                        total_used_g: rounded_grams(mass_from_columns(row, 4)?),
+                        last_job_at: row.get(6)?,
                     })
                 },
             )?
@@ -412,24 +450,9 @@ impl StatisticsEngine {
         printer_id: Option<&str>,
         period: Option<ValidatedStatisticsPeriod>,
     ) -> Result<Vec<FilamentConsumptionRow>, rusqlite::Error> {
+        let usage = usage_rows();
         let mut stmt = connection.prepare(&format!(
-            "WITH usage_rows AS (
-                SELECT 'manual:' || p.id AS usage_job_id,
-                       p.printer_id,
-                       p.spool_id,
-                       p.started_at AS used_at,
-                       p.material_used_g AS used_g
-                FROM print_jobs p
-                UNION ALL
-                SELECT 'live:' || u.id AS usage_job_id,
-                       u.printer_id,
-                       us.spool_id,
-                       COALESCE(u.finished_at, u.last_seen_at, u.started_at) AS used_at,
-                       us.used_g
-                FROM printer_live_usage_session_spools us
-                JOIN printer_live_usage_sessions u ON u.id = us.session_id
-                WHERE us.used_g > 0
-             )
+            "WITH {usage}
              SELECT
                 u.printer_id,
                 pr.name AS printer_name,
@@ -444,9 +467,9 @@ impl StatisticsEngine {
                     THEN COALESCE(NULLIF(s.owner_name, ''), '')
                     ELSE ''
                 END, '') AS owner_name,
-                CAST(COALESCE(SUM(u.used_g), 0) AS INTEGER) AS used_grams,
+                {MASS_COLUMNS},
                 COUNT(DISTINCT u.usage_job_id) AS jobs
-             FROM usage_rows u
+             FROM assigned_usage u
              LEFT JOIN printers pr ON pr.id = u.printer_id
              LEFT JOIN filament_spools s ON u.spool_id = s.id
              LEFT JOIN filament_master_list m ON s.master_id = m.id
@@ -467,8 +490,9 @@ impl StatisticsEngine {
                    THEN COALESCE(NULLIF(s.owner_name, ''), '')
                    ELSE ''
                END
-             HAVING COALESCE(SUM(u.used_g), 0) > 0
-             ORDER BY used_grams DESC
+             HAVING SUM(u.used_g) + SUM(u.fraction_mg) / 1000 > 0
+                 OR (SUM(u.used_g) + SUM(u.fraction_mg) / 1000 = 0 AND SUM(u.fraction_mg) % 1000 > 0)
+             ORDER BY {MASS_ORDER}
              LIMIT ?4",
         ))?;
 
@@ -490,8 +514,8 @@ impl StatisticsEngine {
                     vendor: row.get(6)?,
                     ownership_type: row.get(7)?,
                     owner_name: row.get(8)?,
-                    used_grams: row.get(9)?,
-                    jobs: row.get(10)?,
+                    used_grams: rounded_grams(mass_from_columns(row, 9)?),
+                    jobs: row.get(11)?,
                 })
             },
         )?;
@@ -514,32 +538,32 @@ fn inventory_overview_from_connection(
     connection: &Connection,
 ) -> Result<InventoryOverview, rusqlite::Error> {
     let stock = inventory_stock_from_connection(connection)?;
+    let usage = usage_rows();
+    let ownership_mass = ownership_mass_columns();
     let (total_consumption_30d, owned_consumption_30d, borrowed_in_consumption_30d): (
         i64,
         i64,
         i64,
     ) = connection.query_row(
         &format!(
-            "WITH {USAGE_ROWS}
+            "WITH {usage}
              SELECT
-                COALESCE(SUM(used_g), 0) AS total_consumption_30d,
-                COALESCE(SUM(CASE
-                    WHEN u.spool_id IS NOT NULL AND ({SPOOL_OWNERSHIP_SELECT_SQL_S} = 'OWNED' OR s.id IS NULL)
-                    THEN u.used_g ELSE 0
-                END), 0) AS owned_consumption_30d,
-                COALESCE(SUM(CASE
-                    WHEN {SPOOL_OWNERSHIP_SELECT_SQL_S} = 'BORROWED_IN'
-                    THEN u.used_g ELSE 0
-                END), 0) AS borrowed_in_consumption_30d
+                {ownership_mass}
              FROM usage_rows u
              LEFT JOIN filament_spools s ON s.id = u.spool_id
              WHERE datetime(u.used_at) >= datetime('now', '-30 days')"
         ),
         [],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        |row| {
+            Ok((
+                rounded_grams(mass_from_columns(row, 0)?),
+                rounded_grams(mass_from_columns(row, 2)?),
+                rounded_grams(mass_from_columns(row, 4)?),
+            ))
+        },
     )?;
-    let consumption_12m = monthly_consumption_12m_from_connection(connection)?;
-    let total_consumption_12m = consumption_12m.iter().map(|point| point.used_grams).sum();
+    let (consumption_12m, total_consumption_12m) =
+        monthly_consumption_12m_from_connection(connection)?;
 
     Ok(InventoryOverview {
         total_consumption_30d,
@@ -599,7 +623,8 @@ fn inventory_stock_from_connection(connection: &Connection) -> rusqlite::Result<
 
 fn monthly_consumption_12m_from_connection(
     connection: &Connection,
-) -> Result<Vec<MonthlyConsumptionPoint>, rusqlite::Error> {
+) -> Result<(Vec<MonthlyConsumptionPoint>, i64), rusqlite::Error> {
+    let usage = usage_rows();
     let mut stmt = connection.prepare(&format!(
         "WITH RECURSIVE months(month_start, month) AS (
             SELECT date('now', 'localtime', 'start of month', '-11 months'),
@@ -610,10 +635,10 @@ fn monthly_consumption_12m_from_connection(
             FROM months
             WHERE month_start < date('now', 'localtime', 'start of month')
          ),
-         {USAGE_ROWS},
+         {usage},
          monthly_usage AS (
             SELECT strftime('%Y-%m', datetime(used_at, 'localtime')) AS month,
-                   COALESCE(SUM(used_g), 0) AS used_grams
+                   CAST(COALESCE(SUM(used_g), 0) AS INTEGER) AS used_g, SUM(fraction_mg) AS fraction_mg
             FROM usage_rows
             WHERE datetime(used_at, 'localtime') >=
                       datetime('now', 'localtime', 'start of month', '-11 months')
@@ -621,20 +646,24 @@ fn monthly_consumption_12m_from_connection(
                       datetime('now', 'localtime', 'start of month', '+1 month')
             GROUP BY strftime('%Y-%m', datetime(used_at, 'localtime'))
          )
-         SELECT months.month, COALESCE(monthly_usage.used_grams, 0)
+         SELECT months.month, COALESCE(monthly_usage.used_g, 0), COALESCE(monthly_usage.fraction_mg, 0)
          FROM months
          LEFT JOIN monthly_usage ON monthly_usage.month = months.month
          ORDER BY months.month_start ASC"
     ))?;
 
-    let rows = stmt.query_map([], |row| {
-        Ok(MonthlyConsumptionPoint {
-            month: row.get(0)?,
-            used_grams: row.get(1)?,
-        })
-    })?;
-
-    rows.collect()
+    let mut whole_year_mg = 0;
+    let months = stmt
+        .query_map([], |row| {
+            let mg = mass_from_columns(row, 1)?;
+            whole_year_mg += mg;
+            Ok(MonthlyConsumptionPoint {
+                month: row.get(0)?,
+                used_grams: rounded_grams(mg),
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok((months, rounded_grams(whole_year_mg)))
 }
 
 #[cfg(test)]
@@ -1658,6 +1687,200 @@ mod tests {
                 "printer_overview_normalizes_manual_and_live_timestamps_before_selecting_latest_job failed: {message}"
             );
         }
+    }
+
+    #[test]
+    fn ten_subgram_file_jobs_aggregate_exact_mass_for_reports_and_cost(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let path = temp_db_path("subgram-file-reports");
+        let db = FilamentDatabase::open(&path)?;
+        db.apply_schema()?;
+        db.upsert_printer_with_ams("p1", "P1S", "P1S", 1, 4)?;
+        let conn = db.connection();
+        conn.execute_batch(
+            "INSERT INTO filament_master_list(id,material,filament_name,color_name,vendor)
+             VALUES ('pla','PLA','Basic','Red','Generic');
+             INSERT INTO filament_spools(id,master_id,status,ownership_type,initial_weight_g,remaining_g,purchase_price,purchase_currency)
+             VALUES ('roll','pla','ASSIGNED','OWNED',1000,996,100,'NOK');"
+        )?;
+        let day = |offset: &str| -> rusqlite::Result<String> {
+            conn.query_row(
+                "SELECT strftime('%Y-%m-%dT00:00:00Z','now',?1)",
+                [offset],
+                |row| row.get(0),
+            )
+        };
+        let first = day("-3 days")?;
+        let second = day("-1 day")?;
+        let end = day("+1 day")?;
+        for i in 0..10 {
+            let id = format!("file-{i}");
+            let at = if i < 6 { &first } else { &second };
+            conn.execute(
+                "INSERT INTO printer_live_usage_sessions
+                 (id,printer_id,session_key,started_at,last_seen_at,finished_at,status,success,total_used_g,
+                  plate_usage_source,plate_estimated_mg,plate_evidence_json)
+                 VALUES (?1,'p1',?1,?2,?2,?2,'COMPLETED',1,0,'plate',400,json_object('file_usage_settled',json('true')))",
+                params![id, at],
+            )?;
+            conn.execute(
+                "INSERT INTO printer_live_usage_session_spools(id,session_id,spool_id,used_g,plate_added_mg)
+                 VALUES (?1,?1,'roll',0,400)", [&id],
+            )?;
+        }
+        let engine = StatisticsEngine::open(&path)?;
+        let printer = &db.list_printer_overview()?[0].usage;
+        assert_eq!((printer.total_jobs, printer.total_used_g), (10, 4));
+        let stock = db.inventory_overview()?;
+        assert_eq!(
+            (
+                stock.total_consumption_30d,
+                stock.owned_consumption_30d,
+                stock.total_consumption_12m
+            ),
+            (4, 4, 4)
+        );
+        assert_eq!(engine.top_materials(1)?[0].used_grams, 4);
+        let report = engine.period_report(&StatisticsPeriod {
+            start_at_utc: first.clone(),
+            end_at_utc: end,
+        })?;
+        assert_eq!(
+            (
+                report.total_jobs,
+                report.successful_jobs,
+                report.total_used_g,
+                report.owned_used_g
+            ),
+            (10, 10, 4, 4)
+        );
+        assert_eq!(
+            (
+                report.printer_usage[0].total_jobs,
+                report.printer_usage[0].total_used_g
+            ),
+            (10, 4)
+        );
+        assert_eq!(
+            (
+                report.filament_consumption[0].jobs,
+                report.filament_consumption[0].used_grams
+            ),
+            (10, 4)
+        );
+        let priced = report.value_cost.unwrap();
+        assert_eq!(
+            (
+                priced.material_cost.coverage.valued_rows,
+                priced.material_cost.coverage.covered_grams
+            ),
+            (10, 4)
+        );
+        assert!((priced.material_cost.totals[0].amount - 0.40).abs() < 1e-10);
+        assert!(priced
+            .material_cost_trace
+            .iter()
+            .all(|row| row.used_g == Some(0) && (row.amount.unwrap() - 0.04).abs() < 1e-10));
+        let earlier = engine.period_report(&StatisticsPeriod {
+            start_at_utc: first,
+            end_at_utc: second,
+        })?;
+        assert_eq!((earlier.total_jobs, earlier.total_used_g), (6, 2));
+        assert!((earlier.value_cost.unwrap().material_cost.totals[0].amount - 0.24).abs() < 1e-10);
+        let original: (i64,i64,i64) = conn.query_row(
+            "SELECT COUNT(*), SUM(total_used_g), (SELECT remaining_g FROM filament_spools WHERE id='roll')
+             FROM printer_live_usage_sessions WHERE plate_estimated_mg=400", [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))
+        )?;
+        assert_eq!(original, (10, 0, 996));
+
+        // A mixed settlement can already contain weight-based usage. Its partial
+        // file estimate must never displace the three grams that were posted.
+        conn.execute_batch(
+            "INSERT INTO printer_live_usage_sessions
+             (id,printer_id,session_key,started_at,last_seen_at,finished_at,status,success,total_used_g,
+              plate_usage_source,plate_estimated_mg,plate_evidence_json) VALUES
+             ('mixed','p1','mixed','2020-01-01','2020-01-01','2020-01-01','COMPLETED',1,3,
+              'plate_with_observed_weight',400,json_object('file_usage_settled',json('false')));
+             INSERT INTO printer_live_usage_session_spools(id,session_id,spool_id,used_g,plate_added_mg)
+             VALUES ('part-mixed','mixed','roll',3,400);"
+        )?;
+        let mixed = engine.period_report(&StatisticsPeriod {
+            start_at_utc: "2020-01-01T00:00:00Z".into(),
+            end_at_utc: "2020-01-02T00:00:00Z".into(),
+        })?;
+        assert_eq!(
+            (
+                mixed.total_jobs,
+                mixed.total_used_g,
+                mixed.filament_consumption[0].used_grams
+            ),
+            (1, 3, 3)
+        );
+        assert!((mixed.value_cost.unwrap().material_cost.totals[0].amount - 0.30).abs() < 1e-10);
+        assert_eq!(db.list_printer_overview()?[0].usage.total_used_g, 7);
+        drop(engine);
+        drop(db);
+        std::fs::remove_file(path)?;
+        Ok(())
+    }
+
+    #[test]
+    fn large_legacy_gram_totals_stay_exact_alongside_fractional_file_jobs(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let db = FilamentDatabase::open(":memory:")?;
+        db.apply_schema()?;
+        db.upsert_printer_with_ams("p1", "P1S", "P1S", 1, 4)?;
+        let conn = db.connection();
+        conn.execute_batch(
+            "INSERT INTO filament_master_list(id,material,filament_name,color_name) VALUES ('pla','PLA','Basic','Blue');
+             INSERT INTO filament_spools(id,master_id,status) VALUES ('roll','pla','ASSIGNED');"
+        )?;
+        let grams = i64::MAX / 3;
+        conn.execute(
+            "INSERT INTO print_jobs(id,printer_id,spool_id,started_at,material_used_g,success)
+                      VALUES ('manual','p1','roll','2026-01-01',?1,1)",
+            [grams],
+        )?;
+        conn.execute("INSERT INTO printer_live_usage_sessions
+                      (id,printer_id,session_key,started_at,last_seen_at,finished_at,status,total_used_g,success)
+                      VALUES ('legacy','p1','legacy','2026-01-01','2026-01-01','2026-01-01','COMPLETED',?1,1)", [grams])?;
+        conn.execute(
+            "INSERT INTO printer_live_usage_session_spools(id,session_id,spool_id,used_g)
+                      VALUES ('legacy-part','legacy','roll',?1)",
+            [grams],
+        )?;
+        conn.execute_batch(
+            "INSERT INTO printer_live_usage_sessions
+             (id,printer_id,session_key,started_at,last_seen_at,finished_at,status,success,total_used_g,
+              plate_usage_source,plate_estimated_mg,plate_evidence_json)
+             VALUES ('file','p1','file','2026-01-01','2026-01-01','2026-01-01','COMPLETED',1,1,'plate',800,
+                     json_object('file_usage_settled',json('true')));
+             INSERT INTO printer_live_usage_session_spools(id,session_id,spool_id,used_g,plate_added_mg)
+             VALUES ('file-part','file','roll',1,800);"
+        )?;
+        let expected = grams * 2 + 1;
+        assert_eq!(db.list_printer_overview()?[0].usage.total_used_g, expected);
+        let engine = StatisticsEngine { conn: db.conn };
+        assert_eq!(engine.top_materials(1)?[0].used_grams, expected);
+        let report = engine.period_report(&StatisticsPeriod {
+            start_at_utc: "2026-01-01T00:00:00Z".into(),
+            end_at_utc: "2026-01-02T00:00:00Z".into(),
+        })?;
+        assert_eq!(
+            (report.total_jobs, report.total_used_g, report.owned_used_g),
+            (3, expected, expected)
+        );
+        assert_eq!(report.filament_consumption[0].used_grams, expected);
+        assert_eq!(
+            report
+                .value_cost
+                .unwrap()
+                .material_cost
+                .coverage
+                .uncovered_grams,
+            expected
+        );
+        Ok(())
     }
 
     #[test]

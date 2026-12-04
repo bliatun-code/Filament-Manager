@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::inventory_domain::OwnershipType;
 use super::spool_defaults::normalize_spool_status;
-use super::statistics::{StatisticsTrace, ValidatedStatisticsPeriod};
+use super::statistics::{rounded_grams, StatisticsTrace, ValidatedStatisticsPeriod, LIVE_JOB_MASS};
 
 /// Trace payloads are intentionally bounded independently of the calculations.
 /// Totals and coverage stream every matching database row, while the API returns
@@ -128,9 +128,14 @@ enum RawText {
     Invalid,
 }
 
+enum WeightQuantity {
+    Grams(RawInteger),
+    Milligrams(RawInteger),
+}
+
 #[derive(Debug)]
 struct Valuation {
-    grams: Option<i64>,
+    milligrams: Option<i128>,
     initial_weight_g: Option<i64>,
     purchase_price: Option<f64>,
     purchase_currency: Option<String>,
@@ -144,15 +149,15 @@ struct MonetaryAccumulator {
     total_rows: i64,
     valued_rows: i64,
     unvalued_rows: i64,
-    covered_grams: i64,
-    uncovered_grams: i64,
-    missing_reasons: BTreeMap<&'static str, (i64, i64)>,
+    covered_mg: i128,
+    uncovered_mg: i128,
+    missing_reasons: BTreeMap<&'static str, (i64, i128)>,
 }
 
 impl MonetaryAccumulator {
     fn record(&mut self, ownership_type: Option<&str>, valuation: &mut Valuation) {
         self.total_rows = self.total_rows.saturating_add(1);
-        let grams = valuation.grams.filter(|grams| *grams >= 0).unwrap_or(0);
+        let milligrams = valuation.milligrams.unwrap_or_default();
         if let (Some(ownership_type), Some(currency), Some(amount)) = (
             ownership_type,
             valuation.purchase_currency.as_deref(),
@@ -163,7 +168,7 @@ impl MonetaryAccumulator {
             if next_total.is_finite() {
                 self.totals.insert(key, next_total);
                 self.valued_rows = self.valued_rows.saturating_add(1);
-                self.covered_grams = self.covered_grams.saturating_add(grams);
+                self.covered_mg += milligrams;
                 return;
             }
 
@@ -175,11 +180,11 @@ impl MonetaryAccumulator {
         }
 
         self.unvalued_rows = self.unvalued_rows.saturating_add(1);
-        self.uncovered_grams = self.uncovered_grams.saturating_add(grams);
+        self.uncovered_mg += milligrams;
         for reason in &valuation.missing_reasons {
             let entry = self.missing_reasons.entry(reason).or_default();
             entry.0 = entry.0.saturating_add(1);
-            entry.1 = entry.1.saturating_add(grams);
+            entry.1 += milligrams;
         }
     }
 
@@ -202,16 +207,16 @@ impl MonetaryAccumulator {
                 total_rows: self.total_rows,
                 valued_rows: self.valued_rows,
                 unvalued_rows: self.unvalued_rows,
-                covered_grams: self.covered_grams,
-                uncovered_grams: self.uncovered_grams,
+                covered_grams: rounded_grams(self.covered_mg),
+                uncovered_grams: rounded_grams(self.uncovered_mg),
                 missing_reasons: self
                     .missing_reasons
                     .into_iter()
                     .map(
-                        |(reason, (rows, grams))| StatisticsValueCostMissingReasonCount {
+                        |(reason, (rows, mg))| StatisticsValueCostMissingReasonCount {
                             reason: reason.to_string(),
                             rows,
-                            grams,
+                            grams: rounded_grams(mg),
                         },
                     )
                     .collect(),
@@ -283,7 +288,7 @@ fn inventory_value_from_connection(
         let raw_currency = raw_text(row, 10)?;
         let mut valuation = value_for_weights(
             true,
-            raw_remaining,
+            WeightQuantity::Grams(raw_remaining),
             REASON_REMAINING_WEIGHT_MISSING,
             REASON_REMAINING_WEIGHT_INVALID,
             raw_initial,
@@ -306,7 +311,7 @@ fn inventory_value_from_connection(
                 vendor: row.get(4)?,
                 status: normalize_spool_status(Some(&raw_status)),
                 ownership_type,
-                remaining_g: valuation.grams,
+                remaining_g: valuation.milligrams.map(rounded_grams),
                 initial_weight_g: valuation.initial_weight_g,
                 purchase_price: valuation.purchase_price,
                 purchase_currency: valuation.purchase_currency.clone(),
@@ -334,8 +339,8 @@ fn material_cost_from_connection(
     ),
     rusqlite::Error,
 > {
-    let mut statement = connection.prepare(
-        "WITH usage_rows AS (
+    let mut statement = connection.prepare(&format!(
+        "WITH {LIVE_JOB_MASS}, usage_rows AS (
             SELECT 'manual:' || p.id AS usage_id,
                    'MANUAL' AS source,
                    p.spool_id,
@@ -347,7 +352,7 @@ fn material_cost_from_connection(
                        ELSE 'UNKNOWN'
                    END AS usage_status,
                    p.started_at AS used_at,
-                   p.material_used_g AS used_g
+                   p.material_used_g AS used_g, NULL AS file_part_mg
             FROM print_jobs p
             UNION ALL
             SELECT 'live:' || u.id || ':' || us.id AS usage_id,
@@ -357,9 +362,9 @@ fn material_cost_from_connection(
                    u.job_name,
                    COALESCE(NULLIF(UPPER(TRIM(u.status)), ''), 'UNKNOWN') AS usage_status,
                    COALESCE(u.finished_at, u.last_seen_at, u.started_at) AS used_at,
-                   us.used_g
+                   us.used_g, CASE WHEN u.file_mg IS NOT NULL THEN us.plate_added_mg END
             FROM printer_live_usage_session_spools us
-            JOIN printer_live_usage_sessions u ON u.id = us.session_id
+            JOIN live_jobs u ON u.id = us.session_id
          )
          SELECT
             u.usage_id,
@@ -378,20 +383,24 @@ fn material_cost_from_connection(
             u.used_g,
             s.initial_weight_g,
             s.purchase_price,
-            s.purchase_currency
+            s.purchase_currency,
+            u.file_part_mg
          FROM usage_rows u
          LEFT JOIN filament_spools s ON s.id = u.spool_id
          LEFT JOIN filament_master_list m ON m.id = s.master_id
          WHERE unixepoch(u.used_at) >= ?1
            AND unixepoch(u.used_at) < ?2
          ORDER BY unixepoch(u.used_at) DESC, u.usage_id ASC",
-    )?;
+    ))?;
     let mut rows = statement.query(params![period.start_unix_seconds, period.end_unix_seconds])?;
     let mut accumulator = MonetaryAccumulator::default();
     let mut trace = Vec::new();
     while let Some(row) = rows.next()? {
         let spool_exists = row.get::<_, Option<String>>(11)?.is_some();
-        let raw_used = raw_integer(row, 13)?;
+        let raw_used = match raw_integer(row, 17)? {
+            RawInteger::Missing => WeightQuantity::Grams(raw_integer(row, 13)?),
+            mg => WeightQuantity::Milligrams(mg),
+        };
         let raw_initial = raw_integer(row, 14)?;
         let raw_price = raw_number(row, 15)?;
         let raw_currency = raw_text(row, 16)?;
@@ -430,7 +439,7 @@ fn material_cost_from_connection(
                 color_name: row.get(9)?,
                 vendor: row.get(10)?,
                 ownership_type,
-                used_g: valuation.grams,
+                used_g: valuation.milligrams.map(rounded_grams),
                 initial_weight_g: valuation.initial_weight_g,
                 purchase_price: valuation.purchase_price,
                 purchase_currency: valuation.purchase_currency.clone(),
@@ -449,7 +458,7 @@ fn material_cost_from_connection(
 
 fn value_for_weights(
     spool_exists: bool,
-    raw_grams: RawInteger,
+    quantity: WeightQuantity,
     grams_missing_reason: &'static str,
     grams_invalid_reason: &'static str,
     raw_initial_weight: RawInteger,
@@ -457,12 +466,16 @@ fn value_for_weights(
     raw_purchase_currency: RawText,
 ) -> Valuation {
     let mut missing_reasons = Vec::new();
-    let grams = match raw_grams {
+    let (raw_weight, mg_per_unit) = match quantity {
+        WeightQuantity::Grams(value) => (value, 1000),
+        WeightQuantity::Milligrams(value) => (value, 1),
+    };
+    let milligrams = match raw_weight {
         RawInteger::Missing => {
             missing_reasons.push(grams_missing_reason);
             None
         }
-        RawInteger::Value(value) if value >= 0 => Some(value),
+        RawInteger::Value(value) if value >= 0 => Some(i128::from(value) * mg_per_unit),
         RawInteger::Value(_) | RawInteger::Invalid => {
             missing_reasons.push(grams_invalid_reason);
             None
@@ -472,7 +485,7 @@ fn value_for_weights(
     if !spool_exists {
         missing_reasons.push(REASON_SPOOL_MISSING);
         return Valuation {
-            grams,
+            milligrams,
             initial_weight_g: None,
             purchase_price: None,
             purchase_currency: None,
@@ -530,7 +543,8 @@ fn value_for_weights(
 
     let amount = if missing_reasons.is_empty() {
         let amount = purchase_price.expect("validated price")
-            * (grams.expect("validated grams") as f64
+            * (milligrams.expect("validated mass") as f64
+                / 1000.0
                 / initial_weight_g.expect("validated initial weight") as f64);
         if amount.is_finite() && amount >= 0.0 {
             Some(amount)
@@ -543,7 +557,7 @@ fn value_for_weights(
     };
 
     Valuation {
-        grams,
+        milligrams,
         initial_weight_g,
         purchase_price,
         purchase_currency,

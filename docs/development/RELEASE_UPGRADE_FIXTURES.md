@@ -23,6 +23,8 @@ For schema 10 and later, fixture preparation removes the job and RFID evidence i
 preserved for the upgrade checks.
 Schema 12 fixtures also clear `bambu_estimated_slot_assignments`, which records
 the local Host's evidence that an assignment can be corrected without a scale.
+Schema 13 fixtures preserve each spool's signed `plate_rounding_remainder_mg`
+with its inventory weight.
 
 ## Catalog jobs from schema 6
 

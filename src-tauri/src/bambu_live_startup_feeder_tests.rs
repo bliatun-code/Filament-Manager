@@ -22,17 +22,10 @@ enum FieldRun {
     StopAtFifteenPercent,
 }
 
-/// `None` means that this delta contains no `ams.tray_now` field.
-fn verify_print(
-    mapping: Mapping,
-    before_first_layer: Option<u8>,
-    during_first_layer: Option<u8>,
-    later_feed_changes: &[u8],
-    charged_roll: Option<&str>,
-    run: FieldRun,
-) {
-    let (_temp, mut observer) = printer();
-    let library = FilamentDatabase::open(&observer.db_path).unwrap();
+#[path = "bambu_live_cube_replay_tests.rs"]
+mod cube_replay_tests;
+
+fn load_two_rolls(library: &FilamentDatabase, khaki_g: i64, beige_g: i64) {
     library
         .upsert_printer_with_ams("p", "Bambu Lab P1S", "Test", 1, 4)
         .unwrap();
@@ -43,9 +36,16 @@ fn verify_print(
             "PLA-Matte",
             "Light Khaki",
             "#D3C5A3",
-            401,
+            khaki_g,
         ),
-        ("p_ams_1_slot_3", "beige", "PLA+", "Beige", "#E29072", 926),
+        (
+            "p_ams_1_slot_3",
+            "beige",
+            "PLA+",
+            "Beige",
+            "#E29072",
+            beige_g,
+        ),
     ] {
         let master = library
             .upsert_manual_master(ManualMasterInput {
@@ -70,6 +70,20 @@ fn verify_print(
             .assign_spool_to_ams_slot("p", slot, Some(roll), None, None, false)
             .unwrap();
     }
+}
+
+/// `None` means that this delta contains no `ams.tray_now` field.
+fn verify_print(
+    mapping: Mapping,
+    before_first_layer: Option<u8>,
+    during_first_layer: Option<u8>,
+    later_feed_changes: &[u8],
+    charged_roll: Option<&str>,
+    run: FieldRun,
+) {
+    let (_temp, mut observer) = printer();
+    let library = FilamentDatabase::open(&observer.db_path).unwrap();
+    load_two_rolls(&library, 401, 926);
     let mut batch = PendingReports::new();
     let (_sender, stop) = tokio::sync::watch::channel(false);
     let start_time = OffsetDateTime::now_utc() - Duration::minutes(2);

@@ -25,21 +25,37 @@ pub(crate) fn update_spool_weight(
     remaining_g: Option<i64>,
 ) -> InventoryResult<()> {
     super::database_plate_usage::ams_discrepancy::clear(conn, spool_id)?;
-    set_spool_weight(conn, spool_id, current_weight_g, remaining_g)
+    set_spool_weight(conn, spool_id, current_weight_g, remaining_g, Some(0))
 }
 
-/// Writes the balance only. Plate settlement also advances its independently measured AMS evidence.
+/// A new scale reading can confirm the displayed grams while superseding pending estimates.
+pub(crate) fn confirm_unchanged_spool_weight(
+    conn: &Connection,
+    spool_id: &str,
+) -> InventoryResult<bool> {
+    super::database_plate_usage::ams_discrepancy::clear(conn, spool_id)?;
+    Ok(conn.execute(
+        "UPDATE filament_spools SET plate_rounding_remainder_mg = 0
+         WHERE id = ?1 AND plate_rounding_remainder_mg <> 0 AND deleted_at IS NULL",
+        [spool_id],
+    )? > 0)
+}
+
+/// An absolute reading starts a new balance. An integer usage debit can retain the fractional part.
 pub(crate) fn set_spool_weight(
     conn: &Connection,
     spool_id: &str,
     current_weight_g: Option<i64>,
     remaining_g: Option<i64>,
+    plate_remainder_mg: Option<i64>,
 ) -> InventoryResult<()> {
     let affected = conn.execute(
         "UPDATE filament_spools
-         SET current_weight_g = ?1, remaining_g = ?2, updated_at = datetime('now')
+         SET current_weight_g = ?1, remaining_g = ?2,
+             plate_rounding_remainder_mg = COALESCE(?4, plate_rounding_remainder_mg),
+             updated_at = datetime('now')
          WHERE id = ?3 AND deleted_at IS NULL",
-        params![current_weight_g, remaining_g, spool_id],
+        params![current_weight_g, remaining_g, spool_id, plate_remainder_mg],
     )?;
     require_rows(affected)
 }

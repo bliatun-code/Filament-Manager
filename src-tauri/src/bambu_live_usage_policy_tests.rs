@@ -295,6 +295,52 @@ fn active_plate() -> BambuLiveObservedStateRow {
 }
 
 #[test]
+fn ten_small_mqtt_jobs_charge_four_grams_despite_repeated_finish_reports() {
+    let (db, _) = four_slot_rfid_delta_fixture();
+    db.update_spool_weight(ROLL, Some(500), Some(500)).unwrap();
+    let mut plate = active_plate().job_details.unwrap().print_plate.unwrap();
+    plate.weight_g = 0.4;
+    plate.filaments[0].used_g = 0.4;
+    let mut previous = None;
+    for job in 1..=10 {
+        let start_ago = 330 - job * 30;
+        let id = job.to_string();
+        let mut running = packet(
+            previous.as_ref(),
+            at(start_ago),
+            json!({
+                "gcode_state":"RUNNING","subtask_id":id,"gcode_file":"test.3mf","plate_idx":2,
+                "mc_percent":25,"layer_num":1,"total_layer_num":4,"nozzle_temper":215,
+                "ams":{"tray_now":"1","ams":[{"id":"0","tray":[
+                    {"id":"1","tray_type":"PLA","tray_uuid":"synthetic-rfid-1"}]}]}
+            }),
+        );
+        running.job_details.as_mut().unwrap().print_plate = Some(plate.clone());
+        let mut observed = enrich_with_match_status(&db, PRINTER, running).unwrap();
+        for elapsed in [10, 11] {
+            let end = packet(
+                Some(&observed),
+                at(start_ago - elapsed),
+                json!({
+                    "gcode_state":"FINISH","subtask_id":id,"mc_percent":100,"mc_remaining_time":0
+                }),
+            );
+            observed = enrich_with_match_status(&db, PRINTER, end).unwrap();
+            assert_eq!(stock(&db), Some(500 - (400 * job + 500) / 1000));
+        }
+        previous = Some(observed);
+    }
+    let ledger: (i64, i64, i64, i64) = db.connection().query_row(
+        "SELECT count(*), sum(plate_added_mg),
+                (SELECT count(*) FROM printer_live_events WHERE event_type='LIVE_PLATE_USAGE_SETTLED'),
+                (SELECT plate_rounding_remainder_mg FROM filament_spools WHERE id=?1)
+         FROM printer_live_usage_session_spools WHERE spool_id=?1",
+        [ROLL], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    ).unwrap();
+    assert_eq!(ledger, (10, 4000, 10, 0));
+}
+
+#[test]
 fn cold_local_reprint_binds_async_plate_to_benchy_instead_of_yesterdays_tripod() {
     let (db, _) = four_slot_rfid_delta_fixture();
     db.assign_spool_to_ams_slot(

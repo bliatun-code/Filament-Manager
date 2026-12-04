@@ -54,7 +54,7 @@
       }
     ]
   },
-  "currentSchemaVersion": 12,
+  "currentSchemaVersion": 13,
   "publishedThroughSequence": 9,
   "publishedReference": {
     "ref": "v0.36.3",
@@ -160,6 +160,14 @@
       "role": "schema-migration",
       "fromSchemaVersion": 11,
       "toSchemaVersion": 12
+    },
+    {
+      "sequence": 14,
+      "file": "014_spool_plate_rounding_remainder.sql",
+      "sha256": "3b97b7f1156eb3796e287df6fdbebc505ebb6937ac4a39b77ada25d3874b4693",
+      "role": "schema-migration",
+      "fromSchemaVersion": 12,
+      "toSchemaVersion": 13
     }
   ]
 }

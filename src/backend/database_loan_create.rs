@@ -93,6 +93,7 @@ pub(crate) fn create_spool_loan_in_transaction(
              location_id = ?2,
              current_weight_g = ?3,
              remaining_g = ?3,
+             plate_rounding_remainder_mg = 0,
              updated_at = datetime('now')
          WHERE id = ?1 AND deleted_at IS NULL",
         params![spool_id, location, grams_out.max(0)],

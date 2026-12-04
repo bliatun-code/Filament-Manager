@@ -86,6 +86,7 @@ pub(crate) fn return_spool_loan_in_transaction(
              location_id = NULL,
              current_weight_g = ?3,
              remaining_g = ?3,
+             plate_rounding_remainder_mg = 0,
              updated_at = datetime('now')
          WHERE id = ?1 AND deleted_at IS NULL",
         params![loan.spool_id, next_status, safe_returned],
@@ -207,6 +208,7 @@ pub(crate) fn return_inbound_spool_loan_in_transaction(
              location_id = NULL,
              current_weight_g = ?2,
              remaining_g = ?2,
+             plate_rounding_remainder_mg = 0,
              updated_at = datetime('now')
          WHERE id = ?1
            AND deleted_at IS NULL",
