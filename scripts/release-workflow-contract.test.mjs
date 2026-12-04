@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { createHash } from "node:crypto";
+import { downloadWindowsReleaseArtifact } from "./download-windows-release-artifact.mjs";
 
 const releaseWorkflow = readFileSync(
   ".github/workflows/release-build.yml",
@@ -274,7 +276,11 @@ test("release workflow gates tag and manual installer builds", () => {
   assert.match(windowsJob, /\$checked\.PayloadSha256 -cne \$env:NSIS_PAYLOAD_SHA256/);
   assert.match(windowsJob, /name: filament-manager-windows-nsis-\$\{\{ github\.run_id \}\}/);
   assert.match(windowsJob, /- name: Upload verified NSIS artifact[\s\S]*?if-no-files-found: error\s+overwrite: true\s+retention-days: 14/);
-  assert.match(windowsJob, /- name: Download release NSIS candidate[\s\S]*?actions\/download-artifact@[a-f0-9]{40} # v8\.\d+\.\d+[\s\S]*?name: filament-manager-windows-nsis-\$\{\{ github\.run_id \}\}[\s\S]*?filament-manager-windows-release-candidate/);
+  assert.match(windowsJob, /- name: Upload verified NSIS artifact\s+id: upload-nsis/);
+  const download = readSection(windowsJob, "- name: Download release NSIS candidate", "- name: Verify downloaded NSIS candidate");
+  assert.match(download, /ARTIFACT_ID: \$\{\{ steps\.upload-nsis\.outputs\.artifact-id \}\}/);
+  assert.match(download, /ARTIFACT_SHA256: \$\{\{ steps\.upload-nsis\.outputs\.artifact-digest \}\}/);
+  assert.match(download, /download-windows-release-artifact\.mjs "\$archive"\s+if \(\$LASTEXITCODE -ne 0\) \{ exit \$LASTEXITCODE \}\s+Expand-Archive[^\n]+filament-manager-windows-release-candidate/);
   assert.match(windowsJob, /path: \|\s+\$\{\{ runner\.temp \}\}\/filament-manager-windows-release-staging\/\*\.exe\s+\$\{\{ runner\.temp \}\}\/filament-manager-windows-release-staging\/SHA256SUMS-windows\.txt/);
   assert.match(windowsJob, /NSIS_INSTALLER: \$\{\{ steps\.candidate\.outputs\.installer \}\}/);
   assert.match(windowsJob, /\.\/scripts\/smoke-windows-msi\.ps1/);
@@ -670,7 +676,7 @@ test("release artifacts remain stable across partial workflow reruns", () => {
   );
   assert.equal(
     countOccurrences(releaseWorkflow, `name: ${windowsArtifactName}`),
-    5,
+    4,
   );
   assert.equal(
     countOccurrences(releaseWorkflow, `name: ${sbomArtifactName}`),
@@ -699,7 +705,7 @@ test("release artifacts remain stable across partial workflow reruns", () => {
   );
   assert.match(
     windowsJob,
-    /- name: Download release NSIS candidate[\s\S]*?name: filament-manager-windows-nsis-\$\{\{ github\.run_id \}\}/,
+    /- name: Download release NSIS candidate[\s\S]*?ARTIFACT_ID: \$\{\{ steps\.upload-nsis\.outputs\.artifact-id \}\}/,
   );
   assert.match(
     sbomJob,
@@ -2100,4 +2106,37 @@ test("partial Host-Client work deletion resumes only through an authorized clean
   assert.match(windowsMsiSmoke, /credentialCleanupFieldDifference\.Count -ne 0/);
   assert.match(windowsMsiSmoke, /credentialCleanupResult\.process_termination_confirmed -ne \$true/);
   assert.match(windowsMsiSmoke, /if \(\$packagedHostClientE2eExitCode -ne 0\) \{\s+throw/);
+});
+
+test("Windows release download retries only missing artifacts and checks the upload digest", async () => {
+  const archive = Buffer.from("release archive");
+  const env = {
+    GITHUB_API_URL: "https://api.github.test", GITHUB_REPOSITORY: "owner/repo",
+    ARTIFACT_ID: "123", GH_TOKEN: "test-token",
+    ARTIFACT_SHA256: createHash("sha256").update(archive).digest("hex"),
+  };
+  async function run(statuses, settings = env) {
+    const waits = [];
+    const download = downloadWindowsReleaseArtifact(settings, async (url, options) => {
+      assert.equal(url, "https://api.github.test/repos/owner/repo/actions/artifacts/123/zip");
+      assert.equal(options.headers.Authorization, "Bearer test-token");
+      assert.ok(statuses.length, "unexpected extra download");
+      return new Response(archive, { status: statuses.shift() });
+    }, async ms => { waits.push(ms); });
+    return { download, waits };
+  }
+  for (const [statuses, delays] of [[[200], []], [[404, 404, 200], [2000, 4000]]]) {
+    const { download, waits } = await run(statuses);
+    assert.deepEqual(await download, archive);
+    assert.deepEqual(waits, delays);
+  }
+  for (const [statuses, digest, error, delays] of [
+    [[404, 404, 404, 404, 404], env.ARTIFACT_SHA256, /HTTP 404/, [2000, 4000, 8000, 16000]],
+    [[403], env.ARTIFACT_SHA256, /HTTP 403/, []],
+    [[200], "0".repeat(64), /SHA-256/, []],
+  ]) {
+    const { download, waits } = await run(statuses, { ...env, ARTIFACT_SHA256: digest });
+    await assert.rejects(download, error);
+    assert.deepEqual(waits, delays);
+  }
 });

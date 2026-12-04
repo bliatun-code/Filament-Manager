@@ -598,6 +598,9 @@ jobs:
     if: github.event_name == 'push' || github.event.inputs.platform == 'both' || github.event.inputs.platform == 'windows'
     runs-on: windows-2025
     timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
     outputs:
       installer-sha256: ${{ steps.verify.outputs.installer-sha256 }}
       payload-sha256: ${{ steps.verify.outputs.payload-sha256 }}
@@ -693,6 +696,7 @@ jobs:
           "payload-sha256=$($checked.PayloadSha256)" >> $env:GITHUB_OUTPUT
 
       - name: Upload verified NSIS artifact
+        id: upload-nsis
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: filament-manager-windows-nsis-${{ github.run_id }}
@@ -704,10 +708,16 @@ jobs:
           retention-days: 14
 
       - name: Download release NSIS candidate
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: filament-manager-windows-nsis-${{ github.run_id }}
-          path: ${{ runner.temp }}/filament-manager-windows-release-candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload-nsis.outputs.artifact-id }}
+          ARTIFACT_SHA256: ${{ steps.upload-nsis.outputs.artifact-digest }}
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "filament-manager-windows-release.zip"
+          node ./scripts/download-windows-release-artifact.mjs "$archive"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $env:RUNNER_TEMP "filament-manager-windows-release-candidate")
 
       - name: Verify downloaded NSIS candidate
         id: candidate
