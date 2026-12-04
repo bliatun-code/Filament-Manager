@@ -1736,9 +1736,8 @@ fn printer_reads_reconcile_saved_rfid_without_a_new_mqtt_observation_or_writes()
         );
 
         // Both desktop and Companion settings use this same read-only reconciliation.
-        let mut entries = db.list_bambu_live_integrations().expect("entries");
-        crate::bambu_live_sync::refresh_inventory_match_status(&db, &mut entries)
-            .expect("settings match");
+        let entries =
+            crate::bambu_live_sync::printer_display_integrations(&db).expect("settings match");
         let tray = &entries[0].config.observed_state.as_ref().unwrap().trays[0];
         assert_eq!(tray.match_status.as_deref(), Some("clear_match"));
         assert_eq!(

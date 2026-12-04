@@ -377,11 +377,8 @@ pub(super) async fn handle_library_printer_settings(
             let db = FilamentDatabase::open(&state.db_path).map_err(CompanionApiError::from)?;
             let (bambu_live_integrations, printers) = db
                 .with_read_transaction(|snapshot| {
-                    let mut integrations = snapshot.list_bambu_live_integrations()?;
-                    crate::bambu_live_sync::refresh_inventory_match_status(
-                        snapshot,
-                        &mut integrations,
-                    )?;
+                    let integrations =
+                        crate::bambu_live_sync::printer_display_integrations(snapshot)?;
                     Ok((integrations, snapshot.list_printers()?))
                 })
                 .map_err(CompanionApiError::from)?;

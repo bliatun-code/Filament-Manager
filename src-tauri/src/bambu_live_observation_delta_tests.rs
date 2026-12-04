@@ -26,6 +26,167 @@ fn receive(
     ));
 }
 
+#[test]
+fn closed_job_fields_stay_hidden_on_refresh_and_restart_despite_new_mqtt_reports() {
+    use crate::backend::database_printer_usage_sessions::LiveUsageSessionInput;
+    use crate::backend::filament_database::{BambuLiveIntegrationRow, FilamentDatabase};
+    use crate::bambu_live_sync::printer_display_integrations;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("printer.db");
+    let db = FilamentDatabase::open(&path).unwrap();
+    db.apply_schema().unwrap();
+    db.upsert_printer_with_ams("p1s", "Bambu Lab P1S", "Test printer", 1, 4)
+        .unwrap();
+    let session = LiveUsageSessionInput {
+        printer_id: "p1s",
+        session_key: "subtask:1",
+        job_name: Some("Completed plate"),
+        print_type: Some("cloud"),
+        observed_at: Some("2026-12-02T13:04:24+01:00"),
+    };
+    db.touch_live_usage_session(session).unwrap();
+    let mut job = poll();
+    receive(
+        &mut job,
+        None,
+        "2026-12-02T13:04:24+01:00",
+        json!({"gcode_state":"PREPARE","print_type":"cloud"}),
+    );
+    receive(
+        &mut job,
+        None,
+        "2026-12-02T14:03:27+01:00",
+        json!({"mc_percent":92}),
+    );
+    receive(
+        &mut job,
+        None,
+        "2026-12-02T14:05:22+01:00",
+        json!({"mc_remaining_time":2}),
+    );
+    db.finish_live_usage_session("p1s", "subtask:1", Some("2026-12-02T14:10:26+01:00"), true)
+        .unwrap();
+    let mut delta = poll();
+    receive(
+        &mut delta,
+        Some(&job),
+        "2026-12-02T22:42:47+01:00",
+        json!({"command":"push_status","nozzle_temper":25.84}),
+    );
+    let merged = merge_idle_observation(Some(&job), delta);
+    assert_eq!(merged.gcode_state.as_deref(), Some("PREPARE"));
+    let mut config: BambuLiveIntegrationRow =
+        serde_json::from_value(json!({"enabled":true})).unwrap();
+    config.observed_state = Some(merged.clone());
+    db.save_bambu_live_integration("p1s", &config).unwrap();
+    let display = |db: &FilamentDatabase| {
+        db.with_read_transaction(printer_display_integrations)
+            .unwrap()
+            .remove(0)
+            .config
+            .observed_state
+            .unwrap()
+    };
+    let assert_closed = |db: &FilamentDatabase| {
+        let observed = display(db);
+        assert_eq!(
+            (
+                observed.gcode_state,
+                observed.progress_percent,
+                observed.remaining_minutes
+            ),
+            (None, None, None)
+        );
+        assert!(observed.online && observed.mqtt_connected);
+        assert_eq!(observed.nozzle_temp_c, Some(25.84));
+        assert_eq!(observed.last_seen_at, merged.last_seen_at);
+    };
+    assert_closed(&db);
+    drop(db);
+    let db = FilamentDatabase::open(&path).unwrap();
+    assert_closed(&db);
+    assert_eq!(
+        db.list_bambu_live_integrations().unwrap()[0]
+            .config
+            .observed_state
+            .as_ref(),
+        Some(&merged)
+    );
+
+    // A new job can report just its phase first, before it creates a usage session.
+    let mut previous = merged;
+    for (phase, at) in [
+        ("RUNNING", "2026-12-02T23:00:00+01:00"),
+        ("PAUSE", "2026-12-02T23:01:00+01:00"),
+    ] {
+        let mut delta = poll();
+        receive(
+            &mut delta,
+            Some(&previous),
+            at,
+            json!({"gcode_state":phase}),
+        );
+        previous = merge_idle_observation(Some(&previous), delta);
+        config.observed_state = Some(previous.clone());
+        db.save_bambu_live_integration("p1s", &config).unwrap();
+        let observed = display(&db);
+        assert_eq!(observed.gcode_state.as_deref(), Some(phase));
+        assert_eq!(
+            (observed.progress_percent, observed.remaining_minutes),
+            (None, None)
+        );
+    }
+
+    // Rolling over a session can close the previous job and open its successor at the same instant.
+    db.touch_live_usage_session(LiveUsageSessionInput {
+        printer_id: "p1s",
+        session_key: "subtask:2",
+        job_name: None,
+        print_type: None,
+        observed_at: Some("2026-12-02T23:01:00+01:00"),
+    })
+    .unwrap();
+    assert_eq!(db.last_closed_print_at_if_idle("p1s").unwrap(), None);
+    assert_eq!(display(&db).gcode_state.as_deref(), Some("PAUSE"));
+}
+
+#[test]
+fn running_and_paused_job_evidence_survives_unrelated_deltas_between_updates() {
+    for phase in ["RUNNING", "PAUSE"] {
+        let mut job = poll();
+        receive(
+            &mut job,
+            None,
+            FIRST,
+            json!({"gcode_state":phase,"mc_percent":42,"mc_remaining_time":17}),
+        );
+        let mut delta = poll();
+        receive(
+            &mut delta,
+            Some(&job),
+            "2026-11-30T15:20:00Z",
+            json!({"hms":[]}),
+        );
+        let mut shown = merge_idle_observation(Some(&job), delta);
+        hide_finished_job_fields(&mut shown, "2026-11-30T14:00:00Z");
+        assert_eq!(shown.gcode_state.as_deref(), Some(phase));
+        assert_eq!(
+            (shown.progress_percent, shown.remaining_minutes),
+            (Some(42), Some(17))
+        );
+    }
+}
+
+#[test]
+fn a_late_progress_report_cannot_revive_a_terminal_job() {
+    let mut job = poll();
+    receive(&mut job, None, FIRST, json!({"gcode_state":"FINISH"}));
+    receive(&mut job, None, LATER, json!({"mc_percent":100}));
+    hide_finished_job_fields(&mut job, EMPTY);
+    assert_eq!(job.gcode_state.as_deref(), Some("FINISH"));
+}
+
 fn initial_trays() -> BambuLiveObservedStateRow {
     let mut state = poll();
     receive(

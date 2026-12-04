@@ -15,6 +15,7 @@ registerHooks({
   },
 });
 const { DashboardPrinterOverview } = await import("./dashboard_printer_overview");
+const { PrinterOverviewCardHeader } = await import("./printer_overview_card_header");
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 const i18n: I18nContextValue = {
   locale: "en",
@@ -62,6 +63,32 @@ test("compact dashboard printer cards show accessible real print progress and re
   assert.match(html, /18 min remaining/);
   assert.match(html, /Nozzle.*218°C/);
   assert.match(html, /<button type="button"[^>]*>Open printers/);
+});
+
+test("printer and dashboard cards use the projected job fields after reopening", () => {
+  const restored: BambuLiveIntegrationSettings = {
+    ...config,
+    observed_state: {
+      online: true, mqtt_connected: true, last_seen_at: new Date().toISOString(), trays: [],
+      nozzle_temp_c: 25.84, print_type: "cloud", gcode_state: null,
+      progress_percent: null, remaining_minutes: null, subtask_name: null,
+      raw_payload_json: { _bfm_job: { gcode_state: "PREPARE", progress_percent: 92, remaining_minutes: 2 } },
+    },
+  };
+  for (const [phase, label] of [[null, "Idle"], ["RUNNING", "Printing"], ["PAUSE", "Paused"]] as const) {
+    const liveConfig = { ...restored, observed_state: { ...restored.observed_state!, gcode_state: phase } };
+    const header = renderToStaticMarkup(
+      <I18nContext.Provider value={i18n}>
+        <PrinterOverviewCardHeader printer={printer} liveConfig={liveConfig} hasMultiMaterial
+          liveConnectionIndicator={null} resolvedTheme="light" />
+      </I18nContext.Provider>,
+    );
+    for (const html of [header, render({ bambuLiveIntegrations: { bambu: liveConfig } })]) {
+      assert.ok(html.includes(`>${label}<`));
+      assert.match(html, /26°C/);
+      assert.doesNotMatch(html, /Preparing|92%|2 min|role="progressbar"/);
+    }
+  }
 });
 
 test("manual Prusa and disconnected host cards never show fabricated current print progress", () => {
