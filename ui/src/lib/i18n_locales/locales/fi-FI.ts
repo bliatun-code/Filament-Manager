@@ -341,6 +341,9 @@ export const fiFIDictionary: DictionaryNode = {
   },
   "inventory": {
     labelsAction: "Etiketit",
+    exportBambuPalette: "Vie väripaletti Bambu Studioon",
+    bambuPalettesSaved: "Väripaletit tallennettiin kansioon {path}. Valitse macOS:n Bambu Studiossa Värit → Väripaletit → … → Avaa.",
+    noPaletteColors: "Yhdellekään varastossa olevalle kelalle ei ole määritetty sekä tuotemerkkiä, nimeä että kelvollista värikoodia.",
     loansTab: "Lainatut ja lainaksi otetut",
     "detailWeight": "Paino",
     "detailPlacementOwnership": "Sijainti ja omistus",

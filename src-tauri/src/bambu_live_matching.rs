@@ -1,4 +1,5 @@
 use crate::backend::database_printer_filament_profiles::ArchivedFilamentProfile;
+use crate::backend::database_printer_models::BambuLiveFileFilament;
 use crate::backend::database_result::InventoryError;
 use crate::backend::filament_database::{
     BambuLiveObservedStateRow, BambuLiveObservedTrayRow, FilamentDatabase, PrinterOverviewRow,
@@ -26,7 +27,7 @@ pub(crate) fn ranked_metadata_winner(
     rows: &[SpoolWithMasterRow],
     facts: &InventoryFacts,
 ) -> Option<String> {
-    ranked::rank(tray, rows, facts, None, None).winner
+    ranked::rank(tray, rows, facts, None, None, tray.file_filament.as_ref()).winner
 }
 
 pub(crate) fn match_observed_trays(
@@ -55,6 +56,15 @@ pub(crate) fn match_with_studio_profiles(
         }
         let confirmed =
             crate::bambu_live_observation::recent_untagged_preset(state, &state.trays[i]);
+        // Different slicer and AMS preset IDs can still refer to the same explicitly mapped feeder.
+        let mapped_file = if state.trays[i].file_filament.is_none() {
+            crate::bambu_live::plate_lookup::active_plate_filament_for_studio(
+                state,
+                &state.trays[i],
+            )
+        } else {
+            None
+        };
         let tray = &mut state.trays[i];
         reset_tray_inventory_match(tray);
         if live_tray_identity_text(tray).is_some() {
@@ -88,14 +98,22 @@ pub(crate) fn match_with_studio_profiles(
             tray,
         )
         .or(tray.last_metadata_seen_at.as_deref());
-        let profile =
-            studio_suggestion_profile(db, &overview.printer.id, tray, physical_at, &resolve);
+        let profile = studio_suggestion_profile(
+            db,
+            &overview.printer.id,
+            tray,
+            rows,
+            physical_at,
+            tray.file_filament.as_ref().or(mapped_file.as_ref()),
+            &resolve,
+        );
         let changes_slot = apply_tray_match_status_after_exact(
             tray,
             overview,
             rows,
             facts,
             profile.as_ref(),
+            mapped_file.as_ref(),
             confirmed,
         );
         if let Some(profile) = profile {
@@ -135,10 +153,12 @@ fn studio_suggestion_profile(
     db: &FilamentDatabase,
     printer: &str,
     tray: &BambuLiveObservedTrayRow,
+    inventory: &[SpoolWithMasterRow],
     physical_at: Option<&str>,
+    file: Option<&BambuLiveFileFilament>,
     resolve: &impl Fn(&str) -> Option<StudioFilamentProfile>,
 ) -> Option<StudioFilamentProfile> {
-    if !tray.loaded || tray.file_filament.is_some() || live_tray_identity_text(tray).is_some() {
+    if !tray.loaded || live_tray_identity_text(tray).is_some() {
         return None;
     }
     let (Some(preset), Some(material), Some(swatch), Some(at)) = (
@@ -149,6 +169,9 @@ fn studio_suggestion_profile(
     ) else {
         return None;
     };
+    if file.is_some_and(|f| ranked::named_file_product(f, inventory)) {
+        return None;
+    }
     let named = live_identity_text(tray.filament_name.as_deref()).filter(|name| {
         !name.eq_ignore_ascii_case(material)
             && !name.eq_ignore_ascii_case("generic")
@@ -157,12 +180,17 @@ fn studio_suggestion_profile(
     // A different or more specific product reported by the printer takes precedence.
     // A corroborating name and preset can identify the configured product series.
     let profile = resolve(preset).filter(|p| {
-        live_material_families_match(Some(&p.material), material)
-            && ranked::named_studio_series(p).is_some()
+        ranked::studio_matches_tray(p, preset, material)
             && named.is_none_or(|name| ranked::corroborates_reported_name(name, p))
+            && file.is_none_or(|f| {
+                ranked::file_scope_allows_studio(f, p)
+                    && ranked::file_matches_tray(f, material, swatch, Some(p))
+            })
     })?;
     match db
-        .archived_bambu_filament_profile(printer, preset, material, swatch, at)
+        .archived_bambu_filament_profile_where(printer, preset, material, swatch, at, |archived| {
+            !ranked::file_allows_studio_profile(archived, &profile, inventory)
+        })
         .ok()?
     {
         ArchivedFilamentProfile::Ambiguous => None,
@@ -202,6 +230,7 @@ pub(crate) fn apply_tray_match_status(
         overview,
         all_spools,
         &InventoryFacts::default(),
+        None,
         None,
         false,
     );
@@ -251,6 +280,7 @@ fn apply_tray_match_status_after_exact(
     all_spools: &[SpoolWithMasterRow],
     facts: &InventoryFacts,
     studio: Option<&StudioFilamentProfile>,
+    mapped_file: Option<&BambuLiveFileFilament>,
     confirmed: bool,
 ) -> bool {
     let has_live_unknown_rfid = tray.loaded && live_tray_identity_text(tray).is_some();
@@ -285,20 +315,31 @@ fn apply_tray_match_status_after_exact(
         .first()
         .and_then(|slot| slot.spool_id.as_deref());
     let silk = studio.is_some_and(ranked::studio_broad_silk);
-    let mut ranked = ranked::rank(tray, all_spools, facts, assigned, studio);
+    let file = tray
+        .file_filament
+        .as_ref()
+        .or(mapped_file.filter(|_| studio.is_some()));
+    let mut ranked = ranked::rank(tray, all_spools, facts, assigned, studio, file);
     let named_conflict = confirmed
         && studio
             .zip(matching_slots.first())
             .is_some_and(|(p, &slot)| ranked::contradicts_named_assignment(slot, tray, p));
     if assigned.is_some() && studio.is_some() && !silk && !named_conflict {
-        ranked.assigned_compatible |=
-            ranked::rank(tray, all_spools, facts, assigned, None).assigned_compatible;
+        ranked.assigned_compatible |= ranked::rank(
+            tray,
+            all_spools,
+            facts,
+            assigned,
+            None,
+            tray.file_filament.as_ref(),
+        )
+        .assigned_compatible;
     }
     let changes_slot = studio
         .zip(matching_slots.first())
         .is_some_and(|(profile, &slot)| {
             !matches!(
-                ranked::studio_slot_decision(slot, tray, profile, ranked.winner.clone()),
+                ranked::studio_slot_decision(slot, tray, profile, &ranked),
                 crate::backend::database_printer_facade::StudioSlotChange::Keep
             )
         });

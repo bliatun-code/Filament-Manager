@@ -406,6 +406,9 @@ export const nbDictionary: DictionaryNode = {
     inventory: {
       loansTab: "Utlån og innlån",
       labelsAction: "Etiketter",
+      exportBambuPalette: "Eksporter fargepalett til Bambu Studio",
+      bambuPalettesSaved: "Fargepalettene er lagret i {path}. I Bambu Studio på macOS velger du Farger → Fargepaletter → … → Åpne.",
+      noPaletteColors: "Ingen ruller på lager har både merke, navn og en gyldig fargekode.",
       "detailWeight": "Vekt",
       "detailPlacementOwnership": "Plassering og eierskap",
       "detailIdentityLabel": "Identitet og etikett",

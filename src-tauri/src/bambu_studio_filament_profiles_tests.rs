@@ -32,6 +32,42 @@ fn read(root: &Path) -> Index {
 mod system_catalog;
 
 #[test]
+fn bundled_system_ids_resolve_all_103_products_without_studio() {
+    let mut products = std::collections::HashSet::new();
+    let entries: Vec<SystemFilament> = serde_json::from_str(SYSTEM_FILAMENTS_JSON).unwrap();
+    assert_eq!(entries.len(), 103);
+    assert_eq!(BUNDLED_SYSTEM_PROFILES.len(), entries.len());
+    for entry in entries {
+        assert!(system_id(&entry.id));
+        assert!(!entry.profile.vendor.trim().is_empty());
+        assert!(!entry.profile.material.trim().is_empty());
+        assert!(!entry.profile.name.trim().is_empty() && !entry.profile.name.contains(" @"));
+        assert!(products.insert((entry.profile.vendor.clone(), entry.profile.name.clone())));
+        assert_eq!(resolve(&entry.id), Some(entry.profile));
+    }
+    for (id, name, vendor, material) in [
+        ("GFA10", "Bambu PLA Tough+", "Bambu Lab", "PLA"),
+        ("GFL52", "Fiberon PA12-CF", "Polymaker", "PA-CF"),
+        ("GFL96", "Generic PLA Silk", "Generic", "PLA"),
+        ("GFL99", "Generic PLA", "Generic", "PLA"),
+        ("GFT97", "Generic PPS", "Generic", "PPS"),
+    ] {
+        let profile = resolve(id).unwrap();
+        assert_eq!(
+            (
+                profile.name.as_str(),
+                profile.vendor.as_str(),
+                profile.material.as_str()
+            ),
+            (name, vendor, material)
+        );
+    }
+    for absent in ["GFUNKNOWN", "gfl03", "Pa000bc2", "GFL03 @BBL P1S"] {
+        assert_eq!(resolve(absent), None);
+    }
+}
+
+#[test]
 fn standard_roots_require_absolute_directories_and_deduplicate_linux_flatpak() {
     let temp = tempdir().unwrap();
     let home = temp.path();

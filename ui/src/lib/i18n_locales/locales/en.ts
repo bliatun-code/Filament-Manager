@@ -405,6 +405,9 @@ export const enDictionary: DictionaryNode = {
     inventory: {
       loansTab: "Loans & borrowed-in",
       labelsAction: "Labels",
+      exportBambuPalette: "Export color palette to Bambu Studio",
+      bambuPalettesSaved: "Color palettes saved to {path}. In Bambu Studio on macOS, open Colors → Color Palettes → … → Open.",
+      noPaletteColors: "No spools on hand have a brand, a name and a usable color code.",
       "detailWeight": "Weight",
       "detailPlacementOwnership": "Placement and ownership",
       "detailIdentityLabel": "Identity and label",

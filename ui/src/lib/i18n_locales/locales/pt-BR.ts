@@ -418,6 +418,9 @@ export const ptBRDictionary: DictionaryNode = {
   },
   inventory: {
     labelsAction: "Etiquetas",
+    exportBambuPalette: "Exportar paleta de cores para o Bambu Studio",
+    bambuPalettesSaved: "As paletas de cores foram salvas em {path}. No Bambu Studio para macOS, selecione Cores → Paletas de Cor → … → Abrir.",
+    noPaletteColors: "Nenhum carretel em estoque tem marca, nome e código de cor válido.",
     loansTab: "Emprestados e tomados emprestados",
     "detailWeight": "Peso",
     "detailPlacementOwnership": "Localização e propriedade",

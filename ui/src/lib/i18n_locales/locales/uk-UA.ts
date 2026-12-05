@@ -341,6 +341,9 @@ export const ukUADictionary: DictionaryNode = {
   },
   "inventory": {
     labelsAction: "Етикетки",
+    exportBambuPalette: "Експортувати палітру кольорів до Bambu Studio",
+    bambuPalettesSaved: "Палітри збережено в {path}. У Bambu Studio для macOS виберіть Кольори → Палітри кольорів → … → Відкрити.",
+    noPaletteColors: "Жодна котушка в наявності не має одночасно марки, назви й дійсного коду кольору.",
     loansTab: "Видані та позичені котушки",
     "detailWeight": "Вага",
     "detailPlacementOwnership": "Розташування та власність",

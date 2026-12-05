@@ -337,6 +337,9 @@ export const nlNLDictionary: DictionaryNode = {
   },
   "inventory": {
     labelsAction: "Etiketten",
+    exportBambuPalette: "Kleurenpalet exporteren naar Bambu Studio",
+    bambuPalettesSaved: "De kleurenpaletten zijn opgeslagen in {path}. Kies in Bambu Studio op macOS Kleuren → Kleurenpaletten → … → Open.",
+    noPaletteColors: "Geen van de spoelen op voorraad heeft zowel een merk als een naam en een geldige kleurcode.",
     loansTab: "Uitgeleend en geleend",
     "detailWeight": "Gewicht",
     "detailPlacementOwnership": "Locatie en eigendom",

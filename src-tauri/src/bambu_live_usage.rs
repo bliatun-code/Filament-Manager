@@ -1,11 +1,11 @@
 #[path = "bambu_live_idle_profiles.rs"]
 mod idle_profiles;
-use crate::backend::database_printer_facade::ObservedSlotEvidence;
+use crate::backend::database_printer_facade::{ObservedSlotEvidence, StudioSlotChange};
 pub(crate) use idle_profiles::restore_idle_profiles;
 use std::collections::BTreeMap;
 #[path = "bambu_live_plate_usage.rs"]
 mod plate_usage;
-use crate::backend::database_plate_usage::LiveAmsInventoryCorrection;
+use crate::backend::database_plate_usage::{LiveAmsInventoryCorrection, LiveFeederIdentity};
 use crate::backend::database_printer_usage_sessions::{
     LiveExecutionWitness, LiveUsageRecentCompletedSessionInput, LiveUsageSessionInput,
     LIVE_USAGE_PROVISIONAL_SESSION_KEY,
@@ -117,24 +117,37 @@ pub(crate) fn sync_observed_usage(
         Some(context) if stale_recent_completed_context => Some(context),
         other => other,
     };
-    let samples = auto_sync_live_slots(
+    let plate_observation = slot_usage_context
+        .filter(|_| tracked_session.is_some())
+        .map(|context| plate_usage::observation(observed, overview, context, session_started_at));
+    let updates = auto_sync_live_slots(
         db,
         overview,
         observed,
         tracked_session.as_deref(),
+        plate_observation.as_ref().and_then(|e| e.feeder_slot),
         idle_profiles,
         studio,
     )?;
-    if let Some(context) = slot_usage_context
-        && tracked_session.is_some()
-    {
-        // Attach the feeder to the open session after automatic slot assignment.
-        let mut evidence =
-            plate_usage::observation(observed, overview, context, session_started_at);
+    if let (Some(context), Some(mut evidence)) = (slot_usage_context, plate_observation) {
+        if let Some(change) = &updates.active_studio_change
+            && evidence.feeder_slot == Some(change.slot_id)
+        {
+            // Use the locked Studio decision from this report. The overview still has the old roll.
+            if let Some(previous) = change.previous {
+                evidence.feeder_identity = LiveFeederIdentity::Contradicted {
+                    spool_id: previous,
+                    observed_at: change.at,
+                    actual_spool_id: change.assigned.as_deref(),
+                };
+            } else if let Some(spool) = &change.assigned {
+                evidence.feeder_identity = LiveFeederIdentity::Identified(spool);
+            }
+        }
         evidence.session_id = tracked_session.as_deref();
         db.observe_live_plate_usage(&overview.printer.id, &context.session_key, evidence)?;
     }
-    for sample in samples {
+    for sample in updates.weights {
         sync_live_weight(
             db,
             &overview.printer.id,
@@ -275,15 +288,29 @@ struct ExactTrayWeight<'a> {
     tray: &'a BambuLiveObservedTrayRow,
 }
 
+#[derive(Default)]
+struct LiveSlotUpdates<'a> {
+    weights: Vec<ExactTrayWeight<'a>>,
+    active_studio_change: Option<ActiveStudioFeeder<'a>>,
+}
+
+struct ActiveStudioFeeder<'a> {
+    slot_id: &'a str,
+    at: &'a str,
+    previous: Option<&'a str>,
+    assigned: Option<String>,
+}
+
 fn auto_sync_live_slots<'a>(
     db: &FilamentDatabase,
     overview: &'a PrinterOverviewRow,
     observed: &'a BambuLiveObservedStateRow,
     session_id: Option<&str>,
+    confirmed_feeder: Option<&str>,
     idle_profiles: &BTreeMap<String, String>,
     studio: &StudioProfiles,
-) -> Result<Vec<ExactTrayWeight<'a>>, InventoryError> {
-    let mut weights = Vec::new();
+) -> Result<LiveSlotUpdates<'a>, InventoryError> {
+    let mut updates = LiveSlotUpdates::default();
     let refill = LiveRefill::observe(db, overview, observed)?;
     for tray in &observed.trays {
         // A reread can briefly report an unknown or empty tray before returning its identity.
@@ -384,8 +411,6 @@ fn auto_sync_live_slots<'a>(
         }
         if !has_tag
             && !waiting_for_weight
-            && session_id.is_none()
-            && idle_profiles::idle_profile_observation(observed)
             && let Some(studio_match) = studio.get(&(tray.ams_index, tray.tray_index))
             && let Some(slot) = slot
             && crate::backend::database_observed_rfid::positive_rfid(slot.spool_rfid_tag.as_deref())
@@ -403,14 +428,48 @@ fn auto_sync_live_slots<'a>(
             {
                 continue;
             }
-            db.reconcile_studio_slot(
-                &overview.printer.id,
-                &slot.slot_id,
-                slot.spool_id.as_deref(),
-                at,
-                color,
-                |db, current| studio_slot_change(db, current, tray, &studio_match.profile),
-            )?;
+            if let Some(run) = session_id {
+                if confirmed_feeder == Some(slot.slot_id.as_str())
+                    && let Some(file) =
+                        crate::bambu_live::plate_lookup::active_plate_filament_for_studio(
+                            observed, tray,
+                        )
+                    && slot_present_from_exist_bits != Some(false)
+                {
+                    let mut mapped = tray.clone();
+                    mapped.file_filament = Some(file);
+                    let change = db.reconcile_active_studio_slot(
+                        &overview.printer.id,
+                        slot,
+                        run,
+                        at,
+                        color,
+                        |db, current| {
+                            studio_slot_change(db, current, &mapped, &studio_match.profile)
+                        },
+                    )?;
+                    let assigned = match change {
+                        StudioSlotChange::Keep => continue,
+                        StudioSlotChange::Clear => None,
+                        StudioSlotChange::Assign(id) => Some(id),
+                    };
+                    updates.active_studio_change = Some(ActiveStudioFeeder {
+                        slot_id: &slot.slot_id,
+                        at,
+                        previous: slot.spool_id.as_deref(),
+                        assigned,
+                    });
+                }
+            } else if idle_profiles::idle_profile_observation(observed) {
+                db.reconcile_studio_slot(
+                    &overview.printer.id,
+                    &slot.slot_id,
+                    slot.spool_id.as_deref(),
+                    at,
+                    color,
+                    |db, current| studio_slot_change(db, current, tray, &studio_match.profile),
+                )?;
+            }
             continue;
         }
         if has_tag && tray.matched_inventory_mode.as_deref() != Some("exact_rfid") {
@@ -529,6 +588,10 @@ fn auto_sync_live_slots<'a>(
         }
 
         if tray.matched_inventory_mode.as_deref() != Some("exact_rfid") {
+            if studio.contains_key(&(tray.ams_index, tray.tray_index)) {
+                // Only the confirmed physical preset reconciliation above can promote a Studio suggestion.
+                continue;
+            }
             let evidence_at = if observed.raw_payload_json.is_none() {
                 tray.last_identity_seen_at.as_deref()
             } else {
@@ -658,7 +721,7 @@ fn auto_sync_live_slots<'a>(
             && observed.mqtt_connected
             && identity_is_recent(Some(observed_at), 10)
         {
-            weights.push(ExactTrayWeight {
+            updates.weights.push(ExactTrayWeight {
                 slot_id: &slot.slot_id,
                 spool_id,
                 observed_g,
@@ -678,7 +741,7 @@ fn auto_sync_live_slots<'a>(
         }
     }
     refill.record_active(db, &overview.printer.id)?;
-    Ok(weights)
+    Ok(updates)
 }
 
 fn tray_auto_clear_presence_from_state(

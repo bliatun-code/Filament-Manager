@@ -337,6 +337,9 @@ export const trTRDictionary: DictionaryNode = {
   },
   "inventory": {
     labelsAction: "Etiketler",
+    exportBambuPalette: "Renk paletini Bambu Studio’ya aktar",
+    bambuPalettesSaved: "Renk paletleri {path} konumuna kaydedildi. macOS’te Bambu Studio’da Renkler → Renk Paletleri → … → Aç yolunu izleyin.",
+    noPaletteColors: "Stoktaki hiçbir makarada marka, ad ve geçerli bir renk kodu bir arada bulunmuyor.",
     loansTab: "Ödünç verilen ve alınan",
     "detailWeight": "Ağırlık",
     "detailPlacementOwnership": "Konum ve sahiplik",

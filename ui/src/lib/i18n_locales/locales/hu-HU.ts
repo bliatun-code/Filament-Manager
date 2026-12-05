@@ -833,6 +833,9 @@ export const huHUDictionary: DictionaryNode = {
   },
   "inventory": {
     labelsAction: "Címkék",
+    exportBambuPalette: "Színpaletta exportálása a Bambu Studióba",
+    bambuPalettesSaved: "A színpaletták a(z) {path} mappába kerültek. A Bambu Studio macOS-verziójában válassza a Színek → Színpaletták → … → Megnyitás menüpontot.",
+    noPaletteColors: "A készleten lévő tekercsek egyikéhez sincs egyszerre márka, név és érvényes színkód megadva.",
     loansTab: "Kölcsönadott és kölcsönvett",
     "detailWeight": "Tömeg",
     "detailPlacementOwnership": "Hely és tulajdon",

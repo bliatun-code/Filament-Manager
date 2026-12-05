@@ -430,18 +430,45 @@ The live-printer path is intentionally ordered:
    timestamps. An early `project_file` mapping can attach to an active run
    only with a fresh matching positive subtask ID and compatible start time.
 6. `bambu_live_matching.rs` evaluates exact RFID and metadata candidates.
-   For an untagged tray, the MQTT host looks up the reported preset ID in local
-   Bambu Studio user or system filament profiles. A system profile can inherit
-   its material or manufacturer. A unique named product supplies vendor and
-   series for the existing AMS palette comparison. The eSUN PLA Silk and
-   Generic PLA Silk presets cover eSUN Silk Magic. Each stored component
-   color can match the AMS palette. Generic PLA Silk supplies a finish
-   across vendors, while plain Generic PLA supplies only the material.
-   Conflicting profiles leave the comparison to other available evidence. Paired
-   clients receive the resulting assignment and candidate spool IDs from the Host.
-   Candidates with comparable profile evidence need a four-point color-distance
-   lead for automatic selection. Among otherwise identical rolls, one roll
-   with documented use can take precedence over its unused duplicates.
+   The Host resolves MQTT `tray_info_idx` offline against 103 system filament
+   IDs, including 30 Generic presets. The catalog records the inherited
+   `filament_id`, name, vendor and material from Bambu Studio’s `BBL.json`
+   bundle `02.09.00.89`. Across 16 printer models and 0.2, 0.4, 0.6 and
+   0.8 mm nozzles, each product kept the same ID wherever supported. The
+   Host can resolve additional system or custom IDs from a local Studio
+   installation. [Built-in Generic filament IDs](#built-in-generic-filament-ids)
+
+   For 29 Generic presets, the Host compares the reported AMS color to
+   untagged rolls of the same polymer and grade. For a new assignment it
+   excludes Bambu rolls, loans, depleted stock and rolls assigned elsewhere.
+   The material and product name supply grade evidence, including CF or GF reinforcement.
+   For example, eSUN PETG+HS qualifies for both Generic PETG (`GFG99`)
+   and Generic PETG HF (`GFG96`). Generic PLA High Speed (`GFL95`)
+   requires HS or High Speed PLA.
+
+   To fill an unassigned slot, the Host requires a fresh report containing
+   the preset, material, color and both empty RFID fields. It considers all
+   eligible rolls within 13 points of the reported color (OKLab distance ×
+   100) before limiting the displayed list. One matching single-swatch roll
+   can fill the slot. When all matches share the vendor, material, product
+   name, color name and swatch, the Host can also select the sole started
+   roll if every other roll still has its full initial weight and no recorded
+   consumption. Positive consumption or a remaining weight below the initial
+   weight identifies a started roll. Three identical black PLA+HS rolls
+   with partial balances still leave the slot unassigned for manual selection.
+   RFID identities and manual slot choices take priority. The MQTT matching
+   tests in `src-tauri/src/bambu_live_generic_profile_tests.rs` exercise all
+   30 presets through slot assignment, along with ambiguous candidates,
+   manual clears and repeated reports.
+
+   Generic PLA Silk (`GFL96`) identifies a finish across vendors. It can
+   match either stored component color of an eSUN Silk Magic roll. Named
+   product and Silk matches use the four-point lead rule. Among otherwise
+   identical rolls, documented use can favor one over its unused duplicates.
+   When a mapped plate has a generic or unrecognized profile, a more precise
+   compatible AMS preset can identify the roll. The plate supplies the
+   per-filament gram totals. Paired clients receive the Host’s assignment
+   and candidate spool IDs.
 7. `bambu_live_usage.rs` applies slot and weight/session rules after matching.
    For an idle printer, a fresh untagged profile can disprove an older assignment.
    A resolved vendor and product series can contradict the assigned roll even
@@ -551,6 +578,24 @@ decision from overwriting the correction. Observation merging also starts a new
 weight-evidence generation when the effective UUID/RFID identity, loaded state,
 or identity-bearing spool metadata changes; an earlier roll's percentage or
 weight timestamp must never carry into a new exact match.
+
+### Built-in Generic filament IDs
+
+Studio adds `Generic` before each preset name below. MQTT reports the ID in
+`tray_info_idx`. The full catalog is in `src/data/bambu_studio_system_filaments.json`.
+
+| Materials | Preset name and filament ID |
+| --- | --- |
+| ABS, ASA | ABS (`GFB99`), ASA (`GFB98`) |
+| PC | PC (`GFC99`) |
+| PETG, PCTG | PETG (`GFG99`), PETG HF (`GFG96`), PETG-CF (`GFG98`), PCTG (`GFG97`) |
+| PLA | PLA (`GFL99`), PLA High Speed (`GFL95`), PLA Silk (`GFL96`), PLA-CF (`GFL98`) |
+| PA, PPA | PA (`GFN99`), PA-CF (`GFN98`), PPA-CF (`GFN97`), PPA-GF (`GFN96`) |
+| PE, PP | PE (`GFP99`), PE-CF (`GFP98`), PP (`GFP97`), PP-CF (`GFP96`), PP-GF (`GFP95`) |
+| PHA, EVA | PHA (`GFR98`), EVA (`GFR99`) |
+| BVOH, HIPS, PVA | BVOH (`GFS97`), HIPS (`GFS98`), PVA (`GFS99`) |
+| PPS | PPS (`GFT97`), PPS-CF (`GFT98`) |
+| TPU | TPU (`GFU99`), TPU for AMS (`GFU98`), TPU(2.85mm) (`GFU97`) |
 
 ## Verification
 

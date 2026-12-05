@@ -12,6 +12,9 @@ use crate::backend::inventory_domain::{OwnershipType, SpoolStatus};
 use crate::bambu_studio_filament_profiles::StudioFilamentProfile;
 use std::collections::HashSet;
 
+#[path = "bambu_live_generic_material.rs"]
+mod generic_material;
+
 // These are distances between sRGB swatches in OKLab, scaled by 100. Allow
 // slicer palettes to differ from catalog photography when the product matches.
 const MAX_AUTO_DISTANCE: f64 = 13.0;
@@ -23,6 +26,7 @@ pub(super) struct RankedRolls {
     pub(super) ids: Vec<String>,
     pub(super) winner: Option<String>,
     pub(super) assigned_compatible: bool,
+    winner_distance: Option<f64>,
 }
 
 #[derive(Default)]
@@ -142,6 +146,23 @@ pub(super) fn studio_broad_silk(profile: &StudioFilamentProfile) -> bool {
     .is_some()
 }
 
+fn uses_generic_material_match(profile: &StudioFilamentProfile) -> bool {
+    profile.vendor.eq_ignore_ascii_case("Generic") && !studio_broad_silk(profile)
+}
+
+pub(super) fn studio_matches_tray(
+    profile: &StudioFilamentProfile,
+    preset: &str,
+    material: &str,
+) -> bool {
+    if uses_generic_material_match(profile) {
+        return crate::bambu_studio_filament_profiles::bundled(preset) == Some(profile)
+            && generic_material::tray_matches(profile, material);
+    }
+    named_studio_series(profile).is_some()
+        && live_material_families_match(Some(&profile.material), material)
+}
+
 pub(super) fn same_silk_scope(
     name: &str,
     reported_vendor: Option<&str>,
@@ -180,7 +201,7 @@ pub(super) fn corroborates_reported_name(name: &str, profile: &StudioFilamentPro
         return true;
     }
     let vendor = compact(&profile.vendor);
-    if !specific_vendor(&vendor) {
+    if !specific_vendor(&vendor) && !uses_generic_material_match(profile) {
         return false;
     }
     let reported = compact(name.split('@').next().unwrap_or(name));
@@ -218,6 +239,105 @@ pub(super) fn studio_agrees_with_archive(
             ))
 }
 
+// A slicer's editable preset name only identifies a product if we can recognize
+// the series independently of the live color or the availability of a roll.
+pub(super) fn named_file_product(
+    file: &BambuLiveFileFilament,
+    inventory: &[SpoolWithMasterRow],
+) -> bool {
+    let Some(name) = live_identity_text(file.profile.as_deref()) else {
+        return false;
+    };
+    let name = compact(name.split('@').next().unwrap_or(name));
+    let vendor = file
+        .vendor
+        .as_deref()
+        .map(compact)
+        .filter(|v| specific_vendor(v));
+    let material = compact(file.material.as_deref().unwrap_or_default());
+    // The file can name a known product line that the library has never stocked.
+    let known_pla_product = |brand: &str| {
+        specific_vendor(brand)
+            && (silk_catalog_product(&name, brand, &material)
+                || (material == "pla"
+                    && matches!(
+                        normalized_series(&name, brand, &material),
+                        "+" | "plus" | "matte"
+                    )))
+    };
+    if vendor.as_deref().is_some_and(known_pla_product) {
+        return true;
+    }
+    inventory.iter().any(|row| {
+        let brand = compact(&row.master.vendor);
+        if !specific_vendor(&brand)
+            || vendor
+                .as_ref()
+                .map_or_else(|| !name.starts_with(&brand), |v| *v != brand)
+            || !live_material_families_match(file.material.as_deref(), &row.master.material)
+        {
+            return false;
+        }
+        let product = compact(&row.master.filament_name);
+        let material = compact(&row.master.material);
+        let series = normalized_series(&product, &brand, &material);
+        known_pla_product(&brand)
+            || (!series.is_empty() && normalized_series(&name, &brand, &material) == series)
+    })
+}
+
+pub(super) fn file_allows_studio_profile(
+    file: &BambuLiveFileFilament,
+    studio: &StudioFilamentProfile,
+    inventory: &[SpoolWithMasterRow],
+) -> bool {
+    !named_file_product(file, inventory) && file_scope_allows_studio(file, studio)
+}
+
+pub(super) fn file_scope_allows_studio(
+    file: &BambuLiveFileFilament,
+    studio: &StudioFilamentProfile,
+) -> bool {
+    let vendor = compact(file.vendor.as_deref().unwrap_or_default());
+    let studio_vendor = compact(&studio.vendor);
+    let file_name = file.profile.as_deref().unwrap_or_default();
+    if uses_generic_material_match(studio)
+        && crate::bambu_studio_filament_profiles::bundled_generic_material_name(file_name)
+            .is_some_and(|grade| !generic_material::tray_matches(studio, grade))
+    {
+        return false;
+    }
+    // Keep an explicitly named manufacturer's scope, even for a free-form preset.
+    if specific_vendor(&vendor) && specific_vendor(&studio_vendor) && vendor != studio_vendor {
+        return false;
+    }
+    let name = compact(file_name.split('@').next().unwrap_or(file_name));
+    let material = compact(&studio.material);
+    if broad_silk(&name, None, &material) == Some(SilkScope::AnyVendor) {
+        return specific_vendor(&studio_vendor)
+            && silk_catalog_product(&compact(&studio.name), &studio_vendor, &material);
+    }
+    true
+}
+
+pub(super) fn file_matches_tray(
+    file: &BambuLiveFileFilament,
+    material: &str,
+    color: &str,
+    studio: Option<&StudioFilamentProfile>,
+) -> bool {
+    file.material.as_deref().is_none_or(|m| {
+        match studio.filter(|p| uses_generic_material_match(p)) {
+            Some(p) => generic_material::tray_matches(p, m),
+            None => live_material_families_match(Some(m), material),
+        }
+    }) && file.color_hex.as_deref().is_none_or(|c| {
+        lab(c)
+            .zip(lab(color))
+            .is_some_and(|(a, b)| distance(a, b) <= 2.0)
+    })
+}
+
 pub(crate) fn studio_slot_change(
     db: &FilamentDatabase,
     current: &PrinterAmsSlotRow,
@@ -226,6 +346,17 @@ pub(crate) fn studio_slot_change(
 ) -> Result<StudioSlotChange, InventoryError> {
     // The writer rechecks the current physical slot, catalog products and all other slot/loan assignments.
     let rows = db.list_all_spools_with_master()?;
+    if tray.file_filament.as_ref().is_some_and(|file| {
+        !file_allows_studio_profile(file, profile, &rows)
+            || !file_matches_tray(
+                file,
+                &profile.material,
+                tray.color_hex.as_deref().unwrap_or_default(),
+                Some(profile),
+            )
+    }) {
+        return Ok(StudioSlotChange::Keep);
+    }
     let facts = inventory_facts(db)?;
     let result = rank(
         tray,
@@ -233,21 +364,29 @@ pub(crate) fn studio_slot_change(
         &facts,
         current.spool_id.as_deref(),
         Some(profile),
+        tray.file_filament.as_ref(),
     );
-    Ok(studio_slot_decision(current, tray, profile, result.winner))
+    Ok(studio_slot_decision(current, tray, profile, &result))
 }
 
 pub(super) fn studio_slot_decision(
     current: &PrinterAmsSlotRow,
     tray: &BambuLiveObservedTrayRow,
     profile: &StudioFilamentProfile,
-    winner: Option<String>,
+    ranked: &RankedRolls,
 ) -> StudioSlotChange {
-    if current.spool_id == winner && winner.is_some() {
+    if current.spool_id == ranked.winner && ranked.winner.is_some() {
         return StudioSlotChange::Keep;
     }
     if slot_identity_protected(current, tray) {
         return StudioSlotChange::Keep;
+    }
+    if uses_generic_material_match(profile) {
+        // Material and palette can fill an empty slot, but cannot disprove an existing assignment.
+        return match (&current.spool_id, &ranked.winner) {
+            (None, Some(id)) => StudioSlotChange::Assign(id.clone()),
+            _ => StudioSlotChange::Keep,
+        };
     }
     let conflict = studio_product_conflict(current, profile);
     let different_product = conflict != ProductConflict::None;
@@ -262,11 +401,22 @@ pub(super) fn studio_slot_decision(
         && (current.live_can_correct_estimated_assignment
             || different_reviewed_palette
             || physical_conflict);
-    if current.spool_id.is_some() && !(different_product || revisit_silk) {
+    let clearer_estimated_color = current.live_can_correct_estimated_assignment
+        && ranked
+            .winner_distance
+            .zip(
+                tray.color_hex
+                    .as_deref()
+                    .and_then(lab)
+                    .and_then(|color| swatch_distance(color, current.spool_hex_color.as_deref())),
+            )
+            .is_some_and(|(winner, previous)| previous - winner >= MIN_RUNNER_UP_GAP);
+    if current.spool_id.is_some() && !(different_product || revisit_silk || clearer_estimated_color)
+    {
         return StudioSlotChange::Keep;
     }
-    match winner {
-        Some(id) => StudioSlotChange::Assign(id),
+    match &ranked.winner {
+        Some(id) => StudioSlotChange::Assign(id.clone()),
         None if conflict == ProductConflict::NamedSeries
             || (physical_conflict && (different_product || revisit_silk)) =>
         {
@@ -416,20 +566,22 @@ pub(crate) fn configured_roll_conflicts(
     let Some(color) = tray.color_hex.as_deref().and_then(lab) else {
         return false;
     };
-    let Some(colors) = parse_swatch_colors(slot.spool_hex_color.as_deref()) else {
-        return false;
-    };
-    colors
+    swatch_distance(color, slot.spool_hex_color.as_deref())
+        .is_some_and(|d| d > MAX_SUGGESTION_DISTANCE)
+}
+
+fn swatch_distance(color: [f64; 3], swatch: Option<&str>) -> Option<f64> {
+    parse_swatch_colors(swatch)?
         .iter()
         .filter_map(|swatch| lab(swatch))
         .map(|swatch| distance(color, swatch))
         .min_by(f64::total_cmp)
-        .is_some_and(|d| d > MAX_SUGGESTION_DISTANCE)
 }
 
 struct Candidate<'a> {
     row: &'a SpoolWithMasterRow,
     started: bool,
+    full_and_unused: bool,
     distance: f64,
     series: bool,
     vendor: bool,
@@ -442,11 +594,13 @@ pub(super) fn rank(
     facts: &InventoryFacts,
     assigned_here: Option<&str>,
     studio: Option<&StudioFilamentProfile>,
+    file: Option<&BambuLiveFileFilament>,
 ) -> RankedRolls {
     let empty = || RankedRolls {
         ids: Vec::new(),
         winner: None,
         assigned_compatible: false,
+        winner_distance: None,
     };
     let Some(material) = live_identity_text(tray.filament_type.as_deref()) else {
         return empty();
@@ -458,35 +612,44 @@ pub(super) fn rank(
         return empty();
     }
     let material_key = compact(material);
-    let file = tray.file_filament.as_ref();
     // A newly inserted roll can disagree with a cached file. Conflicting file
     // evidence must never strengthen its assignment.
     let file_agrees = file.is_none_or(|f| {
-        f.material
-            .as_deref()
-            .is_none_or(|m| live_material_families_match(Some(m), material))
-            && f.color_hex
-                .as_deref()
-                .is_none_or(|c| lab(c).is_some_and(|v| distance(v, color) <= 2.0))
+        file_matches_tray(
+            f,
+            material,
+            tray.color_hex.as_deref().unwrap_or_default(),
+            studio,
+        )
     });
-    let source_vendor = file
-        .and_then(|f| live_identity_text(f.vendor.as_deref()))
-        .or_else(|| studio.map(|p| p.vendor.as_str()))
+    let source_vendor = studio
+        .map(|p| p.vendor.as_str())
+        .or_else(|| file.and_then(|f| live_identity_text(f.vendor.as_deref())))
         .map(compact)
-        .filter(|v| !v.is_empty() && v != "generic");
-    let profile = file
-        .and_then(|f| live_identity_text(f.profile.as_deref()))
-        .or_else(|| studio.map(|p| p.name.as_str()))
+        .filter(|v| specific_vendor(v));
+    let profile = studio
+        .map(|p| p.name.as_str())
+        .or_else(|| file.and_then(|f| live_identity_text(f.profile.as_deref())))
         .or_else(|| live_identity_text(tray.filament_name.as_deref()))
         .unwrap_or("")
         .split('@')
         .next()
         .unwrap_or("");
-    let profile = compact(profile);
+    // A Generic system material constrains eligible rolls without identifying a manufacturer.
+    let generic = studio.filter(|p| uses_generic_material_match(p));
+    let profile = if generic.is_some() {
+        String::new()
+    } else {
+        compact(profile)
+    };
     let silk = file_agrees
         .then(|| broad_silk(&profile, source_vendor.as_deref(), &material_key))
         .flatten();
     let neutral_silk = matches!(silk, Some(SilkScope::AnyVendor));
+    let file_vendor = file
+        .and_then(|f| f.vendor.as_deref())
+        .map(compact)
+        .filter(|v| specific_vendor(v));
     let mut candidates: Vec<_> = inventory
         .iter()
         .filter_map(|row| {
@@ -501,11 +664,26 @@ pub(super) fn rank(
                 && (status != SpoolStatus::InStock || facts.unavailable.contains(&row.spool.id)))
                 || spool_vendor_is_bambu(row)
                 || live_identity_text(row.spool.rfid_tag.as_deref()).is_some()
-                || !live_material_families_match(Some(material), &row.master.material)
             {
                 return None;
             }
+            let material_matches = generic.map_or_else(
+                || live_material_families_match(Some(material), &row.master.material),
+                |p| {
+                    generic_material::inventory_matches(
+                        p,
+                        &row.master.material,
+                        &row.master.filament_name,
+                    )
+                },
+            );
+            if !material_matches {
+                return None;
+            }
             let vendor_key = compact(&row.master.vendor);
+            if neutral_silk && file_vendor.as_ref().is_some_and(|v| v != &vendor_key) {
+                return None;
+            }
             let vendor = if let Some(scope) = silk {
                 scope.allows(&vendor_key)
             } else {
@@ -537,7 +715,7 @@ pub(super) fn rank(
                 return None;
             }
             if (file_agrees && source_vendor.is_some() && !reported_series.is_empty()
-                || studio.is_some()
+                || studio.is_some() && generic.is_none()
                 || silk.is_some())
                 && !series
             {
@@ -558,13 +736,14 @@ pub(super) fn rank(
             } else {
                 MAX_AUTO_DISTANCE
             };
+            let weights = remaining.zip(row.spool.initial_weight_g);
             let started = facts.consumed.contains(&row.spool.id)
-                || remaining
-                    .zip(row.spool.initial_weight_g)
-                    .is_some_and(|(remaining, initial)| remaining > 0 && remaining < initial);
+                || weights.is_some_and(|(remaining, initial)| remaining < initial);
             (dist <= plausible_distance).then_some(Candidate {
                 row,
                 started,
+                full_and_unused: !started
+                    && weights.is_some_and(|(remaining, initial)| remaining == initial),
                 distance: dist,
                 series,
                 vendor,
@@ -579,37 +758,45 @@ pub(super) fn rank(
             .then_with(|| b.started.cmp(&a.started))
             .then_with(|| a.row.spool.id.cmp(&b.row.spool.id))
     });
-    let winner = candidates
-        .first()
-        .filter(|best| {
-            let max_distance = if neutral_silk && (studio.is_some() || file.is_some()) {
-                MAX_AUTO_DISTANCE
-            } else if studio.is_some() {
-                MAX_SUGGESTION_DISTANCE
-            } else if file.is_some() {
-                MAX_AUTO_DISTANCE
-            } else {
-                0.001
-            };
-            if !file_agrees
-                || !best.series
-                || !best.vendor
-                || !best.automatic_palette
-                || best.distance > max_distance
-            {
-                return false;
-            }
-            candidates
-                .iter()
-                .skip(1)
-                .take_while(|runner| {
-                    runner.series
-                        && runner.vendor
-                        && runner.distance - best.distance < MIN_RUNNER_UP_GAP
-                })
-                .all(|runner| best.started && !runner.started && same_product(best.row, runner.row))
-        })
-        .map(|c| c.row.spool.id.clone());
+    let winner = candidates.first().filter(|best| {
+        if generic.is_some() {
+            // Resolve all eligible physical rolls before truncating the displayed suggestions.
+            return file_agrees
+                && best.automatic_palette
+                && file_vendor
+                    .as_ref()
+                    .is_none_or(|v| *v == compact(&best.row.master.vendor))
+                && candidates.iter().skip(1).all(|other| {
+                    best.started && other.full_and_unused && same_product(best.row, other.row)
+                });
+        }
+        let max_distance = if neutral_silk && (studio.is_some() || file.is_some()) {
+            MAX_AUTO_DISTANCE
+        } else if studio.is_some() {
+            MAX_SUGGESTION_DISTANCE
+        } else if file.is_some() {
+            MAX_AUTO_DISTANCE
+        } else {
+            0.001
+        };
+        if !file_agrees
+            || !best.series
+            || !best.vendor
+            || !best.automatic_palette
+            || best.distance > max_distance
+        {
+            return false;
+        }
+        candidates
+            .iter()
+            .skip(1)
+            .take_while(|runner| {
+                runner.series
+                    && runner.vendor
+                    && runner.distance - best.distance < MIN_RUNNER_UP_GAP
+            })
+            .all(|runner| best.started && !runner.started && same_product(best.row, runner.row))
+    });
     RankedRolls {
         // An existing assignment needs less evidence to remain consistent than a
         // new automatic placement. The P1S can stop reporting the file profile.
@@ -630,7 +817,8 @@ pub(super) fn rank(
             .take(MAX_SUGGESTIONS)
             .map(|c| c.row.spool.id.clone())
             .collect(),
-        winner,
+        winner: winner.map(|c| c.row.spool.id.clone()),
+        winner_distance: winner.map(|c| c.distance),
     }
 }
 

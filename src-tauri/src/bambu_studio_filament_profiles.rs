@@ -1,10 +1,11 @@
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::env;
 use std::fs::{self, File, Metadata};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 #[path = "bambu_studio_system_filament_profiles.rs"]
@@ -15,12 +16,29 @@ use system::{scan_system, system_id, system_roots};
 #[path = "bambu_studio_filament_profiles_tests.rs"]
 mod tests;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 pub(crate) struct StudioFilamentProfile {
     pub(crate) name: String,
     pub(crate) vendor: String,
     pub(crate) material: String,
 }
+
+#[derive(Deserialize)]
+struct SystemFilament {
+    id: String,
+    #[serde(flatten)]
+    profile: StudioFilamentProfile,
+}
+
+// BBL 02.09.00.89. Each filament_id describes the same product across machine/nozzle presets.
+const SYSTEM_FILAMENTS_JSON: &str =
+    include_str!("../../src/data/bambu_studio_system_filaments.json");
+static BUNDLED_SYSTEM_PROFILES: LazyLock<HashMap<String, StudioFilamentProfile>> =
+    LazyLock::new(|| {
+        let entries: Vec<SystemFilament> = serde_json::from_str(SYSTEM_FILAMENTS_JSON)
+            .expect("bundled Bambu Studio system filaments must be valid");
+        entries.into_iter().map(|e| (e.id, e.profile)).collect()
+    });
 
 const CACHE_TTL: Duration = Duration::from_secs(60);
 const MAX_ENTRIES: usize = 4096;
@@ -39,14 +57,36 @@ fn custom_id(id: &str) -> bool {
     })
 }
 
+pub(crate) fn bundled(preset_id: &str) -> Option<&'static StudioFilamentProfile> {
+    BUNDLED_SYSTEM_PROFILES.get(preset_id)
+}
+
+pub(crate) fn bundled_generic_material_name(name: &str) -> Option<&'static str> {
+    let name = name.split('@').next()?.trim();
+    if !name.split_once(' ')?.0.eq_ignore_ascii_case("Generic") {
+        return None;
+    }
+    BUNDLED_SYSTEM_PROFILES
+        .values()
+        .find(|p| p.name.eq_ignore_ascii_case(name))?
+        .name
+        .strip_prefix("Generic ")
+}
+
 pub(crate) fn resolve(preset_id: &str) -> Option<StudioFilamentProfile> {
     static USER_CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
     static SYSTEM_CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
-    if cfg!(test) {
-        return None;
-    }
     let user = custom_id(preset_id);
-    if !user && !system_id(preset_id) {
+    if !user {
+        if !system_id(preset_id) {
+            return None;
+        }
+        if let Some(profile) = bundled(preset_id) {
+            return Some(profile.clone());
+        }
+    }
+    // Tests use fixture directories for installed Studio profiles, never the developer's presets.
+    if cfg!(test) {
         return None;
     }
     let env_path = |key: &str| env::var_os(key).map(PathBuf::from);

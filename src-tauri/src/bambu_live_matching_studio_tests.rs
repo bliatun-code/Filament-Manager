@@ -5,6 +5,10 @@ use crate::bambu_live_observation::{default_offline_state, merge_poll_payload, n
 use rusqlite::params;
 use serde_json::{json, Value};
 
+#[path = "bambu_live_generic_profile_tests.rs"]
+mod generic_profile_tests;
+#[path = "bambu_live_mapped_profile_tests.rs"]
+mod mapped_profile_tests;
 #[path = "bambu_live_matching_matte_tests.rs"]
 mod matte_tests;
 #[path = "bambu_live_studio_clear_tests.rs"]
@@ -269,11 +273,16 @@ fn a4_slot(db: &FilamentDatabase) -> crate::backend::database_printer_models::Pr
 
 #[test]
 fn a4_replaces_estimated_copper_with_the_same_gold_silver_spool_for_either_physical_swatch() {
-    for (preset, rgba) in [
-        (PRESET, "E27943FF"),
-        (PRESET, "CCCCCCFF"),
-        ("GFL96", "E27943FF"),
-        ("GFL96", "CCCCCCFF"),
+    for (preset, rgba, other_swatch) in [
+        (PRESET, "E27943FF", "CCCCCCFF"),
+        (PRESET, "CCCCCCFF", "E27943FF"),
+        ("GFL96", "E27943FF", "CCCCCCFF"),
+        ("GFL96", "CCCCCCFF", "E27943FF"),
+        // Exact gold and silver components selected from the exported inventory palette.
+        (PRESET, "DAA66AFF", "D4D0C7FF"),
+        (PRESET, "D4D0C7FF", "DAA66AFF"),
+        ("GFL96", "DAA66AFF", "D4D0C7FF"),
+        ("GFL96", "D4D0C7FF", "DAA66AFF"),
     ] {
         let db = field_inventory();
         let before = observe(&db, packet_at(incoming_a4(), None, seconds_ago(40)));
@@ -281,11 +290,6 @@ fn a4_replaces_estimated_copper_with_the_same_gold_silver_spool_for_either_physi
         assert_eq!(slot.spool_id.as_deref(), Some("copper"));
         assert!(slot.live_can_correct_estimated_assignment);
         let mut after = before;
-        let other_swatch = if rgba == "E27943FF" {
-            "CCCCCCFF"
-        } else {
-            "E27943FF"
-        };
         for (color, age) in [(rgba, 20), (other_swatch, 10), (other_swatch, 5)] {
             after = observe(
                 &db,
@@ -386,8 +390,9 @@ fn a_mapped_file_silk_family_can_identify_gold_silver_but_generic_pla_cannot() {
             material: Some("PLA".into()),
             color_hex: Some("#CCCCCC".into()),
         });
-        check(&db, &mut state, |_| {
-            panic!("a mapped 3MF filament must take precedence")
+        check(&db, &mut state, |id| {
+            assert_eq!(id, "GFL99");
+            None
         });
         let tray = &state.trays[0];
         if name == "Generic PLA" {

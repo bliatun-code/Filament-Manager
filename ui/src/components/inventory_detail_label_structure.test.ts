@@ -189,6 +189,8 @@ test("multi-roll label workflow is rendered in Inventory and linked from roll de
         null,
         React.createElement(InventoryHeaderActions, {
           labelSheetDisabled: false,
+          paletteExportDisabled: false,
+          onExportPalettes: noop,
           lowStockOnly: false,
           onAddSpool: noop,
           onCreateLabelSheet: noop,
@@ -238,6 +240,8 @@ test("stock-specific header tools stay out of location management", () => {
       },
       React.createElement(InventoryHeaderActions, {
         labelSheetDisabled: false,
+        paletteExportDisabled: false,
+        onExportPalettes: noop,
         lowStockOnly: false,
         onAddSpool: noop,
         onCreateLabelSheet: noop,

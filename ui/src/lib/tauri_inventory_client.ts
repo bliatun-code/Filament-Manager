@@ -1,3 +1,4 @@
+import type { InventoryPalette } from "./inventory_palettes";
 import type { ImportIntent, LocalLibraryReview } from "./tauri_maintenance_client";
 import type { DashboardStock } from "./tauri_library_sync_client";
 import { invoke } from "./tauri_invoke";
@@ -535,6 +536,10 @@ export async function exportLabelPng(pngDataUrl: string, filenameStem: string) {
     filenameStem,
     filename_stem: filenameStem,
   });
+}
+
+export function exportInventoryColorPalettes(palettes: InventoryPalette[]): Promise<string> {
+  return invoke<string>("export_inventory_color_palettes", { palettes });
 }
 
 export async function exportInventoryLabelSheetPdf(pdfBase64: string, filenameStem: string) {

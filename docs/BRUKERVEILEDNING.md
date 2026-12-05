@@ -32,6 +32,14 @@ Søk eller filtrer etter materiale og farge, og åpne en rull for å se plasseri
 
 Klikk på antallet ruller ved en lokasjon for å se hva som står der eller har lokasjonen som hjemmeplassering. Du kan søke i alle rullene som er knyttet til lokasjonen, også dem som ligger på neste side.
 
+### Bruk lagerfargene i Bambu Studio på Mac
+
+1. Velg **Eksporter fargepalett til Bambu Studio** i Lager. Du får én `.clr`-fil per merke i en ny mappe under **Nedlastinger**. Eksporten bruker alle tilgjengelige ruller, også de som står i en printer, uavhengig av søk og filtre. Like ruller deler fargeoppføring.
+2. Åpne AMS-sporet i Bambu Studio, velg materialprofil, og trykk **+** i fargevelgeren. Velg **Fargepaletter → … → Åpne…** og åpne filen for merket, for eksempel `Filament Manager - eSUN.clr`.
+3. Velg filamentet ved navn og bekreft. For en tofarget rull som **PLA-Silk Magic · Gold Silver** kan du velge en av de to lagrede fargekodene. Live MQTT bruker fargen sammen med materialprofilen når det leter etter rullen i lageret.
+
+Du kan også eksportere filene på Windows og ta dem med til en Mac. Bambu Studio på Mac åpner navngitte paletter i [fargevelgeren i macOS](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/DrawColor/Concepts/AboutColorLists.html).
+
 ## Printere
 
 ![Printere](images/v0.35.0/nb/printers.png)
@@ -47,17 +55,37 @@ En fersk avlesning av en registrert RFID identifiserer rullen automatisk. Leser 
 
 ### Gjenkjenn en rull uten RFID
 
-Selv uten RFID kan AMS rapportere hvilken filamentprofil som er valgt for sporet. Filament Manager slår opp profil-ID-en i Bambu Studios lokale bruker- og systemprofiler på datamaskinen som mottar MQTT. Studio kan være lukket. Systemprofilen `GFL03` angir for eksempel eSUN PLA+. Hvis Beige er den eneste tilgjengelige rullen i denne serien som passer palettfargen, kan appen tildele Beige automatisk. Med en generell PLA-profil bruker appen materiale og farge til å foreslå ruller.
+Selv uten RFID kan AMS rapportere filament-ID-en for profilen som er valgt i sporet. Filament Manager kjenner igjen 103 systemmaterialer fra Bambu Studio, også på en vert uten Studio installert. Samme ID gjelder på tvers av skrivere og dysestørrelser som støtter materialet. For egendefinerte ID-er kan appen slå opp profilen hvis den er lagret i Bambu Studio på verten som mottar MQTT. Studio kan være lukket.
 
-For en tofarget eSUN PLA-Silk Magic-rull kan du velge **eSUN PLA Silk** eller **Generic PLA Silk** i Studio. Velg palettfargen som ligner på den siden av tråden du ser. For Gold Silver sammenligner appen valget ditt med både gull- og sølvfargen som er lagret på rullen. eSUN-profilen avgrenser søket til eSUN. Med den generiske Silk-profilen vurderes også tilgjengelige Silk-ruller fra andre produsenter.
+Systemprofilen `GFL03` angir for eksempel eSUN PLA+. Hvis Beige er den eneste tilgjengelige rullen i denne serien som passer palettfargen, kan appen tildele Beige automatisk.
+
+#### Generic-profiler og rullvalg
+
+Med en innebygd Generic-profil og en fersk AMS-melding uten RFID sammenligner Filament Manager rapportert materiale, variant og farge med tilgjengelige ruller fra andre produsenter enn Bambu. For profilene nedenfor må rullen ha én lagerfarge med en avstand på høyst 13 fargepoeng fra AMS-fargen. Appen kan tildele et ledig spor automatisk når bare én rull passer. Se [listen over de 30 innebygde Generic-profilene med filament-ID](development/ARCHITECTURE.md#built-in-generic-filament-ids).
+
+Hvis flere ruller passer, kan appen velge en påbegynt rull når alle kandidatene er samme produkt og farge og lageret viser at alle de andre er fulle og ubrukte. Har du to identiske kilosruller, én med 200 g igjen og én ubrukt med 1 000 g, velger appen rullen med 200 g. Hvis ulike produkter passer, flere ruller er påbegynt eller det er usikkert hvilke som er brukt, velger du den fysiske rullen etter referansen i rullvelgeren.
+
+| Bambu Studio-profil | Eksempel |
+| --- | --- |
+| Generic PLA (`GFL99`) | Appen kan velge eSUN PLA-Marble Grey automatisk. Hvis Metal Silver også passer til den rapporterte gråfargen, foreslås begge rullene. |
+| Generic PETG (`GFG99`) | En blå eSUN PETG+HS kan være kandidat sammen med vanlig PETG i den valgte fargen. |
+| Generic PETG HF (`GFG96`) | En rød eSUN PETG+HS passer til denne profilen. Appen vurderer PETG merket HF, High Flow, PETG+HS eller High Speed. En PETG-CF-rull i samme farge hører til profilen Generic PETG-CF (`GFG98`). |
+| Generic ABS (`GFB99`) | For Print With Smile ABS Matte Black med lagerfargen `#232323` er AMS-fargen `#000000` utenfor grensen, mens `#1A1A1A` er innenfor. Sjekk hvilken farge Live-diagnostikken har mottatt hvis en rull mangler blant forslagene. |
+| Generic PLA High Speed (`GFL95`) | Tre påbegynte, svarte eSUN PLA+HS-ruller med samme lagerfarge gir tre kandidater. Sporet venter på ditt valg selv om én rull har færre gram igjen enn de andre. |
+
+**Generic PLA Silk** (`GFL96`) sammenligner også delfargene på Silk-ruller fra ulike produsenter. For eSUN PLA-Silk Magic Gold Silver kan både gull- og sølvfargen identifisere rullen. For ulike Silk-produkter krever automatisk valg en fargeavstand på høyst 13 poeng og et forsprang på minst fire poeng til neste kandidat. Velger du **eSUN PLA Silk** i Studio, hvis du har lagt inn den profilen, avgrenses søket til eSUN.
+
+#### Når sporet viser en tidligere rull
 
 Når skriveren er ledig, kan en fersk AMS-profil vise at rullen i sporet er byttet. Hvis AMS for eksempel oppgir eSUN PLA Matte og den forrige rullen var eSUN PLA+, går den gamle rullen tilbake på lager selv om fargene ligner. En klar kandidat kan overta sporet automatisk. Når flere ulike farger passer og de to beste kandidatene ligger mindre enn fire poeng fra hverandre, står sporet uavklart. Åpne rullvelgeren for å se forslagene i rangert rekkefølge. Bruk **Bytt rull** hvis en automatisk tildeling valgte feil rull.
 
-Under en utskrift kan appen erstatte en eldre tildeling når materialet eller fargen avviker tydelig fra lagerrullen og både plateprofilen og det aktive AMS-sporet peker på én kandidat. Når skriveren er ledig, kan appen også bruke en tidligere plate på samme skriver hvis profil, materiale og palettfarge stemmer. Blant ellers identiske ruller går en rull med registrert forbruk foran en ubrukt. Hvis AMS-avlesningen avviker fra lagertildelingen, viser skriverkortet det observerte materialet og et eventuelt AMS-estimat. Den lagrede tildelingen vises separat. Åpne rullvelgeren for å identifisere rullen.
+Under en utskrift kan appen erstatte en eldre tildeling når materialet eller fargen avviker tydelig fra lagerrullen og både plateprofilen og det aktive AMS-sporet peker på én kandidat. Når skriveren er ledig, kan appen også bruke en tidligere plate på samme skriver hvis profil, materiale og palettfarge stemmer. Ved treff på en navngitt produktserie eller Silk kan en rull med registrert forbruk gå foran en ubrukt rull med samme produkt og farge. Hvis AMS-avlesningen avviker fra lagertildelingen, viser skriverkortet det observerte materialet og et eventuelt AMS-estimat. Den lagrede tildelingen vises separat. Åpne rullvelgeren for å identifisere rullen.
 
 ### Se hvilken plate og rull som ble brukt
 
 Under utskrift viser Bambu Live jobbnavnet, G-kodefilen skriveren oppgir, platen og lagene når disse er tilgjengelige. Filnavnet kan fortsatt inneholde «PETG» etter at du har byttet materiale i Bambu Studio. Når skriveren deler den slicede 3MF-filen over lokal FTPS, gir filen planlagt gramforbruk og filamentprofiler per plate. Det aktive AMS-sporet viser hvilken fysisk rull som mater skriveren.
+
+Har filen en generell eller ukjent filamentprofil, kan en mer presis profil fra det aktive AMS-sporet hjelpe appen å identifisere rullen. Hvis begge kildene bare oppgir Generic PLA og to ulike ruller har samme gråfarge, velger du den innsatte rullen i rullvelgeren for sporet.
 
 For en fil med flere plater har skriverens platenummer forrang. Hvis skriveren bare oppgir totalt antall lag, kan appen velge platen når nøyaktig én har det lagantallet. Så lenge flere plater passer, står plate og planlagt gramforbruk som ukjent.
 

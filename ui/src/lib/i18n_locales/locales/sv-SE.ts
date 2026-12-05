@@ -833,6 +833,9 @@ export const svSEDictionary: DictionaryNode = {
   },
   "inventory": {
     labelsAction: "Etiketter",
+    exportBambuPalette: "Exportera färgpalett till Bambu Studio",
+    bambuPalettesSaved: "Färgpaletterna har sparats i {path}. Välj Färger → Färgpaletter → … → Öppna i Bambu Studio på macOS.",
+    noPaletteColors: "Ingen spole i lager har både märke, namn och en giltig färgkod.",
     loansTab: "Utlåning och inlåning",
     "detailWeight": "Vikt",
     "detailPlacementOwnership": "Placering och ägarskap",

@@ -833,6 +833,9 @@ export const ruRUDictionary: DictionaryNode = {
   },
   "inventory": {
     labelsAction: "Этикетки",
+    exportBambuPalette: "Экспортировать палитру цветов в Bambu Studio",
+    bambuPalettesSaved: "Палитры сохранены в {path}. В Bambu Studio для macOS выберите Цвета → Цветовые палитры → … → Открыть.",
+    noPaletteColors: "Ни у одной катушки в наличии не указаны одновременно марка, название и допустимый код цвета.",
     loansTab: "Выданные и взятые катушки",
     "detailWeight": "Вес",
     "detailPlacementOwnership": "Расположение и владение",

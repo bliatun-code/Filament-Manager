@@ -341,6 +341,9 @@ export const koKRDictionary: DictionaryNode = {
   },
   "inventory": {
     labelsAction: "라벨",
+    exportBambuPalette: "Bambu Studio로 색상 팔레트 내보내기",
+    bambuPalettesSaved: "색상 팔레트를 {path}에 저장했습니다. macOS용 Bambu Studio에서 색상 → 색상 팔레트 → … → 열기를 선택하세요.",
+    noPaletteColors: "재고 스풀 중 브랜드, 이름, 유효한 색상 코드가 모두 있는 스풀이 없습니다.",
     loansTab: "빌려준 필라멘트 및 빌린 필라멘트",
     "detailWeight": "무게",
     "detailPlacementOwnership": "위치 및 소유권",
