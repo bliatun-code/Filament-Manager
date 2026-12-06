@@ -422,6 +422,9 @@ export const esDictionary: DictionaryNode = {
   },
   inventory: {
     labelsAction: "Etiquetas",
+    exportBambuPalette: "Exportar paleta de colores a Bambu Studio",
+    bambuPalettesSaved: "Las paletas se han guardado en {path}. En Bambu Studio para macOS, elige Colores → Paletas de color → … → Abrir.",
+    noPaletteColors: "Ninguna bobina disponible tiene marca, nombre y un código de color válido.",
     loansTab: "Préstamos y material prestado",
     "detailWeight": "Peso",
     "detailPlacementOwnership": "Ubicación y propiedad",

@@ -20,6 +20,7 @@ import type { LoanWorkspaceCounts } from "../lib/tauri_loan_client";
 import { matchesWishlistPurchaseTarget } from "../lib/tauri_wishlist_client";
 import { dashboardPurchaseNotice, type InventoryNavigationIntent } from "../lib/app_navigation_model";
 import { useInventoryMarkEmptyAction } from "../lib/use_inventory_mark_empty_action";
+import { useInventoryPaletteExport } from "../lib/use_inventory_palette_export";
 import { useI18n } from "../lib/i18n";
 import {
   chooseDesktopVisualQaLoanSpool,
@@ -280,6 +281,11 @@ export default function InventoryPage({
     showRollModal,
   } = useInventorySpoolSelection();
   const [manageBusy, setManageBusy] = useState(false);
+  const paletteExportReady = tauri && librarySyncReady && activeWorkspaceView === "STOCK";
+  const { exporting: exportingPalettes, exportPalettes } = useInventoryPaletteExport({
+    ready: paletteExportReady, clientReadOnly, clientHostBaseUrl, clientLibraryId, clientTargetGeneration,
+    setError, setInfoMessage, t,
+  });
   const [recentlyAddedSpoolId, setRecentlyAddedSpoolId] = useState<string | null>(null);
   const [desktopVisualQaStage, setDesktopVisualQaStage] = useState<
     | "pending"
@@ -1705,6 +1711,8 @@ export default function InventoryPage({
         purchaseQueueProps={purchaseQueueProps}
         headerActionsProps={{
           labelSheetDisabled: !tauri || manageBusy || loading || !librarySyncReady,
+          onExportPalettes: exportPalettes,
+          paletteExportDisabled: !paletteExportReady || manageBusy || loading || exportingPalettes,
           lowStockOnly,
           onAddSpool: () => openAddModal(),
           onCreateLabelSheet: () => {

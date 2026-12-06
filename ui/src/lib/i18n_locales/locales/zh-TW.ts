@@ -341,6 +341,9 @@ export const zhTWDictionary: DictionaryNode = {
   },
   "inventory": {
     labelsAction: "標籤",
+    exportBambuPalette: "將色盤匯出至 Bambu Studio",
+    bambuPalettesSaved: "色盤已儲存至 {path}。請在 macOS 版 Bambu Studio 中選擇「顏色」→「色盤」→「…」→「打開」。",
+    noPaletteColors: "庫存中沒有同時具備品牌、名稱及有效顏色代碼的線軸。",
     loansTab: "借出與借入",
     "detailWeight": "重量",
     "detailPlacementOwnership": "位置與所有權",

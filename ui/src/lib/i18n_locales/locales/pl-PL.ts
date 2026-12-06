@@ -337,6 +337,9 @@ export const plPLDictionary: DictionaryNode = {
   },
   "inventory": {
     labelsAction: "Etykiety",
+    exportBambuPalette: "Eksportuj paletę kolorów do Bambu Studio",
+    bambuPalettesSaved: "Palety kolorów zapisano w {path}. W Bambu Studio na macOS wybierz Kolory → Palety kolorów → … → Otwórz.",
+    noPaletteColors: "Żadna szpula na stanie nie ma jednocześnie marki, nazwy i prawidłowego kodu koloru.",
     loansTab: "Wypożyczone i pożyczone",
     "detailWeight": "Waga",
     "detailPlacementOwnership": "Lokalizacja i własność",

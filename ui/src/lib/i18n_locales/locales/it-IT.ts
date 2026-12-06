@@ -384,6 +384,9 @@ export const itITDictionary: DictionaryNode = {
   },
   inventory: {
     labelsAction: "Etichette",
+    exportBambuPalette: "Esporta tavolozza colori in Bambu Studio",
+    bambuPalettesSaved: "Le tavolozze sono state salvate in {path}. In Bambu Studio su macOS, scegli Colori → Tavolozze colori → … → Apri.",
+    noPaletteColors: "Nessuna bobina disponibile ha una marca, un nome e un codice colore valido.",
     loansTab: "Prestiti in uscita e in entrata",
     "detailWeight": "Peso",
     "detailPlacementOwnership": "Posizione e proprietà",

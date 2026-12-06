@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { loadSettingsInventoryRowsForExport, settingsInventoryExportContent } from "./settings_inventory_rows_loader_model";
+import { loadInventoryRowsForExport } from "../lib/inventory_export_source";
+import { settingsInventoryExportContent } from "./settings_inventory_rows_loader_model";
 import { normalizeSpoolWithMasterRows } from "../lib/spool_row_normalization";
 import type { LibrarySyncSettings, SpoolWithMasterRow } from "../lib/tauri_client";
 
@@ -16,7 +17,7 @@ const offline = async () => { throw new Error("Host unavailable"); };
 
 test("inventory export reads only the matching complete offline copy after an interrupted Host read", async () => {
   for (const snapshot of [cached, { ...cached, rows: [] }, null]) {
-    const result = loadSettingsInventoryRowsForExport(options, {
+    const result = loadInventoryRowsForExport(options, {
       loadRows: offline,
       loadCache: async (host, library, generation) => {
         assert.deepEqual([host, library, generation], ["http://host", "library", 4]);
@@ -31,7 +32,7 @@ test("inventory export reads only the matching complete offline copy after an in
 
 test("inventory export accepts a complete live list including an empty one without reading cached rows", async () => {
   for (const rows of [normalizeSpoolWithMasterRows([row]), []]) {
-    const actual = await loadSettingsInventoryRowsForExport(options, {
+    const actual = await loadInventoryRowsForExport(options, {
       loadRows: async (source, limit) => {
         assert.deepEqual(source, options);
         assert.equal(limit, 200);
@@ -49,7 +50,7 @@ test("an export cannot publish live or cached rows after a Host, library, role o
     for (const interrupted of [true, false]) {
       let current = original;
       const finishRead = () => { current = { ...original, ...changed }; };
-      await assert.rejects(loadSettingsInventoryRowsForExport(options, {
+      await assert.rejects(loadInventoryRowsForExport(options, {
         loadRows: async () => {
           if (interrupted) return offline();
           finishRead();
@@ -63,8 +64,8 @@ test("an export cannot publish live or cached rows after a Host, library, role o
 });
 
 test("local export failures stay visible and a Client without a target cannot use local rows", async () => {
-  await assert.rejects(loadSettingsInventoryRowsForExport({ clientReadOnly: false }, { loadRows: offline }), /Host unavailable/);
-  await assert.rejects(loadSettingsInventoryRowsForExport({ clientReadOnly: true }, { loadRows: async () => assert.fail() }), /details are missing/);
+  await assert.rejects(loadInventoryRowsForExport({ clientReadOnly: false }, { loadRows: offline }), /Host unavailable/);
+  await assert.rejects(loadInventoryRowsForExport({ clientReadOnly: true }, { loadRows: async () => assert.fail() }), /details are missing/);
 });
 
 test("standalone CSV and JSON exports use their native format and propagate database errors", async () => {

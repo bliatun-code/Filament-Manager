@@ -833,6 +833,9 @@ export const daDKDictionary: DictionaryNode = {
   },
   "inventory": {
     labelsAction: "Etiketter",
+    exportBambuPalette: "Eksportér farvepalet til Bambu Studio",
+    bambuPalettesSaved: "Farvepaletterne er gemt i {path}. Vælg Farver → Farvepaletter → … → Åbn i Bambu Studio på macOS.",
+    noPaletteColors: "Ingen ruller på lager har både et mærke, et navn og en gyldig farvekode.",
     loansTab: "Udlån og indlån",
     "detailWeight": "Vægt",
     "detailPlacementOwnership": "Placering og ejerskab",

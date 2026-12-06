@@ -19,6 +19,25 @@ impl FilamentDatabase {
         swatch: &str,
         measured_at: &str,
     ) -> InventoryResult<ArchivedFilamentProfile> {
+        self.archived_bambu_filament_profile_where(
+            printer,
+            preset,
+            material,
+            swatch,
+            measured_at,
+            |_| true,
+        )
+    }
+
+    pub fn archived_bambu_filament_profile_where(
+        &self,
+        printer: &str,
+        preset: &str,
+        material: &str,
+        swatch: &str,
+        measured_at: &str,
+        include: impl Fn(&BambuLiveFileFilament) -> bool,
+    ) -> InventoryResult<ArchivedFilamentProfile> {
         let mut query = self.connection().prepare(
             "WITH recent AS MATERIALIZED (
                 SELECT created_at, payload_json FROM printer_live_events
@@ -37,8 +56,7 @@ impl FilamentDatabase {
                AND trim(f.value ->> '$.material') = ?3 COLLATE NOCASE
                AND trim(f.value ->> '$.color') = ?4 COLLATE NOCASE
                AND length(trim(f.value ->> '$.vendor')) > 0 AND length(trim(f.value ->> '$.profile_name')) > 0
-             GROUP BY lower(trim(f.value ->> '$.vendor')), lower(trim(f.value ->> '$.profile_name'))
-             LIMIT 2",
+             GROUP BY lower(trim(f.value ->> '$.vendor')), lower(trim(f.value ->> '$.profile_name'))",
         )?;
         let mut rows = query.query(params![
             printer,
@@ -47,20 +65,21 @@ impl FilamentDatabase {
             swatch.trim(),
             measured_at
         ])?;
-        let Some(row) = rows.next()? else {
-            return Ok(ArchivedFilamentProfile::Missing);
-        };
-        let profile = BambuLiveFileFilament {
-            vendor: Some(row.get(0)?),
-            profile: Some(row.get(1)?),
-            material: Some(material.to_owned()),
-            color_hex: Some(swatch.to_owned()),
-        };
-        let seen_at: String = row.get(2)?;
-        Ok(if rows.next()?.is_none() {
-            ArchivedFilamentProfile::Unique(profile, seen_at)
-        } else {
-            ArchivedFilamentProfile::Ambiguous
-        })
+        let mut result = ArchivedFilamentProfile::Missing;
+        while let Some(row) = rows.next()? {
+            let profile = BambuLiveFileFilament {
+                vendor: Some(row.get(0)?),
+                profile: Some(row.get(1)?),
+                material: Some(material.to_owned()),
+                color_hex: Some(swatch.to_owned()),
+            };
+            if include(&profile) {
+                if matches!(result, ArchivedFilamentProfile::Unique(..)) {
+                    return Ok(ArchivedFilamentProfile::Ambiguous);
+                }
+                result = ArchivedFilamentProfile::Unique(profile, row.get(2)?);
+            }
+        }
+        Ok(result)
     }
 }

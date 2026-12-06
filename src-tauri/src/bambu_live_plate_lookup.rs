@@ -242,21 +242,12 @@ fn mapped_to_tray(
     }
 }
 
-/// A remembered profile is enough to suggest candidates. Changing an occupied slot needs
-/// a profile from the active file, mapped to the physical feeder in this execution.
-pub(crate) fn active_plate_confirms_profile(
-    state: &BambuLiveObservedStateRow,
+fn active_slot_filament<'a>(
+    state: &'a BambuLiveObservedStateRow,
     tray: &BambuLiveObservedTrayRow,
-) -> bool {
-    let Some(details) = state.job_details.as_ref() else {
-        return false;
-    };
-    let Some(plate) = details.print_plate.as_ref() else {
-        return false;
-    };
-    let Some(profile) = tray.file_filament.as_ref() else {
-        return false;
-    };
+) -> Option<&'a BambuPrintPlateFilament> {
+    let details = state.job_details.as_ref()?;
+    let plate = details.print_plate.as_ref()?;
     if !tray.loaded
         || tray.ams_index.is_none()
         || state.active_ams_index != tray.ams_index
@@ -265,7 +256,7 @@ pub(crate) fn active_plate_confirms_profile(
         || !is_live_print_running(state)
         || details.gcode_file.as_deref() != Some(&plate.file_name)
     {
-        return false;
+        return None;
     }
     let mut used = plate.filaments.iter().filter(|f| f.used_g > 0.0);
     let single = used.clone().count() == 1;
@@ -275,11 +266,44 @@ pub(crate) fn active_plate_confirms_profile(
             .as_ref()
             .map_or(single, |map| mapped_to_tray(f, map, tray))
     });
-    let Some(filament) = used.next() else {
+    let filament = used.next()?;
+    (used.next().is_none() && (details.tray_mapping.is_some() || same_preset(filament, tray)))
+        .then_some(filament)
+}
+
+/// The physical preset can differ from a generic slicer preset. Require an actual
+/// feeder mapping in that case, plus agreement on the physical material and palette.
+pub(crate) fn active_plate_filament_for_studio(
+    state: &BambuLiveObservedStateRow,
+    tray: &BambuLiveObservedTrayRow,
+) -> Option<BambuLiveFileFilament> {
+    let filament = active_slot_filament(state, tray)?;
+    let material = filament.material.as_deref()?;
+    if !crate::bambu_live_matching::live_material_families_match(
+        tray.filament_type.as_deref(),
+        material,
+    ) || filament.color.is_none()
+        || tray.color_hex.is_none()
+        || !consistent_color(filament, tray)
+    {
+        return None;
+    }
+    Some(file_profile(filament, tray))
+}
+
+/// A remembered profile is enough to suggest candidates. Changing an occupied slot needs
+/// a profile from the active file, mapped to the physical feeder in this execution.
+pub(crate) fn active_plate_confirms_profile(
+    state: &BambuLiveObservedStateRow,
+    tray: &BambuLiveObservedTrayRow,
+) -> bool {
+    let (Some(filament), Some(profile)) = (
+        active_slot_filament(state, tray),
+        tray.file_filament.as_ref(),
+    ) else {
         return false;
     };
-    used.next().is_none()
-        && same_preset(filament, tray)
+    same_preset(filament, tray)
         && compatible(filament, tray)
         && consistent_color(filament, tray)
         && filament.color.is_some()
@@ -289,6 +313,21 @@ pub(crate) fn active_plate_confirms_profile(
         && profile.profile.is_some()
         && profile.profile == filament.profile_name
         && profile.material == filament.material
+}
+
+fn file_profile(
+    filament: &BambuPrintPlateFilament,
+    tray: &BambuLiveObservedTrayRow,
+) -> BambuLiveFileFilament {
+    BambuLiveFileFilament {
+        profile: filament.profile_name.clone(),
+        vendor: filament.vendor.clone(),
+        material: filament.material.clone(),
+        color_hex: filament
+            .color
+            .clone()
+            .filter(|_| consistent_color(filament, tray)),
+    }
 }
 
 pub(crate) fn bind_file_filaments(
@@ -360,12 +399,7 @@ pub(crate) fn bind_file_filaments(
         if let Some(f) = matches.next()
             && matches.next().is_none()
         {
-            tray.file_filament = Some(BambuLiveFileFilament {
-                profile: f.profile_name.clone(),
-                vendor: f.vendor.clone(),
-                material: f.material.clone(),
-                color_hex: f.color.clone().filter(|_| consistent_color(f, tray)),
-            });
+            tray.file_filament = Some(file_profile(f, tray));
         }
     }
 }

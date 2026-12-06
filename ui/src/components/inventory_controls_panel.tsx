@@ -49,11 +49,13 @@ type InventoryHeaderActionsProps = {
   lowStockOnly: boolean;
   onAddSpool: () => void;
   onCreateLabelSheet: () => void;
+  onExportPalettes: () => void;
   onLowStockOnlyChange: (value: boolean) => void;
   onSearchChange: (value: string) => void;
   onStatusFilterChange: (value: StatusFilter) => void;
   primaryActionsDisabled: boolean;
   labelSheetDisabled: boolean;
+  paletteExportDisabled: boolean;
   search: string;
   showStockFilters: boolean;
   statusFilter: StatusFilter;
@@ -116,8 +118,10 @@ function ownershipLabel(ownership: OwnershipFilter, t: ReturnType<typeof useI18n
 export function InventoryHeaderActions({
   onAddSpool,
   onCreateLabelSheet,
+  onExportPalettes,
   primaryActionsDisabled,
   labelSheetDisabled,
+  paletteExportDisabled,
   showStockFilters,
 }: InventoryHeaderActionsProps) {
   const { t } = useI18n();
@@ -143,6 +147,13 @@ export function InventoryHeaderActions({
           disabled={labelSheetDisabled}
         >
           {t("inventory.labelsAction", "Labels")}
+        </PageHeaderButton>
+        <PageHeaderButton
+          onClick={onExportPalettes}
+          responsive={false}
+          disabled={paletteExportDisabled}
+        >
+          {t("inventory.exportBambuPalette", "Export color palette to Bambu Studio")}
         </PageHeaderButton>
       </div>
     </div>

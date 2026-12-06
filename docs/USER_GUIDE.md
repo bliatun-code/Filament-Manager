@@ -32,6 +32,14 @@ Search or filter by material and colour, then open a spool for its location and 
 
 Select the roll count beside a location to see which rolls are there or have it as their home location. Search includes all rolls linked to that location, including those on later pages.
 
+### Use inventory colours in Bambu Studio on Mac
+
+1. In Inventory, select **Export color palette to Bambu Studio**. Each brand gets its own `.clr` file in a new **Downloads** folder. The export includes all on-hand rolls, including loaded rolls, regardless of search or filters. Identical rolls share a colour entry.
+2. Open the AMS slot in Bambu Studio, choose the material profile and click **+** in the colour picker. Select **Color Palettes → … → Open…** and open the brand's file, such as `Filament Manager - eSUN.clr`.
+3. Select the filament by name and confirm. For a two-colour roll such as **PLA-Silk Magic · Gold Silver**, either stored colour is available. Live MQTT uses the colour and material profile to match the roll to inventory.
+
+You can also export on Windows and transfer the files to a Mac. The named palette import is part of the [macOS colour picker](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/DrawColor/Concepts/AboutColorLists.html).
+
 ## Printers
 
 ![Printers](images/v0.35.0/printers.png)
@@ -47,17 +55,37 @@ A fresh reading of a registered RFID identifies the roll automatically. If the A
 
 ### Identify an untagged roll
 
-Even without RFID, the AMS can report the filament preset selected for a slot. Filament Manager looks up the ID in Bambu Studio’s local user and system profiles on the computer that receives MQTT reports. Studio can be closed. For example, system preset `GFL03` identifies eSUN PLA+. If Beige is the only available roll in that product line within range of the selected palette color, the app can assign Beige automatically. With a generic PLA preset, the app uses material and color to suggest rolls.
+Even without RFID, the AMS can report the filament ID of the preset selected for a slot. Filament Manager recognizes 103 Bambu Studio system materials, including on a host without Studio installed. Each material uses the same ID across the printers and nozzle sizes that support it. For a custom ID, the app can look up the profile if it is saved in Bambu Studio on the host receiving MQTT. Studio can be closed.
 
-For a two-color eSUN PLA-Silk Magic roll, you can select **eSUN PLA Silk** or **Generic PLA Silk** in Studio. Select the palette color that looks like either side of the filament. For Gold Silver, the app compares your choice with both the gold and the silver swatch saved in inventory. The eSUN preset narrows the search to eSUN. The generic Silk preset also considers eligible Silk rolls from other manufacturers.
+For example, `GFL03` identifies eSUN PLA+. If Beige is the only available roll in that product line within range of the selected palette color, the app can assign Beige automatically.
+
+#### Generic presets and roll selection
+
+With a built-in Generic preset and a fresh AMS report without RFID, Filament Manager compares the reported material, variant and colour with available non-Bambu rolls in inventory. For the presets below, a roll must have a single inventory swatch within 13 colour-distance points of the AMS colour. The app can fill an empty slot when only one roll matches. See the [full list of 30 built-in Generic filament IDs](development/ARCHITECTURE.md#built-in-generic-filament-ids).
+
+If several rolls match, the app can choose a partly used roll when all candidates are the same product and colour and inventory shows that every other roll is full and unused. For example, if one of two identical 1,000 g rolls has 200 g left and the other is unused at 1,000 g, the app selects the 200 g roll. If different products match, several rolls are partly used, or the records leave their use uncertain, choose the physical roll by its reference in the slot picker.
+
+| Bambu Studio preset | Example |
+| --- | --- |
+| Generic PLA (`GFL99`) | eSUN PLA-Marble Grey can be selected automatically. If Metal Silver also matches the reported grey, both rolls are offered. |
+| Generic PETG (`GFG99`) | A blue eSUN PETG+HS roll is eligible alongside ordinary PETG in the selected colour. |
+| Generic PETG HF (`GFG96`) | A red eSUN PETG+HS roll matches this preset. Eligible PETG grades include HF, High Flow, PETG+HS and High Speed. A PETG-CF roll of the same colour belongs to the Generic PETG-CF (`GFG98`) preset. |
+| Generic ABS (`GFB99`) | For Print With Smile ABS Matte Black stored as `#232323`, an AMS report of `#000000` is outside the colour limit. A report of `#1A1A1A` falls within it. Check the colour received in Live diagnostics if a roll is missing from the suggestions. |
+| Generic PLA High Speed (`GFL95`) | Three partly used black eSUN PLA+HS rolls with the same swatch produce three candidates. The slot waits for your choice even if one roll has fewer grams left than the others. |
+
+**Generic PLA Silk** (`GFL96`) also compares each component colour of a Silk roll across manufacturers. For eSUN PLA-Silk Magic Gold Silver, either the gold or silver swatch can identify the roll. For different Silk products, automatic selection requires a colour match within 13 points and a lead of at least four points over the next candidate. Selecting **eSUN PLA Silk** in Studio, if you have added that preset, narrows the search to eSUN.
+
+#### When a slot assignment is out of date
 
 While the printer is idle, a fresh AMS preset can show that a roll has been replaced. For example, if the AMS reports eSUN PLA Matte and the previous roll was eSUN PLA+, the old roll returns to stock even when the colors look similar. A clear candidate can take its place automatically. When several different colors fit and the best two candidates are less than four points apart, the slot stays unassigned. Open the roll picker to see the ranked suggestions. Use **Replace roll** to correct an automatic assignment that picked the wrong roll.
 
-During a print, the app can replace an older assignment when the reported material or colour contradicts it and the active plate profile and feeding slot identify one candidate. When idle, it can also use a matching preset, material and palette from an earlier plate on that printer. Among otherwise identical rolls, one with recorded use takes priority over an unused roll. If the physical reading conflicts with the inventory assignment, the printer card shows the observed material and any AMS estimate, with the saved assignment listed separately. Open the picker to identify the roll.
+During a print, the app can replace an older assignment when the reported material or colour contradicts it and the active plate profile and feeding slot identify one candidate. When idle, it can also use a matching preset, material and palette from an earlier plate on that printer. For a named product or Silk match, a roll with recorded use can take priority over an unused roll of the same product and colour. If the physical reading conflicts with the inventory assignment, the printer card shows the observed material and any AMS estimate, with the saved assignment listed separately. Open the picker to identify the roll.
 
 ### Check which plate and roll supplied a print
 
 During a print, Bambu Live shows the job name, printer-reported G-code filename, plate and layers when available. A filename can still say “PETG” after you switch materials in Bambu Studio. The sliced 3MF file, when available over the printer’s local FTPS connection, gives the planned grams and filament profiles for each plate. The feeding AMS slot lets you check which physical roll supplied the print.
+
+When the file has a generic or unrecognized filament profile, a more specific profile from the feeding AMS slot can help identify the roll. If both sources give only Generic PLA and two different rolls have the same grey swatch, choose the loaded roll in the slot picker.
 
 For a multi-plate file, the printer’s plate number takes priority. If it reports only the total layer count, the app can select the plate when exactly one plate matches. With several possible matches, the plate and its planned grams remain unknown.
 

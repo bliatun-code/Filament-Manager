@@ -23,6 +23,7 @@ struct StudioSlotObservation<'a> {
     palette: Option<&'a str>,
     since: &'a str,
     confirmed_at: &'a str,
+    active_run: Option<&'a str>,
 }
 
 impl FilamentDatabase {
@@ -37,18 +38,39 @@ impl FilamentDatabase {
         palette: &str,
         select: impl FnOnce(&Self, &PrinterAmsSlotRow) -> InventoryResult<StudioSlotChange>,
     ) -> InventoryResult<bool> {
-        if !palette
-            .strip_prefix('#')
-            .is_some_and(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-        {
-            return Ok(false);
-        }
         let observation = StudioSlotObservation {
             palette: Some(palette),
             since: at,
             confirmed_at: at,
+            active_run: None,
         };
         self.reconcile_studio_observation(printer, slot_id, expected, observation, select)
+            .map(|result| !matches!(result, StudioSlotChange::Keep))
+    }
+
+    /// Apply a mapped physical preset to its active feeder. Preserve assignments made during this run.
+    pub fn reconcile_active_studio_slot(
+        &self,
+        printer: &str,
+        slot: &PrinterAmsSlotRow,
+        run: &str,
+        at: &str,
+        palette: &str,
+        select: impl FnOnce(&Self, &PrinterAmsSlotRow) -> InventoryResult<StudioSlotChange>,
+    ) -> InventoryResult<StudioSlotChange> {
+        let observation = StudioSlotObservation {
+            palette: Some(palette),
+            since: at,
+            confirmed_at: at,
+            active_run: Some(run),
+        };
+        self.reconcile_studio_observation(
+            printer,
+            &slot.slot_id,
+            slot.spool_id.as_deref(),
+            observation,
+            select,
+        )
     }
 
     /// Release an untagged assignment when Studio explicitly reports the profile has been cleared.
@@ -65,10 +87,12 @@ impl FilamentDatabase {
             palette: None,
             since,
             confirmed_at,
+            active_run: None,
         };
         self.reconcile_studio_observation(printer, slot_id, Some(expected), observation, |_, _| {
             Ok(StudioSlotChange::Clear)
         })
+        .map(|result| !matches!(result, StudioSlotChange::Keep))
     }
 
     fn reconcile_studio_observation(
@@ -78,12 +102,20 @@ impl FilamentDatabase {
         expected: Option<&str>,
         observation: StudioSlotObservation<'_>,
         select: impl FnOnce(&Self, &PrinterAmsSlotRow) -> InventoryResult<StudioSlotChange>,
-    ) -> InventoryResult<bool> {
+    ) -> InventoryResult<StudioSlotChange> {
         let StudioSlotObservation {
             palette,
             since,
             confirmed_at,
+            active_run,
         } = observation;
+        if palette.is_some_and(|color| {
+            !color
+                .strip_prefix('#')
+                .is_some_and(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        }) {
+            return Ok(StudioSlotChange::Keep);
+        }
         self.with_inventory_transaction(|conn| {
             // Manual assignments/clears can have only whole-second precision. A physical
             // sample in that same second cannot establish which happened last.
@@ -95,20 +127,24 @@ impl FilamentDatabase {
                       AND julianday(?4) <= julianday(?5)
                       AND (s.last_seen_at IS NULL OR unixepoch(s.last_seen_at) < unixepoch(?4))
                       AND (s.live_cache_cleared_at IS NULL OR unixepoch(s.live_cache_cleared_at) < unixepoch(?4))
-                      AND NOT EXISTS (SELECT 1 FROM printer_live_usage_sessions j
-                        WHERE j.printer_id=?1 AND j.finished_at IS NULL)
+                      AND ((?6 IS NULL AND NOT EXISTS (SELECT 1 FROM printer_live_usage_sessions j
+                                WHERE j.printer_id=?1 AND j.finished_at IS NULL))
+                        OR EXISTS (SELECT 1 FROM printer_live_usage_sessions j
+                                WHERE j.id=?6 AND j.printer_id=?1 AND j.status='RUNNING' AND j.finished_at IS NULL
+                                  AND julianday(j.started_at) <= julianday(?5)
+                                  AND (s.spool_id IS NULL OR unixepoch(s.last_seen_at) < unixepoch(j.started_at))))
                 )",
-                params![printer, slot_id, expected, since, confirmed_at],
+                params![printer, slot_id, expected, since, confirmed_at, active_run],
                 |row| row.get(0),
             )?;
             if !fresh || !observed_slot_can_change(conn, printer, slot_id, expected, false, None)? {
-                return Ok(false);
+                return Ok(StudioSlotChange::Keep);
             }
             let overview = self.get_printer_overview(printer)?;
             let Some(slot) = overview.as_ref()
                 .and_then(|p| p.slots.iter().find(|s| s.slot_id == slot_id))
             else {
-                return Ok(false);
+                return Ok(StudioSlotChange::Keep);
             };
             if positive_rfid(slot.rfid_override_tray_uuid.as_deref()).is_some()
                 || positive_rfid(slot.spool_rfid_tag.as_deref()).is_some()
@@ -119,21 +155,21 @@ impl FilamentDatabase {
                 })
                 || OwnershipType::from_raw(slot.spool_ownership_type.as_deref()).is_borrowed_in()
             {
-                return Ok(false);
+                return Ok(StudioSlotChange::Keep);
             }
             if let Some(old) = expected
                 && (!SpoolStatus::from_raw(slot.spool_status.as_deref()).is_assigned()
                     || spool_has_active_loan(conn, old)?)
             {
-                return Ok(false);
+                return Ok(StudioSlotChange::Keep);
             }
             let target = match select(self, slot)? {
-                StudioSlotChange::Keep => return Ok(false),
+                StudioSlotChange::Keep => return Ok(StudioSlotChange::Keep),
                 StudioSlotChange::Clear if expected.is_some() => None,
-                StudioSlotChange::Clear => return Ok(false),
+                StudioSlotChange::Clear => return Ok(StudioSlotChange::Keep),
                 StudioSlotChange::Assign(id) => {
                     let Some(row) = self.get_spool_with_master_by_id(&id)? else {
-                        return Ok(false);
+                        return Ok(StudioSlotChange::Keep);
                     };
                     let roll = row.spool;
                     let assigned: bool = conn.query_row(
@@ -149,7 +185,7 @@ impl FilamentDatabase {
                         || roll.remaining_g.or(roll.current_weight_g).is_some_and(|g| g <= 0)
                         || spool_has_active_loan(conn, &id)?
                     {
-                        return Ok(false);
+                        return Ok(StudioSlotChange::Keep);
                     }
                     Some(id)
                 }
@@ -183,7 +219,7 @@ impl FilamentDatabase {
                 audit["blank_profile_since"] = json!(since);
             }
             self.insert_printer_live_event(printer, event, &audit)?;
-            Ok(true)
+            Ok(target.map_or(StudioSlotChange::Clear, StudioSlotChange::Assign))
         })
     }
 }

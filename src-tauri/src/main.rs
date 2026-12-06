@@ -49,6 +49,7 @@ mod inventory_activity_commands;
 mod inventory_bulk_commands;
 mod inventory_bulk_models;
 mod inventory_catalog_batch_commands;
+mod inventory_color_palettes;
 mod inventory_command_support;
 mod inventory_create_commands;
 mod inventory_danger_zone_commands;
@@ -532,6 +533,7 @@ fn main() {
             inventory_stats_commands::list_filament_consumption,
             inventory_stats_commands::statistics_period_report,
             document_commands::export_inventory_label_sheet_pdf,
+            inventory_color_palettes::export_inventory_color_palettes,
             document_commands::export_label_png,
             document_commands::open_exported_label_file,
             external_url_commands::open_external_url,

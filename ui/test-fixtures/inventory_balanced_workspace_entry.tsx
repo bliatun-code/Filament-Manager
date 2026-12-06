@@ -5,7 +5,7 @@ import { I18nProvider } from "../src/lib/i18n_provider";
 import { loadLocaleDictionary, type Locale, useI18n } from "../src/lib/i18n";
 import { initThemeMode, type ThemeMode } from "../src/lib/theme_mode";
 import { InventoryWorkspaceNavigation, type InventoryWorkspaceView } from "../src/components/inventory_workspace_navigation";
-import { InventoryControlsPanel, InventoryStockFilters } from "../src/components/inventory_controls_panel";
+import { InventoryControlsPanel, InventoryHeaderActions, InventoryStockFilters } from "../src/components/inventory_controls_panel";
 import { InventorySpoolCollection } from "../src/components/inventory_spool_collection";
 import { useInventoryFilters } from "../src/lib/use_inventory_filters";
 import { FilamentSpoolVisual } from "../src/components/filament_spool_visual";
@@ -42,12 +42,12 @@ function Preview({theme}:{theme:ThemeMode}) {
  const {t}=useI18n(); const f=useInventoryFilters(spools,{deterministicPagePreferences:true});
  const [view,setView]=useState<InventoryWorkspaceView>("STOCK");const [bulk,setBulk]=useState(false);const [selected,setSelected]=useState(new Set<string>());const [roll,setRoll]=useState("");
  const [returnLoan,setReturnLoan]=useState<NormalizedLoanDetailsRow|null>(null);const [grams,setGrams]=useState("1250");const [note,setNote]=useState("");
- const header={lowStockOnly:f.lowStockOnly,onAddSpool:()=>{},onCreateLabelSheet:()=>{},onLowStockOnlyChange:f.setLowStockOnly,onSearchChange:f.setSearch,onStatusFilterChange:f.setStatusFilter,primaryActionsDisabled:false,labelSheetDisabled:false,search:f.search,showStockFilters:true,statusFilter:f.statusFilter};
+ const header={lowStockOnly:f.lowStockOnly,onAddSpool:()=>{},onCreateLabelSheet:()=>{},onExportPalettes:()=>{},paletteExportDisabled:false,onLowStockOnlyChange:f.setLowStockOnly,onSearchChange:f.setSearch,onStatusFilterChange:f.setStatusFilter,primaryActionsDisabled:false,labelSheetDisabled:false,search:f.search,showStockFilters:true,statusFilter:f.statusFilter};
  const gallery=new URLSearchParams(location.search).has("gallery");
  return <><nav className="app-nav" aria-label={t("app.navigation","Navigation")}><div className="app-nav-inner"><div className="app-nav-brand"><strong>Filament Manager</strong></div><div className="app-nav-list">{["dashboard","inventory","printers","statistics","settings"].map(key=><button key={key} className={`app-nav-button ${key==="inventory"?"app-nav-button-active":"app-nav-button-idle"}`}>{t(`nav.${key}`,key)}</button>)}</div></div></nav>
  <main className="page-shell inventory-balanced-page">
  {gallery?<div style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:24,padding:24}}>{["#000000","#FFFFFF","#FFC72C","#407EDB","#DA281F","#00B1CC","#454545","#7938A3","multi(#E6005C,#2266FF)","gradient(#21B66D,#5CE6E6)"].map(color=><div key={color} style={{textAlign:"center"}}><FilamentSpoolVisual color={color} className="w-full"/><code>{color}</code></div>)}</div>:<>
- <div className="page-header"><h1 className="page-title">{t("nav.inventory","Inventory")}</h1><div className="page-header-actions flex flex-wrap gap-2"><button className="app-primary-action rounded-lg px-4 py-2">{t("inventory.addSpoolAction","Add spool")}</button><button className="app-soft-control rounded-lg px-4 py-2">{t("inventory.labelsAction","Labels")}</button></div></div>
+ <div className="page-header"><h1 className="page-title">{t("nav.inventory","Inventory")}</h1><InventoryHeaderActions {...header} showStockFilters={view==="STOCK"} /></div>
  <InventoryWorkspaceNavigation activeView={view} inventoryCount={59} locationCount={6} purchaseCount={18} loanCount={5} onViewChange={setView}/>
  <div id="inventory-stock-panel" role="region" aria-labelledby="inventory-stock-tab" hidden={view!=="STOCK"}/>
  <div id="inventory-loans-panel" role="region" aria-labelledby="inventory-loans-tab" hidden={view!=="LOANS"}/>

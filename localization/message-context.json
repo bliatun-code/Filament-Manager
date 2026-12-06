@@ -3,6 +3,24 @@
   "messages": [
     {
       "surface": "desktop",
+      "key": "inventory.exportBambuPalette",
+      "meaning": "Inventory action to save named colors from stocked filament as one Apple color palette per brand for Bambu Studio.",
+      "screenshot": "docs/images/v0.35.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.bambuPalettesSaved",
+      "meaning": "Export succeeded. Keep the output folder {path} intact. The following labels guide the user through the native macOS Colors panel to open a saved palette.",
+      "screenshot": "docs/images/v0.35.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.noPaletteColors",
+      "meaning": "There are no eligible inventory spools to export. Each entry needs a brand, a display name and a valid color code.",
+      "screenshot": "docs/images/v0.35.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
       "key": "printers.jobFile",
       "meaning": "Basename of the G-code file reported by the printer for its current job. The project title appears separately.",
       "screenshot": "docs/images/v0.35.0/printers.png"

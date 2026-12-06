@@ -337,6 +337,9 @@ export const csCZDictionary: DictionaryNode = {
   },
   "inventory": {
     labelsAction: "Štítky",
+    exportBambuPalette: "Exportovat barevnou paletu do Bambu Studio",
+    bambuPalettesSaved: "Barevné palety byly uloženy do {path}. V aplikaci Bambu Studio na macOS zvolte Barvy → Palety barev → … → Otevřít.",
+    noPaletteColors: "Žádná cívka na skladě nemá vyplněnou značku, název a platný kód barvy.",
     loansTab: "Výpůjčky a zápůjčky",
     "detailWeight": "Hmotnost",
     "detailPlacementOwnership": "Umístění a vlastnictví",

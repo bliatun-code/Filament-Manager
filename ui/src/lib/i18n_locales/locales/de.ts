@@ -411,6 +411,9 @@ export const deDictionary: DictionaryNode = {
   },
   inventory: {
     labelsAction: "Etiketten",
+    exportBambuPalette: "Farbpalette für Bambu Studio exportieren",
+    bambuPalettesSaved: "Die Farbpaletten wurden in {path} gespeichert. Wählen Sie in Bambu Studio unter macOS Farben → Farbpaletten → … → Öffnen.",
+    noPaletteColors: "Keine vorrätige Spule hat eine Marke, einen Namen und einen gültigen Farbcode.",
     loansTab: "Ausleihen und Entleihen",
     "detailWeight": "Gewicht",
     "detailPlacementOwnership": "Standort und Eigentum",

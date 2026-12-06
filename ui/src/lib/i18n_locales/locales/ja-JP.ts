@@ -341,6 +341,9 @@ export const jaJPDictionary: DictionaryNode = {
   },
   "inventory": {
     labelsAction: "ラベル",
+    exportBambuPalette: "カラーパレットをBambu Studioにエクスポート",
+    bambuPalettesSaved: "カラーパレットを {path} に保存しました。macOS版Bambu Studioで「カラー」→「カラーパレット」→「…」→「開く」を選んでください。",
+    noPaletteColors: "在庫のスプールには、ブランド名、色名、有効なカラーコードのすべてがそろっているものがありません。",
     loansTab: "貸出・借入",
     "detailWeight": "重量",
     "detailPlacementOwnership": "場所と所有者",
