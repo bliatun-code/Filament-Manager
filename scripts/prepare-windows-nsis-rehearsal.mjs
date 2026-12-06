@@ -77,7 +77,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   });
   if (!values.output) throw new Error("A temporary --output configuration path is required.");
   const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
-  const sourceTags = Object.keys(readJson("scripts/windows-nsis-msi-sources.json"));
+  const sourceTags = Object.keys(readJson("scripts/windows-nsis-msi-sources.json").sources);
   if (values["test-published-upgrade"]) {
     sourceTags.push(readJson("scripts/windows-nsis-upgrade-source.json").tag);
   }

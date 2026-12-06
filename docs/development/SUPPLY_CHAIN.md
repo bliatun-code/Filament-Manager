@@ -131,12 +131,14 @@ stops, rerun the same command. It resumes when the same tag already exists on
 GitHub. The hosted workflow includes the recovery command in its summary.
 
 Retention keeps the three newest stable releases by publication date, the
-release marked Latest, and the installers referenced by the
+release marked Latest, the shared MSI fixture archive, and the release pinned
+for NSIS upgrades. It reads both Windows manifests from the same commit on
+the canonical `main` and checks the pinned downloads before planning any
+removals. Drafts and prereleases stay in place. See the
 [MSI migration manifest](../../scripts/windows-nsis-msi-sources.json) and the
 [NSIS upgrade manifest](../../scripts/windows-nsis-upgrade-source.json).
-Both manifests are read from the same commit on the canonical `main`.
-Installer tests download those assets by tag. Drafts and prereleases stay in
-place. Preview the current keep and removal lists with the following command.
+
+Preview the current keep and removal lists with the following command.
 
 ```sh
 npm run release:retention
@@ -155,3 +157,27 @@ GitHub's asset sizes and SHA-256 digests and checks published checksum files.
 The command deletes whole release entries only after archive verification.
 The original Git tags and source commits remain available for historical links
 and database fixtures.
+
+### Windows MSI migration fixtures
+
+The four original per-user x64 installers from v0.33.0, v0.34.0, v0.35.0 and
+v0.35.1 are distributed as individual assets in a dedicated immutable GitHub
+prerelease. Its tag is recorded in the MSI migration manifest. Retention
+checks the published archive and each asset's digest against the manifest,
+so the original release entries can be archived locally and removed.
+[Windows MSI fixture archive](https://github.com/bliatun-code/Filament-Manager/releases/tag/windows-msi-migration-fixtures-v1)
+
+Use the following procedure to create or recover a fixture archive.
+
+1. Take the original MSI files from the published releases or the verified
+   local copies under `<archive-dir>/<version-tag>/published-assets/`. Verify
+   each filename and SHA-256 against the MSI migration manifest.
+2. Upload the files to a draft under a dedicated fixture tag. Confirm the
+   four asset names, sizes and SHA-256 digests, publish as a prerelease with
+   Latest disabled, and confirm GitHub reports it as immutable. Use a new
+   fixture tag and update the manifest when replacing a published archive.
+3. Test the archive on a pull request. All six Windows NSIS pilot migration
+   scenarios must pass with the pinned files, along with the release
+   rehearsal's migration from v0.35.1. Once `main` uses the verified archive,
+   the normal local retention command can archive and remove eligible release
+   entries. [Windows NSIS pilot](../../.github/workflows/windows-nsis-pilot.yml)
