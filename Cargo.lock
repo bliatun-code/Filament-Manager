@@ -329,7 +329,7 @@ dependencies = [
 
 [[package]]
 name = "bambu-filament-manager"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1258,7 +1258,7 @@ dependencies = [
 
 [[package]]
 name = "filament-manager-core"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "icu_collator",
  "icu_locale_core",

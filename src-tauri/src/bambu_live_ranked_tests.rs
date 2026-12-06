@@ -743,22 +743,40 @@ fn a3_reopens_with_an_unknown_tag_and_waits_for_a_real_report_before_releasing_t
     f.spool("charcoal", "Charcoal", "#232323", Some(824));
     f.spool("white", "White", "#FFFFFF", Some(611));
     let registered = "F0DE1234ABCD0001";
-    let now = now_iso_string();
-    let observe = |packet: serde_json::Value, previous: Option<&BambuLiveObservedStateRow>| {
-        let mut state = default_offline_state();
-        state.online = true;
-        state.mqtt_connected = true;
-        state.last_seen_at = Some(now.clone());
-        assert!(merge_poll_payload(
-            &mut state,
-            &json!({"print":packet}),
-            previous
-        ));
-        merge_idle_observation(previous, state)
-    };
+    f.db.assign_spool_to_ams_slot(
+        "p",
+        slot,
+        Some("charcoal"),
+        Some(registered),
+        Some("#FFFFFF"),
+        false,
+    )
+    .unwrap();
+    // Anchor the reports to the manual assignment even if setup crosses a wall-clock second.
+    let (assigned_at, before_assignment): (String, String) = f.db.connection().query_row(
+        "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', last_seen_at),
+                strftime('%Y-%m-%dT%H:%M:%SZ', last_seen_at, '-1 second') FROM ams_slots WHERE id=?1",
+        [slot], |row| Ok((row.get(0)?, row.get(1)?)),
+    ).unwrap();
+    let observe_at =
+        |packet: serde_json::Value, previous: Option<&BambuLiveObservedStateRow>, at: &str| {
+            let mut state = default_offline_state();
+            state.online = true;
+            state.mqtt_connected = true;
+            state.last_seen_at = Some(at.to_owned());
+            assert!(merge_poll_payload(
+                &mut state,
+                &json!({"print":packet}),
+                previous
+            ));
+            merge_idle_observation(previous, state)
+        };
     let load = |uuid: &str, tag: &str| {
         json!({"gcode_state":"IDLE","ams":{"ams":[{"id":"0",
         "tray":[{"id":"2","tray_uuid":uuid,"tag_uid":tag,"tray_color":"FFFFFFFF","tray_type":"PLA"}]}]}})
+    };
+    let observe = |packet, previous: Option<&BambuLiveObservedStateRow>| {
+        observe_at(packet, previous, &assigned_at)
     };
     let prior = observe(load("physical-white", registered), None);
     let cached: BambuLiveObservedStateRow =
@@ -773,15 +791,10 @@ fn a3_reopens_with_an_unknown_tag_and_waits_for_a_real_report_before_releasing_t
             .unwrap()
             .spool_id
     };
-    f.db.assign_spool_to_ams_slot(
-        "p",
-        slot,
-        Some("charcoal"),
-        Some(registered),
-        Some("#FFFFFF"),
-        false,
-    )
-    .unwrap();
+    // A genuine tag buffered before the manual choice must also leave that choice in place.
+    let delayed = observe_at(load("physical-white", registered), None, &before_assignment);
+    enrich_with_match_status(&f.db, "p", delayed).unwrap();
+    assert_eq!(current().as_deref(), Some("charcoal"));
     // A restored snapshot, a same-second temperature delta and a weight-only delta must
     // all leave an existing choice alone until the printer actually supplies the tag.
     for packet in [
@@ -835,7 +848,7 @@ fn a3_reopens_with_an_unknown_tag_and_waits_for_a_real_report_before_releasing_t
         0
     );
     // The registration operation writes the chosen alias to the physical roll.
-    f.db.update_spool_rfid_tag("white", Some(" f0de1234abcd0001 "), Some(&now))
+    f.db.update_spool_rfid_tag("white", Some(" f0de1234abcd0001 "), Some(&assigned_at))
         .unwrap();
     let known = enrich_with_match_status(
         &f.db,
