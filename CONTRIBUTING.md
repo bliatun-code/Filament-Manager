@@ -171,6 +171,6 @@ GitHub Actions instead of adding another report under `docs`. The ignored
 - [v0.37.0](docs/releases/RELEASE_NOTES_v0.37.0.md)
 
 The three newest release-note files stay in the working tree. Older source and
-checked-in notes remain available through their published Git tags. Archive
-older release downloads and metadata locally before removing release entries;
-preserve the tags used by historical links and upgrade tests.
+checked-in notes remain available through their published Git tags. Maintainers
+publish with `npm run release:publish -- v<version>`, which includes the
+[local archive and release retention procedure](docs/development/SUPPLY_CHAIN.md#retaining-releases).

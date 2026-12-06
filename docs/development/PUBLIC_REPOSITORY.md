@@ -117,7 +117,11 @@ Before creating a version tag:
 4. Confirm both release environments retain their branch/tag filters.
 5. Confirm both release-tag rulesets are active.
 6. Confirm the public update metadata endpoint is anonymously reachable.
-7. Push an annotated `v<version>` tag only from the release maintainer account.
+7. Create the signed annotated tag on the verified release commit. From the
+   maintainer workstation, run `npm run release:publish -- v<version>` to push
+   that tag, wait for publication and complete local archiving and retention.
+   Rerun the same command after an interruption. See the
+   [release retention procedure](SUPPLY_CHAIN.md#retaining-releases).
 8. Independently verify the published checksums, installers, SBOM, public
    provenance, and immutable release state.
 
