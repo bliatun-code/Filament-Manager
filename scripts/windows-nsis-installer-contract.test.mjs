@@ -28,7 +28,7 @@ test("the NSIS installer uses the audited template and keeps the library on unin
 });
 
 test("only checksum-pinned published MSI versions can be removed by migration", () => {
-  const sources = JSON.parse(read("./windows-nsis-msi-sources.json"));
+  const { sources } = JSON.parse(read("./windows-nsis-msi-sources.json"));
   const eligible = Array.from(hooks.matchAll(/StrCmp "\$0:\$2" "(\{[0-9A-F-]+\}):(\d+\.\d+\.\d+)" eligible/g), ([, productCode, version]) => [`v${version}`, productCode]);
   assert.deepEqual(eligible, Object.entries(sources).map(([version, { productCode }]) => [version, productCode]));
   assert.match(hooks, /MsiGetProductInfoExW\(w r0, p 0, i 2,/);

@@ -47,8 +47,12 @@ if ($PublishedNsis) {
     $productCode = $null
 }
 else {
-    $sources = Get-Content -LiteralPath $SourceManifest -Raw | ConvertFrom-Json -AsHashtable
-    $source = $sources[$SourceVersion]
+    $manifest = Get-Content -LiteralPath $SourceManifest -Raw | ConvertFrom-Json -AsHashtable
+    $archiveTag = $manifest.archiveTag
+    if ($archiveTag -cnotmatch '^windows-msi-migration-fixtures-v[1-9][0-9]*$') {
+        throw "Invalid MSI migration archive tag in $SourceManifest."
+    }
+    $source = $manifest.sources[$SourceVersion]
     $assetName = "Filament-Manager_$($SourceVersion.Substring(1))_x64_en-US.msi"
     if ($null -eq $source -or $source.asset -cne $assetName -or
         $source.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
@@ -577,10 +581,11 @@ try {
     else {
         if ((Get-MsiState $productCode) -ne -1) { throw "The baseline MSI is already registered." }
         $sourceMsi = Join-Path $env:RUNNER_TEMP $assetName
-        $sourceUri = "https://github.com/bliatun-code/Filament-Manager/releases/download/$SourceVersion/$assetName"
+        $sourceUri = "https://github.com/bliatun-code/Filament-Manager/releases/download/$archiveTag/$assetName"
+        Write-Host "Downloading $assetName from $archiveTag."
         & curl.exe --fail --location --silent --show-error --retry 3 --max-time 90 --output $sourceMsi $sourceUri
-        if ($LASTEXITCODE -ne 0) { throw "The released MSI could not be downloaded." }
-        if ((Get-FileHash -LiteralPath $sourceMsi).Hash -ne $source.sha256) {
+        if ($LASTEXITCODE -ne 0) { throw "Could not download $assetName from the MSI migration archive." }
+        if ((Get-FileHash -LiteralPath $sourceMsi -Algorithm SHA256).Hash -ne $source.sha256) {
             throw "The published $SourceVersion MSI did not match its pinned SHA-256."
         }
 

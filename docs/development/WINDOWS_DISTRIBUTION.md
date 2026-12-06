@@ -8,7 +8,9 @@ requires no Administrator privileges.
 
 1. Open the [latest release](https://github.com/bliatun-code/Filament-Manager/releases/latest).
 2. Download the Windows `*_x64-setup.exe` file and `SHA256SUMS-windows.txt` from
-   the same release. Releases through v0.35.1 use a Windows `.msi` file.
+   the same release. For the legacy v0.33.0 through v0.35.1 MSI files, see
+   the [fixture archive](https://github.com/bliatun-code/Filament-Manager/releases/tag/windows-msi-migration-fixtures-v1)
+   and the [pinned MSI checksums](../../scripts/windows-nsis-msi-sources.json).
 3. Keep the installer and checksum file together.
 
 ## Verify the download
@@ -73,6 +75,11 @@ Ordinary `Windows Smoke` builds a debug NSIS installer with the per-user
 template used by releases. It verifies the installer and x64 payload, checks
 the installer hash before execution, and exercises a clean install, the
 packaged desktop and Host/Client flows, and uninstall.
+
+On pull requests affecting the installer or its test inputs, the Windows NSIS
+pilot downloads all four original MSI versions from the shared fixture archive.
+It verifies each SHA-256 before installation and tests migration using its
+registered Windows Installer product code. [Pilot test matrix](../../.github/workflows/windows-nsis-pilot.yml)
 
 Before publication, CI verifies the NSIS bootstrap, x64 application payload,
 product name, version and unsigned status. It checks that the downloaded
