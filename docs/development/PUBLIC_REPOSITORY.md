@@ -117,10 +117,18 @@ Before creating a version tag:
 4. Confirm both release environments retain their branch/tag filters.
 5. Confirm both release-tag rulesets are active.
 6. Confirm the public update metadata endpoint is anonymously reachable.
-7. Create the signed annotated tag on the verified release commit. From the
-   maintainer workstation, run `npm run release:publish -- v<version>` to push
-   that tag, wait for publication and complete local archiving and retention.
-   Rerun the same command after an interruption. See the
+7. In the repository on the maintainer workstation, check out the verified
+   release commit on `main`. Replace `X.Y.Z` with the version in `package.json`
+   in both commands.
+
+   ```sh
+   git tag -s vX.Y.Z -m "Release vX.Y.Z"
+   npm run release:publish -- vX.Y.Z
+   ```
+
+   The publish command pushes the signed tag, waits for publication and
+   completes local archiving and retention. If interrupted, rerun the
+   `npm run release:publish` command with the same tag. See the
    [release retention procedure](SUPPLY_CHAIN.md#retaining-releases).
 8. Independently verify the published checksums, installers, SBOM, public
    provenance, and immutable release state.
