@@ -12,6 +12,8 @@
     "doctor": "node ./scripts/doctor.mjs",
     "dev:local": "node ./scripts/run-local-dev.mjs",
     "cleanup:local": "node ./scripts/cleanup-local-artifacts.mjs",
+    "release:publish": "node ./scripts/publish-release.mjs",
+    "release:retention": "node ./scripts/release-retention.mjs",
     "check:version": "node ./scripts/check-version-consistency.mjs",
     "check:msi-version": "node ./scripts/normalize-msi-version.mjs --check",
     "check:database-migrations": "node ./scripts/check-database-migrations.mjs",

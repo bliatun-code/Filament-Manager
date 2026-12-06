@@ -117,14 +117,41 @@ only.
 
 ## Retaining releases
 
-Keep the three newest release entries available for download. Also keep the
-public installers referenced by the
+Publish from the maintainer workstation with the signed tag, GitHub CLI and
+access to the local release archive. Use the version from the release commit.
+
+```sh
+npm run release:publish -- "v<version>"
+```
+
+Replace `v<version>` with the signed tag. The command verifies the tag, pushes
+it to the canonical repository, waits for the successful tag workflow for that
+commit and runs retention. If the workstation goes offline or the process
+stops, rerun the same command. It resumes when the same tag already exists on
+GitHub. The hosted workflow includes the recovery command in its summary.
+
+Retention keeps the three newest stable releases by publication date, the
+release marked Latest, and the installers referenced by the
 [MSI migration manifest](../../scripts/windows-nsis-msi-sources.json) and the
 [NSIS upgrade manifest](../../scripts/windows-nsis-upgrade-source.json).
-Installer tests download those assets by tag.
+Both manifests are read from the same commit on the canonical `main`.
+Installer tests download those assets by tag. Drafts and prereleases stay in
+place. Preview the current keep and removal lists with the following command.
 
-Before removing an eligible older release entry, archive its installers,
-checksums, SBOM, provenance and release metadata locally. Verify all asset
-digests. Immutability protects individual assets of published releases.
-Retention operates on whole release entries. Keep the original Git tags and
-source commits for historical links and database fixtures.
+```sh
+npm run release:retention
+```
+
+The archive defaults to `~/Documents/Filament Manager Studies/GitHub release archive`.
+Set `FILAMENT_RELEASE_ARCHIVE_DIR` before publication to use another durable
+local directory. For a standalone run after publication,
+`npm run release:retention -- --apply --tag "v<version>" --archive-dir "<directory>"`
+uses the specified archive and requires the tag to be the current Latest.
+
+Before removing any eligible GitHub release entry, the local command archives
+the release metadata and every uploaded asset, including its installers,
+checksums, SBOM and provenance. It verifies the downloaded bytes against
+GitHub's asset sizes and SHA-256 digests and checks published checksum files.
+The command deletes whole release entries only after archive verification.
+The original Git tags and source commits remain available for historical links
+and database fixtures.

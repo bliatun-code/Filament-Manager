@@ -1403,3 +1403,6 @@ jobs:
           fi
 
           trap - EXIT
+
+          printf 'Published `%s`. The local `release:publish` command now handles archiving and retention. To resume on the maintainer workstation, run `npm run release:publish -- %s`.\n' \
+            "$GITHUB_REF_NAME" "$GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
