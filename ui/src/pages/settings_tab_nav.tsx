@@ -53,7 +53,7 @@ export function SettingsTabNav({ label, onTabChange, tabs }: SettingsTabNavProps
             tabIndex={tab.active ? 0 : -1}
             onClick={() => onTabChange(tab.id)}
             onKeyDown={(event) => handleTabKeyDown(event, index)}
-            className={`settings-balanced-tab app-control-focus ${tab.active ? "settings-balanced-tab-active" : ""}`}
+            className={`settings-balanced-tab ${tab.active ? "app-selected-control" : "app-soft-control"}`}
           >
             {(() => { const Icon = icons[tab.id]; return <Icon size={19} strokeWidth={1.7} aria-hidden="true" />; })()}
             <span>{tab.label}</span>

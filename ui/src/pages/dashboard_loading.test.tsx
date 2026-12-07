@@ -80,7 +80,7 @@ test("unavailable detail rows remain unknown and expose refresh instead of claim
   } finally { clearDashboardPageSnapshot(); }
 });
 
-test("required setup and trust actions remain ahead of the balanced content", () => {
+test("required actions stay visible and established printers precede onboarding", () => {
   clearDashboardPageSnapshot();
   try {
     const snapshot = hostSnapshot();
@@ -90,7 +90,12 @@ test("required setup and trust actions remain ahead of the balanced content", ()
     assert.ok(details > 0);
     assert.doesNotMatch(html, /Setup and library details|Progress goals|Inventory Health/);
     assert.ok(html.indexOf("Follow up") < details);
-    assert.ok(html.indexOf("Finish setup") < details);
+    assert.ok(html.indexOf("Finish setup") > details);
+    writeDashboardPageSnapshot({ ...snapshot, printerOverview: [], printerOverviewAvailable: true,
+      goalMetrics: { ...snapshot.goalMetrics, configuredPrinters: 0 } });
+    const empty = renderNativeDashboard();
+    assert.ok(empty.includes("Finish setup"));
+    assert.ok(empty.indexOf("Finish setup") < empty.indexOf('data-testid="dashboard-balanced-primary"'));
     assert.ok(html.indexOf("Open Live settings") < details);
     assert.doesNotMatch(html.slice(0, html.indexOf("Printers</h2>")), /<details[^>]*open=""/);
   } finally { clearDashboardPageSnapshot(); }

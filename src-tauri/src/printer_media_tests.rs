@@ -1,0 +1,189 @@
+use super::*;
+use crate::{
+    backend::filament_database::{BambuLiveIntegrationRow, FilamentDatabase},
+    companion_routes::build_router,
+    credential_store::{CredentialKey, SecretValue},
+    state::TrustedLanCompanionRuntime,
+};
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+};
+use tower::ServiceExt;
+
+const PRINTER: &str = "test-printer";
+const BINDING: &str = "11111111111111111111111111111111";
+
+#[test]
+fn media_requests_fit_on_the_windows_dispatch_stack() {
+    fn future_size<Args, F: Future>(_: impl FnOnce(Args) -> F) -> usize {
+        size_of::<F>()
+    }
+
+    // Dispatch and spawn can each hold several copies before the request is polled.
+    for (entry, bytes) in [
+        (
+            "desktop",
+            future_size(|(state, id, kind, target)| get_printer_media(state, id, kind, target)),
+        ),
+        (
+            "host",
+            future_size(|(state, headers, query)| handle_printer_media(state, headers, query)),
+        ),
+    ] {
+        assert!(
+            bytes <= 16 * 1024,
+            "{entry} media future uses {bytes} bytes"
+        );
+    }
+}
+
+struct Fixture {
+    _dir: tempfile::TempDir,
+    path: String,
+    db: FilamentDatabase,
+    credentials: CredentialStore,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("media.db").to_str().unwrap().to_owned();
+        let db = FilamentDatabase::open(&path).unwrap();
+        db.apply_schema().unwrap();
+        db.upsert_printer_with_ams(PRINTER, "Bambu Lab P1S", "Test printer", 1, 4)
+            .unwrap();
+        let credentials = CredentialStore::in_memory()
+            .scoped_to_profile_id(&db.get_or_create_credential_store_profile_id().unwrap())
+            .unwrap();
+        credentials
+            .set(
+                &CredentialKey::bambu_access_code(PRINTER, BINDING).unwrap(),
+                &SecretValue::from_utf8("test-code".into()),
+            )
+            .unwrap();
+        let hash = "a".repeat(64);
+        let config: BambuLiveIntegrationRow = serde_json::from_value(serde_json::json!({
+            "enabled": true, "media_enabled": true, "host": "127.0.0.1", "printer_serial": "SERIAL", "access_code_configured": true, "access_code_binding_id": BINDING,
+            "tls_identity": {"trusted_spki_sha256": hash, "trusted_certificate_sha256": hash, "trusted_at": "2026-01-01T00:00:00Z", "observed_spki_sha256": hash, "observed_certificate_sha256": hash, "observed_at": "2026-01-01T00:00:00Z"}
+        })).unwrap();
+        db.save_bambu_live_integration(PRINTER, &config).unwrap();
+        Self {
+            _dir: dir,
+            path,
+            db,
+            credentials,
+        }
+    }
+
+    fn observer(&self) -> PrinterObserver {
+        let (authority, credentials, mut entries) =
+            capture_bambu_live_poll_batch(&self.path, &self.credentials)
+                .unwrap()
+                .unwrap();
+        PrinterObserver {
+            db_path: self.path.clone(),
+            credentials,
+            authority,
+            entry: entries.remove(0),
+        }
+    }
+}
+
+#[tokio::test]
+async fn media_http_requires_session_before_serving_any_image() {
+    let fixture = Fixture::new();
+    let mut settings = fixture.db.get_library_sync_settings().unwrap();
+    settings.mode = "HOST".into();
+    let host = fixture.db.save_library_sync_settings(&settings).unwrap();
+    let runtime = TrustedLanCompanionRuntime::new(4278)
+        .with_selected_interface("Test", "127.0.0.1")
+        .with_enabled(true);
+    runtime.mark_running();
+    let router = build_router(CompanionApiState::new(
+        fixture.path,
+        runtime,
+        fixture.credentials,
+    ));
+    for kind in ["plate", "camera"] {
+        let request = Request::builder()
+            .uri(format!(
+                "/api/v1/library/printer-media?kind={kind}&printer_id={PRINTER}&library_id={}",
+                host.library_id
+            ))
+            .header("host", "127.0.0.1:4278")
+            .body(Body::empty())
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
+async fn media_command_refuses_disabled_media_or_an_earlier_library_target() {
+    let fixture = Fixture::new();
+    let observer = fixture.observer();
+    let mut config = observer.entry.config.clone();
+    config.media_enabled = false;
+    fixture
+        .db
+        .save_bambu_live_integration(PRINTER, &config)
+        .unwrap();
+    for kind in [MediaKind::Plate, MediaKind::Camera] {
+        let request = |id: String, generation| {
+            fetch(
+                fixture.path.clone(),
+                fixture.credentials.clone(),
+                id,
+                generation,
+                PRINTER.into(),
+                kind,
+            )
+        };
+        let id = &observer.authority.library_id;
+        let generation = observer.authority.target_generation;
+        let disabled = request(id.clone(), generation).await.unwrap();
+        assert_eq!(disabled.status, "disabled");
+        assert!(disabled.data_url.is_none());
+        assert!(request("earlier-library".into(), generation).await.is_err());
+        assert!(request(id.clone(), generation + 1).await.is_err());
+    }
+}
+
+#[test]
+fn media_result_is_discarded_if_the_printer_binding_changes_during_a_read() {
+    let fixture = Fixture::new();
+    let observer = fixture.observer();
+    let ready = || observer.with_media_binding(|_, _| Ok(b"picture")).unwrap();
+    assert!(ready().is_some());
+    let mut config = observer.entry.config.clone();
+    config.access_code_binding_id = Some("22222222222222222222222222222222".into());
+    fixture
+        .db
+        .save_bambu_live_integration(PRINTER, &config)
+        .unwrap();
+    assert!(ready().is_none());
+}
+
+#[test]
+fn media_results_require_current_trust_and_opt_in_even_if_a_read_began_earlier() {
+    let fixture = Fixture::new();
+    let observer = fixture.observer();
+    let assert_hidden = |config: &BambuLiveIntegrationRow| {
+        fixture
+            .db
+            .save_bambu_live_integration(PRINTER, config)
+            .unwrap();
+        assert!(observer
+            .with_media_binding(|_, _| Ok(b"picture"))
+            .unwrap()
+            .is_none());
+    };
+    let mut opt_out = observer.entry.config.clone();
+    opt_out.media_enabled = false;
+    assert_hidden(&opt_out);
+
+    let mut changed = observer.entry.config.clone();
+    changed.tls_identity.as_mut().unwrap().observed_spki_sha256 = "b".repeat(64);
+    assert_hidden(&changed);
+}

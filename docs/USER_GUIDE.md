@@ -20,9 +20,20 @@ while other devices use its library.
 
 ## Overview
 
-![Overview](images/v0.35.0/overview.png)
-
 Check available rolls, loaded printers and low-stock reminders. Purchase suggestions stay collapsed until you need them.
+
+### Control room
+
+Choose a printer in the Dashboard sidebar to see its assigned rolls and print history. The Dashboard shows one printer at a time and remembers your choice for this library when you reopen the app. A printer connected to Bambu Live also shows job progress and temperatures.
+
+To add images for a Live printer, open its **Bambu Live** settings on the Host or standalone computer, enable **Model and camera**, and save.
+
+- **Model** shows a preview of the active plate from the print file. When the printer is idle, it shows the last successfully printed plate if a preview is available. **Print history** shows when the last job finished.
+- **Camera** shows a still image and the time it was captured. You can also click the model preview to open the camera. Use **Refresh** for a new image, select an interval of 10, 30 or 60 seconds, or choose **Live** for consecutive images. Automatic refresh pauses when you leave the camera view or hide the window.
+
+A paired desktop Client gets images from the Host. If the Host goes offline, new images become available when it reconnects. In the same Client window, the Dashboard resumes the view and refresh interval you chose for that printer, including after a Host restart.
+
+Camera images are supported on the P1P, P1S, A1 and A1 mini. On printers with an RTSPS camera, such as the X1 Carbon, only the model preview is available. If a newer printer has no preview, enable **Print Options → Store Sent Files on External Storage** on the printer and insert a supported SD card or USB drive so the Host can read the print file.
 
 ## Inventory
 

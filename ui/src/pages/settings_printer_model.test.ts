@@ -41,6 +41,7 @@ function reconfigureDraft(
     amsUnits: "1",
     slotsPerUnit: "4",
     bambuLiveEnabled: false,
+    bambuLiveMediaEnabled: false,
     bambuLiveHost: "",
     bambuLiveAccessCode: "",
     bambuLiveAccessCodeAction: "KEEP",
@@ -182,6 +183,7 @@ test("preparePrinterReconfigure trims required fields and clamps model-specific 
       amsUnits: "9",
       slotsPerUnit: "12",
       bambuLiveEnabled: true,
+      bambuLiveMediaEnabled: false,
       bambuLiveHost: " 192.168.1.20 ",
       bambuLiveAccessCode: " 12345678 ",
       bambuLiveAccessCodeAction: "REPLACE",
@@ -208,6 +210,7 @@ test("preparePrinterReconfigure trims required fields and clamps model-specific 
   assert.deepEqual(prepared.bambuLive, {
     enabled: true,
     host: "192.168.1.20",
+    mediaEnabled: false,
     accessCode: "12345678",
     accessCodeAction: "REPLACE",
     printerSerial: "00M09",
@@ -245,6 +248,7 @@ test("normalizePrinterReconfigureDraft matches the persisted reconfigure values"
       slotsPerUnit: 4,
       bambuLiveEnabled: true,
       bambuLiveHost: "192.168.1.20",
+      bambuLiveMediaEnabled: false,
       bambuLiveAccessCode: "12345678",
       bambuLiveAccessCodeAction: "REPLACE",
       bambuLiveAccessCodeConfigured: false,
@@ -255,6 +259,21 @@ test("normalizePrinterReconfigureDraft matches the persisted reconfigure values"
       bambuLiveTlsTrustState: "UNPAIRED",
     },
   );
+});
+
+test("media preference is sent only for a deliberate edit", () => {
+  const enabled = reconfigureDraft({ bambuLiveMediaEnabled: true });
+  const editing = (draft: PrinterReconfigureDraft) =>
+    preparePrinterReconfigure({ currentExists: true, baselineMediaEnabled: true, draft });
+  const rename = { ...enabled, name: "Next name" };
+  const unchanged = editing(rename);
+  assert.ok(unchanged.ok);
+  assert.equal(unchanged.bambuLive.mediaEnabled, undefined);
+  const optOut = { ...enabled, bambuLiveMediaEnabled: false };
+  assert.equal(isPrinterReconfigureDraftDirty(enabled, optOut), true);
+  const changed = editing(optOut);
+  assert.ok(changed.ok);
+  assert.equal(changed.bambuLive.mediaEnabled, false);
 });
 
 test("printer reconfigure draft starts clean", () => {

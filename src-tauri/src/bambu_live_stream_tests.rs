@@ -827,3 +827,65 @@ async fn aborted_print_collects_pending_ftps_estimate_before_closing_the_job() {
 
 #[path = "bambu_live_startup_feeder_tests.rs"]
 mod startup_feeder_tests;
+
+#[test]
+fn full_finish_survives_a_temperature_delta_only_as_model_evidence() {
+    fn deliver(
+        batch: &mut PendingReports,
+        previous: Option<&BambuLiveObservedStateRow>,
+        packet: Value,
+        at: &str,
+    ) -> BambuLiveObservedStateRow {
+        if let Some(next) = batch.merge(&json!({"print":packet}), at, previous) {
+            batch.queue(next);
+        }
+        batch.take().unwrap()
+    }
+    let mut batch = PendingReports::new();
+    let name = "Fixture_Mount_Pair";
+    let full = json!({"command":"push_status","gcode_state":"FINISH","mc_percent":100,"mc_remaining_time":0,
+        "subtask_id":"1000000042","subtask_name":name,"gcode_file":"","layer_num":60,"total_layer_num":60});
+    let finish = deliver(&mut batch, None, full, "2026-12-07T03:00:01Z");
+    let heartbeat = json!({"command":"push_status","bed_temper":25.0});
+    let quiet = deliver(
+        &mut batch,
+        Some(&finish),
+        heartbeat.clone(),
+        "2026-12-07T03:00:21Z",
+    );
+    assert_eq!(quiet.gcode_state, None);
+    assert_eq!(quiet.progress_percent, None);
+    assert_eq!(quiet.subtask_name.as_deref(), Some(name));
+    let raw = quiet.raw_payload_json.as_ref().unwrap();
+    assert_eq!(
+        raw["_bfm_completed_model"]["file"],
+        "Fixture_Mount_Pair.3mf"
+    );
+    assert_eq!(raw["_bfm_completed_model"]["layers"], 60);
+    let change = deliver(
+        &mut batch,
+        Some(&quiet),
+        json!({"gcode_state":"PREPARE","mc_percent":0,"subtask_name":name}),
+        "2026-12-07T03:01:00Z",
+    );
+    assert!(change
+        .raw_payload_json
+        .as_ref()
+        .unwrap()
+        .get("_bfm_completed_model")
+        .is_none());
+    // A fresh subscription with a name or a timestamp alone cannot certify a success.
+    let mut missing_finish = PendingReports::new();
+    let name_only = deliver(
+        &mut missing_finish,
+        None,
+        json!({"subtask_name":name,"subtask_id":"1000000042","bed_temper":25.0}),
+        "2026-12-07T03:02:00Z",
+    );
+    assert!(name_only
+        .raw_payload_json
+        .as_ref()
+        .unwrap()
+        .get("_bfm_completed_model")
+        .is_none());
+}

@@ -39,6 +39,57 @@ const PLATE: &str = r##"<plate><metadata key="index" value="1"/><metadata key="w
 fn settings() -> Value {
     serde_json::json!({"filament_ids":["unrelated","b","c","P0000a01"],"filament_settings_id":["Wrong filament","b","c","eSUN PLA Matte @Bambu Lab P1S 0.4 nozzle"],"filament_vendor":["one","two","three","eSUN"],"filament_colour":["#FF0000","","","#0EE2A0"],"filament_type":["ABS","","","PLA"]})
 }
+
+fn png(rgb: &[u8]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, 1, 1);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(rgb)
+        .unwrap();
+    bytes
+}
+
+#[test]
+fn preview_is_opt_in_and_reads_only_the_selected_sliced_plate() {
+    let xml = format!("<config>{}{}</config>", indexed_plate(1), indexed_plate(2));
+    let blue = png(&[0, 0, 255]);
+    let red = png(&[255, 0, 0]);
+    let mut members = vec![
+        (
+            "Metadata/plate_1.gcode".into(),
+            b"; total layer number: 60\n".to_vec(),
+        ),
+        (
+            "Metadata/plate_2.gcode".into(),
+            b"; total layer number: 286\n".to_vec(),
+        ),
+        ("Metadata/plate_1.png".into(), blue.clone()),
+        ("Metadata/plate_2.png".into(), red.clone()),
+    ];
+    let archive = archive_with_members(&xml, Value::Null, &members);
+    let (plate, image) = read_plate("test.3mf", None, Some(286), &archive, true).unwrap();
+    assert_eq!(plate.plate_index, 2);
+    assert_eq!(image, Some(red));
+    assert_eq!(
+        read_plate("test.3mf", Some(1), None, &archive, true)
+            .unwrap()
+            .1,
+        Some(blue)
+    );
+    assert!(read_plate("test.3mf", None, None, &archive, true).is_err());
+    assert_eq!(
+        read_plate("test.3mf", Some(2), None, &archive, false).unwrap(),
+        (plate, None)
+    );
+    members[3].1 = b"not an image".to_vec();
+    let bad_preview = archive_with_members(&xml, Value::Null, &members);
+    let (plan, image) = read_plate("test.3mf", Some(2), None, &bad_preview, true).unwrap();
+    assert_eq!(plan.plate_index, 2);
+    assert!(image.is_none());
+}
 #[test]
 fn slice_and_project_palette_use_one_based_filament_position_and_preserve_fractional_units() {
     let data = archive(&format!("<config>{PLATE}</config>"), settings(), &[1]);

@@ -167,6 +167,7 @@ impl PendingReports {
             return None;
         }
         let mut next = merge_idle_observation(previous, next);
+        super::plate_preview::observe_reported_completion(&mut next, previous, message, at);
         record_feeder_warmup(&mut next);
         if previous.is_none_or(|old| run_or_spool_changed(old, &next)) {
             Some(next)

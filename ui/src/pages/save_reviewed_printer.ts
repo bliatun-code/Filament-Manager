@@ -6,6 +6,7 @@ export function preparePrinterReconfigure(input: {
   currentExists: boolean;
   draft: PrinterReconfigureDraft;
   manageBambuLive?: boolean;
+  baselineMediaEnabled?: boolean;
 }): PreparedPrinterReconfigure {
   const normalized = normalizePrinterReconfigureDraft(input.draft);
   const { id, model, name } = normalized;
@@ -58,6 +59,9 @@ export function preparePrinterReconfigure(input: {
     },
     bambuLive: {
       enabled: liveEnabled,
+      ...(input.baselineMediaEnabled !== normalized.bambuLiveMediaEnabled
+        ? { mediaEnabled: normalized.bambuLiveMediaEnabled }
+        : {}),
       host: liveHost,
       accessCode: liveAccessCode,
       accessCodeAction: normalized.bambuLiveAccessCodeAction,
@@ -94,6 +98,7 @@ export async function saveReviewedPrinter(
   const live = saveLive ? {
     printer_id: printer.id,
     enabled: bambuLive.enabled,
+    media_enabled: bambuLive.mediaEnabled,
     host: bambuLive.host,
     access_code_action: bambuLive.accessCodeAction,
     access_code: bambuLive.accessCode,

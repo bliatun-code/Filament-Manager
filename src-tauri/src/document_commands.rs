@@ -718,6 +718,7 @@ mod tests {
             printer_id,
             &BambuLiveIntegrationRow {
                 enabled: true,
+                media_enabled: false,
                 host: Some("192.168.1.42".to_string()),
                 access_code: None,
                 access_code_configured: true,

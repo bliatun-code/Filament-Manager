@@ -36,7 +36,39 @@ pub enum ObservedSlotEvidence<'a> {
     IdleProfile(&'a str),
 }
 
+/// Read-only identity of the last successful execution, including its verified
+/// archive when available. The native preview cache is outside library backups.
+pub struct CompletedPrintPreview {
+    pub id: String,
+    pub name: Option<String>,
+    pub file: Option<String>,
+    pub sha256: Option<String>,
+    pub plate: Option<i64>,
+    pub started: Option<i64>,
+}
+
 impl FilamentDatabase {
+    pub fn latest_completed_print_preview(
+        &self,
+        printer: &str,
+    ) -> InventoryResult<Option<CompletedPrintPreview>> {
+        use rusqlite::OptionalExtension;
+        Ok(self.connection().query_row(
+            "SELECT id, job_name, json_extract(plate_evidence_json, '$.execution.file'),
+                    CASE WHEN NOT coalesce(json_extract(plate_evidence_json,'$.conflict'),0)
+                         THEN json_extract(plate_evidence_json, '$.plan.sha256') END,
+                    json_extract(plate_evidence_json, '$.plan.plate'),
+                    json_extract(plate_evidence_json, '$.start_time')
+               FROM printer_live_usage_sessions
+              WHERE printer_id = ?1 AND status = 'COMPLETED' AND success = 1 AND finished_at IS NOT NULL
+              ORDER BY julianday(finished_at) DESC, rowid DESC LIMIT 1",
+            [printer], |r| Ok(CompletedPrintPreview {
+                id: r.get(0)?, name: r.get(1)?, file: r.get(2)?,
+                sha256: r.get(3)?, plate: r.get(4)?, started: r.get(5)?
+            })
+        ).optional()?)
+    }
+
     pub fn count_printers(&self) -> InventoryResult<i64> {
         Ok(self
             .connection()

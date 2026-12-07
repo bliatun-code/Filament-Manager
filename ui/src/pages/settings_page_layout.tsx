@@ -40,7 +40,7 @@ export function SettingsPageLayout({
       <div className="settings-balanced-body">
         <SettingsTabNav label={title} onTabChange={onTabChange} tabs={tabButtons} />
         <div className="settings-balanced-content">
-          <h2 className="mb-6 text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">{tabButtons.find((tab) => tab.active)?.label}</h2>
+          <h2 className="sr-only">{tabButtons.find((tab) => tab.active)?.label}</h2>
           <SettingsFeedbackStack
             desktopOnlyMessage={desktopOnlyMessage}
             error={error}

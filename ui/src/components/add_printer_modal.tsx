@@ -32,6 +32,7 @@ type AddPrinterModalProps = {
   newPrinterCapacity: PrinterFormCapacity;
   bambuLiveAvailable: boolean;
   newBambuLiveEnabled: boolean;
+  newBambuLiveMediaEnabled: boolean;
   newBambuLiveHost: string;
   newBambuLiveAccessCode: string;
   newBambuLivePrinterSerial: string;
@@ -45,6 +46,7 @@ type AddPrinterModalProps = {
   onAmsUnitsChange: (units: string) => void;
   onSlotsPerUnitChange: (slotsPerUnit: string) => void;
   onBambuLiveEnabledChange: (enabled: boolean) => void;
+  onBambuLiveMediaEnabledChange: (enabled: boolean) => void;
   onBambuLiveHostChange: (host: string) => void;
   onBambuLiveAccessCodeChange: (accessCode: string) => void;
   onBambuLivePrinterSerialChange: (serial: string) => void;
@@ -66,6 +68,7 @@ export function AddPrinterModal({
   newPrinterCapacity,
   bambuLiveAvailable,
   newBambuLiveEnabled,
+  newBambuLiveMediaEnabled,
   newBambuLiveHost,
   newBambuLiveAccessCode,
   newBambuLivePrinterSerial,
@@ -79,6 +82,7 @@ export function AddPrinterModal({
   onAmsUnitsChange,
   onSlotsPerUnitChange,
   onBambuLiveEnabledChange,
+  onBambuLiveMediaEnabledChange,
   onBambuLiveHostChange,
   onBambuLiveAccessCodeChange,
   onBambuLivePrinterSerialChange,
@@ -255,6 +259,11 @@ export function AddPrinterModal({
               </label>
               {newBambuLiveEnabled ? (
                 <>
+                  <label className="flex items-center gap-2 text-sm font-medium">
+                    <input type="checkbox" checked={newBambuLiveMediaEnabled} disabled={busy}
+                      onChange={(event) => onBambuLiveMediaEnabledChange(event.target.checked)} />
+                    {t("settings.bambuLiveMediaEnabled", "Model and camera")}
+                  </label>
                   <div className="grid gap-3 min-[720px]:grid-cols-2">
                     <ModalFormField
                       label={t("settings.bambuLiveHost", "Printer host / IP")}

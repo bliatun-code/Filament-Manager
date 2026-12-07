@@ -47,8 +47,8 @@ test("Dashboard header action button keeps shared focus treatment", () => {
   );
 });
 
-test("Dashboard keeps three compact headline values above printer and stock details", () => {
-  assert.match(source, /sm:grid-cols-3/);
+test("Control room keeps three compact inventory actions in the printer rail", () => {
+  assert.match(source, /inventorySummary=\{inventorySummary\}/);
   assert.match(source, /dashboard-headline-summary/);
   assert.match(source, /stat.id !== "lowStock"/);
   assert.match(source, /<DashboardPrinterOverview/);
@@ -103,7 +103,7 @@ test("balanced content keeps annual consumption visible and removes retired heal
   assert.match(source, /dashboard-balanced-secondary/);
   assert.doesNotMatch(source, /setLibraryDetailsRequested|dashboard\.libraryDetails/);
   assert.doesNotMatch(libraryDetailsSource, /InventoryHealthPanel|BadgePanel|OwnershipSnapshotPanel/);
-  assert.match(source, /showRequiredSetup \? onboardingChecklist : null/);
+  assert.match(source, /showRequiredSetup && !hasConfiguredPrinters \? onboardingChecklist : null/);
 });
 
 test("dashboard overview visual QA waits for the rendered Bambu Live attention action", () => {

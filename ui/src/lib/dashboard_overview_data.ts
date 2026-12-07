@@ -45,6 +45,13 @@ export function sanitizeDashboardBambuLiveIntegrations(
       printer_id,
       config: {
         enabled: config.enabled,
+        media_available: config.media_available === true,
+        ...(config.media_available && config.media_identity && { media_identity: {
+          connection: config.media_identity.connection,
+          started: config.media_identity.started,
+          task: config.media_identity.task,
+          archive: config.media_identity.archive,
+        } }),
         tls_trust_state: config.tls_trust_state,
         observed_state: observed ? {
           online: observed.online,
@@ -58,6 +65,9 @@ export function sanitizeDashboardBambuLiveIntegrations(
           subtask_name: observed.subtask_name,
           job_details: normalizePrinterJobDetails(observed.job_details),
           nozzle_temp_c: observed.nozzle_temp_c,
+          bed_temp_c: observed.bed_temp_c,
+          ams_temperature_c: observed.ams_temperature_c,
+          ams_humidity_index: observed.ams_humidity_index,
           trays: [],
         } : null,
       },

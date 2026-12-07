@@ -3,11 +3,20 @@ import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import test from "node:test";
 import AxeBuilder from "@axe-core/playwright";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type Locator } from "playwright";
 import { createVisualQaFixture } from "../../../scripts/create-visual-qa-fixture.mjs";
 import { buildUiBrowserPerformanceFixture, resolveUiBrowserPerformanceInvoke } from "../../../scripts/ui-browser-performance-probe.mjs";
 import { createUiViteServer, installTauriFixtureBridge } from "../../../scripts/run-data-backed-accessibility.mjs";
 import { cleanupVisualQaDatabase } from "../../../scripts/visual-qa-db.mjs";
+
+async function tabAppearance(tab: Locator) {
+  return tab.evaluate(async node => {
+    await new Promise(requestAnimationFrame);
+    await Promise.allSettled(node.getAnimations().map(animation => animation.finished));
+    const style = getComputedStyle(node);
+    return { border: style.borderTop, background: style.backgroundColor, color: style.color };
+  });
+}
 
 async function verifyOfflineInventoryActions(
   browser: Browser,
@@ -91,6 +100,17 @@ test("all Settings sections work together in the app at desktop, narrow and enla
         assert.equal(await page.getByRole("tabpanel").count(), 1);
         await page.getByRole("tabpanel").getByText("Loading page...", { exact: true }).waitFor({ state: "hidden" });
         await page.evaluate(async () => { await document.fonts.ready; await new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))); });
+        const title = page.getByRole("heading", { level: 2, name: await tab.innerText(), exact: true });
+        const titleClipped = await title.evaluate(node => {
+          const box = node.getBoundingClientRect();
+          return getComputedStyle(node).position === "absolute" && box.width <= 1 && box.height <= 1;
+        });
+        assert.ok(titleClipped, `${sections[index]} has an accessible, visually hidden title`);
+        const contentOffset = await page.getByRole("tabpanel").evaluate(node => {
+          const content = node.closest(".settings-balanced-content")!;
+          return node.getBoundingClientRect().top - content.getBoundingClientRect().top - parseFloat(getComputedStyle(content).paddingTop);
+        });
+        assert.ok(Math.abs(contentOffset) <= 1, `${sections[index]} starts at the top of its content area`);
         const geometry = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
         assert.ok(geometry.scroll <= geometry.width + 2, `${name} · ${sections[index]}: ${JSON.stringify(geometry)}`);
         const result = await new AxeBuilder({ page }).include(".settings-balanced-layout").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
@@ -105,6 +125,32 @@ test("all Settings sections work together in the app at desktop, narrow and enla
       }
     }
     assert.deepEqual(errors, []);
+    await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.waitForFunction(expected => document.documentElement.dataset.resolvedTheme === expected, theme);
+      for (const width of [1200, 390]) {
+        await page.setViewportSize({ width, height: 720 });
+        await navigation.getByRole("button", { name: "Statistics", exact: true }).click();
+        const statistics = page.getByRole("tablist", { name: "Statistics views" }).getByRole("tab", { selected: true });
+        await statistics.waitFor();
+        await page.mouse.move(0, 0);
+        const selected = await tabAppearance(statistics);
+        await statistics.hover();
+        const hovered = await tabAppearance(statistics);
+        await navigation.getByRole("button", { name: "Settings", exact: true }).click();
+        const general = tabs.getByRole("tab").first();
+        await general.click();
+        assert.deepEqual(await tabAppearance(general), hovered, `${theme}/${width} selected tab under pointer`);
+        await page.mouse.move(0, 0);
+        assert.deepEqual(await tabAppearance(general), selected, `${theme}/${width} selected tab at rest`);
+        await general.press("ArrowDown");
+        const next = tabs.getByRole("tab").nth(1);
+        assert.equal(await next.getAttribute("aria-selected"), "true");
+        assert.ok(await next.evaluate(node => node.matches(":focus-visible") && parseFloat(getComputedStyle(node).outlineWidth) > 0));
+        assert.notEqual((await tabAppearance(general)).border, selected.border, "the former tab loses its selected border");
+      }
+    }
     const url = `http://127.0.0.1:${address.port}`;
     await t.test("CSV, JSON and label sheets use the paired library's offline copy", () =>
       verifyOfflineInventoryActions(browser, url, fixture));

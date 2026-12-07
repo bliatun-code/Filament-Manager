@@ -2,8 +2,8 @@ import { dashboardOverviewStyles } from "../lib/dashboard_overview_styles";
 import { OwnershipSnapshotPanel } from "./dashboard_panels";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DashboardOnboardingChecklist } from "../components/dashboard_onboarding_checklist";
-import { DashboardActionPanel } from "../components/dashboard_action_panel";
 import { DashboardPrinterOverview } from "../components/dashboard_printer_overview";
+import { DashboardActionPanel } from "../components/dashboard_action_panel";
 import { DashboardStockOverview } from "../components/dashboard_stock_overview";
 import { PageHeaderButton } from "../components/page_header_button";
 import { PageLoadErrorBanner } from "../components/page_load_error_banner";
@@ -121,6 +121,7 @@ function DashboardContent({
     hasSuccessfulData,
     lastSyncLabel,
     libraryId,
+    libraryTarget,
     loading,
     ownershipOnHand,
     refreshAvailable,
@@ -298,6 +299,7 @@ function DashboardContent({
   const hasPendingRequiredSetup = onboardingState.tasks.some(
     (task) => !task.optional && !task.complete,
   );
+  const hasConfiguredPrinters = printerOverviewAvailable ? printerOverview.length > 0 : goalMetrics.configuredPrinters > 0;
   const showRequiredSetup = showOnboarding && (forceOnboardingVisible || hasPendingRequiredSetup);
   const liveConfigByPrinter = useMemo(
     () => Object.fromEntries(bambuLiveIntegrations.map((entry) => [entry.printer_id, entry.config])),
@@ -453,9 +455,7 @@ function DashboardContent({
   if (tauri && !hasSuccessfulData) {
     return (
       <div className="page-shell" aria-busy={loading}>
-        <div className="page-header">
-          <h1 className="page-title">{t("nav.dashboard", "Dashboard")}</h1>
-        </div>
+        <h1 className="sr-only">{t("nav.dashboard", "Dashboard")}</h1>
         {error ? loadErrorBanner : (
           <div role="status" className="surface-subtle px-4 py-4">
             {t("common.loading", "Loading...")}
@@ -465,61 +465,50 @@ function DashboardContent({
     );
   }
 
+  const inventorySummary = (
+    <div className="fm-inventory-summary" data-testid="dashboard-headline-summary">
+      {stats.filter((stat) => stat.id !== "lowStock").map(stat => (
+        <button type="button" key={stat.id} className="app-control-focus" title={stat.subtitle}
+          onClick={() => onNavigate?.(stat.id === "total" ? "inventory" : stat.id === "outboundLoans" ? "loans" : "statistics")}>
+          <span>{stat.title}</span><strong>{setupDataAvailable ? stat.value : "—"}</strong>
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="page-shell">
-      <div className="page-header">
-        <div className="page-header-copy">
-          <h1 className="page-title">{t("nav.dashboard", "Dashboard")}</h1>
-
+      <h1 className="sr-only">{t("nav.dashboard", "Dashboard")}</h1>
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <PageHeaderButton
+          onClick={() => onOpenCompanionSettings?.()}
+          className="gap-2"
+          responsive={false}
+          title={t(
+            "dashboard.openCompanionSettings",
+            "Open companion settings",
+          )}
+          variant="soft"
+        >
+          <span className={`h-2.5 w-2.5 rounded-full ${companionDotClass}`} />
+          {companionPresentation.label}
+        </PageHeaderButton>
+        <div className="rounded-lg border border-slate-300/70 bg-white/72 px-3 py-2 text-sm text-slate-600 shadow-sm shadow-slate-300/20 backdrop-blur dark:border-slate-700/70 dark:bg-slate-900/60 dark:text-slate-300 dark:shadow-none">
+          {lastSyncLabel}
         </div>
-        <div className="flex flex-wrap items-center gap-3 xl:pt-1">
+        {!printerOverviewAvailable || !lowStockPreviewAvailable ? (
           <PageHeaderButton
-            onClick={() => onOpenCompanionSettings?.()}
-            className="gap-2"
+            onClick={() => void refreshDashboard()}
+            disabled={!refreshAvailable || loading || refreshing}
             responsive={false}
-            title={t(
-              "dashboard.openCompanionSettings",
-              "Open companion settings",
-            )}
             variant="soft"
           >
-            <span className={`h-2.5 w-2.5 rounded-full ${companionDotClass}`} />
-            {companionPresentation.label}
+            {refreshing ? t("common.loading", "Loading...") : t("common.refresh", "Refresh")}
           </PageHeaderButton>
-          <div className="rounded-lg border border-slate-300/70 bg-white/72 px-3 py-2 text-sm text-slate-600 shadow-sm shadow-slate-300/20 backdrop-blur dark:border-slate-700/70 dark:bg-slate-900/60 dark:text-slate-300 dark:shadow-none">
-            {lastSyncLabel}
-          </div>
-          {!printerOverviewAvailable || !lowStockPreviewAvailable ? (
-            <PageHeaderButton
-              onClick={() => void refreshDashboard()}
-              disabled={!refreshAvailable || loading || refreshing}
-              responsive={false}
-              variant="soft"
-            >
-              {refreshing ? t("common.loading", "Loading...") : t("common.refresh", "Refresh")}
-            </PageHeaderButton>
-          ) : null}
-        </div>
+        ) : null}
       </div>
 
       {loadErrorBanner}
-
-      <div className="mt-5 grid grid-cols-1 gap-x-6 divide-y divide-slate-200 border-y border-slate-200 sm:grid-cols-3 sm:divide-y-0 dark:divide-slate-700 dark:border-slate-700" data-testid="dashboard-headline-summary">
-        {stats.filter((stat) => stat.id !== "lowStock").map((stat) => (
-          <button
-            key={stat.id}
-            type="button"
-            className="app-control-focus group min-w-0 rounded py-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-theme-focus-outline)]"
-            onClick={() => onNavigate?.(stat.id === "total" ? "inventory" : stat.id === "outboundLoans" ? "loans" : "statistics")}
-          >
-            <span className={`block text-xs font-medium underline-offset-4 group-hover:decoration-[var(--app-theme-accent)] group-hover:underline ${dashboardOverviewStyles.muted}`}>
-              {stat.title}
-            </span>
-            <span className={`mt-1 block text-3xl font-semibold tabular-nums tracking-tight ${dashboardOverviewStyles.primary}`}>{setupDataAvailable ? stat.value : "—"}</span>
-            <span className={`mt-1 block text-xs ${dashboardOverviewStyles.muted}`}>{stat.subtitle}</span>
-          </button>
-        ))}
-      </div>
 
       <DashboardActionPanel
         items={priorityActionItems}
@@ -528,31 +517,49 @@ function DashboardContent({
         onOpenPurchases={onOpenPurchases}
       />
 
-      {showRequiredSetup ? onboardingChecklist : null}
+      {showRequiredSetup && !hasConfiguredPrinters ? onboardingChecklist : null}
 
-      <div className="mt-5 grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]" data-testid="dashboard-balanced-primary">
-        <section className="min-w-0" aria-labelledby="dashboard-printers-title">
-          <div className={`mb-3 ${dashboardOverviewStyles.between}`}>
-            <h2 id="dashboard-printers-title" className={dashboardOverviewStyles.heading}>{t("nav.printers", "Printers")}</h2>
-            <button type="button" onClick={() => onOpenPrinters?.()} className={`rounded ${dashboardOverviewStyles.action}`}>
+      <section className="mt-4 min-w-0" aria-label={t("dashboard.controlRoom", "Control room")} data-testid="dashboard-balanced-primary">
+        <div className={`mb-3 ${dashboardOverviewStyles.between}`}>
+          <h2 className={dashboardOverviewStyles.heading}>{t("nav.printers", "Printers")}</h2>
+          {onOpenPrinters && (
+            <button type="button" onClick={onOpenPrinters} className={`rounded ${dashboardOverviewStyles.action}`}>
               {t("dashboard.printerOpen", "Open printers")} <span aria-hidden="true">→</span>
             </button>
-          </div>
-          {!printerOverviewAvailable ? (
-            <p className={`surface-subtle px-4 py-4 text-sm ${dashboardOverviewStyles.muted}`}>{overviewDetailsUnavailable}</p>
-          ) : printerOverview.length > 0 ? (
-            <DashboardPrinterOverview
-              printers={printerOverview}
-              bambuLiveIntegrations={liveConfigByPrinter}
-              resolvedTheme={resolvedTheme}
-              syncSource={syncSource}
-              onOpenBambuLiveSettings={onOpenBambuLiveSettings}
-              stacked
-            />
-          ) : (
-            <p className={`surface-subtle px-4 py-4 text-sm ${dashboardOverviewStyles.muted}`}>{t("dashboard.noPrintersConfigured", "No printers configured")}</p>
           )}
-        </section>
+        </div>
+        {printerOverviewAvailable && printerOverview.length > 0 ? (
+          <DashboardPrinterOverview
+            printers={printerOverview}
+            bambuLiveIntegrations={liveConfigByPrinter}
+            resolvedTheme={resolvedTheme}
+            syncSource={syncSource}
+            libraryTarget={libraryTarget}
+            onOpenBambuLiveSettings={onOpenBambuLiveSettings}
+            inventorySummary={inventorySummary}
+          />
+        ) : (
+          <div className="surface-subtle p-4">
+            <p className={`my-2 text-sm ${dashboardOverviewStyles.muted}`}>{printerOverviewAvailable ? t("dashboard.noPrintersConfigured", "No printers configured") : overviewDetailsUnavailable}</p>
+            {inventorySummary}
+          </div>
+        )}
+      </section>
+
+      <div className="mt-4 min-w-0">
+        <Suspense fallback={<p role="status" className={`surface-subtle p-4 text-sm ${dashboardOverviewStyles.muted}`}>{t("common.loading", "Loading...")}</p>}>
+          <DashboardConsumptionPanel
+            consumptionPanelRef={consumptionPanelRef}
+            onOpenStatistics={() => onNavigate?.("statistics")}
+            onReady={handleConsumptionReady}
+            usageAvailable={displayedUsageAvailable}
+            usageMonths={displayedUsageMonths}
+            usageTotal12m={displayedUsageTotal12m}
+          />
+        </Suspense>
+      </div>
+
+      <div className="mt-4 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] items-start gap-4" data-testid="dashboard-balanced-secondary">
         <DashboardStockOverview items={lowStockPreview} available={lowStockPreviewAvailable} onOpenLowStock={onOpenLowStock}>
           {lowStockActionItems.length > 0 || actionError || actionMessage ? (
             <Suspense fallback={null}>
@@ -571,24 +578,13 @@ function DashboardContent({
             </Suspense>
           ) : null}
         </DashboardStockOverview>
-      </div>
 
-      <div className="mt-4 grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]" data-testid="dashboard-balanced-secondary">
-        <Suspense fallback={<p role="status" className={`surface-subtle p-4 text-sm ${dashboardOverviewStyles.muted}`}>{t("common.loading", "Loading...")}</p>}>
-          <DashboardConsumptionPanel
-            consumptionPanelRef={consumptionPanelRef}
-            onOpenStatistics={() => onNavigate?.("statistics")}
-            onReady={handleConsumptionReady}
-            usageAvailable={displayedUsageAvailable}
-            usageMonths={displayedUsageMonths}
-            usageTotal12m={displayedUsageTotal12m}
-          />
-        </Suspense>
         <Suspense fallback={null}>
           <ActivityTimeline items={activity} onOpenLoans={() => onNavigate?.("loans")} />
         </Suspense>
       </div>
 
+      {showRequiredSetup && hasConfiguredPrinters ? onboardingChecklist : null}
       <OwnershipSnapshotPanel onHand={ownershipOnHand} loadedSlots={goalMetrics.loadedSlots} onOrder={health.metrics.find((metric) => metric.id === "onOrder")?.value ?? "—"} locale={locale} t={t} />
       {showOnboarding && !showRequiredSetup ? onboardingChecklist : null}
 

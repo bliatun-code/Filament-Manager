@@ -235,10 +235,21 @@ test("Host reads and auth stay bounded while non-idempotent mutations wait for a
     rustFunctionSource(
       hostClientSource,
       "get_library_sync_host_json_authenticated_for_target",
-      "post_library_sync_host_write_json",
+      "read_authenticated_host_json",
     ),
-    /send_verified_library_sync_request\([\s\S]*Some\(LIBRARY_SYNC_REQUEST_TIMEOUT\)/,
-    "authenticated reads must remain bounded to 2.5 seconds",
+    /read_authenticated_host_json\([\s\S]*?LIBRARY_SYNC_REQUEST_TIMEOUT,/,
+    "standard authenticated reads must remain bounded to 2.5 seconds",
+  );
+  assert.match(
+    rustFunctionSource(hostClientSource, "read_authenticated_host_json", "post_library_sync_host_write_json"),
+    /send_verified_library_sync_request\([\s\S]*?Some\(timeout\)/,
+    "the shared reader must apply its caller's finite deadline",
+  );
+  const media = readFileSync(new URL("../../../src-tauri/src/printer_media_commands.rs", import.meta.url), "utf8");
+  assert.match(
+    rustFunctionSource(media, "get_printer_media"),
+    /read_authenticated_host_json\([\s\S]*?Duration::from_secs\(30\),\s*Some\(/,
+    "printer images must have both a finite acquisition deadline and a response size limit",
   );
 
   for (const [name, nextName] of [

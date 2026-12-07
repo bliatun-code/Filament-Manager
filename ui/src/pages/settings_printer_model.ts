@@ -24,6 +24,7 @@ export type PrinterReconfigureDraft = {
   amsUnits: string;
   slotsPerUnit: string;
   bambuLiveEnabled: boolean;
+  bambuLiveMediaEnabled: boolean;
   bambuLiveHost: string;
   bambuLiveAccessCode: string;
   bambuLiveAccessCodeAction: BambuAccessCodeAction;
@@ -42,6 +43,7 @@ export type NormalizedPrinterReconfigureDraft = {
   amsUnits: number;
   slotsPerUnit: number;
   bambuLiveEnabled: boolean;
+  bambuLiveMediaEnabled: boolean;
   bambuLiveHost: string | null;
   bambuLiveAccessCode: string | null;
   bambuLiveAccessCodeAction: BambuAccessCodeAction;
@@ -59,6 +61,7 @@ export type PreparedPrinterReconfigure =
       printer: CreatePrinterInput;
       bambuLive: {
         enabled: boolean;
+        mediaEnabled?: boolean;
         host: string | null;
         accessCode: string | null;
         accessCodeAction: BambuAccessCodeAction;
@@ -161,6 +164,7 @@ export function normalizePrinterReconfigureDraft(
     amsUnits,
     slotsPerUnit,
     bambuLiveEnabled: draft.bambuLiveEnabled,
+    bambuLiveMediaEnabled: draft.bambuLiveMediaEnabled,
     bambuLiveHost: draft.bambuLiveHost.trim() || null,
     bambuLiveAccessCode:
       draft.bambuLiveAccessCodeAction === "REPLACE"
@@ -201,7 +205,8 @@ export function isPrinterReconfigureDraftDirty(
     return true;
   }
 
-  if (normalizedBaseline.bambuLiveEnabled !== normalizedCurrent.bambuLiveEnabled) {
+  if (normalizedBaseline.bambuLiveEnabled !== normalizedCurrent.bambuLiveEnabled ||
+      normalizedBaseline.bambuLiveMediaEnabled !== normalizedCurrent.bambuLiveMediaEnabled) {
     return true;
   }
 

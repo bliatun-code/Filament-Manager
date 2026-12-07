@@ -1016,6 +1016,7 @@ mod tests {
             "printer_1",
             &crate::backend::filament_database::BambuLiveIntegrationRow {
                 enabled: false,
+                media_enabled: false,
                 host: None,
                 access_code: None,
                 access_code_configured: false,

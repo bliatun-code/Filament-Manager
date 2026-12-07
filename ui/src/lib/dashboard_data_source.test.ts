@@ -308,7 +308,7 @@ test("loadDashboardData loads local dashboard data outside client mode", async (
   assert.equal(result.printerOverviewAvailable, true);
   assert.equal(result.lowStockPreviewAvailable, true);
   assert.deepEqual(result.printerOverview, [printerOverviewRow("printer-local")]);
-  assert.deepEqual(result.bambuLiveIntegrations, [{ printer_id: "printer-local", config: { enabled: true, tls_trust_state: "UNPAIRED", observed_state: null } }]);
+  assert.deepEqual(result.bambuLiveIntegrations, [{ printer_id: "printer-local", config: { enabled: true, media_available: false, tls_trust_state: "UNPAIRED", observed_state: null } }]);
   assert.deepEqual(result.lowStockPreview, []);
   assert.equal(result.syncMode, "STANDALONE");
   assert.equal(result.libraryId, "library-1");

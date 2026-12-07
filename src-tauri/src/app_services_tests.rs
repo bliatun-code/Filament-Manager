@@ -883,6 +883,7 @@ fn companion_service_list_printer_overview_exposes_live_slot_snapshot() {
             "printer_1",
             &BambuLiveIntegrationRow {
                 enabled: true,
+                media_enabled: false,
                 host: Some("192.168.1.10".to_string()),
                 access_code: None,
                 access_code_configured: false,
@@ -1013,6 +1014,7 @@ fn companion_service_keeps_flat_bambu_live_tray_on_first_ams_only() {
             "printer_1",
             &BambuLiveIntegrationRow {
                 enabled: true,
+                media_enabled: false,
                 host: Some("192.168.1.10".to_string()),
                 access_code: None,
                 access_code_configured: false,
@@ -1146,6 +1148,7 @@ fn companion_service_maps_indexed_bambu_live_tray_to_second_ams() {
             "printer_1",
             &BambuLiveIntegrationRow {
                 enabled: true,
+                media_enabled: false,
                 host: Some("192.168.1.10".to_string()),
                 access_code: None,
                 access_code_configured: false,
@@ -1282,6 +1285,7 @@ fn companion_service_list_printer_overview_maps_bambu_external_live_tray() {
             "printer_1",
             &BambuLiveIntegrationRow {
                 enabled: true,
+                media_enabled: false,
                 host: Some("192.168.1.10".to_string()),
                 access_code: None,
                 access_code_configured: false,

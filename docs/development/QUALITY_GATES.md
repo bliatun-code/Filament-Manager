@@ -153,6 +153,31 @@ and redacted logs.
 The harness retries initial Host startup only for a classified port conflict.
 A restarted Host must recover on the original paired port.
 
+### Kontrollrom media
+
+Run the focused native and browser checks from the repository root when
+changing the Dashboard's model or camera path.
+
+```bash
+cargo test -p bambu-filament-manager printer_media_commands::tests
+cargo test -p bambu-filament-manager bambu_live::plate_preview::tests
+node --import tsx --test ui/src/components/dashboard_printer_overview_lifecycle.test.ts
+```
+
+The native tests cover Host authentication, library generation, printer binding,
+TLS trust and opt-in. Plate tests exercise reused archive names, restarted
+sessions and cancellations. A Windows regression check caps the Rust future
+returned by both the desktop media command and the Host handler at 16 KiB.
+Tauri and Tokio can hold several copies during dispatch. The original large
+future exhausted the Windows GUI thread's 1 MiB stack before the image read
+started. The media fetch is boxed and the FTPS read buffer is heap-allocated.
+
+The browser test disconnects a paired Client while a camera frame is pending.
+It checks that polling stops, Camera resumes at 10 seconds for the same target,
+and a late frame from before the outage cannot replace the fresh frame. A new
+Host, library, generation, printer or binding starts with Model and manual
+refresh. The same suite covers plate retries and sparse MQTT updates.
+
 ## Fixed workflow parity authority
 
 The automated workflow gates protect data integrity and routing for the same

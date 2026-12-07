@@ -1349,6 +1349,7 @@ fn delete_printer_removes_bambu_live_integration_setting() {
             "printer_1",
             &BambuLiveIntegrationRow {
                 enabled: true,
+                media_enabled: false,
                 host: Some("192.168.1.42".to_string()),
                 access_code: Some("test-access-code".to_string()),
                 access_code_configured: false,
@@ -1395,6 +1396,7 @@ fn bambu_live_setting_changes_increment_printer_revision_once() {
             .map_err(|error| error.to_string())?;
         let config = BambuLiveIntegrationRow {
             enabled: true,
+            media_enabled: false,
             host: Some("192.0.2.10".to_string()),
             access_code: Some("test-access-code".to_string()),
             access_code_configured: false,
@@ -1521,6 +1523,7 @@ fn bambu_live_heartbeat_updates_refresh_at_most_once_per_minute() {
         };
         let config = |observed_state| BambuLiveIntegrationRow {
             enabled: true,
+            media_enabled: false,
             host: Some("192.0.2.10".to_string()),
             access_code: None,
             access_code_configured: true,
@@ -1609,6 +1612,7 @@ fn bambu_live_test_tls_identity(
 fn bambu_live_test_config(marker: &str) -> BambuLiveIntegrationRow {
     BambuLiveIntegrationRow {
         enabled: true,
+        media_enabled: false,
         host: Some(format!("printer-{marker}.local")),
         access_code: None,
         access_code_configured: true,
@@ -1632,6 +1636,11 @@ fn bambu_live_observation_update_changes_only_runtime_fields() {
         db.save_bambu_live_integration("printer_1", &expected)
             .map_err(|error| error.to_string())?;
 
+        // The poll started before the operator enabled Dashboard media.
+        let mut edited = expected.clone();
+        edited.media_enabled = true;
+        db.save_bambu_live_integration("printer_1", &edited)
+            .map_err(|error| error.to_string())?;
         let poll_tls = bambu_live_test_tls_identity("stale-poll-copy", "fresh-poll");
         let fresh_observation = bambu_live_test_observation("fresh-poll");
         assert!(db
@@ -1652,6 +1661,7 @@ fn bambu_live_observation_update_changes_only_runtime_fields() {
             .ok_or_else(|| "updated Bambu live integration missing".to_string())?
             .config;
         assert_eq!(stored.enabled, expected.enabled);
+        assert!(stored.media_enabled);
         assert_eq!(stored.host, expected.host);
         assert_eq!(
             stored.access_code_configured,
