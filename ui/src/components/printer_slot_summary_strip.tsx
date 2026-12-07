@@ -10,6 +10,8 @@ type PrinterSlotSummaryStripProps = {
   model: string;
   slots: PrinterAmsSlotRow[];
   observations?: ReturnType<typeof observedPrinterSlots>;
+  detailed?: boolean;
+  activeSlotIds?: ReadonlySet<string>;
   findSpoolById: (spoolId?: string | null) => SpoolWithMasterRow | null;
 };
 
@@ -17,6 +19,8 @@ export function PrinterSlotSummaryStrip({
   model,
   slots,
   observations,
+  detailed = false,
+  activeSlotIds,
   findSpoolById,
 }: PrinterSlotSummaryStripProps) {
   const { t, locale } = useI18n();
@@ -61,6 +65,7 @@ export function PrinterSlotSummaryStrip({
           key={slot.slot_id}
           className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/55 px-1.5 py-1 shadow-sm dark:border-slate-700 dark:bg-slate-950/30 dark:shadow-none"
           title={title}
+          data-feeding={activeSlotIds?.has(slot.slot_id) || undefined}
         >
           <InventorySwatchChip
             className="h-7 w-5 rounded-md"
@@ -75,6 +80,8 @@ export function PrinterSlotSummaryStrip({
             <span className="mt-1 block max-w-28 truncate text-[11px] font-semibold text-slate-800 dark:text-slate-100">
               {material}
             </span>
+            {detailed && colorName && <span className="mt-1 block text-[11px] text-slate-600 dark:text-slate-300">{colorName}</span>}
+            {activeSlotIds?.has(slot.slot_id) && <span className="mt-1 block text-[10px] font-medium">{t("inventory.statusInUse", "In use")}</span>}
             {stale && <span className="text-[9px]">{t("printers.lastKnownLive", "Last live update")}</span>}
           </span>
         </li>

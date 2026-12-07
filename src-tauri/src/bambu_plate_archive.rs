@@ -54,12 +54,23 @@ fn read_member(
     Ok(bytes)
 }
 
+#[cfg(test)]
 pub(super) fn parse_archive(
     name: &str,
     index: Option<i64>,
     total_layers: Option<i64>,
     bytes: &[u8],
 ) -> Result<BambuPrintPlate, String> {
+    read_plate(name, index, total_layers, bytes, false).map(|(plate, _)| plate)
+}
+
+pub(super) fn read_plate(
+    name: &str,
+    index: Option<i64>,
+    total_layers: Option<i64>,
+    bytes: &[u8],
+    with_preview: bool,
+) -> Result<(BambuPrintPlate, Option<Vec<u8>>), String> {
     if !valid_file_name(name) || bytes.len() > MAX_ARCHIVE_BYTES || index.is_some_and(|i| i < 1) {
         return Err("invalid printer plate request".into());
     }
@@ -93,7 +104,45 @@ pub(super) fn parse_archive(
     }
     plate.file_name = name.to_owned();
     plate.content_sha256 = sha256_hex(bytes);
-    Ok(plate)
+    // Optional media must never invalidate a usable print plan.
+    let preview = if with_preview {
+        read_member(
+            &mut archive,
+            &format!("Metadata/plate_{}.png", plate.plate_index),
+            2 * 1024 * 1024,
+        )
+        .ok()
+        .filter(|png| valid_preview(png))
+    } else {
+        None
+    };
+    Ok((plate, preview))
+}
+
+fn valid_preview(bytes: &[u8]) -> bool {
+    let decoder = png::Decoder::new_with_limits(
+        Cursor::new(bytes),
+        png::Limits {
+            bytes: 8 * 1024 * 1024,
+        },
+    );
+    let Ok(mut reader) = decoder.read_info() else {
+        return false;
+    };
+    let info = reader.info();
+    if !(1..=1024).contains(&info.width)
+        || !(1..=1024).contains(&info.height)
+        || info.animation_control.is_some()
+    {
+        return false;
+    }
+    let Some(size) = reader
+        .output_buffer_size()
+        .filter(|size| *size <= 8 * 1024 * 1024)
+    else {
+        return false;
+    };
+    reader.next_frame(&mut vec![0; size]).is_ok() && reader.finish().is_ok()
 }
 
 fn select_plate(

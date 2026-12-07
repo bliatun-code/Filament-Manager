@@ -663,6 +663,7 @@ mod tests {
                 printer_id,
                 &BambuLiveIntegrationRow {
                     enabled: true,
+                    media_enabled: false,
                     host: Some("192.168.1.42".to_string()),
                     access_code: None,
                     access_code_configured: true,
@@ -1121,6 +1122,7 @@ mod tests {
                 "old-printer",
                 &BambuLiveIntegrationRow {
                     enabled: true,
+                    media_enabled: false,
                     host: Some("192.0.2.10".to_string()),
                     access_code: None,
                     access_code_configured: true,
@@ -1186,6 +1188,7 @@ mod tests {
                 "restored-printer",
                 &BambuLiveIntegrationRow {
                     enabled: true,
+                    media_enabled: false,
                     host: Some("192.0.2.20".to_string()),
                     access_code: None,
                     access_code_configured: true,

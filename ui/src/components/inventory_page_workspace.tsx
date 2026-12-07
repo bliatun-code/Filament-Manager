@@ -193,26 +193,22 @@ export function InventoryPageWorkspace({
   return (
     <>
       <div className="page-header">
-        <div className="page-header-copy">
-          <h1 className="page-title">
-            {t("nav.inventory", "Inventory")}
-          </h1>
-          <div className="page-subtitle max-w-2xl">
-            {activeView === "PURCHASES"
+        <h1 className="sr-only">{t("nav.inventory", "Inventory")}</h1>
+        <div className="page-subtitle max-w-2xl">
+          {activeView === "PURCHASES"
+            ? t(
+                "inventory.wishlistQueueHelp",
+                "Keep planned purchases here, move them to on order, then stock them when they arrive.",
+              )
+            : activeView === "LOCATIONS"
               ? t(
-                  "inventory.wishlistQueueHelp",
-                  "Keep planned purchases here, move them to on order, then stock them when they arrive.",
+                  "inventory.locationsHelp",
+                  "Names can change while immutable IDs keep roll placement and history stable.",
                 )
-              : activeView === "LOCATIONS"
-                ? t(
-                    "inventory.locationsHelp",
-                    "Names can change while immutable IDs keep roll placement and history stable.",
-                  )
               : t(
                   "inventory.subtitle",
                   "Track stock, assignments, loans and weight updates from one clear workspace.",
                 )}
-          </div>
         </div>
         <InventoryHeaderActions {...headerActionsProps} />
         {activeView === "PURCHASES" ? (

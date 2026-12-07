@@ -246,6 +246,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
     selectedModelProfile,
     newPrinterCapacity,
     newBambuLiveEnabled,
+    newBambuLiveMediaEnabled,
     newBambuLiveHost,
     newBambuLiveAccessCode,
     newBambuLivePrinterSerial,
@@ -256,6 +257,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
     setNewAmsUnits,
     setNewSlotsPerUnit,
     setNewBambuLiveEnabled,
+    setNewBambuLiveMediaEnabled,
     changeBambuLiveHost,
     setNewBambuLiveAccessCode,
     changeBambuLivePrinterSerial,
@@ -707,33 +709,27 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
 
   return (
     <div className="page-shell printers-balanced-page">
-      <div className="page-header min-[900px]:flex-row min-[900px]:items-start min-[900px]:justify-between min-[900px]:gap-8">
-        <div className="page-header-copy">
-          <h1 className="page-title">{t("nav.printers", "Printers")}</h1>
-          <div className="page-subtitle max-w-2xl">
-            {t(
-              "printers.subtitle",
-              "Track printer slot placement and printer-linked material consumption.",
-            )}
-          </div>
+      <div className="flex justify-end">
+        <h1 className="sr-only">{t("nav.printers", "Printers")}</h1>
+        <div className="page-subtitle max-w-2xl">
+          {t(
+            "printers.subtitle",
+            "Track printer slot placement and printer-linked material consumption.",
+          )}
         </div>
-        <div className="page-header-actions min-[900px]:w-auto min-[900px]:max-w-none min-[900px]:items-end">
-          <div className="page-header-tools min-[900px]:w-auto min-[900px]:flex-nowrap">
-            <PageHeaderButton
-              variant="primary"
-              responsive={false}
-              onClick={openAddPrinterModal}
-              disabled={
-                !tauri ||
-                !librarySyncReady ||
-                busy ||
-                (clientReadOnly ? !clientHostWritePaired : false)
-              }
-            >
-              {t("settings.addPrinter", "Add printer")}
-            </PageHeaderButton>
-          </div>
-        </div>
+        <PageHeaderButton
+          variant="primary"
+          responsive={false}
+          onClick={openAddPrinterModal}
+          disabled={
+            !tauri ||
+            !librarySyncReady ||
+            busy ||
+            (clientReadOnly ? !clientHostWritePaired : false)
+          }
+        >
+          {t("settings.addPrinter", "Add printer")}
+        </PageHeaderButton>
       </div>
 
       {!tauri ? (
@@ -932,6 +928,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
             selectedModelProfile.systemKind === "AMS" && !clientReadOnly
           }
           newBambuLiveEnabled={newBambuLiveEnabled}
+          newBambuLiveMediaEnabled={newBambuLiveMediaEnabled}
           newBambuLiveHost={newBambuLiveHost}
           newBambuLiveAccessCode={newBambuLiveAccessCode}
           newBambuLivePrinterSerial={newBambuLivePrinterSerial}
@@ -949,6 +946,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
           onAmsUnitsChange={setNewAmsUnits}
           onSlotsPerUnitChange={setNewSlotsPerUnit}
           onBambuLiveEnabledChange={setNewBambuLiveEnabled}
+          onBambuLiveMediaEnabledChange={setNewBambuLiveMediaEnabled}
           onBambuLiveHostChange={changeBambuLiveHost}
           onBambuLiveAccessCodeChange={setNewBambuLiveAccessCode}
           onBambuLivePrinterSerialChange={changeBambuLivePrinterSerial}

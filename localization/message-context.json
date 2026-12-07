@@ -3,6 +3,84 @@
   "messages": [
     {
       "surface": "desktop",
+      "key": "dashboard.controlRoom",
+      "meaning": "Dashboard section for monitoring one selected printer and switching between configured printers.",
+      "screenshot": "docs/images/v0.35.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.currentJob",
+      "meaning": "Heading for the print currently running on the selected printer.",
+      "screenshot": "docs/images/v0.35.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.printerHistory",
+      "meaning": "Summary of completed jobs and recorded usage for the selected printer.",
+      "screenshot": "docs/images/v0.35.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.cameraView",
+      "meaning": "Short tab label for the selected printer’s live camera stills.",
+      "screenshot": "docs/images/v0.35.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.openCamera",
+      "meaning": "Action on a model preview that switches the Dashboard to the selected printer’s camera.",
+      "screenshot": "docs/images/v0.35.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.noModelImage",
+      "meaning": "Shown when an image of the sliced plate for the current or most recent print is unavailable.",
+      "screenshot": "docs/images/v0.35.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.waitingForModelImage",
+      "meaning": "Temporary status in the selected printer’s model view while waiting for a preview of the print.",
+      "screenshot": "docs/images/v0.35.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.noCameraImage",
+      "meaning": "Shown when a still image cannot be read from the selected printer’s camera.",
+      "screenshot": "docs/images/v0.35.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.frameInterval",
+      "meaning": "Selector for the time between camera image requests while viewing the printer.",
+      "screenshot": "docs/images/v0.35.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.mediaUnsupported",
+      "meaning": "Shown for a camera protocol that Filament Manager cannot display on this printer model.",
+      "screenshot": "docs/images/v0.35.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.modelView",
+      "meaning": "Compact Dashboard toggle for the image of a sliced print plate in the current or most recent job.",
+      "screenshot": "docs/images/v0.35.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.liveFrames",
+      "meaning": "Camera refresh interval that continuously requests individual still frames while the selected printer is visible.",
+      "screenshot": "docs/images/v0.35.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.bambuLiveMediaEnabled",
+      "meaning": "Per-printer Live option for showing the print model preview and camera on the Dashboard. Model means the printed object, not the printer model.",
+      "screenshot": "docs/images/v0.35.0/printers.png"
+    },
+    {
+      "surface": "desktop",
       "key": "inventory.exportBambuPalette",
       "meaning": "Inventory action to save named colors from stocked filament as one Apple color palette per brand for Bambu Studio.",
       "screenshot": "docs/images/v0.35.0/inventory.png"

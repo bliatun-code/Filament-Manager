@@ -81,6 +81,7 @@ mod tests {
             "printer_1",
             &BambuLiveIntegrationRow {
                 enabled: true,
+                media_enabled: false,
                 host: Some("192.168.1.42".to_string()),
                 access_code: None,
                 access_code_configured: true,
@@ -133,6 +134,7 @@ mod tests {
             .unwrap();
         let config = BambuLiveIntegrationRow {
             enabled: false,
+            media_enabled: false,
             host: None,
             printer_serial: None,
             access_code: None,

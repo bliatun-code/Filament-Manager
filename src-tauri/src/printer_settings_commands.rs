@@ -22,8 +22,58 @@ pub(crate) struct BambuLiveIntegrationSettingsEntry {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct PrinterMediaIdentity {
+    connection: String,
+    started: Option<String>,
+    task: Option<String>,
+    archive: Option<String>,
+}
+
+impl PrinterMediaIdentity {
+    fn for_entry(entry: &BambuLiveIntegrationEntryRow) -> Self {
+        let config = &entry.config;
+        let connection = crate::security::hash_secret(
+            &serde_json::json!([
+                config.access_code_binding_id,
+                config.printer_serial,
+                config
+                    .tls_identity
+                    .as_ref()
+                    .and_then(|id| id.trusted_spki_sha256.as_ref())
+            ])
+            .to_string(),
+        );
+        let token = |field: &str, value: &str| {
+            crate::security::hash_secret(&format!("{connection}:{field}:{value}"))
+        };
+        let observed = config.observed_state.as_ref();
+        let job = observed.and_then(|s| s.job_details.as_ref());
+        let task = observed
+            .and_then(|s| s.subtask_id.as_deref())
+            .filter(|id| !id.is_empty() && *id != "-1" && !id.bytes().all(|b| b == b'0'));
+        Self {
+            started: job
+                .and_then(|j| j.gcode_start_time)
+                .filter(|t| *t > 0)
+                .map(|t| token("start", &t.to_string())),
+            task: task.map(|id| token("task", id)),
+            archive: job
+                .and_then(|j| j.print_plate.as_ref())
+                .map(|p| token("archive", &p.content_sha256)),
+            connection,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct BambuLiveIntegrationSettings {
     pub(crate) enabled: bool,
+    #[serde(default)]
+    pub(crate) media_enabled: bool,
+    #[serde(default)]
+    pub(crate) media_available: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) media_identity: Option<PrinterMediaIdentity>,
     pub(crate) host: Option<String>,
     pub(crate) access_code_configured: bool,
     pub(crate) printer_serial: Option<String>,
@@ -77,6 +127,11 @@ pub(crate) fn sanitized_bambu_live_integrations(
                 };
             let identity = entry.config.tls_identity.as_ref();
             let tls_trust_state = tls_trust_state(identity).to_owned();
+            let media_available = entry.config.enabled
+                && entry.config.media_enabled
+                && access_code_configured
+                && tls_trust_state == "TRUSTED";
+            let media_identity = media_available.then(|| PrinterMediaIdentity::for_entry(&entry));
             let mut tls_certificate_fingerprint =
                 identity.map(|id| id.observed_certificate_sha256.clone());
             let mut tls_spki_fingerprint = identity.map(|id| id.observed_spki_sha256.clone());
@@ -106,6 +161,9 @@ pub(crate) fn sanitized_bambu_live_integrations(
                 printer_id: entry.printer_id,
                 config: BambuLiveIntegrationSettings {
                     enabled: entry.config.enabled,
+                    media_enabled: entry.config.media_enabled,
+                    media_available,
+                    media_identity,
                     host: (!redact_network_details)
                         .then_some(entry.config.host)
                         .flatten(),
@@ -162,6 +220,7 @@ mod tests {
             printer_id: "printer_1".to_string(),
             config: BambuLiveIntegrationRow {
                 enabled: true,
+                media_enabled: false,
                 host: Some("192.168.1.42".to_string()),
                 access_code: Some("legacy-secret-must-not-leak".to_string()),
                 access_code_configured: true,
@@ -180,6 +239,48 @@ mod tests {
                 observed_state: Some(observed_state),
             },
         }
+    }
+
+    #[test]
+    fn dashboard_execution_tokens_are_opaque_stable_and_bound_to_the_printer() {
+        let mut entry = integration_with_identity(Some("same"), "same");
+        let state = entry.config.observed_state.as_mut().unwrap();
+        state.subtask_id = Some("00123".into());
+        state.job_details = Some(
+            crate::backend::database_printer_models::BambuLiveJobDetails {
+                gcode_start_time: Some(9999),
+                ..Default::default()
+            },
+        );
+        let first = PrinterMediaIdentity::for_entry(&entry);
+        for token in [
+            Some(&first.connection),
+            first.started.as_ref(),
+            first.task.as_ref(),
+        ] {
+            let token = token.unwrap();
+            assert_eq!(token.len(), 64);
+            assert!(token.bytes().all(|b| b.is_ascii_hexdigit()));
+        }
+        entry
+            .config
+            .observed_state
+            .as_mut()
+            .unwrap()
+            .job_details
+            .as_mut()
+            .unwrap()
+            .gcode_start_time = Some(10000);
+        let second = PrinterMediaIdentity::for_entry(&entry);
+        assert_eq!(second.connection, first.connection);
+        assert_eq!(second.task, first.task);
+        assert_ne!(second.started, first.started);
+        entry.config.printer_serial = Some("new".into());
+        let rebound = PrinterMediaIdentity::for_entry(&entry);
+        assert_ne!(rebound.connection, second.connection);
+        assert_ne!(rebound.task, second.task);
+        entry.config.observed_state.as_mut().unwrap().subtask_id = Some("0000".into());
+        assert!(PrinterMediaIdentity::for_entry(&entry).task.is_none());
     }
 
     #[test]
@@ -209,6 +310,41 @@ mod tests {
         assert!(json[0]["config"].get("access_code").is_none());
         assert!(!json.to_string().contains("legacy-secret-must-not-leak"));
         assert!(!json.to_string().contains("stored-secret"));
+    }
+
+    #[test]
+    fn media_requires_opt_in_enabled_live_trusted_identity_and_saved_credential() {
+        let credentials = CredentialStore::in_memory();
+        let key = CredentialKey::bambu_access_code("printer_1", "11111111111111111111111111111111")
+            .unwrap();
+        let available = |entry| {
+            sanitized_bambu_live_integrations(vec![entry], &credentials, true)
+                .unwrap()
+                .remove(0)
+                .config
+                .media_available
+        };
+        let mut entry = integration_with_identity(Some("same"), "same");
+        assert!(!entry.config.media_enabled);
+        entry.config.media_enabled = true;
+        assert!(!available(entry.clone()));
+        credentials
+            .set(&key, &SecretValue::from_utf8("test".into()))
+            .unwrap();
+        assert!(available(entry.clone()));
+        entry.config.enabled = false;
+        assert!(!available(entry.clone()));
+        entry.config.enabled = true;
+        entry.config.media_enabled = false;
+        assert!(!available(entry.clone()));
+        entry.config.media_enabled = true;
+        entry
+            .config
+            .tls_identity
+            .as_mut()
+            .unwrap()
+            .observed_spki_sha256 = "changed".into();
+        assert!(!available(entry));
     }
 
     #[test]

@@ -280,6 +280,8 @@ pub struct BambuLiveObservedStateRow {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct BambuLiveIntegrationRow {
     pub enabled: bool,
+    #[serde(default)]
+    pub media_enabled: bool,
     pub host: Option<String>,
     /// Legacy plaintext storage used only by the one-time OS credential-store
     /// migration. New writes must keep this field empty.

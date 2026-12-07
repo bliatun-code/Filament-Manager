@@ -49,6 +49,7 @@ export type SettingsPrintersTabProps = {
   editBambuLiveAccessCodeAction: BambuAccessCodeAction;
   editBambuLiveAccessCodeConfigured: boolean;
   editBambuLiveEnabled: boolean;
+  editBambuLiveMediaEnabled: boolean;
   editBambuLiveHost: string;
   editBambuLivePrinterSerial: string;
   editBambuLiveTlsCertificateFingerprint: string | null;
@@ -77,6 +78,7 @@ export type SettingsPrintersTabProps = {
   onBambuLiveAccessCodeChange: (value: string) => void;
   onBambuLiveAccessCodeActionChange: (value: BambuAccessCodeAction) => void;
   onBambuLiveEnabledChange: (value: boolean) => void;
+  onBambuLiveMediaEnabledChange: (value: boolean) => void;
   onBambuLiveHostChange: (value: string) => void;
   onBambuLiveIdentityCheck: () => void;
   onBambuLivePrinterSerialChange: (value: string) => void;
@@ -117,6 +119,7 @@ export function SettingsPrintersTab({
   editBambuLiveAccessCodeAction,
   editBambuLiveAccessCodeConfigured,
   editBambuLiveEnabled,
+  editBambuLiveMediaEnabled,
   editBambuLiveHost,
   editBambuLivePrinterSerial,
   editBambuLiveTlsCertificateFingerprint,
@@ -145,6 +148,7 @@ export function SettingsPrintersTab({
   onBambuLiveAccessCodeChange,
   onBambuLiveAccessCodeActionChange,
   onBambuLiveEnabledChange,
+  onBambuLiveMediaEnabledChange,
   onBambuLiveHostChange,
   onBambuLiveIdentityCheck,
   onBambuLivePrinterSerialChange,
@@ -175,6 +179,7 @@ export function SettingsPrintersTab({
     bambuLiveAccessCodeAction: editBambuLiveAccessCodeAction,
     bambuLiveAccessCodeConfigured: editBambuLiveAccessCodeConfigured,
     bambuLiveEnabled: editBambuLiveEnabled,
+    bambuLiveMediaEnabled: editBambuLiveMediaEnabled,
     bambuLiveHost: editBambuLiveHost,
     bambuLivePrinterSerial: editBambuLivePrinterSerial,
     bambuLiveTlsCertificateFingerprint: editBambuLiveTlsCertificateFingerprint,
@@ -231,6 +236,7 @@ export function SettingsPrintersTab({
             onBambuLiveAccessCodeChange,
             onBambuLiveAccessCodeActionChange,
             onBambuLiveEnabledChange,
+            onBambuLiveMediaEnabledChange,
             onBambuLiveHostChange,
             onBambuLiveIdentityCheck,
             onBambuLivePrinterSerialChange,

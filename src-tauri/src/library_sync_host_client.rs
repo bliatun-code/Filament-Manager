@@ -1344,6 +1344,16 @@ pub(crate) fn get_library_sync_host_json_authenticated_for_target<T: Deserialize
     path: &str,
     target: &LibrarySyncTargetGuard,
 ) -> Result<T, String> {
+    read_authenticated_host_json(state, path, target, LIBRARY_SYNC_REQUEST_TIMEOUT, None)
+}
+
+pub(crate) fn read_authenticated_host_json<T: DeserializeOwned>(
+    state: &AppState,
+    path: &str,
+    target: &LibrarySyncTargetGuard,
+    timeout: Duration,
+    limit: Option<u64>,
+) -> Result<T, String> {
     let peer = target.verified_peer()?;
     let base_url = peer.base_url.as_str();
     ensure_library_sync_credential_transport(base_url)?;
@@ -1360,7 +1370,7 @@ pub(crate) fn get_library_sync_host_json_authenticated_for_target<T: Deserialize
         let request_url = format!("{base_url}{path}");
         send_verified_library_sync_request(
             peer,
-            Some(LIBRARY_SYNC_REQUEST_TIMEOUT),
+            Some(timeout),
             "Desktop sync read request",
             |client| {
                 client
@@ -1390,17 +1400,33 @@ pub(crate) fn get_library_sync_host_json_authenticated_for_target<T: Deserialize
     }
 
     if !response.status().is_success() {
+        if limit.is_some() {
+            return Err(format!("Host read returned {}", response.status()));
+        }
         return Err(library_sync_non_success_error(
             response,
             "Desktop sync read request",
         ));
     }
 
-    let body_text = response
-        .text()
-        .map_err(|error| format!("Desktop sync read response could not be read: {error}"))?;
-    let parsed = serde_json::from_str(&body_text)
-        .map_err(|error| format!("Desktop sync read returned invalid JSON: {error}"))?;
+    let parsed = if let Some(limit) = limit {
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        response
+            .take(limit + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "Host response could not be read")?;
+        if bytes.len() as u64 > limit {
+            return Err("Host response too large".into());
+        }
+        serde_json::from_slice(&bytes)
+    } else {
+        let body = response
+            .text()
+            .map_err(|error| format!("Desktop sync read response could not be read: {error}"))?;
+        serde_json::from_str(&body)
+    }
+    .map_err(|error| format!("Desktop sync read returned invalid JSON: {error}"))?;
     ensure_library_sync_target_current(state, target)?;
     Ok(parsed)
 }

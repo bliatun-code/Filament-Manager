@@ -60,6 +60,7 @@ export function useAddPrinterWorkflow({
   const [newAmsUnits, setNewAmsUnits] = useState("0");
   const [newSlotsPerUnit, setNewSlotsPerUnit] = useState("4");
   const [newBambuLiveEnabled, setNewBambuLiveEnabled] = useState(false);
+  const [newBambuLiveMediaEnabled, setNewBambuLiveMediaEnabled] = useState(false);
   const [newBambuLiveHost, setNewBambuLiveHost] = useState("");
   const [newBambuLiveAccessCode, setNewBambuLiveAccessCode] = useState("");
   const [newBambuLivePrinterSerial, setNewBambuLivePrinterSerial] =
@@ -102,6 +103,7 @@ export function useAddPrinterWorkflow({
 
   const resetBambuLiveDraft = useCallback(() => {
     setNewBambuLiveEnabled(false);
+    setNewBambuLiveMediaEnabled(false);
     setNewBambuLiveHost("");
     setNewBambuLiveAccessCode("");
     setNewBambuLivePrinterSerial("");
@@ -294,6 +296,7 @@ export function useAddPrinterWorkflow({
           ? {
               printer_id: printerId,
               enabled: true,
+              media_enabled: newBambuLiveMediaEnabled,
               host: newBambuLiveHost.trim(),
               access_code_action: "REPLACE",
               access_code: newBambuLiveAccessCode.trim(),
@@ -352,6 +355,7 @@ export function useAddPrinterWorkflow({
     newAmsUnits,
     newBambuLiveAccessCode,
     newBambuLiveEnabled,
+    newBambuLiveMediaEnabled,
     newBambuLiveHost,
     newBambuLivePrinterSerial,
     newBambuLiveTlsCertificateFingerprint,
@@ -378,6 +382,7 @@ export function useAddPrinterWorkflow({
     selectedModelProfile,
     newPrinterCapacity,
     newBambuLiveEnabled,
+    newBambuLiveMediaEnabled,
     newBambuLiveHost,
     newBambuLiveAccessCode,
     newBambuLivePrinterSerial,
@@ -388,6 +393,7 @@ export function useAddPrinterWorkflow({
     setNewAmsUnits,
     setNewSlotsPerUnit,
     setNewBambuLiveEnabled,
+    setNewBambuLiveMediaEnabled,
     changeBambuLiveHost,
     setNewBambuLiveAccessCode,
     changeBambuLivePrinterSerial,

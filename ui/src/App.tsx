@@ -42,7 +42,6 @@ import {
   signalDesktopVisualQaTheme,
 } from "./lib/tauri_visual_qa_client";
 import type { SettingsTabKey } from "./pages/settings_page_model";
-import { AppUpdateBanner } from "./components/app_update_banner";
 import { CompanionAccessRequestBanner } from "./components/companion_access_request_banner";
 import { CompanionAccessRequestsContext, useCompanionAccessRequestState } from "./lib/companion_access_requests";
 import type { SettingsFilamentDefaultsFocusTarget } from "./components/settings_filament_defaults_tab";
@@ -52,6 +51,7 @@ import { isCatalogRefreshOperationActive } from "./lib/catalog_refresh_operation
 import brandIconDark from "./assets/logo_variants/logo-v3-10-dark-static.svg";
 import brandIconLight from "./assets/logo_variants/logo-v3-10-light-static.svg";
 
+const AppUpdateBanner = lazy(() => import("./components/app_update_banner").then(module => ({ default: module.AppUpdateBanner })));
 const DashboardPage = lazy(() => import("./pages/dashboard"));
 const InventoryPage = lazy(() => import("./pages/inventory"));
 const PrintersPage = lazy(() => import("./pages/printers"));
@@ -427,14 +427,16 @@ export default function App() {
         </div>
       </nav>
       {availableUpdate ? (
-        <AppUpdateBanner
-          result={availableUpdate}
-          t={t}
-          onDismiss={appUpdate.dismissAvailableUpdate}
-          onViewRelease={() => {
-            void openExternalUrl(trustedReleaseUrl(availableUpdate));
-          }}
-        />
+        <Suspense fallback={null}>
+          <AppUpdateBanner
+            result={availableUpdate}
+            t={t}
+            onDismiss={appUpdate.dismissAvailableUpdate}
+            onViewRelease={() => {
+              void openExternalUrl(trustedReleaseUrl(availableUpdate));
+            }}
+          />
+        </Suspense>
       ) : null}
       <CompanionAccessRequestBanner onOpen={() => {
         const open = () => { companionAccess.setReviewRequested(true); openSettingsTab("LIBRARY"); };

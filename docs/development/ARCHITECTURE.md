@@ -597,6 +597,55 @@ Studio adds `Generic` before each preset name below. MQTT reports the ID in
 | PPS | PPS (`GFT97`), PPS-CF (`GFT98`) |
 | TPU | TPU (`GFU99`), TPU for AMS (`GFU98`), TPU(2.85mm) (`GFU97`) |
 
+### Printer setup for camera and plate previews
+
+**Model and camera** is a per-printer option under Bambu Live. The Host or
+standalone app owns the printer credentials and TLS pin. Media reads require
+an enabled integration, the media opt-in, the current trusted binding and its
+saved access code. MQTT, camera and print-file availability are independent.
+
+| Feature | Printer-side setup |
+| --- | --- |
+| Local camera | The desktop reader fetches one JPEG frame over pinned TLS on port 6000 from a P1P, P1S, A1 or A1 mini. The X1, P2S, P3C, X2D, H2 and H3 families use a separate RTSP stream exposed by **LAN Only Liveview**. They require an RTSPS decoder and the current camera view reports them as unsupported. |
+| Plate preview, planned filament weight and bed type from the print file | On affected firmware, including H2D 01.03.00.00, H2S 01.02.00.00 and P2S, insert the model's supported USB drive or SD card and enable **Store Sent Files on External Storage** under **Print Options**. The printer may expose only the externally stored copy over FTPS. |
+
+Firmware-specific storage and LAN live view settings are documented in the
+[printer setup reference](https://github.com/greghesp/ha-bambulab/blob/main/docs/setup.mdx#printer-requirements).
+
+### Kontrollrom dashboard design
+
+The desktop Dashboard presents one printer at a time. The printer selector and
+inventory summary share a sidebar. The selection survives restarts for the same
+mode, Host URL, library ID and target generation. A print starting on another
+printer leaves the selection in place.
+
+The model or camera, job details, temperatures and AMS slots fit together at
+1200 × 720 and stack on narrow windows. A Live printer with media disabled
+shows telemetry and job details. A manually configured printer shows recorded
+jobs and assigned rolls.
+
+A paired Client calls its authenticated Host through
+`/api/v1/library/printer-media`. The native command checks the selected
+library and generation before routing the request and checks the target again
+before returning a Host image. The Host rechecks the printer binding before
+serving an image. Cached or offline Clients suspend media requests.
+
+**Model** displays the selected plate's PNG from the sliced 3MF. An active job
+shares the accounting worker's archive read. The native plate cache keys the
+image by archive SHA-256 and plate number within the library, generation,
+credential profile and printer binding. An idle printer can display its last
+successful plate even after a later cancellation. Sparse MQTT updates preserve
+the current job's confirmed image. Evidence of a different job or plate clears
+it while the new image is being fetched.
+
+**Camera** displays a timestamped frame. The operator can refresh manually or
+select 10, 30 or 60 seconds. Live requests the next frame one second after a
+successful read. Hiding the window or leaving the view stops polling. The window
+remembers the selected view and interval for its mode, Host, library, target
+generation, printer and connection identity. Returning to the same Host after
+an outage requests a fresh frame. Camera frames, their timestamps and pending
+requests belong to the mounted panel. See the [media regression checks](QUALITY_GATES.md#kontrollrom-media).
+
 ## Verification
 
 Run the complete contract before submitting structural changes:

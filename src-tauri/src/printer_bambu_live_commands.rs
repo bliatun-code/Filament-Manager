@@ -44,6 +44,7 @@ enum BambuTlsTrustAction {
 pub(crate) struct SaveBambuLiveIntegrationInput {
     printer_id: String,
     enabled: bool,
+    media_enabled: Option<bool>,
     host: Option<String>,
     access_code_action: BambuAccessCodeAction,
     access_code: Option<String>,
@@ -415,6 +416,9 @@ fn save_printer_live_settings(
         .is_some_and(|config| config.host != host || config.printer_serial != printer_serial);
     let config = BambuLiveIntegrationRow {
         enabled: input.enabled,
+        media_enabled: input
+            .media_enabled
+            .unwrap_or_else(|| existing.as_ref().is_some_and(|config| config.media_enabled)),
         host,
         access_code: None,
         access_code_configured,
@@ -645,6 +649,7 @@ mod tests {
         SaveBambuLiveIntegrationInput {
             printer_id: "printer_1".to_string(),
             enabled: true,
+            media_enabled: None,
             host: Some("192.168.1.42".to_string()),
             access_code_action,
             access_code: access_code.map(str::to_string),
@@ -1062,6 +1067,40 @@ mod tests {
             .expect("read credential")
             .is_none());
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn media_defaults_off_and_older_saves_preserve_an_explicit_choice() {
+        let (state, path) = test_state("media-opt-in");
+        let db = FilamentDatabase::open(&path).unwrap();
+        let current = || db.get_bambu_live_integration("printer_1").unwrap().unwrap();
+        save_bambu_live_integration_with_probe(
+            &state,
+            None,
+            save_input(
+                BambuAccessCodeAction::Replace,
+                Some("test"),
+                BambuTlsTrustAction::TrustCurrent,
+            ),
+            |_, _| Ok(identity("SERIAL", 'a')),
+        )
+        .unwrap();
+        assert!(!current().media_enabled);
+
+        let save = |preference: Option<bool>| {
+            let mut input =
+                save_input(BambuAccessCodeAction::Keep, None, BambuTlsTrustAction::Keep);
+            input.media_enabled = preference;
+            save_bambu_live_integration_with_probe(&state, None, input, |_, _| {
+                panic!("unexpected probe")
+            })
+            .unwrap();
+        };
+        save(Some(true));
+        save(None);
+        assert!(current().media_enabled);
+        save(Some(false));
+        assert!(!current().media_enabled);
     }
 
     #[test]

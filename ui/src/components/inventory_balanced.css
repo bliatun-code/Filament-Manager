@@ -1,5 +1,6 @@
 .inventory-balanced-page { --inventory-card-bg:var(--app-theme-data-card-base); --inventory-line:var(--app-theme-subtle-border); --inventory-muted:var(--app-theme-control-placeholder); --inventory-text:var(--app-theme-control-text); --inventory-hover:var(--app-theme-control-hover-background); --inventory-subtle:var(--app-theme-subtle-background); --inventory-warning:var(--app-status-warning); }
 .inventory-balanced-page .page-header { align-items:center; gap:1rem; margin-bottom:0; }
+.inventory-balanced-page > .page-header { flex-direction:row; justify-content:flex-end; }
 .inventory-balanced-page .page-title { font-size:1.4rem; line-height:1.4; }
 .inventory-balanced-page .page-subtitle { display:none; }
 .inventory-balanced-page .page-header-actions { margin:0; flex-direction:row; align-items:center; }

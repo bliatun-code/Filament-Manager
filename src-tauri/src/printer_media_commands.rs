@@ -1,0 +1,293 @@
+use crate::{
+    bambu_live::{camera, plate_preview, trusted_pin_from_config, PrinterObserver},
+    bambu_live_authority::capture_bambu_live_poll_batch,
+    bambu_live_observation::now_iso_string,
+    companion_error::CompanionApiError,
+    companion_http::require_allowed_host,
+    companion_state::CompanionApiState,
+    credential_store::{CredentialKey, CredentialStore},
+    library_sync_blocking_executor::run_library_sync_blocking,
+    library_sync_command_support::{
+        library_sync_host_input, prepare_library_sync_host_write_for_generation,
+    },
+    library_sync_host_client::read_authenticated_host_json,
+    library_sync_target_guard::{ensure_library_sync_target_current, LibrarySettingsReview},
+    secure_credential_mutation::lock_secure_credential_mutation,
+    state::AppState,
+};
+use axum::{
+    extract::{Query, State},
+    http::HeaderMap,
+    Json,
+};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum MediaKind {
+    Camera,
+    Plate,
+}
+
+impl MediaKind {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Camera => "camera",
+            Self::Plate => "plate",
+        }
+    }
+    fn mime(self) -> &'static str {
+        match self {
+            Self::Camera => "image/jpeg",
+            Self::Plate => "image/png",
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct PrinterMedia {
+    status: String,
+    data_url: Option<String>,
+    captured_at: Option<String>,
+    label: Option<String>,
+}
+
+impl PrinterMedia {
+    fn empty(status: &str) -> Self {
+        Self {
+            status: status.into(),
+            data_url: None,
+            captured_at: None,
+            label: None,
+        }
+    }
+    fn image(kind: MediaKind, bytes: &[u8], timestamp: String, label: Option<String>) -> Self {
+        Self {
+            status: "ready".into(),
+            data_url: Some(format!(
+                "data:{};base64,{}",
+                kind.mime(),
+                STANDARD.encode(bytes)
+            )),
+            captured_at: Some(timestamp),
+            label,
+        }
+    }
+}
+
+async fn fetch(
+    db_path: String,
+    credentials: CredentialStore,
+    library_id: String,
+    generation: u64,
+    printer_id: String,
+    kind: MediaKind,
+) -> Result<PrinterMedia, String> {
+    let observer = run_library_sync_blocking(move || {
+        let Some((authority, credentials, entries)) =
+            capture_bambu_live_poll_batch(&db_path, &credentials)?
+        else {
+            return Err("Library target changed".into());
+        };
+        if authority.target_generation != generation || authority.library_id != library_id {
+            return Err("Library target changed".into());
+        }
+        Ok(entries
+            .into_iter()
+            .find(|entry| {
+                let c = &entry.config;
+                entry.printer_id == printer_id
+                    && c.enabled
+                    && c.media_enabled
+                    && crate::printer_settings_commands::tls_trust_state(c.tls_identity.as_ref())
+                        == "TRUSTED"
+                    && c.access_code_configured
+                    && c.access_code_binding_id.is_some()
+                    && c.printer_serial.as_deref().is_some_and(|serial| {
+                        matches!(
+                            trusted_pin_from_config(serial, c.tls_identity.as_ref()),
+                            Ok(Some(_))
+                        )
+                    })
+            })
+            .map(|entry| PrinterObserver {
+                db_path,
+                credentials,
+                authority,
+                entry,
+            }))
+    })
+    .await?;
+    let Some(observer) = observer else {
+        return Ok(PrinterMedia::empty("disabled"));
+    };
+    let result = match kind {
+        MediaKind::Plate => match plate_preview::get_plate_preview(&observer).await {
+            Ok(Some((png, timestamp, label))) => {
+                PrinterMedia::image(kind, &png, timestamp, Some(label))
+            }
+            _ => PrinterMedia::empty("unavailable"),
+        },
+        MediaKind::Camera => {
+            let review = observer.clone();
+            let supported = run_library_sync_blocking(move || {
+                review.with_media_binding(|db, _| {
+                    Ok(db
+                        .list_printers()
+                        .map_err(|e| e.to_string())?
+                        .iter()
+                        .any(|p| {
+                            p.id == review.entry.printer_id
+                                && camera::supports_jpeg_camera(&p.model)
+                        }))
+                })
+            })
+            .await?;
+            match supported {
+                None => PrinterMedia::empty("disabled"),
+                Some(false) => PrinterMedia::empty("unsupported"),
+                Some(true) => match camera::read_camera(&observer).await {
+                    Ok(jpeg) => PrinterMedia::image(kind, &jpeg, now_iso_string(), None),
+                    Err(_) => PrinterMedia::empty("unavailable"),
+                },
+            }
+        }
+    };
+    run_library_sync_blocking(move || {
+        Ok(observer
+            .with_media_binding(|_, config| {
+                if result.data_url.is_some() {
+                    let key = CredentialKey::bambu_access_code(
+                        &observer.entry.printer_id,
+                        config
+                            .access_code_binding_id
+                            .as_deref()
+                            .ok_or("Missing printer binding")?,
+                    )
+                    .map_err(|_| "Invalid printer binding")?;
+                    if observer
+                        .credentials
+                        .get(&key)
+                        .map_err(|_| "Credential store unavailable")?
+                        .is_none()
+                    {
+                        return Ok(PrinterMedia::empty("disabled"));
+                    }
+                }
+                Ok(result)
+            })?
+            .unwrap_or_else(|| PrinterMedia::empty("disabled")))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+pub(crate) struct MediaQuery {
+    printer_id: String,
+    kind: MediaKind,
+    library_id: String,
+}
+
+pub(crate) async fn handle_printer_media(
+    State(state): State<CompanionApiState>,
+    headers: HeaderMap,
+    Query(query): Query<MediaQuery>,
+) -> Result<Json<PrinterMedia>, CompanionApiError> {
+    require_allowed_host(&headers, &state.runtime)?;
+    let library = state
+        .run_blocking("printer media target", |state| {
+            state.with_authoritative_db(|db| {
+                db.get_library_sync_page_status()
+                    .map_err(CompanionApiError::from)
+            })
+        })
+        .await?;
+    if library.mode != "HOST" || query.library_id != library.library_id {
+        return Err(CompanionApiError::Conflict);
+    }
+    let media = Box::pin(fetch(
+        state.db_path.clone(),
+        state.credentials.clone(),
+        library.library_id,
+        library.target_generation,
+        query.printer_id,
+        query.kind,
+    ))
+    .await
+    .map_err(CompanionApiError::Internal)?;
+    Ok(Json(media))
+}
+
+#[tauri::command]
+pub(crate) async fn get_printer_media(
+    state: tauri::State<'_, AppState>,
+    printer_id: String,
+    kind: MediaKind,
+    target: LibrarySettingsReview,
+) -> Result<PrinterMedia, String> {
+    let state = state.inner().clone();
+    let expected = target.clone();
+    let review_state = state.clone();
+    let status = run_library_sync_blocking(move || {
+        let _gate = lock_secure_credential_mutation()?;
+        expected.check_under_gate(&review_state)
+    })
+    .await?;
+    if status.mode == "CLIENT" {
+        return run_library_sync_blocking(move || {
+            let host = target.host_base_url.as_deref().ok_or("Missing Host")?;
+            let input = library_sync_host_input(host, Some(&target.library_id));
+            let (_, _, peer) = prepare_library_sync_host_write_for_generation(
+                &state,
+                &input,
+                Some(target.target_generation),
+            )?;
+            let query = url::form_urlencoded::Serializer::new(String::new())
+                .append_pair("printer_id", &printer_id)
+                .append_pair("library_id", &target.library_id)
+                .append_pair("kind", kind.name())
+                .finish();
+            let media: PrinterMedia = read_authenticated_host_json(
+                &state,
+                &format!("/api/v1/library/printer-media?{query}"),
+                &peer,
+                std::time::Duration::from_secs(30),
+                Some(2 * 1024 * 1024 * 4 / 3 + 8192),
+            )?;
+            ensure_library_sync_target_current(&state, &peer)?;
+            if let Some(image) = &media.data_url {
+                let encoded = image
+                    .strip_prefix(&format!("data:{};base64,", kind.mime()))
+                    .ok_or("Invalid Host image type")?;
+                let bytes = STANDARD.decode(encoded).map_err(|_| "Invalid Host image")?;
+                let valid = match kind {
+                    MediaKind::Plate => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+                    MediaKind::Camera => {
+                        bytes.starts_with(&[0xff, 0xd8]) && bytes.ends_with(&[0xff, 0xd9])
+                    }
+                };
+                if bytes.len() > 2 * 1024 * 1024 || !valid || media.status != "ready" {
+                    return Err("Invalid Host image".into());
+                }
+            }
+            Ok(media)
+        })
+        .await;
+    }
+    // Keep the local printer read out of the desktop dispatcher's stack frame,
+    // including when the paired client only forwards the request to its Host.
+    Box::pin(fetch(
+        state.db_path,
+        state.credentials,
+        target.library_id,
+        target.target_generation,
+        printer_id,
+        kind,
+    ))
+    .await
+}
+
+#[cfg(test)]
+#[path = "printer_media_tests.rs"]
+mod tests;

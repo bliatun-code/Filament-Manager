@@ -131,8 +131,8 @@ export function InventoryHeaderActions({
   }
 
   return (
-    <div className="page-header-actions">
-      <div className="flex flex-wrap gap-2">
+    <div className="page-header-actions justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
         <PageHeaderButton
           onClick={onAddSpool}
           responsive={false}

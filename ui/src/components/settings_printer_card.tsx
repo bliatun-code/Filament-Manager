@@ -35,6 +35,7 @@ export type SettingsPrinterEditDraft = {
   bambuLiveAccessCodeAction: BambuAccessCodeAction;
   bambuLiveAccessCodeConfigured: boolean;
   bambuLiveEnabled: boolean;
+  bambuLiveMediaEnabled: boolean;
   bambuLiveHost: string;
   bambuLivePrinterSerial: string;
   bambuLiveTlsCertificateFingerprint: string | null;
@@ -57,6 +58,7 @@ export type SettingsPrinterEditActions = {
   onBambuLiveAccessCodeChange: (value: string) => void;
   onBambuLiveAccessCodeActionChange: (value: BambuAccessCodeAction) => void;
   onBambuLiveEnabledChange: (value: boolean) => void;
+  onBambuLiveMediaEnabledChange: (value: boolean) => void;
   onBambuLiveHostChange: (value: string) => void;
   onBambuLiveIdentityCheck: () => void;
   onBambuLivePrinterSerialChange: (value: string) => void;
@@ -202,6 +204,7 @@ export function SettingsPrinterCard({
           bambuLiveAccessCodeAction={editDraft.bambuLiveAccessCodeAction}
           bambuLiveAccessCodeConfigured={editDraft.bambuLiveAccessCodeConfigured}
           bambuLiveEnabled={editDraft.bambuLiveEnabled}
+          bambuLiveMediaEnabled={editDraft.bambuLiveMediaEnabled}
           bambuLiveHost={editDraft.bambuLiveHost}
           bambuLivePrinterSerial={editDraft.bambuLivePrinterSerial}
           bambuLiveTlsCertificateFingerprint={
@@ -232,6 +235,7 @@ export function SettingsPrinterCard({
             editActions.onBambuLiveAccessCodeActionChange
           }
           onBambuLiveEnabledChange={editActions.onBambuLiveEnabledChange}
+          onBambuLiveMediaEnabledChange={editActions.onBambuLiveMediaEnabledChange}
           onBambuLiveHostChange={editActions.onBambuLiveHostChange}
           onBambuLiveIdentityCheck={editActions.onBambuLiveIdentityCheck}
           onBambuLivePrinterSerialChange={editActions.onBambuLivePrinterSerialChange}

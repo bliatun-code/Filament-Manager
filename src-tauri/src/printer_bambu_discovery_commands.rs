@@ -364,6 +364,7 @@ mod tests {
     fn trusted_config(host: &str) -> BambuLiveIntegrationRow {
         BambuLiveIntegrationRow {
             enabled: true,
+            media_enabled: false,
             host: Some(host.to_string()),
             access_code: None,
             access_code_configured: true,

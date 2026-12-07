@@ -176,6 +176,7 @@ fn seed_acceptable_ams_weight(db_path: &Path) -> Result<String, String> {
         "printer_1",
         &BambuLiveIntegrationRow {
             enabled: true,
+            media_enabled: false,
             host: Some("192.168.1.10".to_string()),
             access_code: None,
             access_code_configured: true,
@@ -4168,6 +4169,7 @@ async fn companion_api_creates_and_deletes_printer() {
                 "printer_sync_test",
                 &BambuLiveIntegrationRow {
                     enabled: true,
+                    media_enabled: false,
                     host: Some("192.168.1.42".to_string()),
                     access_code: None,
                     access_code_configured: true,
@@ -4340,6 +4342,7 @@ async fn companion_printer_settings_never_return_bambu_access_code() {
                 "printer_1",
                 &BambuLiveIntegrationRow {
                     enabled: false,
+                    media_enabled: false,
                     host: Some("192.168.1.42".to_string()),
                     access_code: Some("legacy-secret".to_string()),
                     access_code_configured: true,

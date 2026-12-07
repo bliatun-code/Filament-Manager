@@ -6,7 +6,7 @@ use crate::credential_store::{CredentialStore, SecretValue};
 use tokio::{io::AsyncWrite, net::TcpListener};
 use tokio_rustls::TlsAcceptor;
 
-fn printer() -> (tempfile::TempDir, PrinterObserver) {
+pub(in crate::bambu_live) fn printer() -> (tempfile::TempDir, PrinterObserver) {
     let temp = tempfile::tempdir().unwrap();
     let db_path = temp.path().join("ftps.db").to_string_lossy().into_owned();
     let db = FilamentDatabase::open(&db_path).unwrap();
@@ -141,7 +141,7 @@ async fn protected_ftps_reads_only_the_requested_file_and_rejects_other_channel_
         ));
         let result = timeout(
             Duration::from_secs(10),
-            download(&observer, "Boat.3mf", stop.clone(), port),
+            download(&observer, "Boat.3mf", stop.clone(), port, false),
         )
         .await
         .unwrap();
