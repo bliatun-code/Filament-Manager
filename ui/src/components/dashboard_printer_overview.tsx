@@ -1,25 +1,31 @@
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { dashboardOverviewStyles } from "../lib/dashboard_overview_styles";
 import { usePrinterLiveFreshness } from "../lib/use_printer_live_freshness";
-import { observedPrinterSlots } from "../lib/printer_slot_display";
+import { derivePrinterSlotDisplayState, observedPrinterSlots } from "../lib/printer_slot_display";
 import { useI18n } from "../lib/i18n";
 import { printerBrandSurfaceStyle, resolvePrinterBrandTone } from "../lib/printer_branding";
 import { buildDashboardPrinterPresentation } from "../lib/dashboard_printer_overview";
+import { dashboardSyncTimeLocale } from "../lib/dashboard_sync_time";
+import { parseDateTime } from "../lib/date_time";
 import type { DashboardSyncSource } from "../lib/dashboard_data_source";
 import { hasConfiguredMultiMaterial } from "../lib/printer_profiles";
 import type { BambuLiveIntegrationEntry, PrinterOverviewRow } from "../lib/tauri_client";
+import type { WishlistPurchaseTarget } from "../lib/tauri_wishlist_client";
 import { formatGrams } from "../lib/weight_display";
 import type { ResolvedTheme } from "../lib/theme_mode";
 import { PrinterModelPreview } from "./printer_model_preview";
 import { PrinterJobDetails } from "./printer_job_details";
 import { PrinterSlotSummaryStrip } from "./printer_slot_summary_strip";
 
+const DashboardPrinterMedia = lazy(() => import("./dashboard_printer_media").then(module => ({ default: module.DashboardPrinterMedia })));
+
 export type DashboardPrinterOverviewProps = {
   printers: PrinterOverviewRow[];
   bambuLiveIntegrations: Record<string, BambuLiveIntegrationEntry["config"]>;
   resolvedTheme: ResolvedTheme;
   syncSource?: DashboardSyncSource;
-  stacked?: boolean;
-  onOpenPrinters?: () => void;
+  libraryTarget?: WishlistPurchaseTarget;
+  inventorySummary?: ReactNode;
   onOpenBambuLiveSettings?: (printerId: string) => void;
 };
 
@@ -30,121 +36,128 @@ const stateToneClasses = {
   warning: "border-amber-500/40 bg-amber-50 text-amber-900 dark:border-amber-400/30 dark:bg-amber-950/50 dark:text-amber-200",
 };
 
-export function DashboardPrinterOverview({
-  printers,
-  bambuLiveIntegrations,
-  resolvedTheme,
-  syncSource = "local",
-  stacked = false,
-  onOpenPrinters,
-  onOpenBambuLiveSettings,
-}: DashboardPrinterOverviewProps) {
+export function DashboardPrinterOverview(props: DashboardPrinterOverviewProps) {
+  const target = props.libraryTarget;
+  const key = target ? "fm:dashboard:printer:" + JSON.stringify([target.mode, target.host_base_url, target.library_id, target.target_generation]) : "";
+  return <ControlRoom key={key} {...props} storageKey={key} />;
+}
+
+function ControlRoom({
+  printers, bambuLiveIntegrations, resolvedTheme, syncSource = "local", libraryTarget, storageKey, inventorySummary, onOpenBambuLiveSettings,
+}: DashboardPrinterOverviewProps & { storageKey: string }) {
   const { t, locale } = useI18n();
-  const hasLiveObservation = (syncSource === "local" || syncSource === "client-live") && printers.some((printer) => {
-    const config = bambuLiveIntegrations[printer.printer.id];
-    return config?.enabled && config.observed_state?.last_seen_at;
+  const [preferred, setPreferred] = useState<string | null>(() => {
+    try { return storageKey ? window.localStorage.getItem(storageKey) : null; } catch { return null; }
   });
-  usePrinterLiveFreshness(hasLiveObservation);
+  const selected = printers.find(row => row.printer.id === preferred) ?? printers[0];
+  const id = selected?.printer.id;
+  const liveConfig = bambuLiveIntegrations[id] ?? null;
+  const connectedSource = syncSource === "local" || syncSource === "client-live";
+  usePrinterLiveFreshness(connectedSource && !!liveConfig?.enabled && !!liveConfig.observed_state?.last_seen_at);
+  if (!selected) return null;
+  const { printer, slots, usage } = selected;
+  const brand = resolvePrinterBrandTone(printer.model);
+  const accent = brandAccents[brand];
+  const { borderColor, ...brandSurface } = printerBrandSurfaceStyle(printer.model, "card", resolvedTheme);
+  const presentation = buildDashboardPrinterPresentation({ printer: selected, liveConfig, syncSource, t, locale });
+  const telemetry = presentation.telemetry;
+  const trusted = connectedSource && liveConfig?.tls_trust_state === "TRUSTED";
+  const observations = observedPrinterSlots(selected, bambuLiveIntegrations, trusted, trusted ? "LIVE" : "CACHED");
+  const assignedSlots = slots.filter(slot => slot.spool_id || observations.has(slot.slot_id));
+  const activeSlotIds = new Set<string>();
+  if (trusted && telemetry?.state === "printing") {
+    for (const slot of assignedSlots) {
+      if (slot.live_mqtt_connected === false) continue;
+      const state = derivePrinterSlotDisplayState({
+        slot, liveConfig, liveTray: observations.get(slot.slot_id)?.tray ?? null, selectedTargetSpool: null,
+        clientReadOnly: syncSource === "client-live", clientPrinterSource: "LIVE", locale, t, findSpoolById: () => null,
+      });
+      if (state.liveSlotInUse) activeSlotIds.add(slot.slot_id);
+    }
+  }
+  const media = brand === "bambu" && trusted && liveConfig?.enabled && liveConfig.media_available === true && libraryTarget;
+  const lastPrint = parseDateTime(usage.last_job_at);
+  const metrics = [
+    [t("printers.liveTelemetryNozzle", "Nozzle"), telemetry?.nozzleTempLabel],
+    [t("printers.liveTelemetryBed", "Bed"), telemetry?.bedTempLabel],
+    [t("printers.liveTelemetryAmsHumidityShort", "AMS"), [telemetry?.amsTempLabel, telemetry?.humidity?.toneLabel].filter(Boolean).join(" · ")],
+  ].filter(([, value]) => value);
+  const select = (printerId: string) => {
+    setPreferred(printerId);
+    try { if (storageKey) window.localStorage.setItem(storageKey, printerId); } catch { /* In-memory selection remains available. */ }
+  };
+
   return (
-    <div className={`grid min-w-0 gap-3 ${stacked ? "" : "lg:grid-cols-2"}`}>
-      {printers.map((printer) => {
-        const liveConfig = bambuLiveIntegrations[printer.printer.id] ?? null;
-        const presentation = buildDashboardPrinterPresentation({
-          printer, liveConfig, syncSource, t, locale,
-        });
-        const accent = brandAccents[resolvePrinterBrandTone(printer.printer.model)];
-        const { borderColor, ...brandSurface } = printerBrandSurfaceStyle(printer.printer.model, "card", resolvedTheme);
-        const currentHost = (syncSource === "local" || syncSource === "client-live") && liveConfig?.tls_trust_state === "TRUSTED";
-        // Dashboard's sanitized settings omit trays. Both local and Host overviews
-        // carry the live material, swatch and observation time on each slot.
-        const observations = observedPrinterSlots(printer, bambuLiveIntegrations, currentHost, currentHost ? "LIVE" : "CACHED");
-        const assignedSlots = printer.slots.filter(slot => slot.spool_id || observations.has(slot.slot_id));
-        const hasProgress = presentation.progressPercent != null;
-        return (
-          <article
-            key={printer.printer.id}
-            className={`${dashboardOverviewStyles.card} border-l-4 ${stacked ? "p-3" : "p-4"}`}
-            style={{
-              ...brandSurface,
-              borderTopColor: borderColor,
-              borderRightColor: borderColor,
-              borderBottomColor: borderColor,
-              borderLeftColor: accent,
-            }}
-            aria-label={printer.printer.name}
-          >
-            <div className="flex items-start gap-3">
-              <div className={stacked ? "[&_img]:h-10" : ""}><PrinterModelPreview
-                model={printer.printer.model}
-                hasMultiMaterial={hasConfiguredMultiMaterial(printer.slots)}
-                compact
-              /></div>
-              <div className="min-w-0 flex-1">
-                <h3 className="break-words text-base font-semibold text-slate-900 dark:text-slate-50">
-                  {printer.printer.name}
-                </h3>
-                <p className={`mt-0.5 break-words text-xs ${dashboardOverviewStyles.muted}`}>
-                  {printer.printer.model}
-                </p>
-                {presentation.stateLabel ? <span className={`mt-2 inline-flex max-w-full rounded-md border px-2 py-1 text-xs font-medium ${stateToneClasses[presentation.tone]}`}>
-                  {presentation.stateLabel}
-                </span> : null}
+    <div className="fm-control-room">
+      <aside className="fm-control-rail">
+        <div className="fm-printer-picker" role="group" aria-label={t("printers.configuredPrinters", "Configured printers")}>
+          {printers.map(row => (
+            <button type="button" key={row.printer.id} aria-pressed={row.printer.id === id}
+              onClick={() => select(row.printer.id)} className="fm-printer-choice">
+              <div className="shrink-0" aria-hidden="true">
+                <PrinterModelPreview model={row.printer.model} hasMultiMaterial={hasConfiguredMultiMaterial(row.slots)} compact />
               </div>
+              <span className="min-w-0"><strong>{row.printer.name}</strong>{" "}<small>{row.printer.model}</small></span>
+            </button>
+          ))}
+        </div>
+        {inventorySummary}
+      </aside>
+      <article className="fm-selected-printer" aria-label={printer.name}>
+        <header className="fm-printer-heading" style={{ ...brandSurface, borderColor, borderLeftColor: accent }}>
+          <PrinterModelPreview model={printer.model} hasMultiMaterial={hasConfiguredMultiMaterial(slots)} compact />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h3 className="break-words text-xl font-semibold tracking-tight">{printer.name}</h3>
+              <span className={`inline-flex rounded-md border px-2 py-1 text-xs font-medium ${stateToneClasses[presentation.tone]}`}>
+                {presentation.stateLabel ?? t("dashboard.printerManualSetup", "Manual setup")}
+              </span>
             </div>
-            {presentation.jobName || hasProgress ? (
-              <div className="mt-4">
-                <div className="flex items-end justify-between gap-3 text-xs text-slate-700 dark:text-slate-200">
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{presentation.jobName}</span>
-                  {hasProgress ? <span className="shrink-0 font-semibold tabular-nums">{presentation.telemetry?.progressLabel}</span> : null}
+            <p className={`mt-1 text-xs ${dashboardOverviewStyles.muted}`}>{printer.model}</p>
+          </div>
+        </header>
+        <div className={media ? "fm-job-area fm-job-with-media" : "fm-job-area"}>
+          {media && <Suspense fallback={<p className="fm-monitor p-3 text-xs" role="status" aria-label={t("settings.bambuLiveMediaEnabled", "Model and camera")}>{t("dashboard.waitingForModelImage", "Waiting for the model image …")}</p>}>
+            <DashboardPrinterMedia key={JSON.stringify([id, syncSource, liveConfig.media_identity?.connection])}
+              printerId={id} syncSource={syncSource} target={media} config={liveConfig} lastJob={lastPrint?.toISOString() ?? null} />
+          </Suspense>}
+          <div className="fm-print-readings">
+            <div>
+              <h4 className="fm-control-label">{presentation.jobName || presentation.progressPercent != null
+                ? t("dashboard.currentJob", "Current print") : t("dashboard.printerHistory", "Print history")}</h4>
+              {presentation.jobName && <p className="mt-1 text-base font-semibold [overflow-wrap:anywhere]">{presentation.jobName}</p>}
+              {presentation.progressPercent != null && <div className="mt-2">
+                <div className="flex justify-between gap-2 text-xs"><strong>{telemetry?.progressLabel}</strong>
+                  {telemetry?.remainingLabel && <span>{t("dashboard.printerRemaining", "{time} remaining", { time: telemetry.remainingLabel })}</span>}
                 </div>
-                {hasProgress ? (
-                  <div
-                    className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-700/80"
-                    role="progressbar"
-                    aria-label={`${printer.printer.name} · ${t("dashboard.printerPrintProgress", "Print progress")}`}
-                    aria-valuenow={presentation.progressPercent ?? undefined}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                  >
-                    <div className="h-full rounded-full" style={{ width: `${presentation.progressPercent}%`, backgroundColor: accent }} />
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-            {presentation.telemetry?.jobDetails && <PrinterJobDetails details={presentation.telemetry.jobDetails} />}
-            {presentation.telemetry?.remainingLabel || presentation.telemetry?.nozzleTempLabel ? (
-              <div className={`mt-2 flex flex-wrap items-center justify-between gap-2 text-xs ${dashboardOverviewStyles.muted}`}>
-                <span>{presentation.telemetry.remainingLabel ? t("dashboard.printerRemaining", "{time} remaining", { time: presentation.telemetry.remainingLabel }) : null}</span>
-                {presentation.telemetry.nozzleTempLabel ? <span>{t("printers.liveTelemetryNozzle", "Nozzle")} {presentation.telemetry.nozzleTempLabel}</span> : null}
-              </div>
-            ) : null}
-            <div className={stacked ? "mt-3" : "mt-4 border-t border-slate-200/70 pt-3 dark:border-slate-700/70"}>
-              <p className={`${stacked ? "sr-only" : "mb-2 text-[11px]"} font-medium ${dashboardOverviewStyles.subtle}`}>
-                {observations.size ? t("printers.loadedSlots", "Loaded slots") : t("dashboard.printerAssignedFilament", "Assigned filament")}
-              </p>
-              {assignedSlots.length > 0 ? (
-                <PrinterSlotSummaryStrip model={printer.printer.model} slots={assignedSlots} observations={observations} findSpoolById={() => null} />
-              ) : <p className={`text-xs ${dashboardOverviewStyles.subtle}`}>{t("dashboard.printerNoAssignedFilament", "No rolls assigned")}</p>}
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" role="progressbar"
+                  aria-label={`${printer.name} · ${t("dashboard.printerPrintProgress", "Print progress")}`} aria-valuenow={presentation.progressPercent} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="h-full rounded-full" style={{ width: `${presentation.progressPercent}%`, backgroundColor: accent }} />
+                </div>
+              </div>}
+              {telemetry?.jobDetails && <PrinterJobDetails details={telemetry.jobDetails} />}
+              {!presentation.jobName && presentation.progressPercent == null && lastPrint &&
+                <time dateTime={lastPrint.toISOString()} className="mt-1 block font-semibold">{lastPrint.toLocaleString(dashboardSyncTimeLocale(locale), { dateStyle: "medium", timeStyle: "short" })}</time>}
+              <p className={`mt-2 text-xs ${dashboardOverviewStyles.subtle}`}>{t("dashboard.printerUsageSummary", "{count, plural, one {# job} other {# jobs}} · {grams} used", {
+                count: usage.total_jobs ?? 0, grams: formatGrams(usage.total_used_g ?? 0, "zero", locale),
+              })}</p>
             </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <span className={`text-xs ${dashboardOverviewStyles.subtle}`}>{t("dashboard.printerUsageSummary", "{count, plural, one {# job} other {# jobs}} · {grams} used", { count: printer.usage.total_jobs ?? 0, grams: formatGrams(printer.usage.total_used_g ?? 0, "zero", locale) })}</span>
-              {resolvePrinterBrandTone(printer.printer.model) === "bambu" && syncSource === "local" && !liveConfig?.enabled ? (
-                <span className={`text-xs ${dashboardOverviewStyles.subtle}`}>{t("dashboard.printerLiveDisabled", "Live connection is not enabled")}</span>
-              ) : null}
-              {presentation.needsTrustReview && onOpenBambuLiveSettings ? (
-                <button type="button" className="btn-secondary text-xs" onClick={() => onOpenBambuLiveSettings(printer.printer.id)}>
-                  {t("dashboard.printerTrustRequired", "Review live connection")}
-                </button>
-              ) : null}
-              {onOpenPrinters ? (
-                <button type="button" className={`ml-auto ${dashboardOverviewStyles.action}`} onClick={onOpenPrinters}>
-                  {t("dashboard.printerOpen", "Open printers")} <span aria-hidden="true">→</span>
-                </button>
-              ) : null}
-            </div>
-          </article>
-        );
-      })}
+            {metrics.length > 0 && <dl className="fm-temperature-grid">
+              {metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+            </dl>}
+            {brand === "bambu" && syncSource === "local" && !liveConfig?.enabled &&
+              <p className={`text-xs ${dashboardOverviewStyles.subtle}`}>{t("dashboard.printerLiveDisabled", "Live connection is not enabled")}</p>}
+            {presentation.needsTrustReview && onOpenBambuLiveSettings && <button type="button" className="btn-secondary self-start text-xs" onClick={() => onOpenBambuLiveSettings(id)}>
+              {t("dashboard.printerTrustRequired", "Review live connection")}
+            </button>}
+          </div>
+        </div>
+        <section className="fm-filament-slots">
+          <h4 className="fm-control-label">{observations.size ? t("printers.loadedSlots", "Loaded slots") : t("dashboard.printerAssignedFilament", "Assigned filament")}</h4>
+          {assignedSlots.length > 0 ? <PrinterSlotSummaryStrip detailed activeSlotIds={activeSlotIds} model={printer.model} slots={assignedSlots} observations={observations} findSpoolById={() => null} /> :
+            <p className={`text-xs ${dashboardOverviewStyles.subtle}`}>{t("dashboard.printerNoAssignedFilament", "No rolls assigned")}</p>}
+        </section>
+      </article>
     </div>
   );
 }

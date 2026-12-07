@@ -28,6 +28,7 @@ type SettingsPrinterEditFormProps = {
   bambuLiveAccessCodeAction: BambuAccessCodeAction;
   bambuLiveAccessCodeConfigured: boolean;
   bambuLiveEnabled: boolean;
+  bambuLiveMediaEnabled: boolean;
   bambuLiveHost: string;
   bambuLivePrinterSerial: string;
   bambuLiveTlsCertificateFingerprint: string | null;
@@ -54,6 +55,7 @@ type SettingsPrinterEditFormProps = {
   onBambuLiveAccessCodeChange: (value: string) => void;
   onBambuLiveAccessCodeActionChange: (value: BambuAccessCodeAction) => void;
   onBambuLiveEnabledChange: (value: boolean) => void;
+  onBambuLiveMediaEnabledChange: (value: boolean) => void;
   onBambuLiveHostChange: (value: string) => void;
   onBambuLiveIdentityCheck: () => void;
   onBambuLivePrinterSerialChange: (value: string) => void;
@@ -75,6 +77,7 @@ export function SettingsPrinterEditForm({
   bambuLiveAccessCodeAction,
   bambuLiveAccessCodeConfigured,
   bambuLiveEnabled,
+  bambuLiveMediaEnabled,
   bambuLiveHost,
   bambuLivePrinterSerial,
   bambuLiveTlsCertificateFingerprint,
@@ -101,6 +104,7 @@ export function SettingsPrinterEditForm({
   onBambuLiveAccessCodeChange,
   onBambuLiveAccessCodeActionChange,
   onBambuLiveEnabledChange,
+  onBambuLiveMediaEnabledChange,
   onBambuLiveHostChange,
   onBambuLiveIdentityCheck,
   onBambuLivePrinterSerialChange,
@@ -260,6 +264,14 @@ export function SettingsPrinterEditForm({
               {t("settings.enableBambuLive", "Enable live status")}
             </label>
           </div>
+
+          {bambuLiveEnabled && (
+            <label className="mt-3 flex items-center gap-2 text-sm font-medium">
+              <input type="checkbox" checked={bambuLiveMediaEnabled} disabled={liveConfigDisabled}
+                onChange={(event) => onBambuLiveMediaEnabledChange(event.target.checked)} />
+              {t("settings.bambuLiveMediaEnabled", "Model and camera")}
+            </label>
+          )}
 
           {settingsClientReadOnly ? (
             <FeedbackBanner tone="warning" compact className="mt-3">

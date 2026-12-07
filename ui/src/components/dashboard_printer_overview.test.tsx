@@ -36,7 +36,7 @@ const config: BambuLiveIntegrationSettings = {
 function render(overrides: Partial<DashboardPrinterOverviewProps> = {}) {
   return renderToStaticMarkup(
     <I18nContext.Provider value={i18n}>
-      <DashboardPrinterOverview printers={[printer]} bambuLiveIntegrations={{ bambu: config }} resolvedTheme="light" onOpenPrinters={() => {}} {...overrides} />
+      <DashboardPrinterOverview printers={[printer]} bambuLiveIntegrations={{ bambu: config }} resolvedTheme="light" {...overrides} />
     </I18nContext.Provider>,
   );
 }
@@ -80,17 +80,19 @@ test("dashboard and printer overview show the reported file, plate and layer onl
   }
 });
 
-test("compact dashboard printer cards retain exact vivid brand accents and assigned filament colors", () => {
+test("the control room lists both printers and scopes all detail to the selected printer", () => {
   const prusa = { ...printer, printer: { ...printer.printer, id: "prusa", name: "Nova", model: "Prusa MK4S with MMU3" }, slots: [{ ...printer.slots[0], spool_color_name: "Signal Orange", spool_hex_color: "#F97316" }] };
   const html = render({ printers: [printer, prusa] });
   assert.match(html, /border-left-color:#00B140/);
-  assert.match(html, /border-left-color:#F97316/);
+  assert.match(html, /Nova/);
+  assert.equal((html.match(/<article /g) ?? []).length, 1);
+  assert.doesNotMatch(html, /border-left-color:#F97316/);
   assert.match(html, /background-color:var\(--app-theme-data-card-base\)/);
   assert.doesNotMatch(html, /background-image:linear-gradient/);
   assert.match(html, /background:#2563EB/);
-  assert.match(html, /background:#F97316/);
+  assert.doesNotMatch(html, /background:#F97316/);
   assert.match(html, /Deep Blue/);
-  assert.match(html, /Signal Orange/);
+  assert.doesNotMatch(html, /Signal Orange/);
   assert.match(html, />PETG</);
 });
 
@@ -145,7 +147,6 @@ test("compact dashboard printer cards show accessible real print progress and re
   assert.match(html, />64%</);
   assert.match(html, /18 min remaining/);
   assert.match(html, /Nozzle.*218°C/);
-  assert.match(html, /<button type="button"[^>]*>Open printers/);
 });
 
 test("Dashboard shows both unassigned AMS palettes without labeling a candidate as the loaded roll", () => {
@@ -195,7 +196,7 @@ test("printer and dashboard cards use the projected job fields after reopening",
 test("manual Prusa and disconnected host cards never show fabricated current print progress", () => {
   const prusa = { ...printer, printer: { ...printer.printer, model: "Prusa MK4S" } };
   const manual = render({ printers: [prusa] });
-  assert.doesNotMatch(manual, /Manual setup/);
+  assert.match(manual, /Manual setup/);
   assert.doesNotMatch(manual, /progressbar|Tool tray|64%|Nozzle|remaining/);
   const cached = render({ syncSource: "client-cached" });
   assert.match(cached, /Saved printer setup/);
@@ -217,15 +218,30 @@ test("dark dashboard printer cards retain brand accent and surface color", () =>
   assert.match(html, /background-image:none/);
 });
 
-test("printers without live integration omit the manual status badge on local and client dashboards", () => {
+test("printers without Live show the manual setup and no camera controls", () => {
   for (const syncSource of ["local", "client-live", "client-cached", "client-offline"] as const) {
     const html = render({ syncSource, printers: [{ ...printer, printer: { ...printer.printer, model: "Prusa MK4S" } }], bambuLiveIntegrations: {} });
-    assert.doesNotMatch(html, /Manual setup|Saved printer setup|Live status unavailable|mt-2 inline-flex max-w-full/);
+    assert.match(html, /Manual setup/);
+    assert.doesNotMatch(html, /Saved printer setup|Live status unavailable|Open camera/);
     assert.match(html, /Prusa MK4S/);
     assert.match(html, /Assigned filament/);
   }
   for (const syncSource of ["local", "client-live"] as const) {
     const html = render({ syncSource, bambuLiveIntegrations: { bambu: { enabled: false } } });
-    assert.doesNotMatch(html, /Manual setup|mt-2 inline-flex max-w-full/);
+    assert.match(html, /Manual setup/);
+    assert.doesNotMatch(html, /Open camera/);
+  }
+});
+
+test("model and camera appear only for an enabled, trusted Live printer with media access at the current target", () => {
+  const media = { ...config, media_available: true };
+  const target = { library_id: "local", mode: "STANDALONE", target_generation: 4, host_base_url: null };
+  const view = (live: BambuLiveIntegrationSettings, syncSource: DashboardPrinterOverviewProps["syncSource"] = "local") =>
+    render({ bambuLiveIntegrations: { bambu: live }, syncSource, libraryTarget: target });
+  assert.match(view(media), /Model and camera/);
+  assert.match(view(media, "client-live"), /Model and camera/);
+  for (const html of [view(config), view({...media, enabled: false}), view({...media, tls_trust_state: "CHANGED"}),
+    view(media, "client-cached"), view(media, "client-offline"), render({ bambuLiveIntegrations: { bambu: media } })]) {
+    assert.doesNotMatch(html, /Model and camera/);
   }
 });

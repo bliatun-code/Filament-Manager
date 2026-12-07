@@ -15,10 +15,8 @@ const addPrinterModalSource = readFileSync(
   "utf8",
 );
 
-test("printer page keeps its header action aligned until the compact card breakpoint", () => {
-  assert.match(pageSource, /page-header min-\[900px\]:flex-row/);
-  assert.match(pageSource, /page-header-actions min-\[900px\]:w-auto/);
-  assert.match(pageSource, /page-header-tools min-\[900px\]:w-auto/);
+test("printer page keeps its accessible heading and right-aligned header action", () => {
+  assert.match(pageSource, /<div className="flex justify-end">\s*<h1 className="sr-only">\{t\("nav.printers"/);
   assert.match(
     pageSource,
     /<PageHeaderButton[\s\S]*responsive=\{false\}[\s\S]*openAddPrinterModal/,

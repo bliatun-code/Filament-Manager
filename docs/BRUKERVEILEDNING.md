@@ -20,9 +20,22 @@ mens andre enheter bruker biblioteket.
 
 ## Oversikt
 
-![Oversikt](images/v0.35.0/nb/overview.png)
-
 Se tilgjengelige ruller, lastede printere og lav beholdning samlet. Kjøpsforslagene er kollapset til du trenger dem.
+
+### Kontrollrom
+
+Velg en skriver i sidefeltet på **Oversikt** for å se tildelte ruller og utskriftshistorikk. Oversikten viser én skriver om gangen og husker valget for dette biblioteket når du åpner appen igjen. For en skriver med Bambu Live ser du også fremdrift og temperaturer.
+
+![Kontrollrom med Atlas QA valgt i skrivermenyen og filamentforbruk under skriverkortet](images/control-room/dashboard-nb.png)
+
+Du kan slå på bilder for hver enkelt Live-skriver. Åpne skriverens **Bambu Live**-innstillinger på verten eller den enkeltstående maskinen, slå på **Modell og kamera** og lagre.
+
+- **Modell** viser et bilde av den aktive platen fra utskriftsfilen. Når skriveren er ledig, ser du den sist fullførte platen hvis et bilde er tilgjengelig. Under **Utskriftshistorikk** ser du når den siste jobben ble avsluttet.
+- **Kamera** viser et stillbilde med tidspunktet da det ble tatt. Du kan også trykke på modellbildet for å åpne kameraet. Velg **Oppdater** for å hente et nytt bilde, velg et intervall på 10, 30 eller 60 sekunder, eller velg **Live** for fortløpende bilder. Automatisk oppdatering tar pause når du forlater kameravisningen eller skjuler vinduet.
+
+En paret skrivebordsklient henter bildene fra verten. Hvis forbindelsen brytes, kan klienten hente nye bilder når verten er tilgjengelig igjen. Så lenge det samme klientvinduet er åpent, gjenopptar Oversikt visningen og intervallet du valgte for den skriveren, også etter omstart av verten.
+
+Kamerabilder støttes på P1P, P1S, A1 og A1 mini. På skrivere med RTSPS-kamera, som X1 Carbon, er bare modellvisningen tilgjengelig. Hvis en nyere skriver mangler platebildet, slå på **Print Options → Store Sent Files on External Storage** på skriveren og sett inn et støttet SD-kort eller en USB-enhet slik at verten får lest utskriftsfilen.
 
 ## Lager
 

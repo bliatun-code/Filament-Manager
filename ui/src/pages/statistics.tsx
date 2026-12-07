@@ -418,17 +418,10 @@ export default function StatisticsPage({ onOpenFilamentDefaults }: StatisticsPag
 
   return (
     <div className="page-shell">
-      <div className="page-header">
-        <div className="page-header-copy">
-          <h1 className="page-title">{t("nav.statistics", "Statistics")}</h1>
-          <p className="page-subtitle">
-            {t(
-              "statistics.subtitle",
-              "Understand recorded use and plan your stock.",
-            )}
-          </p>
-        </div>
-      </div>
+      <h1 className="sr-only">{t("nav.statistics", "Statistics")}</h1>
+      <p className="page-subtitle">
+        {t("statistics.subtitle", "Understand recorded use and plan your stock.")}
+      </p>
 
       <StatisticsPeriodPicker
         locale={locale}

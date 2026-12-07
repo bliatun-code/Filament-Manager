@@ -34,9 +34,13 @@ test("dashboard low-stock preview remains physical rolls, filters unavailable st
 });
 
 test("dashboard live projections allow only read-only display fields and isolate observations", () => {
-  const source: BambuLiveIntegrationEntry[] = [{ printer_id: "bambu", config: { enabled: true, host: "host.private", printer_serial: "serial", tls_certificate_fingerprint: "fingerprint", tls_spki_fingerprint: "spki", access_code_configured: true, last_error: "private transport error", tls_trust_state: "TRUSTED", observed_state: { online: true, mqtt_connected: true, gcode_state: "PAUSE", print_type: "local", progress_percent: 64, remaining_minutes: 18, subtask_name: "Part", nozzle_temp_c: 218, raw_payload_json: { captured: true }, trays: [{ loaded: true, tray_index: 1, tray_uuid: "rfid-private" }] } } }];
+  const source: BambuLiveIntegrationEntry[] = [{ printer_id: "bambu", config: { enabled: true, media_available: true, host: "host.private", printer_serial: "serial", tls_certificate_fingerprint: "fingerprint", tls_spki_fingerprint: "spki", access_code_configured: true, last_error: "private transport error", tls_trust_state: "TRUSTED", observed_state: { online: true, mqtt_connected: true, gcode_state: "PAUSE", print_type: "local", progress_percent: 64, remaining_minutes: 18, subtask_name: "Part", nozzle_temp_c: 218, bed_temp_c: 54, ams_temperature_c: 34, ams_humidity_index: 3, raw_payload_json: { captured: true }, trays: [{ loaded: true, tray_index: 1, tray_uuid: "rfid-private" }] } } }];
   const projected = sanitizeDashboardBambuLiveIntegrations(source);
-  assert.deepEqual(Object.keys(projected[0].config).sort(), ["enabled", "observed_state", "tls_trust_state"]);
+  assert.deepEqual(Object.keys(projected[0].config).sort(), ["enabled", "media_available", "observed_state", "tls_trust_state"]);
+  assert.equal(projected[0].config.media_available, true);
+  assert.equal(projected[0].config.observed_state?.bed_temp_c, 54);
+  assert.equal(projected[0].config.observed_state?.ams_temperature_c, 34);
+  assert.equal(projected[0].config.observed_state?.ams_humidity_index, 3);
   assert.equal(projected[0].config.observed_state?.gcode_state, "PAUSE");
   assert.equal(projected[0].config.observed_state?.progress_percent, 64);
   assert.deepEqual(projected[0].config.observed_state?.trays, []);

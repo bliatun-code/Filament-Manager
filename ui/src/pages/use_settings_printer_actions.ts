@@ -33,6 +33,8 @@ type UseSettingsPrinterActionsInput = {
   editBambuLiveAccessCodeAction: BambuAccessCodeAction;
   editBambuLiveAccessCodeConfigured: boolean;
   editBambuLiveEnabled: boolean;
+  baselineMediaEnabled?: boolean;
+  editBambuLiveMediaEnabled: boolean;
   editBambuLiveHost: string;
   editBambuLivePrinterSerial: string;
   editBambuLiveTlsCertificateFingerprint: string | null;
@@ -79,6 +81,8 @@ export function useSettingsPrinterActions({
   editBambuLiveAccessCodeAction,
   editBambuLiveAccessCodeConfigured,
   editBambuLiveEnabled,
+  baselineMediaEnabled,
+  editBambuLiveMediaEnabled,
   editBambuLiveHost,
   editBambuLivePrinterSerial,
   editBambuLiveTlsCertificateFingerprint,
@@ -242,6 +246,7 @@ export function useSettingsPrinterActions({
       const current = printers.find((printer) => printer.id === editPrinterId) ?? null;
       const prepared = preparePrinterReconfigure({
         currentExists: Boolean(current),
+        baselineMediaEnabled,
         manageBambuLive: !settingsClientReadOnly,
         draft: {
           id: editPrinterId,
@@ -250,6 +255,7 @@ export function useSettingsPrinterActions({
           amsUnits: editAmsUnits,
           slotsPerUnit: editSlotsPerUnit,
           bambuLiveEnabled: editBambuLiveEnabled,
+          bambuLiveMediaEnabled: editBambuLiveMediaEnabled,
           bambuLiveHost: editBambuLiveHost,
           bambuLiveAccessCode: editBambuLiveAccessCode,
           bambuLiveAccessCodeAction: editBambuLiveAccessCodeAction,

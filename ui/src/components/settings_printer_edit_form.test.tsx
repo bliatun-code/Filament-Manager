@@ -43,6 +43,7 @@ function renderEditForm(
       bambuLiveAccessCodeAction={security.accessCodeAction ?? "KEEP"}
       bambuLiveAccessCodeConfigured={security.accessCodeConfigured ?? true}
       bambuLiveEnabled={security.liveEnabled ?? true}
+      bambuLiveMediaEnabled={false}
       bambuLiveHost="192.168.1.20"
       bambuLivePrinterSerial="00M09"
       bambuLiveTlsCertificateFingerprint={
@@ -79,6 +80,7 @@ function renderEditForm(
       onBambuLiveAccessCodeChange={() => {}}
       onBambuLiveAccessCodeActionChange={() => {}}
       onBambuLiveEnabledChange={() => {}}
+      onBambuLiveMediaEnabledChange={() => {}}
       onBambuLiveHostChange={() => {}}
       onBambuLiveIdentityCheck={() => {}}
       onBambuLivePrinterSerialChange={() => {}}

@@ -1,7 +1,7 @@
 use super::{
     database_work,
     live_security::bambu_client_config,
-    plate_archive::{parse_archive, valid_file_name, MAX_ARCHIVE_BYTES},
+    plate_archive::{read_plate, valid_file_name, MAX_ARCHIVE_BYTES},
     subscription_cancelled,
     tls_identity::{assess_trust, identity_from_leaf_der, BambuTlsPin, BambuTlsTrustDecision},
     trusted_pin_from_config, CredentialKey, PrinterObserver,
@@ -33,8 +33,29 @@ pub(crate) async fn fetch_print_plate(
     file_name: &str,
     plate_index: Option<i64>,
     total_layers: Option<i64>,
-    mut stop: watch::Receiver<bool>,
+    stop: watch::Receiver<bool>,
 ) -> Result<BambuPrintPlate, String> {
+    let (plate, png) =
+        fetch_archive(observer, file_name, plate_index, total_layers, stop, false).await?;
+    if let Some(png) = png {
+        // A cache or disk failure must never interrupt usage accounting.
+        let observer = observer.clone();
+        let plate = plate.clone();
+        tokio::spawn(async move {
+            let _ = super::plate_preview::cache_active_plate(observer, plate, png).await;
+        });
+    }
+    Ok(plate)
+}
+
+pub(super) async fn fetch_archive(
+    observer: &PrinterObserver,
+    file_name: &str,
+    plate_index: Option<i64>,
+    total_layers: Option<i64>,
+    mut stop: watch::Receiver<bool>,
+    media_only: bool,
+) -> Result<(BambuPrintPlate, Option<Vec<u8>>), String> {
     if !valid_file_name(file_name) || plate_index.is_some_and(|i| i <= 0) {
         return Err("invalid print plate selection".into());
     }
@@ -47,18 +68,22 @@ pub(crate) async fn fetch_print_plate(
         _ = stop.changed() => Err("plate read cancelled".into()),
         result = timeout(Duration::from_secs(100), async {
             let permit = PLATE_READERS.acquire().await.map_err(|_| "plate reader closed")?;
-            let bytes = download(observer, file_name, stopped, 990).await?;
+            let bytes = download(observer, file_name, stopped, 990, media_only).await?;
             let file_name = file_name.to_owned();
+            let observer = observer.clone();
             // The permit remains with a bounded parse even if the observer is cancelled.
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                parse_archive(&file_name, plate_index, total_layers, &bytes)
+                // The long-lived MQTT worker may predate a media preference change.
+                // Config and cache failures must not change the outcome for accounting.
+                let preview = media_only || observer.with_media_binding(|_, _| Ok(())).ok().flatten().is_some();
+                read_plate(&file_name, plate_index, total_layers, &bytes, preview)
             }).await.map_err(|_| "plate parser stopped")?
         }) => result.map_err(|_| "plate read timed out".to_owned())?,
     }
 }
 
-struct Pinned {
+pub(super) struct Pinned {
     tls: TlsConnector,
     name: ServerName<'static>,
     serial: String,
@@ -66,7 +91,7 @@ struct Pinned {
 }
 
 impl Pinned {
-    fn new(observer: &PrinterObserver) -> Result<Self, String> {
+    pub(super) fn new(observer: &PrinterObserver) -> Result<Self, String> {
         let cfg = &observer.entry.config;
         let serial = cfg
             .printer_serial
@@ -86,7 +111,7 @@ impl Pinned {
         })
     }
 
-    async fn wrap(&self, tcp: TcpStream) -> Result<Socket, String> {
+    pub(super) async fn wrap(&self, tcp: TcpStream) -> Result<Socket, String> {
         let stream = timeout(CONTROL_TIMEOUT, self.tls.connect(self.name.clone(), tcp))
             .await
             .map_err(|_| "printer FTPS handshake timed out")?
@@ -192,46 +217,51 @@ async fn login(
     observer: &PrinterObserver,
     control: Control,
     stop: watch::Receiver<bool>,
+    media_only: bool,
 ) -> Result<Control, String> {
     let observer = observer.clone();
     let mut control = database_work(move || {
-        observer
-            .with_binding(|_| {
-                if subscription_cancelled(&stop) {
-                    return Err("plate read cancelled".into());
-                }
-                let binding = observer
-                    .entry
-                    .config
-                    .access_code_binding_id
-                    .as_deref()
-                    .ok_or("missing printer credential binding")?;
-                let key = CredentialKey::bambu_access_code(&observer.entry.printer_id, binding)
-                    .map_err(|_| "invalid printer credential binding")?;
-                let secret = observer
-                    .credentials
-                    .get(&key)
-                    .map_err(|_| "printer credential unavailable")?
-                    .ok_or("printer credential unavailable")?;
-                let password = secret
-                    .expose_utf8()
-                    .map_err(|_| "invalid printer credential")?;
-                if password.chars().any(char::is_control) || subscription_cancelled(&stop) {
-                    return Err("invalid or cancelled printer credential".into());
-                }
-                let pass = Zeroizing::new(format!("PASS {password}\r\n"));
-                let mut control = control;
-                // Admit the password on the exact pinned control stream under the authority lock.
-                control
-                    .get_mut()
-                    .get_mut()
-                    .1
-                    .writer()
-                    .write_all(pass.as_bytes())
-                    .map_err(|_| "FTPS login failed")?;
-                Ok(control)
-            })?
-            .ok_or_else(|| "printer binding changed".into())
+        let authenticate = || {
+            if subscription_cancelled(&stop) {
+                return Err("plate read cancelled".into());
+            }
+            let binding = observer
+                .entry
+                .config
+                .access_code_binding_id
+                .as_deref()
+                .ok_or("missing printer credential binding")?;
+            let key = CredentialKey::bambu_access_code(&observer.entry.printer_id, binding)
+                .map_err(|_| "invalid printer credential binding")?;
+            let secret = observer
+                .credentials
+                .get(&key)
+                .map_err(|_| "printer credential unavailable")?
+                .ok_or("printer credential unavailable")?;
+            let password = secret
+                .expose_utf8()
+                .map_err(|_| "invalid printer credential")?;
+            if password.chars().any(char::is_control) || subscription_cancelled(&stop) {
+                return Err("invalid or cancelled printer credential".into());
+            }
+            let pass = Zeroizing::new(format!("PASS {password}\r\n"));
+            let mut control = control;
+            // Admit the password on the exact pinned control stream under the authority lock.
+            control
+                .get_mut()
+                .get_mut()
+                .1
+                .writer()
+                .write_all(pass.as_bytes())
+                .map_err(|_| "FTPS login failed")?;
+            Ok(control)
+        };
+        (if media_only {
+            observer.with_media_binding(|_, _| authenticate())
+        } else {
+            observer.with_binding(|_| authenticate())
+        })?
+        .ok_or_else(|| "printer binding changed".into())
     })
     .await?;
     control
@@ -270,11 +300,18 @@ async fn download(
     name: &str,
     stop: watch::Receiver<bool>,
     port: u16,
+    media_only: bool,
 ) -> Result<Vec<u8>, String> {
     let binding = observer.clone();
-    if database_work(move || binding.with_binding(|_| Ok(())))
-        .await?
-        .is_none()
+    if database_work(move || {
+        if media_only {
+            binding.with_media_binding(|_, _| Ok(()))
+        } else {
+            binding.with_binding(|_| Ok(()))
+        }
+    })
+    .await?
+    .is_none()
     {
         return Err("printer binding changed".into());
     }
@@ -293,7 +330,7 @@ async fn download(
     let mut control = BufReader::new(pinned.wrap(tcp).await?);
     expect(reply(&mut control).await?, &[220])?;
     expect(command(&mut control, "USER bblp").await?, &[331])?;
-    let mut control = login(observer, control, stop).await?;
+    let mut control = login(observer, control, stop, media_only).await?;
     for op in ["PBSZ 0", "PROT P", "TYPE I"] {
         expect(command(&mut control, op).await?, &[200])?;
     }
@@ -336,7 +373,7 @@ async fn download(
         expect(start, &[125, 150])?;
         let mut data = pinned.wrap(data).await?;
         let mut bytes = Vec::with_capacity(size.unwrap_or(0));
-        let mut buffer = [0u8; 32768];
+        let mut buffer = vec![0u8; 32768];
         loop {
             let n = match timeout(CONTROL_TIMEOUT, data.read(&mut buffer))
                 .await
@@ -373,4 +410,4 @@ async fn download(
 
 #[cfg(test)]
 #[path = "bambu_plate_ftps_tests.rs"]
-mod tests;
+pub(super) mod tests;

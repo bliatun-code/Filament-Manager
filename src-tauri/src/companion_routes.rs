@@ -63,6 +63,7 @@ fn build_router_with_security_config(
         .route("/library/loan-spool-picker", post(handle_loan_picker_page))
         .route("/library/spools", get(handle_library_spools))
         .route("/library/locations", get(handle_list_library_locations))
+        .route("/library/printer-media", get(crate::printer_media_commands::handle_printer_media))
         .route("/library/printers", get(handle_library_printers))
         .route(
             "/library/printer-settings",

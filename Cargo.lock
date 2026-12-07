@@ -345,6 +345,7 @@ dependencies = [
  "objc2-foundation",
  "open",
  "plist",
+ "png",
  "qrcode",
  "quick-xml",
  "rand",

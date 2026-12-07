@@ -2449,6 +2449,7 @@ fn assert_assign_printer_slot_derives_unknown_live_rfid_override(
                 "printer_1",
                 &BambuLiveIntegrationRow {
                     enabled: true,
+                    media_enabled: false,
                     host: Some("192.168.1.10".to_string()),
                     access_code: None,
                     access_code_configured: false,
@@ -6535,6 +6536,7 @@ fn setup_acceptable_bambu_live_weight(
             "ams_weight_printer",
             &BambuLiveIntegrationRow {
                 enabled: true,
+                media_enabled: false,
                 host: Some("192.168.1.10".to_string()),
                 access_code: None,
                 access_code_configured: true,

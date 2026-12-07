@@ -82,6 +82,8 @@ export function useSettingsPrintersSection({
     editBambuLiveAccessCodeAction,
     editBambuLiveAccessCodeConfigured,
     editBambuLiveEnabled,
+    baselineMediaEnabled,
+    editBambuLiveMediaEnabled,
     editBambuLiveHost,
     editBambuLivePrinterSerial,
     editBambuLiveTlsCertificateFingerprint,
@@ -105,6 +107,7 @@ export function useSettingsPrintersSection({
     setEditBambuLiveAccessCode,
     setEditBambuLiveAccessCodeAction,
     setEditBambuLiveEnabled,
+    setEditBambuLiveMediaEnabled,
     setEditBambuLiveHost,
     setEditBambuLivePrinterSerial,
     setEditBambuLiveTlsCertificateFingerprint,
@@ -380,6 +383,8 @@ export function useSettingsPrintersSection({
     editBambuLiveAccessCodeAction,
     editBambuLiveAccessCodeConfigured,
     editBambuLiveEnabled,
+    baselineMediaEnabled,
+    editBambuLiveMediaEnabled,
     editBambuLiveHost,
     editBambuLivePrinterSerial,
     editBambuLiveTlsCertificateFingerprint,
@@ -506,6 +511,7 @@ export function useSettingsPrintersSection({
     editBambuLiveAccessCodeAction,
     editBambuLiveAccessCodeConfigured,
     editBambuLiveEnabled,
+    editBambuLiveMediaEnabled,
     editBambuLiveHost,
     editBambuLivePrinterSerial,
     editBambuLiveTlsCertificateFingerprint,
@@ -534,6 +540,7 @@ export function useSettingsPrintersSection({
     onBambuLiveAccessCodeChange: setEditBambuLiveAccessCode,
     onBambuLiveAccessCodeActionChange: setEditBambuLiveAccessCodeAction,
     onBambuLiveEnabledChange: setEditBambuLiveEnabled,
+    onBambuLiveMediaEnabledChange: setEditBambuLiveMediaEnabled,
     onBambuLiveHostChange: (value) => {
       setEditBambuLiveHost(value);
       setEditBambuLiveTlsCertificateFingerprint(null);

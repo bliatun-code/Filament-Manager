@@ -27,19 +27,24 @@ export function ActivityTimeline({ items, onOpenLoans }: { items: ActivityItem[]
     </li>
   );
   return (
-    <section className={dashboardOverviewStyles.card} aria-labelledby="dashboard-recent-activity-title">
-      <div className={dashboardOverviewStyles.between}>
+    <section className="min-w-0" aria-labelledby="dashboard-recent-activity-title">
+      <div className={`mb-3 ${dashboardOverviewStyles.between}`}>
         <h2 id="dashboard-recent-activity-title" className={dashboardOverviewStyles.heading}>{t("dashboard.recentActivity", "Recent Activity")}</h2>
         {onOpenLoans ? <button type="button" className={`rounded ${dashboardOverviewStyles.action}`} onClick={onOpenLoans}>{t("nav.loans", "Loans")} <span aria-hidden="true">→</span></button> : null}
       </div>
-      {items.length === 0 ? <p className={`mt-3 text-xs ${dashboardOverviewStyles.muted}`}>{t("dashboard.noRecentActivity", "No recent activity yet.")}</p> : null}
-      <ul className={`mt-2 ${dashboardOverviewStyles.rows}`}>{items.slice(0, 3).map(renderItem)}</ul>
-      {items.length > 3 ? (
-        <details className="mt-2 border-t border-slate-200 pt-3 dark:border-slate-700">
-          <summary className="cursor-pointer rounded text-xs font-semibold text-sky-700 outline-none focus-visible:ring-2 focus-visible:ring-sky-400 dark:text-sky-300">{t("dashboard.showOlderActivity", "Show older activity")}</summary>
-          <ul className={`mt-2 ${dashboardOverviewStyles.rows}`}>{items.slice(3).map(renderItem)}</ul>
-        </details>
-      ) : null}
+      <div className={dashboardOverviewStyles.card}>
+        {items.length === 0 ? (
+          <p className={`text-sm ${dashboardOverviewStyles.muted}`}>{t("dashboard.noRecentActivity", "No recent activity yet.")}</p>
+        ) : (
+          <ul className={dashboardOverviewStyles.rows}>{items.slice(0, 3).map(renderItem)}</ul>
+        )}
+        {items.length > 3 ? (
+          <details className="mt-2 border-t border-slate-200 pt-3 dark:border-slate-700">
+            <summary className="cursor-pointer rounded text-xs font-semibold text-sky-700 outline-none focus-visible:ring-2 focus-visible:ring-sky-400 dark:text-sky-300">{t("dashboard.showOlderActivity", "Show older activity")}</summary>
+            <ul className={`mt-2 ${dashboardOverviewStyles.rows}`}>{items.slice(3).map(renderItem)}</ul>
+          </details>
+        ) : null}
+      </div>
     </section>
   );
 }

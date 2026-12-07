@@ -273,6 +273,7 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
       initialSnapshot?.lastSyncLabel ??
       t("dashboard.syncedFromDb", "Synced from local DB"),
   );
+  const [libraryTarget, setLibraryTarget] = useState<WishlistPurchaseTarget>();
   const [libraryId, setLibraryId] = useState<string | null>(
     () => initialSnapshot?.libraryId ?? null,
   );
@@ -468,6 +469,7 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
         setGoalMetrics(loaded.derived.goalMetrics);
         setHealth(loaded.derived.health);
         setLibraryId(loaded.libraryId);
+        setLibraryTarget(loaded.libraryTarget);
         setLastSyncLabel(nextLastSyncLabel);
         completeRefresh();
         if (!loaded.revisionPollComplete) {
@@ -823,6 +825,7 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
     hasSuccessfulData,
     lastSyncLabel,
     libraryId,
+    libraryTarget,
     loading,
     ownershipLowStock,
     ownershipOnHand,

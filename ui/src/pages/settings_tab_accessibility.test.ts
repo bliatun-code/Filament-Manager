@@ -44,7 +44,7 @@ test("settings tabs and active panel expose matching ARIA relationships", () => 
 test("settings navigation uses a vertical sidebar with a compact narrow layout", () => {
   assert.match(navSource, /settings-balanced-sidebar/);
   assert.match(navSource, /aria-orientation="vertical"/);
-  assert.match(navSource, /settings-balanced-tab-active/);
+  assert.match(navSource, /tab.active \? "app-selected-control" : "app-soft-control"/);
   assert.doesNotMatch(navSource, /min-\[1050px\]:grid-cols-6/);
 });
 

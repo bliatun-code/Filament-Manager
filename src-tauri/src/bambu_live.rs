@@ -36,12 +36,16 @@ pub(crate) use live_security::{
     probe_printer_tls_identity, probe_printer_tls_identity_with_pin, trusted_pin_from_config,
 };
 
+#[path = "bambu_camera.rs"]
+pub(crate) mod camera;
 #[path = "bambu_plate_archive.rs"]
 mod plate_archive;
 #[path = "bambu_plate_ftps.rs"]
 mod plate_ftps;
 #[path = "bambu_live_plate_lookup.rs"]
 pub(crate) mod plate_lookup;
+#[path = "bambu_live_plate_preview.rs"]
+pub(crate) mod plate_preview;
 #[path = "bambu_live_stream_reports.rs"]
 mod reports;
 #[path = "bambu_live_stream.rs"]

@@ -165,6 +165,9 @@ export type BambuTlsTrustAction = "KEEP" | "TRUST_CURRENT" | "CLEAR";
 
 export type BambuLiveIntegrationSettings = {
   enabled: boolean;
+  media_enabled?: boolean;
+  media_available?: boolean;
+  media_identity?: { connection: string; started?: string | null; task?: string | null; archive?: string | null };
   host?: string | null;
   access_code_configured?: boolean;
   printer_serial?: string | null;
@@ -198,6 +201,7 @@ export type CreatePrinterInput = {
 export type SaveBambuLiveIntegrationInput = {
   printer_id: string;
   enabled: boolean;
+  media_enabled?: boolean;
   host?: string | null;
   access_code_action: BambuAccessCodeAction;
   access_code?: string | null;

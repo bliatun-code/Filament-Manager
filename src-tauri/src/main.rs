@@ -110,6 +110,7 @@ mod printer_command_support;
 mod printer_create_commands;
 mod printer_credentials;
 mod printer_danger_zone_commands;
+mod printer_media_commands;
 mod printer_models;
 mod printer_read_commands;
 mod printer_settings_commands;
@@ -358,6 +359,7 @@ fn main() {
             inventory_filament_standards_commands::save_filament_standards,
             inventory_filament_standards_commands::apply_filament_price_batch,
             inventory_read_commands::list_wishlist_items,
+            printer_media_commands::get_printer_media,
             printer_settings_commands::get_printer_settings,
             printer_read_commands::list_printer_overview,
             spool_picker_commands::get_printer_picker_page,

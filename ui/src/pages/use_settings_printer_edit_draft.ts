@@ -31,6 +31,7 @@ export function useSettingsPrinterEditDraft() {
   const [editAmsUnits, setEditAmsUnits] = useState("0");
   const [editSlotsPerUnit, setEditSlotsPerUnit] = useState("4");
   const [editBambuLiveEnabled, setEditBambuLiveEnabled] = useState(false);
+  const [editBambuLiveMediaEnabled, setEditBambuLiveMediaEnabled] = useState(false);
   const [editBambuLiveHost, setEditBambuLiveHost] = useState("");
   const [editBambuLiveAccessCode, setEditBambuLiveAccessCode] = useState("");
   const [editBambuLiveAccessCodeAction, setEditBambuLiveAccessCodeAction] =
@@ -61,6 +62,7 @@ export function useSettingsPrinterEditDraft() {
     setEditAmsUnits("0");
     setEditSlotsPerUnit("4");
     setEditBambuLiveEnabled(false);
+    setEditBambuLiveMediaEnabled(false);
     setEditBambuLiveHost("");
     setEditBambuLiveAccessCode("");
     setEditBambuLiveAccessCodeAction("KEEP");
@@ -91,6 +93,7 @@ export function useSettingsPrinterEditDraft() {
       amsUnits: String(config.units),
       slotsPerUnit: String(config.slotsPerUnit),
       bambuLiveEnabled: liveConfig?.enabled ?? false,
+      bambuLiveMediaEnabled: liveConfig?.media_enabled ?? false,
       bambuLiveHost: liveConfig?.host ?? "",
       bambuLiveAccessCode: "",
       bambuLiveAccessCodeAction: "KEEP",
@@ -109,6 +112,7 @@ export function useSettingsPrinterEditDraft() {
     setEditAmsUnits(draft.amsUnits);
     setEditSlotsPerUnit(draft.slotsPerUnit);
     setEditBambuLiveEnabled(draft.bambuLiveEnabled);
+    setEditBambuLiveMediaEnabled(draft.bambuLiveMediaEnabled);
     setEditBambuLiveHost(draft.bambuLiveHost);
     setEditBambuLiveAccessCode(draft.bambuLiveAccessCode);
     setEditBambuLiveAccessCodeAction(draft.bambuLiveAccessCodeAction);
@@ -134,6 +138,7 @@ export function useSettingsPrinterEditDraft() {
       amsUnits: editAmsUnits,
       slotsPerUnit: editSlotsPerUnit,
       bambuLiveEnabled: editBambuLiveEnabled,
+      bambuLiveMediaEnabled: editBambuLiveMediaEnabled,
       bambuLiveHost: editBambuLiveHost,
       bambuLiveAccessCode: editBambuLiveAccessCode,
       bambuLiveAccessCodeAction: editBambuLiveAccessCodeAction,
@@ -151,6 +156,7 @@ export function useSettingsPrinterEditDraft() {
     editBambuLiveAccessCodeAction,
     editBambuLiveAccessCodeConfigured,
     editBambuLiveEnabled,
+    editBambuLiveMediaEnabled,
     editBambuLiveHost,
     editBambuLivePrinterSerial,
     editBambuLiveTlsCertificateFingerprint,
@@ -187,12 +193,14 @@ export function useSettingsPrinterEditDraft() {
 
   return {
     acceptRecoveredBambuLiveHost,
+    baselineMediaEnabled: editPrinterBaseline?.bambuLiveMediaEnabled,
     cancelPrinterEdit,
     editAmsUnits,
     editBambuLiveAccessCode,
     editBambuLiveAccessCodeAction,
     editBambuLiveAccessCodeConfigured,
     editBambuLiveEnabled,
+    editBambuLiveMediaEnabled,
     editBambuLiveHost,
     editBambuLivePrinterSerial,
     editBambuLiveTlsCertificateFingerprint,
@@ -209,6 +217,7 @@ export function useSettingsPrinterEditDraft() {
     setEditBambuLiveAccessCode,
     setEditBambuLiveAccessCodeAction,
     setEditBambuLiveEnabled,
+    setEditBambuLiveMediaEnabled,
     setEditBambuLiveHost,
     setEditBambuLivePrinterSerial,
     setEditBambuLiveTlsCertificateFingerprint,
