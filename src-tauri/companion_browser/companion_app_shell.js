@@ -42,14 +42,12 @@ import {
   renderStorageShell,
 } from "./storage_shell.js";
 
-function createRootFlowItems(state, spools) {
+function createRootFlowItems(state) {
   const locale = state.locale || "en";
   return [
     {
       flow: "storage",
       label: t(locale, "nav.storage", "Inventory"),
-      meta: t(locale, "nav.visibleCount", "{count} visible", { count: spools.length }),
-      compactMeta: `${spools.length}`,
     },
     {
       flow: "loans",
@@ -454,7 +452,7 @@ export function createCompanionAppShellRenderer(options) {
     const spools = filteredSpools();
     const loanRows = filteredLoanRows();
     const selectedSpool = selectedSpoolRow();
-    const rootFlowItems = createRootFlowItems(state, spools);
+    const rootFlowItems = createRootFlowItems(state);
     const activeRootFlowItem = rootFlowItems.find((item) => item.flow === state.activeRootFlow) || rootFlowItems[0];
     const activePrinter =
       state.printers.find((row) => row?.printer?.id === state.activePrinterId) ||
@@ -534,6 +532,11 @@ export function createCompanionAppShellRenderer(options) {
                   : ""
               }
             >
+              ${
+                state.layoutMode !== "phone" && activeRootFlowItem.flow !== "storage"
+                  ? `<h1 class="sr-only">${escapeHtml(activeRootFlowItem.label)}</h1>`
+                  : ""
+              }
               ${renderWorkflowShell({
                 state,
                 loanRows,

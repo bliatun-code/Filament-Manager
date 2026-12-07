@@ -83,7 +83,7 @@ function renderShell(overrides = {}) {
 test("loans shell renders outbound history as its own primary flow", () => {
   const html = renderShell();
 
-  assert.match(html, /Loans/);
+  assert.doesNotMatch(html, /<h2>Loans<\/h2>/);
   assert.match(html, /data-action="set-loan-status"/);
   assert.match(html, /filter-chip-button loan-filter-button/);
   assert.match(html, /#1/);
@@ -401,7 +401,6 @@ test("loans shell localizes core copy in norwegian", () => {
     },
   });
 
-  assert.match(html, /Utlån/);
   assert.match(html, /Aktive 1/);
   assert.match(html, /Registrer retur/);
   assert.match(html, /aria-label="Utlånsfiltre"/);

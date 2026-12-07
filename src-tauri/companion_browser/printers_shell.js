@@ -1,4 +1,3 @@
-import { t } from "./companion_i18n.js";
 import { printerBrandCssVars, styleObjectToString } from "./companion_theme.js";
 import { renderPrinterBoard, renderPrinterRoster } from "./printer_workspace.js";
 
@@ -13,13 +12,6 @@ export function renderPrintersShell(options) {
 
   return `
     <section class="workflow-shell printers-shell">
-      <div class="workflow-header">
-        <div class="workflow-header-copy">
-          <h2>${escapeHtml(t(locale, "printers.title", "Printers"))}</h2>
-          <p class="section-copy">${escapeHtml(t(locale, "printers.subtitle", "Pick a printer and load empty slots."))}</p>
-        </div>
-      </div>
-
       <div class="printers-workspace${showPrinterRoster ? " printers-workspace--with-roster" : " printers-workspace--single"}">
         ${
           showPrinterRoster

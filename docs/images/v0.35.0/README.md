@@ -12,3 +12,5 @@ settings are excluded. The source library is not distributed.
 Only window chrome is cropped from native captures. Generic tablet and phone
 frames surround the unmodified Companion viewports. No app content or printer
 readings are generated for these screenshots.
+
+For future updates, follow the [product screenshot workflow](../../development/PRODUCT_SCREENSHOTS.md).

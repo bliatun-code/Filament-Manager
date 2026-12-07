@@ -22,7 +22,7 @@ import {
 } from "./shell_chrome.js";
 
 const rootFlowItems = [
-  { flow: "storage", label: "Inventory", meta: "12 visible", compactMeta: "12" },
+  { flow: "storage", label: "Inventory" },
   { flow: "loans", label: "Loans", meta: "2 active", compactMeta: "2" },
   { flow: "printers", label: "Printers", meta: "3 configured", compactMeta: "3" },
   { flow: "settings", label: "Settings", meta: "Trusted-LAN session", compactMeta: "On" },
@@ -327,13 +327,13 @@ test("topbar renders the tablet root switch with all primary flows", () => {
     escapeHtml: (value) => String(value ?? ""),
   });
 
-  assert.match(html, /Inventory/);
-  assert.match(html, /12 visible/);
+  assert.match(html, /<span class="root-flow-label">Inventory<\/span>\s*<\/button>/);
+  assert.match(html, /<span class="root-flow-meta">2 active<\/span>/);
   assert.match(html, /Loans/);
   assert.match(html, /Printers/);
   assert.match(html, /Settings/);
   assert.doesNotMatch(html, /Refresh companion data/);
-  assert.match(html, /12 visible/);
+  assert.match(html, /<span class="root-flow-meta">3 configured<\/span>/);
   assert.doesNotMatch(html, /<h1 class="app-title">/);
 });
 

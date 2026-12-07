@@ -26,10 +26,14 @@ Check available rolls, loaded printers and low-stock reminders. Purchase suggest
 
 Choose a printer in the Dashboard sidebar to see its assigned rolls and print history. The Dashboard shows one printer at a time and remembers your choice for this library when you reopen the app. A printer connected to Bambu Live also shows job progress and temperatures.
 
+[![Benchy printing on Brutus, with the filament consumption chart below](images/v0.39.0/overview.png)](images/v0.39.0/overview.png?raw=true)
+
 To add images for a Live printer, open its **Bambu Live** settings on the Host or standalone computer, enable **Model and camera**, and save.
 
 - **Model** shows a preview of the active plate from the print file. When the printer is idle, it shows the last successfully printed plate if a preview is available. **Print history** shows when the last job finished.
 - **Camera** shows a still image and the time it was captured. You can also click the model preview to open the camera. Use **Refresh** for a new image, select an interval of 10, 30 or 60 seconds, or choose **Live** for consecutive images. Automatic refresh pauses when you leave the camera view or hide the window.
+
+[![Camera view of Benchy on the build plate](images/v0.39.0/overview-camera.png)](images/v0.39.0/overview-camera.png?raw=true)
 
 A paired desktop Client gets images from the Host. If the Host goes offline, new images become available when it reconnects. In the same Client window, the Dashboard resumes the view and refresh interval you chose for that printer, including after a Host restart.
 
@@ -155,19 +159,19 @@ Choose language, theme, low-stock limits and filament defaults. Enable optional 
 
 ## Companion in the browser
 
-![Companion in the browser](images/v0.35.0/companion-desktop.png)
+[![Spool inventory in a desktop browser](images/v0.39.0/companion-desktop.png)](images/v0.39.0/companion-desktop.png?raw=true)
 
 Enable Companion under Library & web app, then open a pairing link or scan its QR code. Approved browsers use the same library and can be revoked from the Host.
 
 ## Companion on a tablet
 
-![Companion on a tablet](images/v0.35.0/companion-tablet.png)
+[![Benchy print progress and loaded spools on a tablet](images/v0.39.0/companion-tablet.png)](images/v0.39.0/companion-tablet.png?raw=true)
 
 Use the tablet layout to check printer slots and select filament beside the printer. The Host must stay running and reachable on your local network.
 
 ## Companion on a phone
 
-![Companion on a phone](images/v0.35.0/companion-mobile.png)
+[![Spool inventory on a phone](images/v0.39.0/companion-mobile.png)](images/v0.39.0/companion-mobile.png?raw=true)
 
 Find a spool, update its weight or handle a loan from your phone. If access is lost, request it again and enter the six-digit code after approval in the Host app.
 

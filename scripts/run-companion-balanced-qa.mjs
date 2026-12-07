@@ -26,6 +26,28 @@ const devicesForTheme = theme => smoke
 const outputSubdirectory = smoke ? `${browserName}-smoke` : browserName === 'webkit' ? 'webkit' : '.';
 const out=resolve('release-artifacts/visual-qa/companion-balanced',outputSubdirectory);await mkdir(out,{recursive:true});
 const localeCatalog=JSON.parse(await readFile(resolve('localization/companion-dictionaries.json'),'utf8')).dictionaries;
+
+async function assertPageHeading(page, name, width) {
+ const pageHeading = page.getByRole('heading', {level: 1});
+ assert.equal(await pageHeading.count(), 1, `${name} at ${width}px: one accessible page heading`);
+ assert.equal(await pageHeading.innerText(), name);
+ assert.equal(await page.getByRole('heading', {name, exact: true}).count(), 1, `${name}: repeated page title`);
+ const bounds = await pageHeading.boundingBox();
+ assert.ok(bounds, `${name}: heading has a layout box`);
+ if (width < 768) {
+  assert.ok(bounds.width > 1 && bounds.height > 1, `${name}: visible phone heading`);
+ } else {
+  assert.ok(bounds.width <= 1 && bounds.height <= 1, `${name}: visually hidden wide-screen heading`);
+ }
+}
+
+async function assertInventoryCount(page, expected) {
+ const label = localeCatalog.nb.nav.visibleCount.replace('{count}', String(expected));
+ const inventoryCount = page.locator('.storage-controls').getByText(label, {exact: true});
+ await inventoryCount.waitFor({state: 'visible'});
+ assert.equal(await page.getByText(label, {exact: true}).filter({visible: true}).count(), 1, `One visible “${label}” next to search`);
+}
+
 const browserType=browserName==='webkit'?webkit:chromium;
 const browser=await browserType.launch();const report=[];console.log('Browser:',browserName,browser.version());
 try{for(const theme of themes)for(const [device,width,height] of devicesForTheme(theme)){
@@ -80,6 +102,7 @@ try{for(const theme of themes)for(const [device,width,height] of devicesForTheme
  for(const flow of ['storage','loans','printers','settings']){
   await page.locator(`[data-action="set-root-flow"][data-root-flow="${flow}"]`).filter({visible:true}).first().click();
   await page.locator(`.${flow==='storage'?'storage':flow}-shell`).waitFor();
+  await assertPageHeading(page, localeCatalog.nb.nav[flow], width);
   await page.evaluate(async()=>{await Promise.all([...document.images].map(image=>{image.loading='eager';return image.decode().catch(()=>{});}));});
   const metrics=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,brokenImages:[...document.images].filter(i=>!i.naturalWidth).map(i=>i.src.slice(0,70))}));
   assert.equal(metrics.overflow,false,`${device} ${theme} ${flow} overflow`);assert.deepEqual(metrics.brokenImages,[]);
@@ -98,8 +121,8 @@ try{for(const theme of themes)for(const [device,width,height] of devicesForTheme
     const rows=[...document.querySelectorAll('.storage-shell .spool-list-row')];
     return {first:rect('.storage-shell .spool-list-row'),title:rect('.storage-controls h1'),add:rect('[data-action="toggle-add-spool-form"]'),search:rect('#companion-inventory-search'),nav:rect('.phone-bottom-nav'),rows:rows.map(row=>({right:row.getBoundingClientRect().right,weight:row.querySelector('.spool-row-weight').getBoundingClientRect().toJSON(),height:row.getBoundingClientRect().height}))};
    });
-   assert.ok(Math.abs(layout.title.y-layout.add.y)<16,`${device}: title and add button align`);
    if(width<768) {
+    assert.ok(Math.abs(layout.title.y-layout.add.y)<16,`${device}: title and add button align`);
     assert.ok(layout.first.y<150,`${device}: compact inventory header`);
     assert.ok(layout.first.x<=8,`${device}: avoid nested mobile side padding`);
     assert.equal(layout.nav.x,0);assert.equal(layout.nav.right,width);assert.equal(layout.nav.bottom,height);
@@ -139,8 +162,23 @@ try{for(const theme of themes)for(const [device,width,height] of devicesForTheme
   }
   await page.evaluate(()=>localStorage.setItem('bfm-companion-locale','nb'));await page.reload();await page.locator('.storage-shell .spool-list-row').first().waitFor();
  }
- await page.locator('[data-action="set-root-flow"][data-root-flow="storage"]').filter({visible:true}).first().click();
- const search=page.locator('[name="inventory-search"]');await search.fill('no-such-filament');assert.equal(await page.locator('.storage-shell .spool-list-row').count(),0);await search.fill('');
+ const inventoryNav = page.locator('[data-action="set-root-flow"][data-root-flow="storage"]').filter({visible: true}).first();
+ await inventoryNav.click();
+ assert.equal((await inventoryNav.innerText()).trim(), localeCatalog.nb.nav.storage, 'Inventory navigation shows only the localized page name');
+ const search=page.locator('[name="inventory-search"]');
+ const rows=page.locator('.storage-shell .spool-list-row');
+ const initialCount = await rows.count();
+ assert.ok(initialCount > 1, 'Fixture contains multiple visible spools');
+ await assertInventoryCount(page, initialCount);
+ await search.fill(spools[0].spool.id);
+ assert.equal(await rows.count(), 1);
+ await assertInventoryCount(page, 1);
+ await search.fill('no-such-filament');
+ assert.equal(await rows.count(), 0);
+ await assertInventoryCount(page, 0);
+ await search.fill('');
+ assert.equal(await rows.count(), initialCount);
+ await assertInventoryCount(page, initialCount);
  if (smoke) {
   const spool = spools[1].spool;
   const spoolUrl = new URL('/companion', companionOrigin);

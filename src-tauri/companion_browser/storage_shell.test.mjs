@@ -68,6 +68,15 @@ test("storage shell keeps search and primary actions close to the spool list", (
   assert.doesNotMatch(html, /Browse inventory and open the spool you need\./);
 });
 
+test("inventory shows the page heading on phones and keeps the result count beside search on every layout", () => {
+  for (const layoutMode of ["phone", "tablet", "desktop"]) {
+    const html = renderShell({ state: { layoutMode } });
+    const heading = layoutMode === "phone" ? "<h1>Inventory</h1>" : '<h1 class="sr-only">Inventory</h1>';
+    assert.ok(html.includes(heading), layoutMode);
+    assert.match(html, /class="storage-controls">[\s\S]*?1 visible[\s\S]*?id="companion-inventory-search"/);
+  }
+});
+
 test("storage keeps its associated search label without repeating the visible placeholder", () => {
   const shellHtml = renderShell();
   assert.match(
