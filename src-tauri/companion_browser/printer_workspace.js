@@ -841,7 +841,7 @@ export function renderPrinterBoard(options) {
     <div class="printer-board-header">
       ${renderPrinterImage(activePrinter.printer.model, activePrinterSlots.some(slot => !String(slot.ams_id).endsWith("_ext")))}
       <div class="printer-board-heading">
-        <h3>${escapeHtml(activePrinter.printer.name)}</h3>
+        <h2>${escapeHtml(activePrinter.printer.name)}</h2>
         <p class="section-copy">${escapeHtml(activePrinter.printer.model)}</p>
         <div class="meta-line printer-board-meta">
           ${printerHasLiveSignal ? `<span class="printer-live-dot" aria-hidden="true"></span>${escapeHtml(t(locale, "printers.liveBadge", "Live"))} · ` : ""}

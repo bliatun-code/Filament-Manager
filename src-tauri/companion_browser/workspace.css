@@ -263,7 +263,6 @@
   color: var(--text-muted);
 }
 
-.workflow-shell h2,
 .detail-panel h2 {
   margin: 0.18rem 0 0;
   font-size: 1.3rem;

@@ -29,15 +29,15 @@ function renderShell(overrides = {}) {
 test("settings shell renders session metrics and current session actions", () => {
   const html = renderShell();
 
-  assert.match(html, /Settings/);
-  assert.match(html, /Appearance/);
+  assert.doesNotMatch(html, /<h2>Settings<\/h2>/);
+  assert.match(html, /<h2>Appearance<\/h2>/);
   assert.match(html, /data-action="set-theme-mode"/);
   assert.equal((html.match(/data-action="set-theme-mode"/g) ?? []).length, 5);
   assert.match(html, /data-theme-mode="dark-deep"/);
   assert.match(html, /Gray · Deep/);
   assert.match(html, /data-theme-mode="blue"/);
   assert.match(html, /Blue · Night/);
-  assert.match(html, /Connection/);
+  assert.match(html, /<h2>Connection<\/h2>/);
   assert.match(html, /Following device · Light/);
   assert.match(
     html,
@@ -113,7 +113,7 @@ test("settings shell localizes visible controls in norwegian", () => {
     },
   });
 
-  assert.match(html, /Innstillinger/);
+  assert.match(html, /<h2>Utseende<\/h2>/);
   assert.match(html, /Språk/);
   assert.match(html, /class="segmented-control settings-theme-control"/);
   assert.match(html, /Følg enheten/);
@@ -124,7 +124,7 @@ test("settings shell localizes visible controls in norwegian", () => {
   assert.match(html, /Norsk/);
   assert.match(html, /English/);
   assert.match(html, /1 spole · 2 printere · 1 aktivt utlån/);
-  assert.match(html, /Lisens/);
+  assert.match(html, /<h2>Lisens<\/h2>/);
   assert.match(html, /Kildekode/);
   assert.match(html, /Vis lisens/);
   assert.match(html, /Refresh companion data|Oppdater kompanjongdata/);

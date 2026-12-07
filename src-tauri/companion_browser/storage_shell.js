@@ -849,7 +849,7 @@ export function renderStorageShell(options) {
       <div class="storage-controls">
         <div class="workflow-header">
           <div class="workflow-header-copy">
-            <h1>${escapeHtml(t(locale, "storage.title", "Inventory"))}</h1>
+            <h1${state.layoutMode === "phone" ? "" : ' class="sr-only"'}>${escapeHtml(t(locale, "storage.title", "Inventory"))}</h1>
             <div class="workflow-header-summary">
               ${escapeHtml(t(locale, "nav.visibleCount", "{count} visible", { count: spools.length }))}
             </div>

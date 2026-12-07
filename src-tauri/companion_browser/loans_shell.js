@@ -612,13 +612,6 @@ export function renderLoansShell(options) {
 
   return `
     <section class="workflow-shell loans-shell">
-      <div class="workflow-header">
-        <div class="workflow-header-copy">
-          <h2>${escapeHtml(t(locale, "loans.title", "Loans"))}</h2>
-        </div>
-
-      </div>
-
       <div class="workflow-toolbar">
         <div class="toolbar-row">
           <label class="search-field toolbar-search" for="companion-loan-search">

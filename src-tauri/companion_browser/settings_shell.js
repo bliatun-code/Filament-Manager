@@ -53,18 +53,11 @@ export function renderSettingsShell(options) {
     ].join(" · ");
   return `
     <section class="workflow-shell settings-shell">
-      <div class="workflow-header">
-        <div class="workflow-header-copy">
-          <h2>${escapeHtml(t(locale, "settings.title", "Settings"))}</h2>
-          <p class="section-copy">${escapeHtml(t(locale, "settings.subtitle", "Appearance, language, and session status."))}</p>
-        </div>
-      </div>
-
       <div class="settings-shell-grid">
         <section class="surface-panel settings-card">
           <div class="section-header">
             <div>
-              <h3>${escapeHtml(t(locale, "settings.appearance", "Appearance"))}</h3>
+              <h2>${escapeHtml(t(locale, "settings.appearance", "Appearance"))}</h2>
               <p class="section-copy">${escapeHtml(t(locale, "settings.appearanceHelp", "Choose theme and language."))}</p>
             </div>
           </div>
@@ -108,7 +101,7 @@ export function renderSettingsShell(options) {
         <section class="surface-panel settings-card">
           <div class="section-header">
             <div>
-              <h3>${escapeHtml(t(locale, "settings.connection", "Connection"))}</h3>
+              <h2>${escapeHtml(t(locale, "settings.connection", "Connection"))}</h2>
               <p class="section-copy">${escapeHtml(t(locale, "settings.connectionHelp", "Connection and data refresh."))}</p>
             </div>
           </div>
@@ -130,7 +123,7 @@ export function renderSettingsShell(options) {
         <section class="surface-panel settings-card">
           <div class="section-header">
             <div>
-              <h3>${escapeHtml(t(locale, "settings.license", "License"))}</h3>
+              <h2>${escapeHtml(t(locale, "settings.license", "License"))}</h2>
               <p class="section-copy">${escapeHtml(t(locale, "settings.licenseHelp", "Open source terms for this browser companion."))}</p>
             </div>
           </div>

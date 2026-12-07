@@ -26,12 +26,14 @@ Se tilgjengelige ruller, lastede printere og lav beholdning samlet. Kjøpsforsla
 
 Velg en skriver i sidefeltet på **Oversikt** for å se tildelte ruller og utskriftshistorikk. Oversikten viser én skriver om gangen og husker valget for dette biblioteket når du åpner appen igjen. For en skriver med Bambu Live ser du også fremdrift og temperaturer.
 
-![Kontrollrom med Atlas QA valgt i skrivermenyen og filamentforbruk under skriverkortet](images/control-room/dashboard-nb.png)
+[![Benchy skrives ut på Brutus, med forbruksgrafen under skriverkortet](images/v0.39.0/nb/overview.png)](images/v0.39.0/nb/overview.png?raw=true)
 
 Du kan slå på bilder for hver enkelt Live-skriver. Åpne skriverens **Bambu Live**-innstillinger på verten eller den enkeltstående maskinen, slå på **Modell og kamera** og lagre.
 
 - **Modell** viser et bilde av den aktive platen fra utskriftsfilen. Når skriveren er ledig, ser du den sist fullførte platen hvis et bilde er tilgjengelig. Under **Utskriftshistorikk** ser du når den siste jobben ble avsluttet.
 - **Kamera** viser et stillbilde med tidspunktet da det ble tatt. Du kan også trykke på modellbildet for å åpne kameraet. Velg **Oppdater** for å hente et nytt bilde, velg et intervall på 10, 30 eller 60 sekunder, eller velg **Live** for fortløpende bilder. Automatisk oppdatering tar pause når du forlater kameravisningen eller skjuler vinduet.
+
+[![Kamerabilde av Benchy på byggeplaten](images/v0.39.0/nb/overview-camera.png)](images/v0.39.0/nb/overview-camera.png?raw=true)
 
 En paret skrivebordsklient henter bildene fra verten. Hvis forbindelsen brytes, kan klienten hente nye bilder når verten er tilgjengelig igjen. Så lenge det samme klientvinduet er åpent, gjenopptar Oversikt visningen og intervallet du valgte for den skriveren, også etter omstart av verten.
 
@@ -155,19 +157,19 @@ Velg språk, tema, grenser for lav beholdning og filamentstandarder. Aktiver Bam
 
 ## Companion i nettleseren
 
-![Companion i nettleseren](images/v0.35.0/nb/companion-desktop.png)
+[![Filamentlageret i en nettleser på datamaskinen](images/v0.39.0/nb/companion-desktop.png)](images/v0.39.0/nb/companion-desktop.png?raw=true)
 
 Aktiver Companion under Bibliotek og webapp, og åpne en parringslenke eller skann QR-koden. Godkjente nettlesere bruker samme bibliotek og kan sperres fra verten.
 
 ## Companion på nettbrett
 
-![Companion på nettbrett](images/v0.35.0/nb/companion-tablet.png)
+[![Fremdrift for Benchy og innlastede ruller på nettbrett](images/v0.39.0/nb/companion-tablet.png)](images/v0.39.0/nb/companion-tablet.png?raw=true)
 
 Bruk nettbrettvisningen til å sjekke printerspor og velge filament ved printeren. Verten må være på og tilgjengelig i lokalnettet.
 
 ## Companion på mobil
 
-![Companion på mobil](images/v0.35.0/nb/companion-mobile.png)
+[![Filamentlageret på mobil](images/v0.39.0/nb/companion-mobile.png)](images/v0.39.0/nb/companion-mobile.png?raw=true)
 
 Finn en rull, oppdater vekt eller håndter et utlån fra mobilen. Mister du tilgang, ber du om den på nytt og skriver inn den sekssifrede koden etter godkjenning på verten.
 

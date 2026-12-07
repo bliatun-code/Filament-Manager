@@ -39,7 +39,7 @@ function renderRootFlowButton(activeRootFlow, item, escapeHtml, semantics = "nav
       data-active="${active ? "true" : "false"}"${tabAttributes}
     >
       ${companionIcon(item.flow)}<span class="root-flow-label">${escapeHtml(item.label)}</span>
-      <span class="root-flow-meta">${escapeHtml(item.meta)}</span>
+      ${item.meta ? `<span class="root-flow-meta">${escapeHtml(item.meta)}</span>` : ""}
     </button>
   `;
 }

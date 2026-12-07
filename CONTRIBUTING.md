@@ -116,17 +116,16 @@ Place an empty `.cleanup-keep` file in a directory to retain it. Use
 - Add or update tests when changing matching logic, scanner behavior, database
   contracts, Tauri commands, Companion routes, or user-visible workflows.
 - Avoid broad rewrites unless they are clearly motivated and covered by tests.
-- Include screenshots for meaningful UI changes.
+- Include before/after screenshots for meaningful UI changes. Refresh affected
+  README and guide images when a significant visual change makes them outdated.
 - Do not commit local databases, logs, `.env` files, private pairing URLs, or
   screenshots containing LAN addresses, printer serials, access codes, full
-  RFID values, scannable private QR targets, names, or other personal data.
-- Use the committed sanitized visual-QA fixture for repeatable QA. Public
-  product screenshots may use a separate, de-identified library copy with real
-  stock and live printer readings after every visible private field is reviewed
-  and removed. Never publish the library copy or its connection settings.
-- Use English screenshots in the README and English guide, and Norwegian
-  screenshots in the Norwegian guide. Device frames may surround real captures;
-  do not synthesize app content or printer readings.
+  RFID values, scannable private QR targets, or personal data such as the
+  names of borrowers and lenders.
+- Use the committed sanitized visual-QA fixture for repeatable QA. For the
+  README and user guides, follow the [product screenshot workflow](docs/development/PRODUCT_SCREENSHOTS.md)
+  to capture the maintainer's running setup and obtain image approval before
+  committing.
 
 Participation is also covered by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 

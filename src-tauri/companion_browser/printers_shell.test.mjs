@@ -98,8 +98,8 @@ test("printers shell renders a focused printer roster plus active board", () => 
     },
   });
 
-  assert.match(html, /Printers/);
-  assert.match(html, /X1C/);
+  assert.doesNotMatch(html, /<h2>Printers<\/h2>/);
+  assert.match(html, /<h2>X1C<\/h2>/);
   assert.match(html, /Slot 1/);
   assert.match(html, /Slot 2/);
   assert.match(html, /1 loaded · 1 open/);
@@ -256,12 +256,12 @@ test("printers shell falls back to human slot labels when ams ids are raw intern
   assert.doesNotMatch(html, /AMS 1773326181381/);
 });
 
-test("printers shell localizes primary headings in norwegian", () => {
+test("printers shell localizes the slot summary in Norwegian", () => {
   const html = renderShell({
     state: {
       locale: "nb",
     },
   });
 
-  assert.match(html, /Printere/);
+  assert.match(html, /1 lastet · 1 åpne/);
 });
