@@ -26,6 +26,8 @@ Se tilgjengelige ruller, lastede printere og lav beholdning samlet. Kjøpsforsla
 
 Velg en skriver i sidefeltet på **Oversikt** for å se tildelte ruller og utskriftshistorikk. Oversikten viser én skriver om gangen og husker valget for dette biblioteket når du åpner appen igjen. For en skriver med Bambu Live ser du også fremdrift og temperaturer.
 
+![Kontrollrom med Atlas QA valgt i skrivermenyen og filamentforbruk under skriverkortet](images/control-room/dashboard-nb.png)
+
 Du kan slå på bilder for hver enkelt Live-skriver. Åpne skriverens **Bambu Live**-innstillinger på verten eller den enkeltstående maskinen, slå på **Modell og kamera** og lagre.
 
 - **Modell** viser et bilde av den aktive platen fra utskriftsfilen. Når skriveren er ledig, ser du den sist fullførte platen hvis et bilde er tilgjengelig. Under **Utskriftshistorikk** ser du når den siste jobben ble avsluttet.
