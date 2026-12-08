@@ -1,3 +1,4 @@
 80b837d7bd1ed233693d55c2c9d81230094d21d9:ui/src/pages/settings_bambu_live_diagnostics_model.test.ts:generic-api-key:800
 80b837d7bd1ed233693d55c2c9d81230094d21d9:ui/src/pages/settings_bambu_live_diagnostics_model.test.ts:generic-api-key:814
 a7300d4d8e3dc3c91eb5376ec3dd0591e33b8744:ui/src/pages/settings_bambu_live_diagnostics_model.test.ts:generic-api-key:814
+4622cd54d06ef39fe3fb0ab751dfb3d9d7a8fc63:scripts/run-packaged-host-client-e2e.test.mjs:generic-api-key:661

@@ -165,9 +165,9 @@ GitHub Actions instead of adding another report under `docs`. The ignored
 
 ## Recent Release Notes
 
+- [v0.40.0](docs/releases/RELEASE_NOTES_v0.40.0.md)
 - [v0.39.0](docs/releases/RELEASE_NOTES_v0.39.0.md)
 - [v0.38.0](docs/releases/RELEASE_NOTES_v0.38.0.md)
-- [v0.37.0](docs/releases/RELEASE_NOTES_v0.37.0.md)
 
 The three newest release-note files stay in the working tree. Older source and
 checked-in notes remain available through their published Git tags. Maintainers
