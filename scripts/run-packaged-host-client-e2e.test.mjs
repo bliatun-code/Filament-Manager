@@ -740,7 +740,7 @@ test("ready contract keeps pairing material private and rejects insecure URLs", 
     runId: "packaged-host-client-0123456789",
     sensitiveValues: new Set(),
   };
-  const pairingToken = "0123456789abcdef0123456789abcdef0123456789abcdef";
+  const pairingToken = "0123456789abcdef".repeat(3); // gitleaks:allow deterministic loopback fixture
   const pairingUrl = `http://127.0.0.1:45123/companion?pairing=${pairingToken}`;
   const ready = {
     format: PACKAGED_HOST_CLIENT_READY_FORMAT,

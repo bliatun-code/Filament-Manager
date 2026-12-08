@@ -134,5 +134,5 @@ candidate by digest and uses it for the installed-app, MSI migration and
 published NSIS upgrade gates. While the repository version still matches the
 published NSIS baseline, the rehearsal candidate uses the next patch version
 with `-rc.1` in a temporary build config. Once the repository version is newer,
-the rehearsal uses that version. For v0.39.0, it upgrades the published
-v0.38.0 installer in place and uploads the candidate and test artifacts.
+the rehearsal uses that version. For v0.40.0, it upgrades the published
+v0.39.0 installer in place and uploads the candidate and test artifacts.
