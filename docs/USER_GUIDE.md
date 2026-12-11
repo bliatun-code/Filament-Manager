@@ -28,7 +28,11 @@ Choose a printer in the Dashboard sidebar to see its assigned rolls and print hi
 
 [![Benchy printing on Brutus, with the filament consumption chart below](images/v0.39.0/overview.png)](images/v0.39.0/overview.png?raw=true)
 
-To add images for a Live printer, open its **Bambu Live** settings on the Host or standalone computer, enable **Model and camera**, and save.
+**Model and camera** is off by default for each printer. You can change it on the Host or a standalone computer. On a paired desktop Client, the checkbox is read-only.
+
+1. Open **Settings → 3D printers** and choose **Reconfigure** next to the printer.
+2. Under **Live Bambu status**, make sure **Enable live status** is checked. The **Model and camera** checkbox then appears.
+3. Check **Model and camera** and choose **Save changes**.
 
 - **Model** shows a preview of the active plate from the print file. When the printer is idle, it shows the last successfully printed plate if a preview is available. **Print history** shows when the last job finished.
 - **Camera** shows a still image and the time it was captured. You can also click the model preview to open the camera. Use **Refresh** for a new image, select an interval of 10, 30 or 60 seconds, or choose **Live** for consecutive images. Automatic refresh pauses when you leave the camera view or hide the window.
@@ -37,11 +41,15 @@ To add images for a Live printer, open its **Bambu Live** settings on the Host o
 
 A paired desktop Client gets images from the Host. If the Host goes offline, new images become available when it reconnects. In the same Client window, the Dashboard resumes the view and refresh interval you chose for that printer, including after a Host restart.
 
-Camera images are supported on the P1P, P1S, A1 and A1 mini. On printers with an RTSPS camera, such as the X1 Carbon, only the model preview is available. If a newer printer has no preview, enable **Print Options → Store Sent Files on External Storage** on the printer and insert a supported SD card or USB drive so the Host can read the print file.
+#### Live temperatures but no images?
+
+- **Both tabs are missing.** Check that **Model and camera** is enabled for the selected printer. If you use a Client, check its connection to the Host and verify the setting on the Host.
+- **No model preview.** On newer printers, enable **Print Options → Store Sent Files on External Storage** on the printer and insert a supported SD card or USB drive so Filament Manager can read the print file.
+- **No camera image.** Open **Camera** and choose **Refresh**. Camera images are supported on the P1P, P1S, A1 and A1 mini. On printers with an RTSPS camera, such as the X1 Carbon, only the model preview is available.
 
 ## Inventory
 
-![Inventory](images/v0.35.0/inventory.png)
+[![Spool cards with colours, locations and remaining weights](images/v0.40.0/inventory.png)](images/v0.40.0/inventory.png?raw=true)
 
 Search or filter by material and colour, then open a spool for its location and remaining weight. Loans, storage locations and orders have their own Inventory tabs.
 
@@ -57,7 +65,7 @@ You can also export on Windows and transfer the files to a Mac. The named palett
 
 ## Printers
 
-![Printers](images/v0.35.0/printers.png)
+[![Brutus printing Benchy with copper PLA from AMS slot 3](images/v0.40.0/printers.png)](images/v0.40.0/printers.png?raw=true)
 
 ### Load or identify a roll
 
@@ -147,13 +155,13 @@ The roll appears under low stock when its weight meets your threshold. Once you 
 
 ## Statistics
 
-![Statistics](images/v0.35.0/statistics.png)
+[![Filament use by material and colour over 12 months](images/v0.40.0/statistics.png)](images/v0.40.0/statistics.png?raw=true)
 
 Follow consumption, inventory value and printer use. Select a period to see the figures behind your workshop activity.
 
 ## Settings
 
-![Settings](images/v0.35.0/settings.png)
+[![General settings with theme previews and language selection](images/v0.40.0/settings.png)](images/v0.40.0/settings.png?raw=true)
 
 Choose language, theme, low-stock limits and filament defaults. Enable optional Bambu Live and library sharing when you need them.
 

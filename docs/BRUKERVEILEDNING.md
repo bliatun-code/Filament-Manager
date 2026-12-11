@@ -28,7 +28,11 @@ Velg en skriver i sidefeltet på **Oversikt** for å se tildelte ruller og utskr
 
 [![Benchy skrives ut på Brutus, med forbruksgrafen under skriverkortet](images/v0.39.0/nb/overview.png)](images/v0.39.0/nb/overview.png?raw=true)
 
-Du kan slå på bilder for hver enkelt Live-skriver. Åpne skriverens **Bambu Live**-innstillinger på verten eller den enkeltstående maskinen, slå på **Modell og kamera** og lagre.
+**Modell og kamera** er slått av som standard for hver skriver. Du kan endre innstillingen på verten eller på en enkeltstående maskin. På en paret skrivebordsklient er avkrysningsboksen låst.
+
+1. Åpne **Innstillinger → 3D-printere** og velg **Rekonfigurer** ved siden av skriveren.
+2. Under **Live Bambu-status** må **Aktiver live-status** være krysset av. Da vises valget **Modell og kamera**.
+3. Kryss av for **Modell og kamera** og velg **Lagre endringer**.
 
 - **Modell** viser et bilde av den aktive platen fra utskriftsfilen. Når skriveren er ledig, ser du den sist fullførte platen hvis et bilde er tilgjengelig. Under **Utskriftshistorikk** ser du når den siste jobben ble avsluttet.
 - **Kamera** viser et stillbilde med tidspunktet da det ble tatt. Du kan også trykke på modellbildet for å åpne kameraet. Velg **Oppdater** for å hente et nytt bilde, velg et intervall på 10, 30 eller 60 sekunder, eller velg **Live** for fortløpende bilder. Automatisk oppdatering tar pause når du forlater kameravisningen eller skjuler vinduet.
@@ -37,11 +41,15 @@ Du kan slå på bilder for hver enkelt Live-skriver. Åpne skriverens **Bambu Li
 
 En paret skrivebordsklient henter bildene fra verten. Hvis forbindelsen brytes, kan klienten hente nye bilder når verten er tilgjengelig igjen. Så lenge det samme klientvinduet er åpent, gjenopptar Oversikt visningen og intervallet du valgte for den skriveren, også etter omstart av verten.
 
-Kamerabilder støttes på P1P, P1S, A1 og A1 mini. På skrivere med RTSPS-kamera, som X1 Carbon, er bare modellvisningen tilgjengelig. Hvis en nyere skriver mangler platebildet, slå på **Print Options → Store Sent Files on External Storage** på skriveren og sett inn et støttet SD-kort eller en USB-enhet slik at verten får lest utskriftsfilen.
+#### Ser du temperaturer, men ingen bilder?
+
+- **Begge fanene mangler.** Sjekk at **Modell og kamera** er slått på for den valgte skriveren. Bruker du en klient, sjekk forbindelsen til verten og kontroller innstillingen på verten.
+- **Modellbildet mangler.** På nyere skrivere kan du slå på **Print Options → Store Sent Files on External Storage** på skriveren og sette inn et støttet SD-kort eller en USB-enhet slik at Filament Manager får lest utskriftsfilen.
+- **Kamerabildet mangler.** Åpne **Kamera** og velg **Oppdater**. Kamerabilder støttes på P1P, P1S, A1 og A1 mini. På skrivere med RTSPS-kamera, som X1 Carbon, er bare modellvisningen tilgjengelig.
 
 ## Lager
 
-![Lager](images/v0.35.0/nb/inventory.png)
+[![Rullkort med farger, plassering og gjenværende vekt](images/v0.40.0/nb/inventory.png)](images/v0.40.0/nb/inventory.png?raw=true)
 
 Søk eller filtrer etter materiale og farge, og åpne en rull for å se plassering og gjenværende vekt. Utlån, lokasjoner og bestillinger har egne faner i Lager.
 
@@ -57,7 +65,7 @@ Du kan også eksportere filene på Windows og ta dem med til en Mac. Bambu Studi
 
 ## Printere
 
-![Printere](images/v0.35.0/nb/printers.png)
+[![Brutus skriver ut Benchy med kobberfarget PLA fra AMS-spor 3](images/v0.40.0/nb/printers.png)](images/v0.40.0/nb/printers.png?raw=true)
 
 ### Sett inn eller identifiser en rull
 
@@ -145,13 +153,13 @@ Rullen vises under lav beholdning når vekten er innenfor den valgte grensen. N�
 
 ## Statistikk
 
-![Statistikk](images/v0.35.0/nb/statistics.png)
+[![Filamentforbruk fordelt på materiale og farge de siste 12 månedene](images/v0.40.0/nb/statistics.png)](images/v0.40.0/nb/statistics.png?raw=true)
 
 Følg forbruk, lagerverdi og printerbruk. Velg en periode for å se tallene bak aktiviteten i verkstedet.
 
 ## Innstillinger
 
-![Innstillinger](images/v0.35.0/nb/settings.png)
+[![Generelle innstillinger med forhåndsvisning av temaer og valg av språk](images/v0.40.0/nb/settings.png)](images/v0.40.0/nb/settings.png?raw=true)
 
 Velg språk, tema, grenser for lav beholdning og filamentstandarder. Aktiver Bambu Live og deling av biblioteket når du trenger det.
 
