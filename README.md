@@ -19,21 +19,21 @@ Follow the current print and see which spool is feeding it.
 <a href="docs/images/v0.39.0/overview-camera.png?raw=true"><img src="docs/images/v0.39.0/overview-camera.png" alt="Camera image of Benchy on the build plate" width="480"></a>
 </details></td>
 <td width="50%" valign="top"><strong>Inventory</strong><br>
-<a href="docs/images/v0.35.0/inventory.png"><img src="docs/images/v0.35.0/inventory.png" alt="Inventory in Filament Manager" width="480"></a><br>
-Choose filament by colour, find each spool and track remaining weight and loans.</td>
+<a href="docs/images/v0.40.0/inventory.png?raw=true"><img src="docs/images/v0.40.0/inventory.png" alt="Spool cards with colours, locations and remaining weights" width="480"></a><br>
+Browse spools by colour, material or location.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><strong>Printers</strong><br>
-<a href="docs/images/v0.35.0/printers.png"><img src="docs/images/v0.35.0/printers.png" alt="Printers in Filament Manager" width="480"></a><br>
-See which roll is loaded in each slot, swap rolls and update a weight when you weigh one.</td>
+<a href="docs/images/v0.40.0/printers.png?raw=true"><img src="docs/images/v0.40.0/printers.png" alt="Brutus printing Benchy with copper PLA from AMS slot 3" width="480"></a><br>
+Track print progress and see which AMS slot is in use.</td>
 <td width="50%" valign="top"><strong>Statistics</strong><br>
-<a href="docs/images/v0.35.0/statistics.png"><img src="docs/images/v0.35.0/statistics.png" alt="Statistics in Filament Manager" width="480"></a><br>
-Follow filament consumption, printer activity and the value of your stock.</td>
+<a href="docs/images/v0.40.0/statistics.png?raw=true"><img src="docs/images/v0.40.0/statistics.png" alt="Filament use by material and colour over 12 months" width="480"></a><br>
+Compare filament use by material and colour.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><strong>Settings</strong><br>
-<a href="docs/images/v0.35.0/settings.png"><img src="docs/images/v0.35.0/settings.png" alt="Settings in Filament Manager" width="480"></a><br>
-Choose your theme, filament defaults and how your library is shared.</td>
+<a href="docs/images/v0.40.0/settings.png?raw=true"><img src="docs/images/v0.40.0/settings.png" alt="General settings with theme previews and language selection" width="480"></a><br>
+Choose your theme, language and startup options.</td>
 <td width="50%" valign="top"><strong>Companion in the browser</strong><br>
 <a href="docs/images/v0.39.0/companion-desktop.png?raw=true"><img src="docs/images/v0.39.0/companion-desktop.png" alt="Spool inventory in a desktop browser" width="480"></a><br>
 Browse your spool inventory from another computer.</td>
