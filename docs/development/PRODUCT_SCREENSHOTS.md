@@ -51,8 +51,18 @@ screencapture -i -W -o -t png tmp/product-screenshots/en/overview.png
 
 Crop the desktop window chrome and preserve the app content. Match the
 proportions of the adjacent images and adjust the height if the feature needs
-more room. In v0.35.0, most desktop PNGs are 1800 × 1191, Statistics is
-1800 × 1284, and the unframed desktop browser is 1440 × 1000.
+more room. Use the published dimensions below as a framing guide for both
+languages. Keep the original pixels and avoid cutting through rows or charts.
+
+| Desktop view | Published PNG size |
+| --- | --- |
+| [Control room, model](../images/v0.39.0/overview.png) | 3420 × 2055 |
+| [Control room, camera](../images/v0.39.0/overview-camera.png) | 2400 × 1599 |
+| [Inventory](../images/v0.40.0/inventory.png) | 2400 × 1523 |
+| [Printers](../images/v0.40.0/printers.png) | 2400 × 1548 |
+| [Statistics](../images/v0.40.0/statistics.png) | 3420 × 2146 |
+| [Settings](../images/v0.40.0/settings.png) | 2400 × 1379 |
+| [Companion in a desktop browser](../images/v0.39.0/companion-desktop.png) | 1440 × 1000 |
 
 Keep the real printer names, inventory, charts and Live readings visible.
 Withhold the names of people the maintainer has lent filament to **or borrowed
@@ -65,10 +75,11 @@ save a flattened PNG. Leave the underlying library records intact.
 
 The original English and Norwegian captures show the real Companion page at
 the viewport sizes below. The published PNGs place that viewport at its
-original scale inside a generic device frame. These measurements come from
-the original captures and the [published gallery](../images/v0.35.0/README.md).
+original scale inside a generic device frame. Compare the result with the
+published [phone](../images/v0.39.0/companion-mobile.png) and
+[tablet](../images/v0.39.0/companion-tablet.png) captures.
 
-| Device and view in v0.35.0 | Viewport | Top-left on canvas | Bezel including outline | Corner radius, body / screen (approx.) |
+| Device and view | Viewport | Top-left on canvas | Bezel including outline | Corner radius, body / screen (approx.) |
 | --- | --- | --- | --- | --- |
 | Phone, Inventory | 390 × 844 | x = 286, y = 198 | 13 px | 44 / 31 px |
 | Tablet, Printers | 834 × 1112 | x = 64, y = 64 | 21 px | 35 / 17 px |
@@ -101,6 +112,9 @@ the original captures and the [published gallery](../images/v0.35.0/README.md).
    Update both the README thumbnail (`src`) and its full-size link (`href`),
    plus the references in each affected guide. Open the preview and click the
    thumbnail to check the full-size image.
+   Check the [translation glossary](LOCALIZATION.md), [translator notes](../../localization/message-context.json)
+   and this guide for links to replaced images. Before removing an old gallery,
+   search the repository for its path and verify the replacement links in both languages.
 3. Keep the README gallery easy to scan. Update its short caption and alt text
    only where the picture or its meaning changed. Describe what the reader
    sees in the current app in one short sentence. Put instructions in the

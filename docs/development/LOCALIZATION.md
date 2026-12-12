@@ -55,19 +55,19 @@ and release notes. Product and protocol acronyms remain unchanged.
 
 | Concept | Canonical English | Norwegian Bokmål | Meaning and boundary | Visual context |
 | --- | --- | --- | --- | --- |
-| Physical consumable | spool in inventory prose; roll in compact user-facing actions where already established | filamentrull / rull | One physical carrier plus its filament. Do not use *filament* when the carrier or identity is relevant. | [Filament details](../images/v0.35.0/inventory.png) |
-| Inventory | inventory | lager | The collection of tracked physical spools, including borrowed-in stock. | [Inventory](../images/v0.35.0/inventory.png) |
-| Outbound loan | loan / loaned out | utlån / utlånt | User-owned stock temporarily given to somebody else. | [Loans](../images/v0.35.0/inventory.png) |
-| Borrowed-in | borrowed in | innlånt | Stock owned by somebody else and temporarily held by the user. Never translate it as loaned out. | [Add filament](../images/v0.35.0/inventory.png) |
-| Tare | empty spool weight / spool tare | tomvekt for rullen | Weight of the empty carrier, subtracted from measured total weight. | [Filament details](../images/v0.35.0/inventory.png) |
-| Remaining weight | remaining weight | gjenstående vekt | Estimated usable filament excluding tare. Bambu Live/AMS values remain estimates. | [Filament details](../images/v0.35.0/inventory.png) |
-| Slot | slot | spor | One material position in an AMS, MMU, external holder, or toolhead group. | [Slot assignment](../images/v0.35.0/printers.png) |
-| Toolhead | toolhead | verktøyhode | Printer head/extruder material position, not a handheld tool. | [Slot assignment](../images/v0.35.0/printers.png) |
-| Empty inventory status | empty | tom | A physical spool has no usable filament. Distinct from an unoccupied printer slot. | [Filament details](../images/v0.35.0/inventory.png) |
-| Lost inventory status | lost | mistet | The physical spool cannot currently be located. It is not deleted. | [Filament details](../images/v0.35.0/inventory.png) |
-| AMS | AMS | AMS | Bambu Lab Automatic Material System. Keep the acronym and vendor capitalization. | [Printers](../images/v0.35.0/printers.png) |
-| RFID | RFID | RFID | Radio-frequency spool identity. Keep the acronym; do not imply every vendor supports it. | [RFID capture](../images/v0.35.0/inventory.png) |
-| Companion | Companion | Companion | Filament Manager's trusted-LAN browser interface. Treat as a feature name, not a person. | [Companion inventory](../images/v0.35.0/companion-mobile.png) |
+| Physical consumable | spool in inventory prose; roll in compact user-facing actions where already established | filamentrull / rull | One physical carrier plus its filament. Do not use *filament* when the carrier or identity is relevant. | [Inventory](../images/v0.40.0/inventory.png) |
+| Inventory | inventory | lager | The collection of tracked physical spools, including borrowed-in stock. | [Inventory](../images/v0.40.0/inventory.png) |
+| Outbound loan | loan / loaned out | utlån / utlånt | User-owned stock temporarily given to somebody else. | [Inventory](../images/v0.40.0/inventory.png) |
+| Borrowed-in | borrowed in | innlånt | Stock owned by somebody else and temporarily held by the user. Never translate it as loaned out. | [Inventory](../images/v0.40.0/inventory.png) |
+| Tare | empty spool weight / spool tare | tomvekt for rullen | Weight of the empty carrier, subtracted from measured total weight. | [Inventory](../images/v0.40.0/inventory.png) |
+| Remaining weight | remaining weight | gjenstående vekt | Estimated usable filament excluding tare. Bambu Live/AMS values remain estimates. | [Inventory](../images/v0.40.0/inventory.png) |
+| Slot | slot | spor | One material position in an AMS, MMU, external holder, or toolhead group. | [Slot assignment](../images/v0.40.0/printers.png) |
+| Toolhead | toolhead | verktøyhode | Printer head/extruder material position, not a handheld tool. | [Slot assignment](../images/v0.40.0/printers.png) |
+| Empty inventory status | empty | tom | A physical spool has no usable filament. Distinct from an unoccupied printer slot. | [Inventory](../images/v0.40.0/inventory.png) |
+| Lost inventory status | lost | mistet | The physical spool cannot currently be located. It is not deleted. | [Inventory](../images/v0.40.0/inventory.png) |
+| AMS | AMS | AMS | Bambu Lab Automatic Material System. Keep the acronym and vendor capitalization. | [Printers](../images/v0.40.0/printers.png) |
+| RFID | RFID | RFID | Radio-frequency spool identity. Keep the acronym; do not imply every vendor supports it. | [Live RFID](../images/v0.40.0/printers.png) |
+| Companion | Companion | Companion | Filament Manager's trusted-LAN browser interface. Treat as a feature name, not a person. | [Companion inventory](../images/v0.39.0/companion-mobile.png) |
 
 Short or ambiguous message keys have additional machine-checked translator notes
 in [`localization/message-context.json`](../../localization/message-context.json).
