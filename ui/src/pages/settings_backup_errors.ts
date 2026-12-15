@@ -11,6 +11,9 @@ export function settingsBackupFileError(error: unknown, fileName: string, fallba
     case "document.json_invalid":
       message = t("settings.importJsonInvalid", "The JSON file is damaged or incomplete. Export or download it again, then retry.");
       break;
+    case "document.legacy_backup_project_conflict":
+      message = t("settings.importLegacyProjectConflict", "This v1 backup contains no project data. Restore it in a new, empty library before turning on automatic print history.");
+      break;
     case "document.backup_unsupported":
       message = t("settings.importBackupUnsupported", "This backup version is not supported. Update Filament Manager or choose a backup exported by this version.");
       break;

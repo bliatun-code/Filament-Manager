@@ -1515,6 +1515,7 @@ export const trTRDictionary: DictionaryNode = {
     "hostVersionCachedHint": "Kaydedilen bu sürüm değişmiş olabilir. Doğrulamak için ana bilgisayar durumunu yenileyin.",
     "importFileEmpty": "Bu dosya boş. Veri içeren bir dışa aktarım seçin.",
     "importJsonInvalid": "JSON dosyası bozuk veya eksik. Yeniden dışa aktarın ya da indirin ve tekrar deneyin.",
+    "importLegacyProjectConflict": "Bu v1 yedeğinde proje verisi yok. Otomatik baskı geçmişini açmadan önce yedeği yeni ve boş bir kitaplığa geri yükleyin.",
     "importBackupUnsupported": "Bu yedek sürümü desteklenmiyor. Filament Manager’ı güncelleyin veya bu sürümle dışa aktarılmış bir yedek seçin.",
     "importBackupInvalid": "Bu, tam bir Filament Manager yedeği değil. Program bakımı bölümünden dışa aktarılmış tam bir JSON yedeği seçin.",
     "importInventoryInvalid": "Geçersiz envanter verileri. Dışa aktarılmış envanter CSV veya JSON dosyasını kullanın. Her satırda spool_id, material, filament_name ve color_name olmalıdır; ağırlıklar sıfır veya daha büyük tam gram olmalıdır.",

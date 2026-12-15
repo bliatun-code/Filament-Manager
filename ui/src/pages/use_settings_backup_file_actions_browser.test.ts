@@ -66,6 +66,7 @@ async function buildHarness() {
         return validation;
       }
       if(command==="import_data_file") {
+        if(config.importFails==="legacy") throw JSON.stringify({code:"document.legacy_backup_project_conflict",safe_detail:null});
         if(config.importFails) throw Error("Rejected by import preflight");
         return {detected_format:payload.content.startsWith("CSV")?"INVENTORY_CSV"
           :payload.content.startsWith("[") || payload.content.startsWith('{"spools"')?"INVENTORY_JSON":"FULL_BACKUP",
@@ -440,6 +441,23 @@ test("backup file import uses explicit app confirmation in a real browser", asyn
         assert.match((await inspect(page)).state.info,/Inventory imported Source: JSON/);
       });
     }
+
+    await scenario("a valid v1 file rejected by the destination gives recovery advice without marking a restore",async page=>{
+      await page.setViewportSize({width:320,height:570});
+      await page.evaluate("qa.update({importFails:'legacy'})");
+      await selectFile(page);
+      await dialog(page).getByRole("button",{name:"Import backup/data file",exact:true}).click();
+      await idle(page);
+      const {state,calls}=await inspect(page);
+      assert.match(state.error,/new, empty library.*before turning on automatic print history/);
+      assert.doesNotMatch(state.error,/not supported|Update Filament Manager/);
+      const alert=page.getByRole("alert");
+      assert.equal(await alert.textContent(),state.error);
+      assert.ok(await alert.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+      assert.equal(state.info,null);
+      assert.equal(calls.recorded,0);
+      assert.equal(calls.reloaded,0);
+    });
 
     await scenario("command-side malformed-backup rejection displays failure and no success",async page=>{
       await page.addStyleTag({content:'[data-testid="info"] { margin-top: 1400px; }'});

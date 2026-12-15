@@ -1515,6 +1515,7 @@ export const nlNLDictionary: DictionaryNode = {
     "hostVersionCachedHint": "Deze opgeslagen versie kan veranderd zijn. Vernieuw de hoststatus om deze te controleren.",
     "importFileEmpty": "Dit bestand is leeg. Kies een export met gegevens.",
     "importJsonInvalid": "Het JSON-bestand is beschadigd of onvolledig. Exporteer of download het opnieuw en probeer het nogmaals.",
+    "importLegacyProjectConflict": "Deze v1-back-up bevat geen projectgegevens. Zet de back-up terug in een nieuwe, lege bibliotheek voordat je de automatische afdrukgeschiedenis inschakelt.",
     "importBackupUnsupported": "Deze back-upversie wordt niet ondersteund. Werk Filament Manager bij of kies een back-up die met deze versie is geëxporteerd.",
     "importBackupInvalid": "Dit is geen volledige Filament Manager-back-up. Kies een volledige JSON-back-up die via programmaonderhoud is geëxporteerd.",
     "importInventoryInvalid": "Ongeldige voorraadgegevens. Gebruik een geëxporteerde voorraad-CSV of -JSON. Elke rij vereist spool_id, material, filament_name en color_name; gewichten moeten hele grammen van nul of hoger zijn.",

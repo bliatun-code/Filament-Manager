@@ -1988,6 +1988,7 @@ export const deDictionary: DictionaryNode = {
     "hostVersionCachedHint": "Diese gespeicherte Version kann sich geändert haben. Aktualisieren Sie zur Überprüfung den Host-Status.",
     importFileEmpty: "Diese Datei ist leer. Wähle einen Export mit Daten.",
     importJsonInvalid: "Die JSON-Datei ist beschädigt oder unvollständig. Exportiere oder lade sie erneut herunter und versuche es noch einmal.",
+    importLegacyProjectConflict: "Diese v1-Sicherung enthält keine Projektdaten. Stelle sie in einer neuen, leeren Bibliothek wieder her, bevor du den automatischen Druckverlauf aktivierst.",
     importBackupUnsupported: "Diese Sicherungsversion wird nicht unterstützt. Aktualisiere Filament Manager oder wähle eine mit dieser Version exportierte Sicherung.",
     importBackupInvalid: "Dies ist keine vollständige Filament-Manager-Sicherung. Wähle eine unter Programmwartung exportierte vollständige JSON-Sicherung.",
     importInventoryInvalid: "Ungültige Bestandsdaten. Verwende eine exportierte Bestandsdatei als CSV oder JSON. Jede Zeile benötigt spool_id, material, filament_name und color_name; Gewichte müssen ganze Gramm ab null sein.",

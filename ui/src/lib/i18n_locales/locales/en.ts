@@ -2007,6 +2007,7 @@ export const enDictionary: DictionaryNode = {
       "hostVersionCachedHint": "This saved version may have changed. Refresh the host status to verify it.",
     importFileEmpty: "This file is empty. Choose an export containing data.",
     importJsonInvalid: "The JSON file is damaged or incomplete. Export or download it again, then retry.",
+    importLegacyProjectConflict: "This v1 backup contains no project data. Restore it in a new, empty library before turning on automatic print history.",
     importBackupUnsupported: "This backup version is not supported. Update Filament Manager or choose a backup exported by this version.",
     importBackupInvalid: "This is not a complete Filament Manager backup. Choose a full backup JSON exported from Program maintenance.",
     importInventoryInvalid: "Invalid inventory data. Use an exported inventory CSV or JSON. Each row needs spool_id, material, filament_name and color_name; weights must be non-negative whole grams.",

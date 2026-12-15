@@ -1515,6 +1515,7 @@ export const plPLDictionary: DictionaryNode = {
     "hostVersionCachedHint": "Ta zapisana wersja mogła się zmienić. Odśwież stan hosta, aby ją sprawdzić.",
     "importFileEmpty": "Ten plik jest pusty. Wybierz eksport zawierający dane.",
     "importJsonInvalid": "Plik JSON jest uszkodzony lub niekompletny. Wyeksportuj lub pobierz go ponownie i spróbuj jeszcze raz.",
+    "importLegacyProjectConflict": "Ta kopia zapasowa w formacie v1 nie zawiera danych projektów. Przywróć ją w nowej, pustej bibliotece przed włączeniem automatycznej historii wydruków.",
     "importBackupUnsupported": "Ta wersja kopii zapasowej nie jest obsługiwana. Zaktualizuj Filament Manager lub wybierz kopię wyeksportowaną przez tę wersję.",
     "importBackupInvalid": "To nie jest pełna kopia zapasowa Filament Manager. Wybierz pełną kopię JSON wyeksportowaną w sekcji konserwacji programu.",
     "importInventoryInvalid": "Nieprawidłowe dane magazynu. Użyj eksportu magazynu CSV lub JSON. Każdy wiersz wymaga spool_id, material, filament_name i color_name; masa musi być nieujemną liczbą całkowitą gramów.",

@@ -1515,6 +1515,7 @@ export const csCZDictionary: DictionaryNode = {
     "hostVersionCachedHint": "Tato uložená verze se mohla změnit. Obnovte stav hostitele a ověřte ji.",
     "importFileEmpty": "Soubor je prázdný. Vyberte export obsahující data.",
     "importJsonInvalid": "Soubor JSON je poškozený nebo neúplný. Znovu jej exportujte nebo stáhněte a opakujte akci.",
+    "importLegacyProjectConflict": "Tato záloha v1 neobsahuje žádná data projektů. Obnovte ji v nové prázdné knihovně, než zapnete automatickou historii tisku.",
     "importBackupUnsupported": "Tato verze zálohy není podporována. Aktualizujte Filament Manager nebo vyberte zálohu exportovanou touto verzí.",
     "importBackupInvalid": "Toto není úplná záloha Filament Manager. Vyberte úplnou zálohu JSON exportovanou v údržbě programu.",
     "importInventoryInvalid": "Neplatná data skladu. Použijte export skladu CSV nebo JSON. Každý řádek vyžaduje spool_id, material, filament_name a color_name; hmotnosti musí být nezáporná celá čísla v gramech.",

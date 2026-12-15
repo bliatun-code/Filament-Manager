@@ -1764,6 +1764,7 @@ export const huHUDictionary: DictionaryNode = {
     "hostVersionCachedHint": "Ez a mentett verzió megváltozhatott. Ellenőrzéséhez frissítse a gazdagép állapotát.",
     "importFileEmpty": "A fájl üres. Válasszon adatokat tartalmazó exportot.",
     "importJsonInvalid": "A JSON-fájl sérült vagy hiányos. Exportálja vagy töltse le újra, majd próbálja ismét.",
+    "importLegacyProjectConflict": "Ez a v1 formátumú biztonsági mentés nem tartalmaz projektadatokat. Állítsa vissza egy új, üres könyvtárba, mielőtt bekapcsolja a nyomtatási előzmények automatikus rögzítését.",
     "importBackupUnsupported": "Ez a biztonságimásolat-verzió nem támogatott. Frissítse a Filament Managert, vagy válasszon ezzel a verzióval exportált másolatot.",
     "importBackupInvalid": "Ez nem teljes Filament Manager biztonsági másolat. Válasszon a programkarbantartásból exportált teljes JSON-másolatot.",
     "importInventoryInvalid": "Érvénytelen készletadatok. Használjon exportált készlet-CSV- vagy JSON-fájlt. Minden sorhoz szükséges a spool_id, material, filament_name és color_name; a tömeg nemnegatív egész gramm lehet.",

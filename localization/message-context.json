@@ -549,6 +549,12 @@
     },
     {
       "surface": "desktop",
+      "key": "settings.importLegacyProjectConflict",
+      "meaning": "A valid v1 backup cannot overwrite project records, archived plates or enabled print history. Direct the user to a fresh library. Never suggest deleting projects or disabling protection.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
       "key": "settings.importBackupUnsupported",
       "meaning": "This backup version is not supported. Update Filament Manager or choose a backup exported by this version.",
       "screenshot": "docs/images/v0.40.0/settings.png"

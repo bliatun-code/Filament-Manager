@@ -1764,6 +1764,7 @@ export const svSEDictionary: DictionaryNode = {
     "hostVersionCachedHint": "Den här sparade versionen kan ha ändrats. Uppdatera värdstatusen för att kontrollera den.",
     "importFileEmpty": "Filen är tom. Välj en export som innehåller data.",
     "importJsonInvalid": "JSON-filen är skadad eller ofullständig. Exportera eller ladda ner den igen och försök på nytt.",
+    "importLegacyProjectConflict": "Den här v1-kopian innehåller inga projektdata. Återställ den i ett nytt, tomt bibliotek innan du aktiverar automatisk utskriftshistorik.",
     "importBackupUnsupported": "Den här säkerhetskopians version stöds inte. Uppdatera Filament Manager eller välj en kopia exporterad med den här versionen.",
     "importBackupInvalid": "Detta är inte en fullständig Filament Manager-säkerhetskopia. Välj en fullständig JSON-kopia exporterad från programunderhåll.",
     "importInventoryInvalid": "Ogiltiga lagerdata. Använd en exporterad lagerfil i CSV- eller JSON-format. Varje rad behöver spool_id, material, filament_name och color_name; vikter måste vara hela gram från noll och uppåt.",
