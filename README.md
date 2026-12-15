@@ -1,14 +1,15 @@
 # Filament Manager
 
-[**Download latest release · v0.40.0**](https://github.com/bliatun-code/Filament-Manager/releases/latest) · [English guide](docs/USER_GUIDE.md) · [Norsk veiledning](docs/BRUKERVEILEDNING.md)
+[**Download latest release · v0.50.0**](https://github.com/bliatun-code/Filament-Manager/releases/latest) · [English guide](docs/USER_GUIDE.md) · [Norsk veiledning](docs/BRUKERVEILEDNING.md)
 
-Know what filament you have, where it is and what is loaded in your printers.
-Keep track of remaining weight, usage and loans, and find the right spool for
-your next print.
+See what filament you have, where it is and which spools are loaded. Import a
+3MF project, check what each plate needs and keep track of the copies you
+still have to print. Save the model and photos together so you can find them
+when you want to print it again.
 
-Use Filament Manager on one computer, share a library from a Host, or connect
-another desktop as a Client. Companion brings that library to phones, tablets
-and browsers on your local network. Available for macOS and Windows.
+Use Filament Manager on one Mac or Windows PC, or share a library between
+desktops through a Host. Open Companion on your local network to check stock,
+scan labels and add project photos from your phone.
 
 <table>
 <tr>
