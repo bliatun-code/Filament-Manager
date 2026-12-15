@@ -8,6 +8,9 @@ import test from "node:test";
 const scriptPath = resolve("scripts", "check-version-consistency.mjs");
 const version = "0.23.0";
 const tag = `v${version}`;
+const latestReleaseUrl = "https://github.com/bliatun-code/Filament-Manager/releases/latest";
+const downloadLink = `[**Download latest release**](${latestReleaseUrl})`;
+const guides = `Guides for ${tag}`;
 
 function writeFixture(root, overrides = {}) {
   const files = {
@@ -17,7 +20,7 @@ function writeFixture(root, overrides = {}) {
     "src-tauri/Cargo.toml": `[package]\nversion = "${version}"\n`,
     "Cargo.lock": `[[package]]\nname = "bambu-filament-manager"\nversion = "${version}"\n\n[[package]]\nname = "filament-manager-core"\nversion = "${version}"\n`,
     "src-tauri/tauri.conf.json": `${JSON.stringify({ version }, null, 2)}\n`,
-    "README.md": `[Download latest release · v${version}](https://github.com/bliatun-code/Filament-Manager/releases/latest)\n`,
+    "README.md": `${downloadLink} · ${guides}\n`,
     "CONTRIBUTING.md": `Release notes:\n\n- [${tag}](docs/releases/RELEASE_NOTES_${tag}.md)\n`,
     [`docs/releases/RELEASE_NOTES_${tag}.md`]: `# Filament Manager ${tag}\n\nRelease date: 2026-08-10\n`,
     ...overrides,
@@ -78,9 +81,25 @@ test("rejects a missing versioned release notes file", (t) => {
 });
 
 test("rejects a missing latest-release download link", (t) => {
-  const result = runFixture(t, { "README.md": `Download latest release · v${version}\n` });
+  const result = runFixture(t, { "README.md": `${guides}\n` });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /README latest-release download link is missing/);
+});
+
+test("rejects labeling the latest published download with the candidate version", (t) => {
+  const result = runFixture(t, {
+    "README.md": `[**Download latest release · ${tag}**](${latestReleaseUrl}) · ${guides}\n`,
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /README latest-release download link is missing/);
+});
+
+test("rejects a stale README guide version even with the correct download link", (t) => {
+  const result = runFixture(t, {
+    "README.md": `${downloadLink} · Guides for v0.22.0\n`,
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /README guide version is 0\.22\.0, expected 0\.23\.0/);
 });
 
 test("rejects lookalike download destinations and an unlinked URL", async (t) => {
@@ -90,7 +109,7 @@ test("rejects lookalike download destinations and an unlinked URL", async (t) =>
   ]) {
     await t.test(destination, (t) => {
       const result = runFixture(t, {
-        "README.md": `[Download latest release · v${version}](${destination})\n`,
+        "README.md": `[Download latest release](${destination}) · ${guides}\n`,
       });
       assert.notEqual(result.status, 0);
       assert.match(result.stderr, /README latest-release download link is missing/);
@@ -98,7 +117,7 @@ test("rejects lookalike download destinations and an unlinked URL", async (t) =>
   }
   await t.test("plain text is not a download link", (t) => {
     const result = runFixture(t, {
-      "README.md": `Download latest release · v${version}\nhttps://github.com/bliatun-code/Filament-Manager/releases/latest\n`,
+      "README.md": `Download latest release · ${guides}\n${latestReleaseUrl}\n`,
     });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /README latest-release download link is missing/);

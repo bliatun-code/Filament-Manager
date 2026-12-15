@@ -86,7 +86,7 @@ const versions = [
 ];
 
 const documentationVersions = [
-  ["README current version", requireMatch("README current version", readme, /Download latest release · v([0-9]+\.[0-9]+\.[0-9]+)/)],
+  ["README guide version", requireMatch("README guide version", readme, /Guides for v(\d+\.\d+\.\d+)\b/)],
 ];
 const mismatches = [];
 if (rootReleaseNotes.length > 0) {
@@ -130,13 +130,12 @@ for (const [label, version] of documentationVersions) {
   }
 }
 
-const readmeLinkDestinations = Array.from(
-  readme.matchAll(/\]\(([^)\s]+)\)/g),
-  (match) => match[1],
-);
-if (!readmeLinkDestinations.some(
-  (destination) => destination === "https://github.com/bliatun-code/Filament-Manager/releases/latest",
-)) {
+// main can contain a candidate while /releases/latest still serves the previous version.
+const latestReleaseUrl = "https://github.com/bliatun-code/Filament-Manager/releases/latest";
+if (
+  !readme.includes(`[**Download latest release**](${latestReleaseUrl})`) &&
+  !readme.includes(`[Download latest release](${latestReleaseUrl})`)
+) {
   mismatches.push("README latest-release download link is missing");
 }
 const expectedReleaseNotesLink = `- [${releaseTag}](${releaseNotesRelativePath})`;
