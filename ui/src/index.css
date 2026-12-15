@@ -104,8 +104,8 @@ html { scroll-padding-block-start: 5rem; }
   }
 }
 @keyframes app-dialog-enter {
-  from { opacity: .75; translate: 0 3px; }
-  to { opacity: 1; translate: 0 0; }
+  from { translate: 0 3px; }
+  to { translate: 0 0; }
 }
 
 .workspace-views {

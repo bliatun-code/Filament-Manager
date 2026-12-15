@@ -3,11 +3,16 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import { build } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import AxeBuilder from "@axe-core/playwright";
+
+async function checkDialogAccessibility(page: Page, frame: string) {
+  const a11y = await new AxeBuilder({ page }).include(".inventory-balanced-dialog").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  assert.deepEqual(a11y.violations.map(v => ({ frame, id: v.id, nodes: v.nodes.map(n => n.target) })), []);
+}
 
 test("balanced roll dialog preserves weight, properties, labels and guarded actions without filament tint", { timeout: 120_000 }, async () => {
   const built = await build({ root: fileURLToPath(new URL("../../", import.meta.url)), configFile: false, logLevel: "error", define: { "process.env.NODE_ENV": JSON.stringify("production") }, plugins: [tailwindcss(), react()], build: { write: false, minify: false, cssCodeSplit: false, lib: { entry: fileURLToPath(new URL("../../test-fixtures/inventory_spool_balanced_browser_entry.tsx", import.meta.url)), formats: ["iife"], name: "BalancedSpoolPreview" } } });
@@ -23,15 +28,23 @@ test("balanced roll dialog preserves weight, properties, labels and guarded acti
       try {
         await page.route("http://spool-preview.local/**", r => r.fulfill({ contentType: "text/html", body: '<div id="root"></div>' }));
         await page.goto("http://spool-preview.local/"); await page.addStyleTag({ content: css }); await page.addScriptTag({ content: script.code });
+        // Hold the first frame in both themes so axe catches transient contrast loss even on fast machines.
+        const pauseEntry = locale === "nb" && width === 1440
+          ? await page.addStyleTag({ content: ".inventory-balanced-dialog { animation-play-state: paused !important; }" })
+          : null;
         await page.evaluate(async args => { await (window as unknown as { BalancedSpoolPreview: { mountBalancedSpoolPreview: (locale: string, theme: string) => Promise<void> } }).BalancedSpoolPreview.mountBalancedSpoolPreview(args.locale, args.theme); }, { locale, theme });
         const dialog = page.locator(".inventory-balanced-dialog"); try { await dialog.waitFor(); } catch (error) { throw new Error(JSON.stringify({errors,body:await page.locator("body").innerText()}),{cause:error}); }
+        if (pauseEntry) {
+          await checkDialogAccessibility(page, `${theme} opening`);
+          await pauseEntry.evaluate(style => style.remove());
+        }
+        await dialog.evaluate(async el => { await Promise.allSettled(el.getAnimations().map(animation => animation.finished)); });
         assert.equal(await dialog.locator("details[open]").count(), 0);
         assert.equal(await dialog.locator(".inventory-balanced-weight-summary strong").innerText(), "520 g");
         assert.equal(await dialog.locator(".inventory-detail-roll").count(), 1);
         assert.equal(await dialog.locator(".inventory-detail-gauge .inventory-remaining-fill").evaluate(node => (node as HTMLElement).style.width), "52%");
         const backgrounds = await dialog.locator(".inventory-balanced-section").evaluateAll(nodes => nodes.map(n => getComputedStyle(n).backgroundImage)); assert.ok(backgrounds.every(b => b === "none"));
-        const a11y = await new AxeBuilder({ page }).include(".inventory-balanced-dialog").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
-        assert.deepEqual(a11y.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })), []);
+        await checkDialogAccessibility(page, `${locale} ${width} ${theme} settled`);
         const geometry = await dialog.evaluate(el => ({ width: el.clientWidth, scroll: el.scrollWidth, buttons: [...el.querySelectorAll("button")].filter(b => b.clientWidth > 0 && b.scrollWidth > b.clientWidth + 2).map(b => b.textContent) })); assert.ok(geometry.scroll <= geometry.width + 2, JSON.stringify(geometry)); assert.deepEqual(geometry.buttons, []);
         await page.evaluate(async () => { await document.fonts.ready; await new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))); });
         await page.screenshot({ path: resolve(out, `${locale}-${width}-${theme}.png`), fullPage: true });
