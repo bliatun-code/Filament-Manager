@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { projectMaterials, type MaterialStock } from "./project_materials";
+import { productionTargets, singleSet } from "./inventory_plate_targets";
+import type { ProjectPreview } from "./tauri_project_client";
+
+const red = "#C12E1F";
+const material = { color: red, material: "PLA", grams: 20, id: 1 };
+const plate = { index: 1, materials: [material], grams: 20, seconds: 600, name: null, image: null };
+const slot = { printerId: "P", slotId: "A1", liveLoaded: true, liveMqttConnected: true, liveExactMatch: true,
+  livePrinterLastSeenAt: new Date().toISOString(), liveMatchedInventorySpoolId: "one" };
+const roll = { id: "one", material: "pla", remainingGrams: 30 };
+const stock: MaterialStock = { colors: new Map([[red, { rolls: [roll] }]]), assigned: new Map([["one", slot]]),
+  printerId: "P", reservations: new Map() };
+function check(overrides: Partial<MaterialStock> = {}, input: ProjectPreview["plates"][number] = plate) {
+  const plan = productionTargets([input], {}, null, singleSet);
+  return projectMaterials([input], plan, { ...stock, ...overrides }).byPlate.get(1)!;
+}
+
+test("ready requires enough free filament and fresh exact identity on the selected printer", () => {
+  assert.equal(check().state, "ready");
+  assert.equal(check({ printerId: "other" }).state, "load");
+  assert.equal(check({ assigned: new Map() }).state, "load");
+  assert.equal(check({ printerId: undefined }).state, "review");
+  for (const change of [{liveLoaded:false}, {liveMqttConnected:false}, {liveExactMatch:false},
+    {liveMatchedInventorySpoolId:"two"}, {livePrinterLastSeenAt:"2000-01-01T00:00:00Z"},
+    {liveColorHex:"000000FF"}, {liveFilamentType:"PETG"}]) {
+    assert.equal(check({ assigned: new Map([["one", { ...slot, ...change }]]) }).state, "review");
+  }
+  assert.equal(check({ reservations: new Map([["one",10]]) }).state, "ready");
+  const short = check({ reservations: new Map([["one",10.01]]) });
+  assert.equal(short.state, "missing");
+  assert.equal(short.lines[0].shortage, 1);
+});
+
+test("missing estimates, unmatched materials and multiple small rolls cannot imply readiness", () => {
+  assert.equal(check({}, { ...plate, grams: null, materials: [{ ...material, grams: null }] }).state, "review");
+  assert.equal(check({}, { ...plate, materials: [] }).state, "review");
+  assert.equal(check({}, { ...plate, materials: [{ ...material, material: "PETG" }] }).state, "missing");
+  assert.equal(check({ colors: new Map() }).state, "missing");
+  assert.equal(check({ colors: new Map([[red, { rolls: [{ ...roll, remainingGrams: null }] }]]) }).state, "review");
+  const small = { ...roll, remainingGrams: 11 };
+  assert.equal(check({ colors: new Map([[red, { rolls: [small, { ...small, id: "two" }] }]]) }).state, "review");
+  const multi = check({}, { ...plate, materials: [material, { ...material, id: 2 }] });
+  assert.equal(multi.lines.length, 1);
+  assert.equal(multi.lines[0].shortage, 1000);
+  assert.equal(check({}, { ...plate, materials: [material, { ...material, id: 2, color: "#000000" }] }).state, "missing");
+});
+
+test("each next copy and total demand use different quantities, excluding completed and current jobs", () => {
+  const plates = [plate, { ...plate, index: 2 }];
+  const plan = productionTargets(plates, {}, null, singleSet);
+  const result = projectMaterials(plates, plan, stock);
+  assert.deepEqual([...result.byPlate.values()].map(row => row.state), ["ready","ready"]);
+  assert.equal(result.totals[0].shortage, 1000);
+  const live = productionTargets(plates, {1:[{ stage:"completed", at:1 }]}, 2, { sets:1, perSet:{2:3} });
+  const pending = projectMaterials(plates, live, stock);
+  assert.equal(pending.byPlate.has(1), false);
+  assert.equal(pending.byPlate.get(2)?.state, "review");
+  assert.equal(pending.totals[0].amount, 4000);
+  assert.equal(pending.totals[0].shortage, 1000);
+});
+
+test("white PLA follows the selected printer's exact roll even when the model lacks sliced grams", () => {
+  const white = "#FFFFFF";
+  const jade = { ...roll, id: "basic", remainingGrams: 330 };
+  const tough = { ...roll, id: "tough", remainingGrams: 410 };
+  const whitePlate = { ...plate, grams: null, materials: [{ ...material, grams: null, color: white }] };
+  const ams = { ...slot, liveColorHex: white, liveFilamentType: "PLA", liveMatchedInventorySpoolId: jade.id };
+  for (const rolls of [[tough, jade], [jade, tough]]) {
+    const colors = new Map([[white, { rolls }]]);
+    const line = (change: Partial<typeof ams>) => check({
+      colors, assigned: new Map([[jade.id, { ...ams, ...change }]]),
+    }, whitePlate).lines[0];
+    assert.equal(line({}).choice?.id, jade.id);
+    assert.equal(line({}).choice?.state, "ready");
+    assert.equal(line({}).state, "review");
+    assert.equal(line({}).available, 74000);
+    const stale = line({ livePrinterLastSeenAt: "2000-01-01T00:00:00Z" });
+    assert.equal(stale.choice?.id, jade.id);
+    assert.equal(stale.choice?.state, "review");
+    for (const change of [{ liveMatchedInventorySpoolId: "different" }, { liveExactMatch: false },
+      { liveColorHex: "#000000" }, { liveLoaded: false }, { liveFilamentType: "PETG" }]) {
+      assert.equal(line(change).choice, undefined);
+    }
+  }
+});

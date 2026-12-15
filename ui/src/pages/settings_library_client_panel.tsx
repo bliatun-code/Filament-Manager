@@ -108,6 +108,8 @@ export function SettingsLibraryClientPanel({
   const clientHostUsesStableAddress = isStableLocalCompanionBaseUrl(
     settingsClientHostBaseUrl,
   );
+  const connected = settingsClientHostWritePaired && settingsClientHostPairingValid && !settingsClientHostNeedsRepair &&
+    librarySyncValidation?.reachable && librarySyncValidationFeedbackTone(librarySyncValidation) === "success";
   const [invalidPairingLink, setInvalidPairingLink] = useState(false);
   const pairingInputRef = useRef<HTMLInputElement>(null);
   const pairingErrorId = useId();
@@ -125,10 +127,11 @@ export function SettingsLibraryClientPanel({
   }
   return (
     <div className="settings-library-client">
-      <div className={`settings-library-connection ${settingsSurfacePanelClass}`}>
-        <div className="font-semibold text-slate-900 dark:text-slate-100">
+      <details className={`settings-library-connection ${settingsSurfacePanelClass}`} open={!connected}>
+        <summary className="app-control-focus cursor-pointer rounded-lg py-1 font-semibold text-slate-900 dark:text-slate-100">
           {t("settings.librarySyncClientAuthTitle", "Desktop client pairing")}
-        </div>
+          {connected && <span className="ml-3 text-xs font-normal">{t("settings.librarySyncClientAuthPaired", "Paired")}</span>}
+        </summary>
         {!settingsClientHostWritePaired ? (
         <div className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-300">
           {t(
@@ -250,7 +253,7 @@ export function SettingsLibraryClientPanel({
           </>
         )}
 
-        {librarySyncValidation ? (
+        {librarySyncValidation && !connected ? (
           <FeedbackBanner
             tone={librarySyncValidationFeedbackTone(librarySyncValidation)}
             className={`settings-library-validation mt-3 ${librarySyncValidationFeedbackTone(librarySyncValidation) === "success" ? "settings-library-validation-success" : ""}`}
@@ -274,7 +277,7 @@ export function SettingsLibraryClientPanel({
             ) : null}
           </FeedbackBanner>
         ) : null}
-      </div>
+      </details>
 
       <div className="settings-library-versions">
       <SettingsDeviceVersionPanel

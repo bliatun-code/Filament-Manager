@@ -374,6 +374,13 @@ async fn pair_test_session(
     router: &axum::Router,
     db_path: &Path,
 ) -> Result<AuthenticatedTestSession, String> {
+    pair_test_device(router, db_path).await.map(|pair| pair.0)
+}
+
+async fn pair_test_device(
+    router: &axum::Router,
+    db_path: &Path,
+) -> Result<(AuthenticatedTestSession, String), String> {
     let db = FilamentDatabase::open(db_path).map_err(|error| error.to_string())?;
     let pairing_token = format!("pairing-{}", crate::companion_session::random_hex_token(16));
     db.create_trusted_lan_pairing(Some("Test Browser"), &hash_secret(&pairing_token), 600)
@@ -399,7 +406,7 @@ async fn pair_test_session(
     assert_no_store(pair.headers());
 
     let session_cookie = extract_named_cookie(pair.headers(), COMPANION_SESSION_COOKIE)?;
-    let _device_cookie = extract_named_cookie(pair.headers(), COMPANION_TRUSTED_LAN_DEVICE_COOKIE)?;
+    let device_cookie = extract_named_cookie(pair.headers(), COMPANION_TRUSTED_LAN_DEVICE_COOKIE)?;
     let pair_body = to_bytes(pair.into_body(), usize::MAX)
         .await
         .map_err(|error| error.to_string())?;
@@ -407,10 +414,13 @@ async fn pair_test_session(
         String::from_utf8(pair_body.to_vec()).map_err(|error| error.to_string())?;
     let csrf_token = extract_csrf_token(&pair_body_text)?;
 
-    Ok(AuthenticatedTestSession {
-        session_cookie,
-        csrf_token,
-    })
+    Ok((
+        AuthenticatedTestSession {
+            session_cookie,
+            csrf_token,
+        },
+        device_cookie,
+    ))
 }
 
 fn extract_csrf_token(body_text: &str) -> Result<String, String> {
@@ -2396,6 +2406,9 @@ async fn host_health_and_summary_are_independent_of_client_settings_and_detail_r
                 .unwrap();
         assert_eq!(body["library_id"], library_id);
         assert_eq!(body["device_name"], "Test host");
+        assert_eq!(body["build_number"], env!("FILAMENT_MANAGER_BUILD_NUMBER"));
+        assert!(body.get("backup").is_none());
+        assert!(body.get("counts").is_none());
         assert_eq!(body["sync_mode"], "STANDALONE");
         if route.contains("snapshot") {
             assert_eq!(body["active_loans"], 1);
@@ -2989,14 +3002,21 @@ async fn companion_api_exports_full_backup_from_protected_route() {
             .expect("the Companion router is infallible");
         assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
 
-        let AuthenticatedTestSession { session_cookie, .. } =
-            pair_test_session(&router, &db_path).await?;
+        let (AuthenticatedTestSession { session_cookie, .. }, device) =
+            pair_test_device(&router, &db_path).await?;
+        let browser = router.clone().oneshot(
+            Request::builder().uri("/api/v1/backup/full")
+                .header("host", "127.0.0.1:4278")
+                .header("cookie", format!("bfm_companion_session={session_cookie}"))
+                .body(Body::empty()).unwrap()
+        ).await.unwrap();
+        assert_eq!(browser.status(), StatusCode::FORBIDDEN);
         let backup = router
             .oneshot(
                 Request::builder()
                     .uri("/api/v1/backup/full")
                     .header("host", "127.0.0.1:4278")
-                    .header("cookie", format!("bfm_companion_session={session_cookie}"))
+                    .header("cookie", format!("bfm_companion_session={session_cookie}; bfm_trusted_lan_device={device}"))
                     .body(Body::empty())
                     .map_err(|error| error.to_string())?,
             )
@@ -4371,6 +4391,25 @@ async fn companion_printer_settings_never_return_bambu_access_code() {
         let AuthenticatedTestSession { session_cookie, .. } =
             pair_test_session(&router, &db_path).await?;
 
+        let history = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/library/printer-settings?history_printer=printer_1")
+                    .header("host", "127.0.0.1:4278")
+                    .header("cookie", format!("bfm_companion_session={session_cookie}"))
+                    .body(Body::empty())
+                    .map_err(|error| error.to_string())?,
+            )
+            .await
+            .expect("the Companion router is infallible");
+        assert_eq!(history.status(), StatusCode::OK);
+        let history_body = to_bytes(history.into_body(), usize::MAX)
+            .await
+            .map_err(|error| error.to_string())?;
+        let history_json: serde_json::Value =
+            serde_json::from_slice(&history_body).map_err(|error| error.to_string())?;
+        assert_eq!(history_json["project_runs"], serde_json::json!([]));
         let response = router
             .oneshot(
                 Request::builder()
@@ -4388,6 +4427,7 @@ async fn companion_printer_settings_never_return_bambu_access_code() {
             .map_err(|error| error.to_string())?;
         let payload: serde_json::Value =
             serde_json::from_slice(&body).map_err(|error| error.to_string())?;
+        assert!(payload.get("project_runs").is_none());
         let config = payload["bambu_live_integrations"][0]["config"]
             .as_object()
             .ok_or_else(|| "missing sanitized Bambu integration config".to_string())?;
@@ -6652,5 +6692,277 @@ fn async_companion_handlers_keep_blocking_io_behind_the_executor() {
                 );
             }
         }
+    }
+}
+
+#[tokio::test]
+async fn project_photo_requires_session_csrf_and_a_fresh_code() {
+    use base64::Engine;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("photos.db");
+    seed_db(&path).unwrap();
+    let router = build_router(test_state(&path));
+    let session = pair_test_session(&router, &path).await.unwrap();
+    let send = |route: &str, data: &str, csrf: &str, cookie: &str| {
+        let request = Request::builder()
+            .method("POST")
+            .uri(route)
+            .header("content-type", "application/json")
+            .header("host", "127.0.0.1:4278")
+            .header("origin", "http://127.0.0.1:4278")
+            .header("cookie", format!("bfm_companion_session={cookie}"))
+            .header(COMPANION_CSRF_HEADER, csrf)
+            .body(Body::from(serde_json::to_string(data).unwrap()))
+            .unwrap();
+        router.clone().oneshot(request)
+    };
+    let upload = "/api/v1/project-photos";
+    let take = "/api/v1/library/project-photo";
+    let csrf = &session.csrf_token;
+    let cookie = &session.session_cookie;
+    let image =
+        base64::engine::general_purpose::STANDARD.encode(include_bytes!("../icons/dock-light.png"));
+    assert_eq!(
+        send(upload, &image, csrf, "bad").await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        send(upload, &image, "bad", cookie).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        send(upload, "YWJj", csrf, cookie).await.unwrap().status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        send(upload, &"x".repeat(1024 * 1024), csrf, cookie)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    let response = send(upload, &image, csrf, cookie).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let code: String =
+        serde_json::from_slice(&to_bytes(response.into_body(), 100).await.unwrap()).unwrap();
+    assert_eq!(
+        send(take, &code, "bad", cookie).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+    let response = send(take, &code, csrf, cookie).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let result: String =
+        serde_json::from_slice(&to_bytes(response.into_body(), 1024 * 1024).await.unwrap())
+            .unwrap();
+    assert_eq!(result, image);
+    assert_eq!(
+        send(take, &code, csrf, cookie).await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn project_library_paired_host_exchanges_versions_and_rejects_stale_devices() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("projects.db");
+    seed_db(&path).unwrap();
+    let db = FilamentDatabase::open(&path).unwrap();
+    let mut settings = db.get_library_sync_settings().unwrap();
+    settings.mode = "HOST".into();
+    let library = db.save_library_sync_settings(&settings).unwrap().library_id;
+    let router = build_router(test_state(&path));
+    let (session, device_cookie) = pair_test_device(&router, &path).await.unwrap();
+    let send =
+        |route: &str, request: serde_json::Value, device: &str, csrf: &str, library: &str| {
+            router.clone().oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(route)
+                    .header("host", "127.0.0.1:4278")
+                    .header("origin", "http://127.0.0.1:4278")
+                    .header("content-type", "application/json")
+                    .header(
+                        "cookie",
+                        format!(
+                            "bfm_companion_session={}; bfm_trusted_lan_device={device}",
+                            session.session_cookie
+                        ),
+                    )
+                    .header(COMPANION_CSRF_HEADER, csrf)
+                    .body(Body::from(
+                        serde_json::json!({"request":request,"library":library}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+        };
+    use crate::project_library::{READ, WRITE};
+    let csrf = &session.csrf_token;
+    let device = &device_cookie;
+    let id = crate::bambu_live::tls_identity::sha256_hex(b"abc");
+    let model = serde_json::json!({"project":{"filename":"snow.3mf","digest":id,"plates":[],"cover":"x".repeat(70000)},"saved":1,"archived":false});
+    let save = serde_json::json!({"op":"save","entries":[{"id":id,"model":model.to_string(),"original":r#"{"name":"snow.3mf","bytes":"YWJj"}"#}]});
+    for (key, token, lib, status) in [
+        (
+            "bad",
+            csrf.as_str(),
+            library.as_str(),
+            StatusCode::FORBIDDEN,
+        ),
+        (device.as_str(), "bad", &library, StatusCode::FORBIDDEN),
+        (device, csrf, "other", StatusCode::CONFLICT),
+    ] {
+        assert_eq!(
+            send(WRITE, save.clone(), key, token, lib)
+                .await
+                .unwrap()
+                .status(),
+            status
+        );
+    }
+    assert_eq!(
+        send(WRITE, save.clone(), device, csrf, &library)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    let status = |token: &str| {
+        router.clone().oneshot(
+            Request::builder()
+                .uri("/api/v1/library/overview")
+                .header("host", "127.0.0.1:4278")
+                .header(
+                    "cookie",
+                    format!(
+                        "bfm_companion_session={}; bfm_trusted_lan_device={token}",
+                        session.session_cookie
+                    ),
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+    };
+    db.set_setting(
+        "local_automatic_backup_v1",
+        r#"{"enabled":true,"failed":false,"folder":"PRIVATE_PATH","copies":[]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        status("other").await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+    let summary = status(device).await.unwrap();
+    assert_eq!(summary.status(), StatusCode::OK);
+    let bytes = to_bytes(summary.into_body(), 4096).await.unwrap();
+    let facts: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(facts["counts"]["projects"], 1);
+    assert_eq!(facts["counts"]["originals"], 1);
+    assert_eq!(facts["backup"]["enabled"], true);
+    assert_eq!(facts["library_id"], library);
+    for private in ["PRIVATE_PATH", "snow.3mf", "YWJj"] {
+        assert!(!facts.to_string().contains(private));
+    }
+
+    assert_eq!(
+        send(WRITE, save, device, csrf, &library)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CONFLICT
+    );
+    let response = send(
+        READ,
+        serde_json::json!({"op":"changes","after":0}),
+        device,
+        csrf,
+        &library,
+    )
+    .await
+    .unwrap();
+    let page: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 100000).await.unwrap()).unwrap();
+    assert_eq!(page["rows"][0]["model"], model.to_string());
+    assert!(page["original"].is_null());
+    let response = send(
+        READ,
+        serde_json::json!({"op":"original","id":id,"revision":1}),
+        device,
+        csrf,
+        &library,
+    )
+    .await
+    .unwrap();
+    let page: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 1000).await.unwrap()).unwrap();
+    assert!(page["original"].as_str().unwrap().contains("YWJj"));
+
+    // Exercise the same endpoints a second desktop uses after a library refresh.
+    // A restore receipt can exceed the normal small write-response limit.
+    let album =
+        serde_json::json!({"digest":id,"revision":1,"images":["a".repeat(140_000)]}).to_string();
+    let update = serde_json::json!({"op":"save","entries":[{"id":id,"expected":1,"album":album}]});
+    assert_eq!(
+        send(WRITE, update, device, csrf, &library)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    let action = |trash: &str, expected: i64| serde_json::json!({"op":"save","entries":[{"id":id,"expected":expected,"trash":trash}]});
+    let response = send(WRITE, action("move", 2), device, csrf, &library)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let deleted: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+    assert_eq!(deleted["trash_supported"], true);
+    assert_eq!(deleted["rows"][0]["trash"]["photos"], 1);
+    assert_eq!(deleted["rows"][0]["trash"]["original"], true);
+    assert!(deleted["rows"][0]["model"].is_null());
+    assert!(deleted["rows"][0]["album"].is_null());
+
+    let hidden = status(device).await.unwrap();
+    let summary: serde_json::Value =
+        serde_json::from_slice(&to_bytes(hidden.into_body(), 4096).await.unwrap()).unwrap();
+    for field in ["projects", "originals", "photos"] {
+        assert_eq!(summary["counts"][field], 0);
+    }
+    assert_eq!(
+        send(
+            READ,
+            serde_json::json!({"op":"original","id":id,"revision":3}),
+            device,
+            csrf,
+            &library
+        )
+        .await
+        .unwrap()
+        .status(),
+        StatusCode::CONFLICT
+    );
+    let response = send(WRITE, action("restore", 3), device, csrf, &library)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 300_000).await.unwrap();
+    let restored: serde_json::Value =
+        crate::project_library::read_response(bytes.as_ref()).unwrap();
+    assert_eq!(restored["rows"][0]["album"], album);
+    assert_eq!(restored["rows"][0]["has_original"], true);
+    assert!(restored["rows"][0]["trash"].is_null());
+    assert!(restored["original"].is_null());
+    // Another desktop still has the old Trash dialog open.
+    assert_eq!(
+        send(WRITE, action("purge", 3), device, csrf, &library)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CONFLICT
+    );
+    let visible = status(device).await.unwrap();
+    let summary: serde_json::Value =
+        serde_json::from_slice(&to_bytes(visible.into_body(), 4096).await.unwrap()).unwrap();
+    for field in ["projects", "originals", "photos"] {
+        assert_eq!(summary["counts"][field], 1);
     }
 }

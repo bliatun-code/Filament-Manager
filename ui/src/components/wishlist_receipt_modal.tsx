@@ -28,6 +28,8 @@ export type WishlistReceiptModalProps = Readonly<{
   pendingMessage?: string;
   quantity: number;
   quantityValue: string;
+  remainingQuantity: number;
+  validQuantity: boolean;
   retryDisabled?: boolean;
 }>;
 
@@ -49,6 +51,8 @@ export function WishlistReceiptModal({
   pendingMessage,
   quantity,
   quantityValue,
+  remainingQuantity,
+  validQuantity,
   retryDisabled = false,
 }: WishlistReceiptModalProps) {
   const { t } = useI18n();
@@ -58,8 +62,8 @@ export function WishlistReceiptModal({
       cancelDisabled={busy}
       onCancel={onCancel}
       onSave={onConfirm}
-      saveDisabled={busy || retryDisabled}
-      saveLabel={t(
+      saveDisabled={busy || retryDisabled || !validQuantity}
+      saveLabel={!validQuantity ? t("wishlist.receivePurchase", "Receive purchase") : t(
         "wishlist.receiveQuantity",
         "{count, plural, one {Receive # roll} other {Receive # rolls}}",
         { count: quantity },
@@ -79,20 +83,48 @@ export function WishlistReceiptModal({
             {t("errors.wishlistReceiptReviewed", "I checked the order on the Host")}
           </button>
         ) : null}
-        <label className="block">
-          <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-            {t("wishlist.receivedQuantity", "Received quantity")}
-          </span>
-          <input
-            type="number"
-            min={1}
-            max={Math.max(1, maxQuantity)}
-            value={quantityValue}
-            onChange={(event) => onQuantityChange(event.target.value)}
-            className={`mt-1.5 w-full ${formInputChromeClassName}`}
-            disabled={busy || locked}
-          />
-        </label>
+        <div className="purchase-quantity-panel">
+          <div className="flex flex-wrap items-end gap-2">
+            <label>
+              <span className="block text-xs font-semibold">
+                {t("wishlist.receivedQuantity", "Received quantity")}
+              </span>
+              <input
+                type="number"
+                min={1}
+                max={maxQuantity}
+                required
+                aria-invalid={!validQuantity}
+                value={quantityValue}
+                onChange={(event) => onQuantityChange(event.target.value)}
+                className={`mt-1.5 w-24 ${formInputChromeClassName}`}
+                disabled={busy || locked}
+              />
+            </label>
+            {!locked && remainingQuantity > 1 && remainingQuantity <= maxQuantity && (
+              <button
+                type="button"
+                className={`px-3 text-sm ${formInputChromeClassName}`}
+                disabled={busy}
+                onClick={() => onQuantityChange(String(remainingQuantity))}
+              >
+                {t("common.all", "All")}
+              </button>
+            )}
+            {!locked && (
+              <span className="ms-auto py-2 text-sm tabular-nums" aria-live="polite">
+                {validQuantity ? (
+                  <>{t("inventory.remaining", "Remaining")} <strong>{remainingQuantity - quantity} / {remainingQuantity}</strong></>
+                ) : <strong>{t("wishlist.qty", "Qty")} 1–{maxQuantity}</strong>}
+              </span>
+            )}
+          </div>
+          {!locked && (
+            <div className="purchase-quantity-track" aria-hidden="true">
+              <div style={{ width: validQuantity ? `${100 * quantity / remainingQuantity}%` : "0%" }} />
+            </div>
+          )}
+        </div>
 
         <label className="block">
           <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -116,7 +148,7 @@ export function WishlistReceiptModal({
           draft={metadataDraft}
           errors={errors}
           onChange={onMetadataDraftChange}
-          selectedQuantity={quantity}
+          selectedQuantity={validQuantity ? quantity : 0}
         />
       </div>
     </SaveOnlyModal>

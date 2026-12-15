@@ -500,6 +500,7 @@ test("printer workspace renders live telemetry from host MQTT snapshots", () => 
 
   assert.match(html, /printer-live-strip/);
   assert.match(html, /Printing/);
+  assert.match(html, /printer-live-progress[^>]*><span style="width:17%"/);
   assert.match(html, /17% · 1 h 28 min/);
   assert.match(html, /Nozzle/);
   assert.match(html, /220 °C/);
@@ -570,7 +571,7 @@ test("printer workspace does not show stale job timing when only a loaded slot r
   assert.match(html, /Live/);
   assert.match(html, /44 °C/);
   assert.doesNotMatch(html, /Printing/);
-  assert.doesNotMatch(html, /41%/);
+  assert.doesNotMatch(html, /41%|printer-live-progress/);
   assert.doesNotMatch(html, /25 min/);
 });
 
@@ -601,7 +602,7 @@ test("printer workspace keeps the color dot for an actually observed unassigned 
   assert.match(html, /--swatch-rgb:129 251 128/);
   assert.match(html, /<span class="swatch-dot" style="background:#81FB80"><\/span>/);
   const loadButton = html.match(
-    /<button[^>]*data-action="start-printer-slot-assignment"[^>]*>Load filament<\/button>/,
+    /<button[^>]*data-action="start-printer-slot-assignment"[^>]*>[\s\S]*?Load filament<\/button>/,
   )?.[0];
   assert.ok(loadButton);
   assert.match(
@@ -1174,7 +1175,8 @@ test("printer workspace renders a dedicated weight task sheet body for loaded sl
   assert.match(html, /data-action="printer-slot-operation-form"/);
   assert.match(html, /companion-selection-card swatch-surface detail-section-card printer-weight-summary/);
   assert.match(html, /--swatch-rgb:155 158 160/);
-  assert.match(html, /Brutus · AMS 1 · Spor 4/);
+  assert.match(html, /companion-spool-visual/);
+  assert.match(html, /printer-saved-weight[\s\S]*?730 g/);
   assert.match(html, /name="current-grams"[\s\S]*?value="980"/);
   assert.match(html, /980 g − 250 g = 730 g/);
   assert.match(html, /data-weight-input="current-grams"/);
@@ -1228,6 +1230,14 @@ test("replace lists ranked alternatives before other rolls and supports browsing
   assert.ok(html.indexOf("Suggested rolls") < html.indexOf('data-spool-id="roll-22"'));
   assert.ok(html.indexOf("Other rolls") > html.indexOf('data-spool-id="roll-21"'));
   assert.match(html,/show-more-printer-picker/);
+  assert.match(html, /24 ready to load/);
+  assert.equal(printerSpoolOptions[0].spool.id, "roll-0");
+  state.printerSpoolSearch = "WHITE   #oll-2 pla";
+  const matches = render();
+  assert.match(matches, /role="status">4 spools</);
+  assert.deepEqual(Array.from(matches.matchAll(/data-spool-id="([^"]+)"/g), m => m[1]),
+    ["roll-22", "roll-21", "roll-20", "roll-23"]);
+  state.printerSpoolSearch = "";
   state.printerPickerRenderLimit = 54;
   assert.equal(Array.from(render().matchAll(/data-spool-id="/g)).length,24);
   state.printerSpoolSearch = "roll-0";
@@ -1251,4 +1261,21 @@ test("an expired unknown RFID stays in its review flow without offering a weight
     assert.match(html,/Refresh Companion data/);
     assert.doesNotMatch(html,/add-live-catalog-spool|save-live-rfid-candidate|printer-spool-search|start-printer-weight-update/);
   }
+});
+
+test("project summary expires independently and only shows safe roll colors", () => {
+  const board = patch => renderBoard({
+    activePrinter: { ...createPrinterRow(), active_job: { last_seen_at: new Date().toISOString(), name: "Demo_plate_2" },
+      project: { expires_at: Date.now() + 50000, covered: 1, required: 4, next: 3,
+        rolls: [{ reference: "<roll>", color: "#aabbcc", load: true }, { reference: "bad", color: "#fff;display:none", load: false }],
+        ...patch },
+    },
+  });
+  assert.match(board({}), /Next plate · 3/);
+  assert.match(board({}), /1\/4/);
+  assert.match(board({}), /&lt;roll&gt;/);
+  assert.doesNotMatch(board({}), /display:none/);
+  assert.doesNotMatch(board({ expires_at: Date.now() - 1 }), /printer-project/);
+  assert.doesNotMatch(board({ covered: 5 }), /printer-project/);
+  assert.match(board({ next: null }), /Needs review/);
 });

@@ -43,7 +43,7 @@ function renderShell(overrides = {}) {
   return renderStorageShell({
     state,
     spools: overrides.spools ?? [createSpoolRow("spool-1")],
-    selectedSpool: overrides.selectedSpool ?? createSpoolRow("spool-1"),
+    selectedSpool: "selectedSpool" in overrides ? overrides.selectedSpool : createSpoolRow("spool-1"),
     escapeHtml: (value) => String(value ?? ""),
     formatGrams: (value) => `${value ?? 0} g`,
     formatPlacementLabel: (value) => value || "Unplaced",
@@ -104,7 +104,8 @@ test("storage shell routes empty states through shared companion cards", () => {
     spools: [],
   });
 
-  assert.match(html, /class="empty-card">No local spools matched the current search\./);
+  assert.match(html, /class="empty-card"><svg[\s\S]*?0 spools/);
+  assert.doesNotMatch(html, /clear-inventory-search|matched the current search/);
 });
 
 test("storage shell shows the selected hidden banner when a search hides the active spool", () => {
@@ -153,7 +154,7 @@ test("storage shell localizes hidden selection recovery in norwegian", () => {
     selectedSpool: createSpoolRow("spool-1"),
   });
 
-  assert.match(html, /1 synlige/);
+  assert.match(html, /role="status">\s*1 spole\s*</);
   assert.match(html, /Valgt spole er skjult/);
   assert.match(html, /forblir valgt for detaljer, printerspor og utlån/);
   assert.match(html, /Tøm søk/);
@@ -185,13 +186,17 @@ test("storage shell localizes borrowed-in row owner metadata", () => {
   assert.match(html, /Lånt fra Erik/);
 });
 
-test("storage shell collapses to an empty state when no visible spools match", () => {
+test("an empty search offers one reset with or without a hidden selection", () => {
   const html = renderShell({
+    state: { search: "not-in-stock" },
     spools: [],
     selectedSpool: null,
   });
 
   assert.match(html, /No local spools matched the current search/);
+  assert.equal((html.match(/clear-inventory-search/g) || []).length, 1);
+  const withSelection = renderShell({ state: { search: "no-match" }, spools: [] });
+  assert.equal((withSelection.match(/clear-inventory-search/g) || []).length, 1);
 });
 
 test("storage shell bounds a 10,000-spool render while keeping the full total visible", () => {
@@ -245,10 +250,15 @@ test("add filament task sheet exposes stock and wishlist flows from the same sel
   assert.match(html, /data-action="set-filament-source"/);
   assert.match(html, /data-action="select-master"/);
   assert.match(html, /data-action="set-filament-ownership"/);
+  assert.ok(html.indexOf('data-collapsible="wishlist-queue"') < html.indexOf('class="add-spool-source-head"'));
+  assert.match(html, /class="wishlist-count">1</);
+  assert.match(html, /add-spool-wishlist-row-head">\s*<img class="companion-spool-visual"/);
+  assert.match(html, /data-wishlist-status="WISHLIST" aria-pressed="true"/);
   assert.match(html, /data-action="wishlist-update-status"/);
   assert.match(html, /data-action="wishlist-stock-form"/);
   assert.match(html, /data-form-key="wishlist-stock:wish-1"/);
-  assert.match(html, /name="received-quantity"/);
+  assert.match(html, /name="received-quantity"\s+type="number"\s+required/);
+  assert.match(html, /type="button" data-action="wishlist-receive-all"/);
   assert.match(html, /max="2"/);
   assert.match(html, /Purchase details \(optional\)/);
   assert.match(html, /saved to every roll received in this action/);
@@ -510,6 +520,7 @@ test("add filament task sheet requires explicit row selection for ambiguous Bamb
 
   const reviewHtml = renderAddFilamentTaskSheetBody(state, false, (value) => String(value ?? ""));
 
+  assert.match(reviewHtml, /class="catalog-code-review" role="status">\s*<strong>65103<\/strong>\s*Choose a catalog row \(2\)/);
   assert.match(reviewHtml, /data-master-id="petg-black"/);
   assert.match(reviewHtml, /data-master-id="pla-black"/);
   assert.match(reviewHtml, /name="filament-master-id" value=""/);
@@ -648,4 +659,34 @@ test("add filament task sheet localizes key copy in norwegian", () => {
   assert.match(html, /Legg spole i lager/);
   assert.match(html, /Hjemmeplassering \(valgfritt\)/);
   assert.match(html, /Ønskeliste \/ bestillingskø/);
+});
+
+test("weight bars distinguish missing measurements, empty rolls and the Host low-stock threshold", () => {
+  const render = (grams, status = "IN_STOCK") => renderShell({
+    spools: [{
+      ...createSpoolRow("meter", { spool: { remaining_g: grams, initial_weight_g: 500, status } }),
+      low_stock_threshold_g: 100,
+    }],
+  });
+  assert.doesNotMatch(render(null), /companion-remaining-track/);
+  assert.match(render(0), /data-low="true"[^>]*><span style="width:0%"/);
+  assert.match(render(100), /data-low="true"[^>]*><span style="width:20%"/);
+  assert.match(render(100, "BORROWED"), /data-low="false"/);
+  assert.match(render(560), /data-low="false"[^>]*><span style="width:100%"/);
+});
+
+test("catalog searches combine words and swatch codes without selecting another box code", () => {
+  const state = createInitialCompanionState();
+  const master = { vendor:"Bambu", material:"PLA", filament_name:"PLA Basic", default_weight:750 };
+  state.catalogMasters = [
+    { ...master, id:"blue", color_name:"Deep Blue", hex_color:"#12345A" },
+    { ...master, id:"white", color_name:"White (12345)", hex_color:"#FFFFFF" },
+  ];
+  for (const query of ["blue   PLA", "basic #12345a"]) {
+    state.borrowedInDraft.catalogSearch = query;
+    const html = renderAddFilamentTaskSheetBody(state, false, String);
+    assert.match(html, /name="filament-master-id" value="blue"/);
+    assert.match(html, /#12345A · 750 g/);
+    assert.doesNotMatch(html, /data-master-id="white"/);
+  }
 });

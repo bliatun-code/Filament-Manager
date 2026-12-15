@@ -1,4 +1,4 @@
-export type InventoryCreateSuccess = Readonly<{ spoolId: string; message: string }>;
+export type InventoryCreateSuccess = Readonly<{ spoolId: string; message: string; reusableLocation?: string }>;
 
 export type InventoryCreateSession = Readonly<{
   authorityKey: string;

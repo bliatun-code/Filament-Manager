@@ -64,6 +64,17 @@ test("rendered location management lifecycle",async context=>{
     try{await page.setContent(html);await page.evaluate("locations.render()");await run(page);assert.deepEqual(errors,[]);}finally{await page.close();}
   });
   try {
+    await scenario("search filters active locations without changing archived or merge choices", async page => {
+      const search = page.getByRole("searchbox", { name: "Active storage locations" });
+      await search.fill("  BOX   B  ");
+      assert.equal(await page.getByRole("button", { name: "Rename Box A" }).count(), 0);
+      assert.equal(await page.getByRole("button", { name: "Rename Box B" }).count(), 1);
+      assert.equal(await page.locator("#inventory-location-restore-c").count(), 1);
+      assert.equal(await page.locator('select[aria-label="Source location"] option[value="a"]').count(), 1);
+      await search.fill("");
+      assert.equal(await page.getByRole("button", { name: "Rename Box A" }).count(), 1);
+      assert.equal((await page.evaluate("locations.snapshot()")).calls.length, 0);
+    });
     for(const kind of ["create","rename","archive","restore","delete","merge"]) {
       await scenario(`${kind}: duplicate submissions share one write`,async page=>{
         await page.evaluate(`locations.double('${kind}')`);assert.equal((await page.evaluate("locations.snapshot()")).calls.length,1);await page.evaluate("locations.finish(0)");

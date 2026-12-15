@@ -24,3 +24,13 @@ test("page load recovery only renders as an accessible error action", () => {
   assert.match(html, /title="Refresh"/);
   assert.match(html, />Refresh<\/button>/);
 });
+
+test("retry progress leaves the button name intact and honours reduced motion", () => {
+  const render = (retrying: boolean) => renderToStaticMarkup(
+    <PageLoadErrorBanner message="Unavailable" retrying={retrying} retryLabel="Refresh" onRetry={() => {}} />,
+  );
+  const pending = render(true);
+  assert.match(pending, /<button[^>]*aria-busy="true"[^>]*><svg[^>]*aria-hidden="true"[^>]*>[\s\S]*Refresh<\/button>/);
+  assert.match(pending, /motion-safe:animate-spin/);
+  assert.doesNotMatch(render(false), /animate-spin|disabled=""/);
+});

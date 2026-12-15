@@ -39,7 +39,7 @@ pub(crate) use live_security::{
 #[path = "bambu_camera.rs"]
 pub(crate) mod camera;
 #[path = "bambu_plate_archive.rs"]
-mod plate_archive;
+pub(crate) mod plate_archive;
 #[path = "bambu_plate_ftps.rs"]
 mod plate_ftps;
 #[path = "bambu_live_plate_lookup.rs"]

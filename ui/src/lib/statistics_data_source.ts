@@ -173,7 +173,7 @@ function emptyStatisticsData(): StatisticsDataLoadResult {
 
 const statisticsDomains = ["inventory", "catalog", "jobs", "printers", "loans"] as const;
 
-function sameStatisticsTarget(a: LibrarySyncPageStatus, b: LibrarySyncPageStatus) {
+export function sameStatisticsTarget(a: LibrarySyncPageStatus, b: LibrarySyncPageStatus) {
   return a.mode === b.mode &&
     a.library_id === b.library_id &&
     a.host_base_url === b.host_base_url &&
@@ -185,7 +185,7 @@ function sameStatisticsRevisions(a: LibraryDomainRevisions, b: LibraryDomainRevi
   return b !== null && statisticsDomains.every(domain => a[domain] === b[domain]);
 }
 
-function statisticsRevisionSource(status: LibrarySyncPageStatus) {
+export function statisticsRevisionSource(status: LibrarySyncPageStatus) {
   if (!Number.isSafeInteger(status.target_generation) || (status.target_generation ?? -1) < 0 ||
       !status.library_id?.trim() || (status.mode === "CLIENT" && !status.client_auth_paired)) {
     return null;
@@ -266,10 +266,10 @@ export async function loadStatisticsPageData(
   return { ...emptyStatisticsData(), target, syncState: deriveStatisticsLibrarySyncState(target), baseline: null };
 }
 
-export async function loadStatisticsValueTrace(
+export async function loadScopedStatisticsReport(
   target: LibrarySyncPageStatus,
   period: StatisticsPeriod,
-  kind: StatisticsTraceKind,
+  kind: StatisticsTraceKind | "summary",
   dependencies: Pick<StatisticsPageDataDependencies, "loadSyncStatus" | "fetchHostPeriodReport" | "loadLocalPeriodReport"> = {},
 ) {
   const status = dependencies.loadSyncStatus ?? getLibrarySyncPageStatus;
@@ -285,7 +285,17 @@ export async function loadStatisticsValueTrace(
       report?.period.start_at_utc !== period.start_at_utc || report.period.end_at_utc !== period.end_at_utc) {
     return null;
   }
-  const value = report.value_cost;
+  return report;
+}
+
+export async function loadStatisticsValueTrace(
+  target: LibrarySyncPageStatus,
+  period: StatisticsPeriod,
+  kind: StatisticsTraceKind,
+  dependencies?: Parameters<typeof loadScopedStatisticsReport>[3],
+) {
+  const report = await loadScopedStatisticsReport(target, period, kind, dependencies);
+  const value = report?.value_cost;
   return value && (value.trace == null || value.trace === kind) ? value : null;
 }
 

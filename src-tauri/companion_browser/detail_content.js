@@ -13,8 +13,13 @@ import {
   renderDetailField,
   renderFormActionBlock,
   renderPurchaseReceiptMetadataFields,
+  renderRemainingTrack,
   renderSwatchSelectionCard,
 } from "./shell_chrome.js";
+
+export function hasSpoolTimeline(detail) {
+  return Array.isArray(detail?.usage) && Array.isArray(detail?.history);
+}
 
 export function renderSelectedSpoolDetailBody(options) {
   const {
@@ -82,10 +87,6 @@ export function renderSelectedSpoolDetailBody(options) {
   } else {
     detailSummaryBits.push(detailAssignmentLabel);
   }
-  const usageCount = selectedDetail?.usage?.length || 0;
-  const historyCount = selectedDetail?.history?.length || 0;
-  const usageTimeline = renderUsageTimeline(selectedDetail?.usage || [], { escapeHtml, formatDate, formatGrams, locale });
-  const historyTimeline = renderHistoryTimeline(selectedDetail?.history || [], { escapeHtml, formatDate, locale });
   const selectedCaptureSource = rfidCaptureSources.find((source) => source.rfidTag) || rfidCaptureSources[0] || null;
   const detailSummarySignals = `
     <div class="detail-summary-signals">
@@ -115,15 +116,18 @@ export function renderSelectedSpoolDetailBody(options) {
               ? `<div class="info-card detail-feedback-card detail-feedback-success">${escapeHtml(detailFeedback)}</div>`
               : ""
           }
-          <div class="detail-physical-spool">${renderFilamentSpool(detailSwatch)}</div>
-          <div class="detail-summary-stats">
-            <div class="detail-summary-stat">
-              <div class="muted">${escapeHtml(t(locale, "detail.started", "Started"))}</div>
-              <div class="detail-summary-stat-value">${escapeHtml(formatGrams(selectedSpool.spool.initial_weight_g))}</div>
-            </div>
-            <div class="detail-summary-stat">
-              <div class="muted">${escapeHtml(t(locale, "detail.now", "Now"))}</div>
-              <div class="detail-summary-stat-value">${escapeHtml(formatGrams(selectedSpool.spool.current_weight_g))}</div>
+          <div class="detail-weight-overview">
+            <div class="detail-physical-spool">${renderFilamentSpool(detailSwatch)}</div>
+            <div class="detail-summary-stats">
+              <div class="detail-summary-stat">
+                <div class="muted">${escapeHtml(t(locale, "detail.started", "Started"))}</div>
+                <div class="detail-summary-stat-value">${escapeHtml(formatGrams(selectedSpool.spool.initial_weight_g))}</div>
+              </div>
+              <div class="detail-summary-stat">
+                <div class="muted">${escapeHtml(t(locale, "detail.now", "Now"))}</div>
+                <div class="detail-summary-stat-value">${escapeHtml(formatGrams(selectedSpool.spool.current_weight_g))}</div>
+              </div>
+              ${renderRemainingTrack(selectedSpool)}
             </div>
           </div>
           <form
@@ -317,14 +321,14 @@ export function renderSelectedSpoolDetailBody(options) {
         </div>
       </details>
 
-      ${renderHistorySection({
-        usageCount,
-        historyCount,
-        usageTimeline,
-        historyTimeline,
+      ${hasSpoolTimeline(selectedDetail) ? renderHistorySection({
+        usageCount: selectedDetail.usage.length,
+        historyCount: selectedDetail.history.length,
+        usageTimeline: renderUsageTimeline(selectedDetail.usage, { escapeHtml, formatDate, formatGrams, locale }),
+        historyTimeline: renderHistoryTimeline(selectedDetail.history, { escapeHtml, formatDate, locale }),
         escapeHtml,
         locale,
-      })}
+      }) : ""}
     </div>
   `;
 }
@@ -334,6 +338,7 @@ function renderUsageTimeline(usageRows, helpers) {
   if (usageRows.length <= 0) {
     return renderCompanionStateCard({
       escapeHtml,
+      icon: "weight",
       message: t(locale, "detail.noUsage", "No usage points recorded yet."),
     });
   }
@@ -357,6 +362,7 @@ function renderHistoryTimeline(historyRows, helpers) {
   if (historyRows.length <= 0) {
     return renderCompanionStateCard({
       escapeHtml,
+      icon: "clock",
       message: t(locale, "detail.noHistory", "No history recorded yet."),
     });
   }

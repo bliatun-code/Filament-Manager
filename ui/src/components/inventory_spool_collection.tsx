@@ -1,3 +1,5 @@
+import { FeedbackIcon } from "./feedback_content";
+import { MapPin, Printer, ArrowRightLeft, TriangleAlert, Ellipsis, ListFilter, Check, ChartLine } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PageHeaderButton } from "./page_header_button";
 import { inlineStatusSignalClass } from "../lib/chip_styles";
@@ -17,7 +19,7 @@ import {
   type SpoolGroup,
 } from "../lib/inventory_list_model";
 import { FilamentSpoolVisual } from "./filament_spool_visual";
-import { formatDisplayInteger } from "../lib/number_display";
+import { formatDisplayInteger, formatDisplayPercent } from "../lib/number_display";
 import type { ResolvedTheme } from "../lib/theme_mode";
 import { formatGrams } from "../lib/weight_display";
 import { InventorySwatchChip } from "./inventory_swatch_chip";
@@ -29,6 +31,12 @@ import {
 } from "../lib/inventory_collection_window";
 
 type InventorySpoolCollectionProps = {
+  cardFilters?: {
+    vendorFilter: string;
+    materialFilter: string;
+    onVendorFilterChange: (value: string) => void;
+    onMaterialFilterChange: (value: string) => void;
+  };
   cardPage?: {
     totals: ReadonlyMap<string, { count: number; remaining: number }>;
     visible: number;
@@ -47,11 +55,12 @@ type InventorySpoolCollectionProps = {
   onBulkSelectionChange: (spoolId: string, selected: boolean) => void;
   onResetFilters: () => void;
   onSelectRoll: (spoolId: string) => void;
+  onShowActivity?: (spoolId: string) => void;
   recentlyAddedSpoolId: string | null;
   resolvedTheme: ResolvedTheme;
   selectedSpoolId: string | null;
   selectedBulkSpoolIds: ReadonlySet<string>;
-  totalSpoolCount: number;
+  totalSpoolCount: number | null;
   slotLabelById?: ReadonlyMap<string, string>;
 };
 
@@ -80,36 +89,113 @@ function OwnershipChip({
   );
 }
 
-function StockRollMenu({ group, count, moreRolls, onSelectRoll }: {
+function CardFilter({ value, label, active, onChange }: {
+  value: string;
+  label: string;
+  active: string;
+  onChange: (value: string) => void;
+}) {
+  if (!value.trim() || value === "ALL") return <span>{value}</span>;
+  const pressed = active === value;
+  const Icon = pressed ? Check : ListFilter;
+  return (
+    <button type="button" className="inventory-card-filter app-control-focus"
+      aria-label={`${label} · ${value}`} aria-pressed={pressed}
+      onClick={() => onChange(pressed ? "ALL" : value)}>
+      <Icon size={13} aria-hidden="true" />{value}
+    </button>
+  );
+}
+
+function StockRollMenu({ group, count, moreRolls, onSelectRoll, onShowActivity, slotLabelById }: {
+  onShowActivity?: (spoolId: string) => void;
+  slotLabelById?: ReadonlyMap<string, string>;
   group: SpoolGroup;
   count: number;
   moreRolls?: (id: string) => void;
   onSelectRoll: (id: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [limit, setLimit] = useState(0);
   const details = useRef<HTMLDetailsElement>(null);
   const focusIndex = useRef<number | null>(null);
   const visible = Math.min(limit, group.rolls.length);
+  const expanded = limit > 0;
+  useEffect(() => {
+    const menu = details.current;
+    if (!expanded || !menu) return;
+    const dismissOutside = (event: Event) => {
+      if (event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+    };
+    document.addEventListener("pointerdown", dismissOutside, true);
+    document.addEventListener("focusin", dismissOutside, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside, true);
+      document.removeEventListener("focusin", dismissOutside, true);
+    };
+  }, [expanded]);
+
+  function closeMenu() {
+    const menu = details.current;
+    if (!menu) return;
+    menu.open = false;
+    menu.querySelector("summary")?.focus({ preventScroll: true });
+  }
+
   useLayoutEffect(() => {
     const index = focusIndex.current;
     if (index === null || index >= visible) return;
     focusIndex.current = null;
     if (details.current?.open && (details.current.contains(document.activeElement) || document.activeElement === document.body)) {
-      details.current.querySelectorAll<HTMLButtonElement>("div > button")[index]?.focus();
+      details.current.querySelectorAll<HTMLButtonElement>(".inventory-menu-roll > button:first-child")[index]?.focus();
     }
   }, [visible]);
 
-  return <details className="inventory-product-menu" ref={details} onToggle={event => {
+  return <details className="inventory-product-menu" ref={details} onKeyDown={event => {
+    if (!event.currentTarget.open || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu();
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const items = Array.from(event.currentTarget.querySelectorAll("button"));
+    if (!items.length) return;
+    event.preventDefault();
+    const current = items.findIndex(item => item === document.activeElement);
+    const last = items.length - 1;
+    const next = event.key === "Home" ? 0 : event.key === "End" ? last
+      : event.key === "ArrowDown" ? (current === last ? 0 : current + 1)
+      : current <= 0 ? last : current - 1;
+    items[next].focus();
+  }} onToggle={event => {
     if (!event.currentTarget.open) focusIndex.current = null;
     setLimit(event.currentTarget.open ? 100 : 0);
   }}>
-    <summary aria-label={`${t("common.actions", "Actions")} · ${formatInventoryDisplayTitle(group.material, group.filamentName, group.colorName)}`}>⋮</summary>
+    <summary aria-label={`${t("common.actions", "Actions")} · ${formatInventoryDisplayTitle(group.material, group.filamentName, group.colorName)}`}><Ellipsis size={18} aria-hidden="true" /></summary>
     {limit > 0 && <div>
-      {group.rolls.slice(0, visible).map(roll => <button key={roll.id} type="button" onClick={() => {
-        if (details.current) details.current.open = false;
-        onSelectRoll(roll.id);
-      }}>{t("inventory.openCreatedRoll", "Open roll")} · {formatRollReference(roll)}</button>)}
+      {group.rolls.slice(0, visible).map(roll => <span className="inventory-menu-roll" key={roll.id}>
+        <button type="button" onClick={() => {
+          closeMenu();
+          onSelectRoll(roll.id);
+        }}>
+          <span className="sr-only">{t("inventory.openCreatedRoll", "Open roll")} </span>
+          <span className="inventory-menu-weight">
+            {formatRollReference(roll)}
+            <strong><LowStockIndicator roll={roll} /> {formatGrams(roll.remainingGrams, "dash", locale)}</strong>
+          </span>
+          <span className="inventory-roll-placement">
+            <PlacementIcon roll={roll} />{formatInventoryPlacement(t, roll.location, slotLabelById)}
+          </span>
+        </button>
+        {onShowActivity && <button type="button" className="inventory-menu-chart"
+          aria-label={`${t("inventory.detailUsageHistory", "Usage and history")} · ${formatRollReference(roll)}`}
+          title={t("inventory.detailUsageHistory", "Usage and history")}
+          onClick={() => { closeMenu(); onShowActivity(roll.id); }}>
+          <ChartLine size={18} aria-hidden="true" />
+        </button>}
+      </span>)}
       {visible < count && <button type="button" onClick={() => {
         focusIndex.current = visible;
         setLimit(visible + 100);
@@ -119,6 +205,38 @@ function StockRollMenu({ group, count, moreRolls, onSelectRoll }: {
   </details>;
 }
 
+function PlacementIcon({ roll }: { roll: InventorySpool }) {
+  const status = normalizeStatus(roll.status);
+  const Icon = status === "ASSIGNED" ? Printer : status === "BORROWED" ? ArrowRightLeft : MapPin;
+  return <Icon size={14} aria-hidden="true" />;
+}
+
+function LowStockIndicator({ roll }: { roll: InventorySpool }) {
+  const { t } = useI18n();
+  if (!isInventorySpoolLowStockCandidate(roll)) return null;
+  const label = t("inventory.lowStockFilter", "Low stock");
+  return (
+    <span className="inventory-low-indicator" title={label}>
+      <TriangleAlert size={14} aria-hidden="true" />
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+function hasWeightRatio(spool: InventorySpool): spool is InventorySpool & { remainingGrams: number } {
+  return spool.remainingGrams != null && Number.isFinite(spool.remainingGrams) && spool.remainingGrams >= 0 &&
+    Number.isFinite(spool.initialWeightGrams) && spool.initialWeightGrams > 0;
+}
+
+function RemainingPercent({ spool }: { spool: InventorySpool }) {
+  const { locale } = useI18n();
+  if (!hasWeightRatio(spool)) return null;
+  const percent = 100 * spool.remainingGrams / spool.initialWeightGrams;
+  return <span className="inventory-roll-percent">
+    {percent > 0 && percent < 1 ? `<${formatDisplayPercent(1, locale)}` : formatDisplayPercent(percent, locale)}
+  </span>;
+}
+
 function RemainingMeter({
   className = "mt-2",
   spool,
@@ -126,11 +244,12 @@ function RemainingMeter({
   className?: string;
   spool: InventorySpool;
 }) {
-  const rollFillRatio = spoolRemainingRatio(spool);
+  const known = hasWeightRatio(spool);
+  const rollFillRatio = known ? spoolRemainingRatio(spool) : 0;
   const lowStock = isInventorySpoolLowStockCandidate(spool);
   return (
     <div
-      className={`${className} inventory-remaining-track`} aria-hidden="true"
+      className={`${className} inventory-remaining-track${known ? "" : " is-unknown"}`} aria-hidden="true"
     >
       <div
         className={`inventory-remaining-fill ${lowStock ? "is-low" : ""}`}
@@ -186,11 +305,13 @@ export function InventorySpoolCollection({
   onBulkSelectionChange,
   onResetFilters,
   onSelectRoll,
+  onShowActivity,
   recentlyAddedSpoolId,
   selectedSpoolId,
   selectedBulkSpoolIds,
   totalSpoolCount,
   cardPage,
+  cardFilters,
   slotLabelById,
 }: InventorySpoolCollectionProps) {
   const { locale, t } = useI18n();
@@ -259,24 +380,29 @@ export function InventorySpoolCollection({
             const hiddenRollCount = Math.max(0, rollCount - visibleRolls.length);
             const rollListId = `${collectionId}-group-${groupIndex}-rolls`;
             return <article key={group.key} className={`inventory-product-card ${hasRecentRoll ? "is-recent" : ""}`}>
-              <FilamentSpoolVisual color={group.hexColor} className="inventory-product-spool" />
               <div className="inventory-product-content">
                 <header className="inventory-product-header">
-                  <InventorySwatchChip className="inventory-product-swatch" swatchColor={group.hexColor} />
+                  <FilamentSpoolVisual color={group.hexColor} className="inventory-product-spool" />
                   <div className="min-w-0 flex-1">
                     <h2 title={formatInventoryDisplayTitle(group.material, group.filamentName, group.colorName)}>
+                      <InventorySwatchChip className="inventory-product-swatch" swatchColor={group.hexColor} />
                       {formatInventoryDisplayTitle(group.material, group.filamentName, group.colorName)}
                     </h2>
                     <div className="inventory-product-meta">
-                      <span>{group.vendor}</span><span aria-hidden="true">·</span><span>{group.material}</span>
+                      {cardFilters ? <>
+                        <CardFilter value={group.vendor} label={t("inventory.vendorGroup", "Vendor")}
+                          active={cardFilters.vendorFilter} onChange={cardFilters.onVendorFilterChange} />
+                        <CardFilter value={group.material} label={t("inventory.materialGroup", "Material")}
+                          active={cardFilters.materialFilter} onChange={cardFilters.onMaterialFilterChange} />
+                      </> : <><span>{group.vendor}</span><span aria-hidden="true">·</span><span>{group.material}</span></>}
                       <OwnershipChip ownershipType={group.ownershipType} t={t} />
                     </div>
+                    {rollCount > 1 ? <div className="inventory-product-total">
+                      {rollCount} {t("inventory.spoolResults", "spools")} · {formatGrams(stats?.remaining ?? group.totalRemaining, "dash", locale)}
+                    </div> : null}
                   </div>
-                  <StockRollMenu group={group} count={rollCount} moreRolls={cardPage?.moreRolls} onSelectRoll={onSelectRoll} />
+                  <StockRollMenu onShowActivity={onShowActivity} slotLabelById={slotLabelById} group={group} count={rollCount} moreRolls={cardPage?.moreRolls} onSelectRoll={onSelectRoll} />
                 </header>
-                {rollCount > 1 ? <div className="inventory-product-total">
-                  {rollCount} {t("inventory.spoolResults", "spools")} · {formatGrams(stats?.remaining ?? group.totalRemaining, "dash", locale)}
-                </div> : null}
                 <div id={rollListId} className="inventory-product-rolls">
                   {visibleRolls.map(roll => <div key={roll.id} className="inventory-roll-line">
                     {bulkSelectionActive ? <InventoryBulkSpoolSelectionCheckbox
@@ -287,12 +413,17 @@ export function InventorySpoolCollection({
                       className={`${rollCount === 1 ? inventorySpoolRollButtonClassName("single") : inventorySpoolRollButtonClassName("compact")} ${selectedSpoolId === roll.id ? "is-selected" : ""}`}>
                       <span className="inventory-roll-reference">{formatRollReference(roll)}</span>
                       <span className="inventory-roll-placement" title={formatInventoryPlacement(t, roll.location, slotLabelById)}>
+                        <PlacementIcon roll={roll} />
                         {formatInventoryPlacement(t, roll.location, slotLabelById)}
                         {isBorrowedInOwnership(roll.ownershipType) && roll.ownerName ? <span className="block">{t("inventory.borrowedFrom", "Borrowed from")}: {roll.ownerName}</span> : null}
                         {normalizeStatus(roll.status) === "EMPTY" ? <span className="block">{t("inventory.statusEmpty", "Empty")}</span> : null}
                         {normalizeStatus(roll.status) === "LOST" ? <span className="block">{t("inventory.statusLost", "Lost")}</span> : null}
                       </span>
-                      <span className="inventory-roll-weight">{formatGrams(roll.remainingGrams, "dash", locale)}</span>
+                      <LowStockIndicator roll={roll} />
+                      <span className="inventory-roll-amount">
+                        <RemainingPercent spool={roll} />
+                        <span className="inventory-roll-weight">{formatGrams(roll.remainingGrams, "dash", locale)}</span>
+                      </span>
                       <RemainingMeter className="inventory-roll-meter" spool={roll} />
                     </button>
                   </div>)}
@@ -325,11 +456,14 @@ export function InventorySpoolCollection({
                   <span className="inventory-product-meta">{roll.vendor} · {roll.material} <OwnershipChip ownershipType={roll.ownershipType} t={t} /></span>
                   <span className="inventory-list-reference">{formatRollReference(roll)}</span>
                 </span>
-                <span className="inventory-roll-placement">{formatInventoryPlacement(t, roll.location, slotLabelById)}
+                <span className="inventory-roll-placement"><PlacementIcon roll={roll} />{formatInventoryPlacement(t, roll.location, slotLabelById)}
                   {isBorrowedInOwnership(roll.ownershipType) && roll.ownerName ? <span className="block">{t("inventory.borrowedFrom", "Borrowed from")}: {roll.ownerName}</span> : null}
                 </span>
                 <span className="inventory-roll-reference">{formatRollReference(roll)}</span>
-                <span className="inventory-roll-weight">{formatGrams(roll.remainingGrams, "dash", locale)}</span>
+                <span className="inventory-roll-amount">
+                  <span className="inventory-roll-weight"><LowStockIndicator roll={roll} />{formatGrams(roll.remainingGrams, "dash", locale)}</span>
+                  <RemainingPercent spool={roll} />
+                </span>
                 <RemainingMeter className="inventory-roll-meter" spool={roll} />
               </button>
             </div>;
@@ -371,7 +505,7 @@ export function InventorySpoolCollection({
           className="surface-subtle col-span-full border-dashed px-5 py-7"
         >
           <div className="flex max-w-xl items-start gap-3">
-            <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-slate-300 bg-white shadow-[0_0_0_5px_rgba(148,163,184,0.12)] dark:border-slate-600 dark:bg-slate-800" />
+            <FeedbackIcon kind={emptyState === "LOADING" ? "loading" : emptyState === "NO_RESULTS" ? "filtered" : "empty"} />
             <div className="min-w-0">
               <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 {emptyState === "LOADING"

@@ -63,6 +63,7 @@ pub(crate) fn fetch_library_sync_snapshot_blocking(
         dashboard_stock: parsed.dashboard_stock,
         captured_at: parsed.captured_at,
         app_version: parsed.app_version,
+        build_number: parsed.build_number,
         library_id: parsed.library_id,
         device_name: parsed.device_name,
         sync_mode: parsed.sync_mode,

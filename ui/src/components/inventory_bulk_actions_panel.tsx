@@ -1,3 +1,4 @@
+import { ArrowRightLeft, CheckCheck, FileDown, ListChecks, Tags } from "lucide-react";
 import type { ChangeEvent } from "react";
 import { InventorySwatchChip } from "./inventory_swatch_chip";
 import { inventoryFormControlClassName } from "./form_control_class";
@@ -148,9 +149,10 @@ function InventoryBulkMutationReview({
   | "reviewSpools"
 > &
   Readonly<{ review: InventoryBulkMutationPlan }>) {
+  const detailsById = new Map(reviewSpools.map(spool => [spool.id, spool]));
   return (
     <div
-      className="rounded-xl border border-amber-300 bg-amber-50/80 p-4 text-amber-950 dark:border-amber-400/40 dark:bg-amber-500/10 dark:text-amber-100"
+      className="bulk-review"
       role="alert"
       aria-labelledby={inventoryBulkReviewTitleId}
     >
@@ -159,9 +161,10 @@ function InventoryBulkMutationReview({
         className="text-sm font-semibold"
         tabIndex={-1}
       >
+        <ListChecks size={18} aria-hidden="true" />
         {copy.reviewTitle(review.action)}
       </h3>
-      <dl className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+      <dl className="bulk-totals">
         <div>
           <dt className="sr-only">{copy.reviewSelectionTerm}</dt>
           <dd className="tabular-nums">{copy.reviewSelection(review.selectedCount)}</dd>
@@ -181,20 +184,21 @@ function InventoryBulkMutationReview({
           <dd>{copy.reviewTarget(review.action, review.action === "STATUS" ? copy.statusName(review.command.target_status) : review.targetLabel)}</dd>
         </div>
       </dl>
-      <ul className="mt-3 max-h-48 space-y-2 overflow-y-auto rounded-lg border border-current/20 p-3 text-sm" aria-label={copy.reviewAffectedTerm} tabIndex={0}>
+      <ul className="bulk-rows" aria-label={copy.reviewAffectedTerm} tabIndex={0}>
         {review.affectedSpoolIds.map((id) => {
-          const spool = reviewSpools.find((row) => row.id === id);
-          return <li key={id} className="flex items-start gap-2">
-            <InventorySwatchChip className="mt-0.5 h-4 w-4 rounded-full" swatchColor={spool?.hexColor} />
-            <span className="min-w-0 break-words">{spool?.label ?? id}<span className="ml-2 text-xs">{spool?.reference}</span></span>
+          const spool = detailsById.get(id);
+          return <li key={id}>
+            <InventorySwatchChip className="h-5 w-5 rounded-md" swatchColor={spool?.hexColor} />
+            <span>{spool?.label ?? id}</span>
+            <span className="text-xs tabular-nums">{spool?.reference}</span>
           </li>;
         })}
       </ul>
-      <p className="mt-3 text-xs leading-5">
+      <p className="bulk-warning">
         {copy.atomicWarning(review.affectedCount)}
       </p>
       {!reviewCurrent ? (
-        <p className="mt-2 text-xs font-semibold" role="status">
+        <p className="bulk-stale" role="status">
           {copy.reviewChanged}
         </p>
       ) : null}
@@ -286,13 +290,30 @@ export function InventoryBulkActionsPanelView({
       className="surface-subtle space-y-3 p-3"
       aria-labelledby="inventory-bulk-actions-title"
     >
-      <div className="min-w-0">
+      <div className="bulk-heading" data-filtered={visibleSelectedCount !== selectedCount}>
         <h2 id="inventory-bulk-actions-title" className="text-sm font-semibold">
           {copy.title}
         </h2>
         <p className="mt-1 text-xs text-slate-600 dark:text-slate-300" aria-live="polite">
           {selectionSummary}
         </p>
+        {!review && selectedCount > 0 ? (
+          <button
+            type="button"
+            className="min-h-11 text-xs font-semibold text-slate-600 underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-300"
+            disabled={disabled}
+            onClick={() => {
+              onClearSelection();
+              focusInventoryBulkElementAfterRender(
+                visibleCount > 0
+                  ? inventoryBulkSelectVisibleId
+                  : inventoryBulkSelectionModeTriggerId,
+              );
+            }}
+          >
+            {copy.clearSelection}
+          </button>
+        ) : null}
       </div>
 
       {review ? (
@@ -307,7 +328,7 @@ export function InventoryBulkActionsPanelView({
         />
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="bulk-tools">
             <InventoryBulkSelectVisibleCheckbox
               disabled={disabled || visibleCount === 0}
               inputId={inventoryBulkSelectVisibleId}
@@ -332,6 +353,7 @@ export function InventoryBulkActionsPanelView({
                     )
                   }
                 >
+                  <ArrowRightLeft size={16} aria-hidden="true" />
                   {copy.moveAction}
                 </button>
                 <button
@@ -349,6 +371,7 @@ export function InventoryBulkActionsPanelView({
                     )
                   }
                 >
+                  <CheckCheck size={16} aria-hidden="true" />
                   {copy.statusAction}
                 </button>
                 <button
@@ -361,6 +384,7 @@ export function InventoryBulkActionsPanelView({
                     }
                   }}
                 >
+                  <Tags size={16} aria-hidden="true" />
                   {copy.createLabels(selectedCount)}
                 </button>
                 <button
@@ -373,6 +397,7 @@ export function InventoryBulkActionsPanelView({
                     }
                   }}
                 >
+                  <FileDown size={16} aria-hidden="true" />
                   {copy.exportSelectedCsv(selectedCount)}
                 </button>
                 <button
@@ -385,6 +410,7 @@ export function InventoryBulkActionsPanelView({
                     }
                   }}
                 >
+                  <FileDown size={16} aria-hidden="true" />
                   {copy.exportSelectedJson(selectedCount)}
                 </button>
               </>
@@ -393,23 +419,6 @@ export function InventoryBulkActionsPanelView({
                 {copy.selectionHint}
               </p>
             )}
-            {selectedCount > 0 ? (
-              <button
-                type="button"
-                className="min-h-11 text-xs font-semibold text-slate-600 underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-300"
-                disabled={disabled}
-                onClick={() => {
-                  onClearSelection();
-                  focusInventoryBulkElementAfterRender(
-                    visibleCount > 0
-                      ? inventoryBulkSelectVisibleId
-                      : inventoryBulkSelectionModeTriggerId,
-                  );
-                }}
-              >
-                {copy.clearSelection}
-              </button>
-            ) : null}
           </div>
 
           {activeMutationAction === "MOVE" && selectedCount > 0 ? (

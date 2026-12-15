@@ -126,6 +126,44 @@ test("batch receipt controls preserve authority and scanner lifecycle in the rea
       });
     }
 
+    await scenario("repeat scans retain focus and filters only change the review list", async page => {
+      const dialog = batchDialog(page);
+      const field = dialog.getByLabel("Scan or type one code");
+      await field.fill("53400");
+      await dialog.getByRole("button", {name:"Add to batch"}).click();
+      assert.ok(await field.evaluate(element => document.activeElement === element));
+      assert.match(await dialog.locator(".batch-latest").innerText(), /Yellow/);
+      await dialog.locator('[data-filter="blockedRows"]').click();
+      assert.equal(await dialog.locator(".batch-row").count(), 1);
+      assert.match(await dialog.locator(".batch-row").innerText(), /99999/);
+      assert.match(await dialog.getByRole("button", {name:/Add ready matches/}).innerText(), /3$/);
+      await dialog.locator('[data-filter="creatableRows"]').click();
+      assert.equal(await dialog.locator(".batch-row").count(), 3);
+      assert.equal(await dialog.locator("textarea").inputValue(), "53400\n53400\n99999\n53400");
+      await dialog.locator("textarea").fill("99999");
+      assert.equal(await dialog.locator('[data-filter="rows"]').getAttribute("aria-pressed"), "true");
+      assert.equal(await page.evaluate("batchUI.inspect().calls.creates"), 0);
+    });
+
+    await scenario("long batches can be reviewed beyond the first 30 rows without adding stock", async page => {
+      const dialog = batchDialog(page);
+      const input = dialog.locator("textarea");
+      const codes = [...Array(31).fill("53400"), "99999"].join("\n");
+      await input.fill(codes);
+      assert.equal(await dialog.locator(".batch-row").count(), 30);
+      await dialog.locator('[data-filter="blockedRows"]').click();
+      assert.match(await dialog.locator(".batch-row").innerText(), /99999/);
+      await dialog.locator('[data-filter="rows"]').click();
+      const more = dialog.getByRole("button", { name: /Show more/ });
+      await more.focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await dialog.locator(".batch-row").count(), 32);
+      assert.match(await dialog.locator(".batch-row").last().innerText(), /99999/);
+      assert.equal(await more.count(), 0);
+      assert.equal(await input.inputValue(), codes);
+      assert.equal(await page.evaluate("batchUI.inspect().calls.creates"), 0);
+    });
+
     await scenario("saving traps focus; uncertain closes and reopens through a failed catalog reload", async page => {
       await batchDialog(page).getByRole("button", {name:/Add ready matches/}).click();
       await batchDialog(page).getByText("Saving 2 rolls...").waitFor();

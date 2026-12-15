@@ -39,6 +39,7 @@ export type InventorySpool = {
   colorName: string;
   hexColor?: string | null;
   initialWeightGrams: number;
+  initialWeightEstimated?: boolean;
   lowStock?: boolean;
   lowStockThresholdGrams?: number;
   lowStockThresholdLegacyFallback?: boolean;
@@ -222,7 +223,7 @@ export function buildMaterialOptions(spools: InventorySpool[]): string[] {
 
 export function resolveInventoryCollectionEmptyState(input: {
   loading: boolean;
-  totalSpoolCount: number;
+  totalSpoolCount: number | null;
   visibleSpoolCount: number;
 }): InventoryCollectionEmptyState | null {
   if (input.visibleSpoolCount > 0) {
@@ -231,6 +232,7 @@ export function resolveInventoryCollectionEmptyState(input: {
   if (input.loading) {
     return "LOADING";
   }
+  if (input.totalSpoolCount === null) return null;
   return input.totalSpoolCount > 0 ? "NO_RESULTS" : "EMPTY_INVENTORY";
 }
 

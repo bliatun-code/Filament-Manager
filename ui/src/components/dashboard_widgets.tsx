@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useI18n } from "../lib/i18n";
 import type { DashboardUsageMonth } from "../lib/dashboard_model";
 import { formatGrams } from "../lib/weight_display";
@@ -198,6 +199,10 @@ export function UsageChart({
   const maxUsage = Math.max(0, ...months.map((item) => item.usedGrams));
   const isUnavailable = Boolean(unavailableMessage);
   const isEmptyTrend = !isUnavailable && maxUsage === 0;
+  const [selected, setSelected] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const current = months.find(item => item.month === selected) ?? months.at(-1);
+  const reading = months.find(item => item.month === hovered) ?? current;
   const header = (
     <>
       <span className="min-w-0 text-left">
@@ -227,86 +232,74 @@ export function UsageChart({
           {header}
         </div>
       )}
-      <div className="surface-subtle relative mt-4 h-40 w-full px-2 pb-2 pt-3 pl-14 sm:pr-3">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-14 right-3 top-3 bottom-8 flex flex-col justify-between"
-        >
-          {[0, 1, 2].map((line) => (
-            <span
-              key={line}
-              className="block border-t border-slate-300/70 dark:border-slate-700/70"
-            />
-          ))}
-        </div>
-        {!isUnavailable && !isEmptyTrend ? (
-          <div aria-hidden="true" className="pointer-events-none absolute left-2 top-3 bottom-8 flex w-10 flex-col justify-between text-right text-[10px] leading-none text-slate-600 dark:text-slate-300">
-            {[maxUsage, maxUsage / 2, 0].map((grams, index) => (
-              <span key={index}>{formatGrams(grams, "zero", locale)}</span>
-            ))}
-          </div>
-        ) : null}
-        <div
-          aria-label={`${title}, ${period}`}
-          className="relative grid h-full grid-cols-12 gap-1 sm:gap-2"
-          role="list"
-        >
-          {months.map((item) => {
-            const fullMonth = formatUsageMonth(item.month, locale, "long", true);
-            const formattedUsage = formatGrams(item.usedGrams, "zero", locale);
-            const itemLabel = `${fullMonth}: ${formattedUsage}`;
-            const heightPercent =
-              maxUsage > 0 && item.usedGrams > 0
-                ? (item.usedGrams / maxUsage) * 100
-                : 0;
-            return (
-              <div
-                key={item.month}
-                aria-label={itemLabel}
-                className="group relative flex min-w-0 flex-col rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-sky-400/80"
-                role="listitem"
-                tabIndex={0}
-                title={itemLabel}
-              >
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-1/2 top-1 z-20 -translate-x-1/2 group-first:left-0 group-first:translate-x-0 group-last:left-auto group-last:right-0 group-last:translate-x-0 whitespace-nowrap rounded bg-slate-950/90 px-1.5 py-0.5 text-[10px] font-semibold text-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus:opacity-100 dark:bg-white/92 dark:text-slate-950"
-                >
-                  {formattedUsage}
-                </span>
-                <div className="flex min-h-0 flex-1 items-end justify-center px-px">
-                  <span
-                    aria-hidden="true"
-                    className={`block w-full max-w-10 rounded-t-sm transition-colors ${
-                      item.usedGrams > 0
-                        ? "bg-sky-500/85 group-hover:bg-sky-600 dark:bg-sky-300/85 dark:group-hover:bg-sky-200"
-                        : "h-px bg-slate-400/55 dark:bg-slate-600/70"
-                    }`}
-                    style={
-                      item.usedGrams > 0
-                        ? { height: `${heightPercent}%`, minHeight: "1px" }
-                        : undefined
-                    }
-                  />
-                </div>
-                <span
-                  aria-hidden="true"
-                  className="mt-1.5 truncate text-center text-[10px] font-medium leading-4 text-slate-600 dark:text-slate-300 sm:hidden"
-                >
-                  {formatUsageMonth(item.month, locale, "narrow")}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="mt-1.5 hidden truncate text-center text-[10px] font-medium leading-4 text-slate-600 dark:text-slate-300 sm:block"
-                >
-                  {formatUsageMonth(item.month, locale, "short")}
-                </span>
+      <div className="surface-subtle relative mt-4 min-h-40 p-3">
+        {!isUnavailable && !isEmptyTrend && reading && (
+          <>
+            <div aria-hidden="true" className="mb-3 flex flex-wrap items-baseline gap-x-3 text-sm tabular-nums">
+              <span className="font-medium capitalize">{formatUsageMonth(reading.month, locale, "long", true)}</span>
+              <strong className="text-[var(--app-theme-accent)]">{formatGrams(reading.usedGrams, "zero", locale)}</strong>
+            </div>
+            <div className="flex gap-2">
+              <div aria-hidden="true" className="flex h-28 shrink-0 flex-col justify-between text-right text-[10px] leading-none tabular-nums text-slate-600 dark:text-slate-300">
+                {[maxUsage, maxUsage / 2, 0].map((grams, index) => (
+                  <span key={index}>{formatGrams(grams, "zero", locale)}</span>
+                ))}
               </div>
-            );
-          })}
-        </div>
+              <div
+                aria-label={`${title}, ${period}`}
+                className="relative grid min-w-0 flex-1 grid-cols-12"
+                role="list"
+                onPointerLeave={() => setHovered(null)}
+              >
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 flex h-28 flex-col justify-between">
+                  {[0, 1, 2].map(line => <span key={line} className="border-t border-slate-300 dark:border-slate-700" />)}
+                </div>
+                {months.map(item => {
+                  const active = item === reading;
+                  const label = `${formatUsageMonth(item.month, locale, "long", true)}: ${formatGrams(item.usedGrams, "zero", locale)}`;
+                  return (
+                    <div
+                      key={item.month}
+                      aria-label={label}
+                      className="app-control-focus relative min-w-0 cursor-pointer rounded outline-none"
+                      role="listitem"
+                      tabIndex={item === current ? 0 : -1}
+                      onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(item.month); }}
+                      onClick={event => event.currentTarget.focus()}
+                      onFocus={() => { setSelected(item.month); setHovered(null); }}
+                      onKeyDown={event => {
+                        const node = event.currentTarget;
+                        const target = event.key === "ArrowRight" ? node.nextElementSibling
+                          : event.key === "ArrowLeft" ? node.previousElementSibling
+                          : event.key === "Home" ? node.parentElement?.querySelector('[role="listitem"]')
+                          : event.key === "End" ? node.parentElement?.lastElementChild : null;
+                        if (target instanceof HTMLElement && target.role === "listitem") {
+                          event.preventDefault();
+                          target.focus();
+                        }
+                      }}
+                    >
+                      <div aria-hidden="true" className="flex h-28 items-end justify-center">
+                        {item.usedGrams > 0 && (
+                          <span
+                            className={`w-2/3 max-w-12 rounded-t bg-[var(--app-theme-accent)] motion-safe:transition-opacity ${active ? "opacity-100" : "opacity-70"}`}
+                            style={{ height: `${(item.usedGrams / maxUsage) * 100}%`, minHeight: "1px" }}
+                          />
+                        )}
+                      </div>
+                      <div aria-hidden="true" className={`mt-1 truncate text-center text-[11px] ${active ? "font-bold underline underline-offset-2" : "text-slate-600 dark:text-slate-300"}`}>
+                        <span className="sm:hidden">{formatUsageMonth(item.month, locale, "narrow")}</span>
+                        <span className="hidden sm:inline">{formatUsageMonth(item.month, locale, "short")}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
         {isUnavailable || isEmptyTrend ? (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div className="flex min-h-32 items-center justify-center text-center">
             <div className="rounded-full border border-slate-300/80 bg-white/82 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm shadow-slate-300/20 backdrop-blur dark:border-slate-600/80 dark:bg-slate-950/72 dark:text-slate-200 dark:shadow-none">
               {unavailableMessage ?? t("dashboard.noUsageTrendYet", "No usage trend yet")}
             </div>

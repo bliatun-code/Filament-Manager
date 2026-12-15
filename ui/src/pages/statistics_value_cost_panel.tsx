@@ -1,3 +1,5 @@
+import { FeedbackBanner } from "../components/feedback_banner";
+import { ContentState } from "../components/feedback_content";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { formatDateTime } from "../lib/date_time";
 import {
@@ -358,11 +360,11 @@ function CoveragePanel({
           aria-valuemax={100}
           aria-valuemin={0}
           aria-valuenow={coveragePercent}
-          className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
+          className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--app-theme-remaining-track)]"
           role="progressbar"
         >
           <div
-            className="h-full rounded-full bg-sky-500 dark:bg-sky-300"
+            className="h-full rounded-full bg-[var(--app-theme-accent)] motion-safe:transition-[width]"
             style={{ width: `${coveragePercent}%` }}
           />
         </div>
@@ -779,11 +781,9 @@ export function StatisticsValueCostPanel({
         </div>
 
         {loading ? (
-          <div className="mt-4 text-sm text-slate-600 dark:text-slate-300" role="status">
-            {t("statistics.valueCostLoading", "Loading value and cost data...")}
-          </div>
+          <ContentState kind="loading" className="mt-4">{t("statistics.valueCostLoading", "Loading value and cost data...")}</ContentState>
         ) : report ? null : (
-          <div className="mt-4 rounded-lg border border-amber-200/80 bg-amber-50/75 p-4 text-sm leading-6 text-amber-900 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-100">
+          <FeedbackBanner tone="warning" className="mt-4">
             {hostUpgradeRequired
               ? t(
                   "statistics.valueCostHostUpgrade",
@@ -793,7 +793,7 @@ export function StatisticsValueCostPanel({
                   "statistics.valueCostUnavailable",
                   "Value and cost data is unavailable for this reporting period.",
                 )}
-          </div>
+          </FeedbackBanner>
         )}
       </div>
 

@@ -44,6 +44,68 @@ test("balanced inventory preserves per-roll weights, filtering, selection and co
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
     const axe=await new AxeBuilder({page}).include("main").withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze();assert.deepEqual(axe.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)})),[]);
     await page.screenshot({path:resolve(out,`${locale}-${width}-${theme}-lager.png`),fullPage:true});
+    if (locale === "en" || locale === "nb") {
+      const menu = petg.locator(".inventory-product-menu");
+      await menu.locator("summary").click();
+      const menuRows = menu.locator(".inventory-menu-roll");
+      await menuRows.first().waitFor();
+      assert.equal(await menuRows.count(), 2);
+      assert.ok((await menuRows.last().innerText()).includes(grams(70)));
+      await menuRows.last().locator(".inventory-menu-chart").focus();
+      await menu.evaluate(async node => {
+        await Promise.all(node.getAnimations({subtree:true}).map(animation => animation.finished));
+      });
+      await page.screenshot({path:resolve(out,`${locale}-${width}-${theme}-rolls.png`)});
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => document.querySelector("output")?.getAttribute("data-selected-roll") === "activity-spool_249521");
+      const vendor = black.locator(".inventory-card-filter").first();
+      const material = black.locator(".inventory-card-filter").last();
+      await vendor.click();
+      await material.press("Enter");
+      await page.waitForFunction(() => document.querySelectorAll(".inventory-product-card").length === 2);
+      assert.equal(await vendor.getAttribute("aria-pressed"), "true");
+      assert.equal(await page.locator(".inventory-active-filter").count(), 2);
+      await material.click();
+      await vendor.click();
+      await page.waitForFunction(() => document.querySelectorAll(".inventory-product-card").length === 10);
+      assert.deepEqual(await petg.locator(".inventory-roll-percent").allTextContents(),
+        [0.24,0.07].map(n => new Intl.NumberFormat(locale,{style:"percent"}).format(n)));
+      const search = page.getByRole("searchbox");
+      await page.keyboard.press("Control+k");
+      assert.ok(await search.evaluate(node => node === document.activeElement));
+      await search.fill("Black");
+      await page.keyboard.press("Meta+k");
+      assert.ok(await search.evaluate(node => {
+        const field = node as HTMLInputElement;
+        return field.selectionStart === 0 && field.selectionEnd === field.value.length;
+      }));
+      const advanced = page.locator('[aria-controls="inventory-advanced-filters"]');
+      await advanced.click();
+      const filters = page.locator("#inventory-advanced-filters");
+      await filters.getByRole("button", { name:"Bambu", exact:true }).click();
+      await filters.getByRole("button", { name:"ABS", exact:true }).click();
+      await advanced.click();
+      const chips = page.locator(".inventory-active-filter");
+      assert.equal(await chips.count(), 2);
+      await page.waitForFunction(() => document.querySelectorAll(".inventory-product-card").length === 1);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await page.locator(".inventory-toolbar").locator("..").screenshot({path:resolve(out,`${locale}-${width}-${theme}-filters.png`)});
+      await chips.first().press("Enter");
+      assert.ok(await chips.last().evaluate(node => node === document.activeElement));
+      assert.match(await chips.innerText(), /ABS/);
+      assert.equal(await search.inputValue(), "Black");
+      assert.equal(await cards.count(), 2);
+      await page.locator(".inventory-clear-search").click();
+      assert.equal(await search.inputValue(), "");
+      assert.ok(await search.evaluate(node => node === document.activeElement));
+      assert.equal(await chips.count(), 1);
+      await search.fill("Grey");
+      await search.press("Escape");
+      assert.equal(await search.inputValue(), "");
+      await chips.last().click();
+      assert.ok(await advanced.evaluate(node => node === document.activeElement));
+      await page.waitForFunction(() => document.querySelectorAll(".inventory-product-card").length === 10);
+    }
     if(locale==="en"&&width===1440&&theme==="dark") {
      await page.getByRole("searchbox").fill("Tangerine");await page.waitForFunction(()=>document.querySelectorAll(".inventory-product-card").length===1);assert.equal(await cards.count(),1);await page.getByRole("searchbox").fill("");await page.waitForFunction(()=>document.querySelectorAll(".inventory-product-card").length===10);assert.equal(await cards.count(),10);
      await page.getByRole("button",{name:"Loaned out",exact:true}).click();assert.equal(await cards.count(),1);assert.match(await cards.innerText(),/Håkon/);
@@ -73,12 +135,46 @@ test("balanced inventory preserves per-roll weights, filtering, selection and co
      await page.waitForFunction(() => document.querySelectorAll(".inventory-list-reference").length === 12);
      await page.getByRole("button",{name:"Card view",exact:true}).click();
      assert.equal(await cards.count(), 10);
-     const menu=black.locator(".inventory-product-menu");assert.equal(await menu.locator("button").count(),0);await menu.locator("summary").press("Enter");await menu.getByRole("button").first().press("Enter");await page.waitForFunction(()=>document.querySelector("output")?.getAttribute("data-selected-roll")==="spool_a44954");
+     const menu = black.locator(".inventory-product-menu");
+     const trigger = menu.locator("summary");
+     const actions = menu.getByRole("button");
+     assert.equal(await actions.count(), 0);
+     await trigger.press("Enter");
+     await actions.first().waitFor();
+     await trigger.press("ArrowDown");
+     assert.ok(await actions.first().evaluate(node => node === document.activeElement));
+     await page.keyboard.press("ArrowUp");
+     assert.ok(await actions.last().evaluate(node => node === document.activeElement));
+     await page.keyboard.press("Escape");
+     assert.ok(await trigger.evaluate(node => node === document.activeElement));
+     await actions.first().waitFor({ state: "hidden" });
+     await trigger.click();
+     await actions.first().waitFor();
+     await black.getByRole("heading").click();
+     await actions.first().waitFor({ state: "hidden" });
+     await page.emulateMedia({ reducedMotion: "reduce" });
+     await trigger.press("Enter");
+     await actions.first().waitFor();
+     assert.equal(await menu.locator("div").evaluate(node => getComputedStyle(node).animationName), "none");
+     await actions.first().press("Enter");
+     await page.waitForFunction(()=>document.querySelector("output")?.getAttribute("data-selected-roll")==="spool_a44954");
     }
     await page.locator("#inventory-loans-tab").click();await page.locator(".inventory-loan-table").waitFor();
     assert.equal(await page.locator(".inventory-loan-table tbody tr").count(),5);
     assert.equal(await page.locator("#inventory-loans-tab").getAttribute("aria-pressed"),"true");
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+    assert.equal(await page.locator(".loan-state[data-state=DUE_TODAY]").count(),1);
+    assert.ok(await page.locator(".inventory-loan-table td:nth-child(3)").first().isVisible());
+    if (locale === "en") {
+      const details = page.locator(".inventory-loan-details").last();
+      await details.click();
+      const history = page.getByRole("dialog", { name: "Loan history" });
+      await history.waitFor();
+      assert.ok(await history.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+      await page.keyboard.press("Escape");
+      await history.waitFor({state:"hidden"});
+      assert.ok(await details.evaluate(node => node === document.activeElement));
+    }
     const loanAxe=await new AxeBuilder({page}).include("main").withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze();assert.deepEqual(loanAxe.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)})),[]);
     await page.screenshot({path:resolve(out,`${locale}-${width}-${theme}-utlan.png`),fullPage:true});
     if(locale==="en"&&width===1440&&theme==="dark") {

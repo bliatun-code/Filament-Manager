@@ -218,7 +218,7 @@ test("multi-roll label workflow is rendered in Inventory and linked from roll de
     ),
   );
 
-  assert.match(html, />Labels<\/button>/);
+  assert.match(html, />\s*Labels<\/button>/);
   assert.match(
     html,
     /Need labels for several rolls\? Choose “Select multiple” in Inventory, or create a label sheet for all stock from the header\./,

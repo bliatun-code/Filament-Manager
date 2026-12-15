@@ -192,6 +192,9 @@ function TrustedLanBrowserMeta({
           browser.pairedLabel
         )}
       </span>
+      {browser.desktop && <span className="font-medium tabular-nums">
+        {t("settings.librarySyncClient", "Client")} · {`v${browser.desktop.version}`} · {t("settings.buildNumber", "Build")} {browser.desktop.build}
+      </span>}
       {browser.originLabel ? (
         <>
           <span className="text-slate-300 dark:text-slate-600">·</span>

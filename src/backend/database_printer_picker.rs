@@ -25,9 +25,10 @@ const ELIGIBLE_PAGE: &str = "WITH candidates AS MATERIALIZED (
           WHEN 'LOANED_OUT' THEN 0 WHEN 'LOANED' THEN 0 WHEN 'BORROWED' THEN 0
           WHEN 'EMPTY' THEN 0 WHEN 'LOST' THEN 0 WHEN 'MISSING' THEN 0 WHEN 'DELETED' THEN 0
           ELSE 1 END
-      AND (?2 = '' OR instr(picker_search(
-          m.vendor || ' ' || m.material || ' ' || m.filament_name || ' ' || m.color_name || ' ' || s.id,
-          coalesce(s.location_id, ''), coalesce(loc.name, '')), ?2) > 0)
+      AND (?2 = 0 OR picker_matches(
+          concat_ws(' ', m.vendor, m.material, m.filament_name, m.color_name, s.id,
+              '#' || substr(CASE WHEN substr(s.id, 1, 6) = 'spool_' THEN substr(s.id, 7) ELSE s.id END, -6)),
+          coalesce(s.location_id, ''), coalesce(loc.name, '')))
 ), page AS (
     SELECT id FROM candidates
     ORDER BY coalesce((SELECT key FROM json_each(?5) WHERE value = candidates.id), 2147483647),
@@ -166,8 +167,14 @@ impl FilamentDatabase {
         let conn = self.connection();
         register_picker_order(conn, &query.locale)?;
         let placements = query.placements.clone();
+        let terms: Vec<_> = query
+            .search
+            .split_whitespace()
+            .map(str::to_lowercase)
+            .collect();
+        let searching = !terms.is_empty();
         conn.create_scalar_function(
-            "picker_search",
+            "picker_matches",
             3,
             FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
             move |ctx| {
@@ -177,7 +184,8 @@ impl FilamentDatabase {
                 let label = placements
                     .as_ref()
                     .map_or_else(|| name.clone(), |p| p.label(&id, &name));
-                Ok(format!("{prefix} {label} {id}").to_lowercase())
+                let text = format!("{prefix} {label} {id}").to_lowercase();
+                Ok(terms.iter().all(|term| text.contains(term)))
             },
         )?;
 
@@ -198,7 +206,7 @@ impl FilamentDatabase {
             // Keep the count, eligible IDs and resolved weights in the same SQLite snapshot.
             let (total, ids, current_match): (i64, String, Option<String>) = conn.query_row(
                 ELIGIBLE_PAGE,
-                params![current, query.search.trim().to_lowercase(), PAGE_SIZE, query.offset,
+                params![current, searching, PAGE_SIZE, query.offset,
                     serde_json::json!(alternatives).to_string()],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )?;

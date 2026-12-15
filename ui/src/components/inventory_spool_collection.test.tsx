@@ -174,6 +174,8 @@ test("card and list placements use printer metadata for opaque slot IDs", () => 
 
 test("remaining meters consistently follow the configured low-stock threshold for every filament colour", () => {
   const cases = [
+    {remainingGrams:null, lowStockThresholdGrams:200, status:"IN_STOCK", low:false},
+    {remainingGrams:3, lowStockThresholdGrams:200, status:"IN_STOCK", low:true},
     {remainingGrams:70, lowStockThresholdGrams:50, status:"IN_STOCK", low:false},
     {remainingGrams:260, lowStockThresholdGrams:300, status:"IN_STOCK", low:true},
     {remainingGrams:200, lowStockThresholdGrams:200, status:"ASSIGNED", low:true},
@@ -191,8 +193,15 @@ test("remaining meters consistently follow the configured low-stock threshold fo
             loading={false} onAddSpool={()=>{}} onBulkSelectionChange={()=>{}} onResetFilters={()=>{}} onSelectRoll={()=>{}}
             recentlyAddedSpoolId={null} resolvedTheme="dark" selectedSpoolId={null} selectedBulkSpoolIds={new Set()} totalSpoolCount={1}/>
         </I18nContext.Provider>);
+        assert.equal(html.includes("inventory-low-indicator"), scenario.low);
         const meter=html.match(/<div class="inventory-remaining-fill[^>]+>/)?.[0];
         assert.ok(meter);
+        if (scenario.remainingGrams === null) {
+          assert.doesNotMatch(html, /inventory-roll-percent/);
+          assert.match(html, /inventory-remaining-track is-unknown/);
+        } else if (scenario.remainingGrams === 3) {
+          assert.match(html, /&lt;1%/);
+        }
         assert.equal(/\bis-low\b/.test(meter),scenario.low,`${inventoryView}: ${color}, ${scenario.remainingGrams}g, limit ${scenario.lowStockThresholdGrams}g`);
         assert.doesNotMatch(meter,/background|#[a-f0-9]{3,8}/i);
       }

@@ -1,3 +1,4 @@
+import { Archive, MapPin, Merge, Plus, Search } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   inventoryLocationActionRows,
@@ -243,6 +244,11 @@ function InventoryLocationManagementContents({
   );
   const activeGeneric = actionRows.filter((row) => row.activeGeneric);
   const archivedGeneric = actionRows.filter((row) => !row.activeGeneric);
+  const [locationSearch, setLocationSearch] = useState("");
+  const query = normalizeInventoryLocationName(locationSearch).toLowerCase();
+  const matchingLocations = query
+    ? activeGeneric.filter(row => normalizeInventoryLocationName(row.name).toLowerCase().includes(query))
+    : activeGeneric;
   const [newName, setNewName] = useState("");
   const [renameId, setRenameId] = useState("");
   const [renameName, setRenameName] = useState("");
@@ -345,7 +351,7 @@ function InventoryLocationManagementContents({
     return (
       <div
         key={row.id}
-        className="rounded-lg border border-slate-200/80 px-3 py-2.5 dark:border-slate-700/80"
+        className="location-card"
       >
         {editing ? (
           <form
@@ -356,6 +362,7 @@ function InventoryLocationManagementContents({
               void runAction(() => onRename(row.id, normalizedRename), (renamed) => {
                 if (renamed) {
                   resetRename();
+                  setLocationSearch("");
                   focusAfterRender(renameActionId);
                 }
               });
@@ -392,6 +399,7 @@ function InventoryLocationManagementContents({
                 disabled={busy}
                 onClick={() => {
                   resetRename();
+                  setLocationSearch("");
                   focusAfterRender(renameActionId);
                 }}
               >
@@ -400,9 +408,10 @@ function InventoryLocationManagementContents({
             </div>
           </form>
         ) : (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="location-card-body">
+            {row.activeGeneric ? <MapPin size={19} aria-hidden="true" /> : <Archive size={19} aria-hidden="true" />}
             <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-slate-950 dark:text-white">
+              <div className="text-sm font-semibold text-slate-950 dark:text-white">
                 {row.name}
               </div>
               {referenceLabel && (usageCount === 0 || referenceCount !== usageCount) ? (
@@ -426,7 +435,7 @@ function InventoryLocationManagementContents({
                 </div>
               ) : null}
             </div>
-            <div className="flex flex-wrap gap-2 sm:justify-end">
+            <div className="location-card-actions">
               {row.canRename ? (
                 <PageHeaderButton
                   id={renameActionId}
@@ -476,7 +485,7 @@ function InventoryLocationManagementContents({
                   onClick={() => {
                     setDeleteConfirmationId("");
                     void runAction(() => onRestore(row.id), (restored) => {
-                      if (restored) focusAfterRender(renameActionId);
+                      if (restored) { setLocationSearch(""); focusAfterRender(renameActionId); }
                     });
                   }}
                 >
@@ -570,7 +579,7 @@ function InventoryLocationManagementContents({
   };
 
   return (
-    <section className="surface-card p-5" aria-labelledby="inventory-location-management-heading">
+    <section className="location-manager surface-card p-5" aria-labelledby="inventory-location-management-heading">
       <h2 id="inventory-location-management-heading" className="sr-only">
         {t("inventory.locationManagementTitle", "Manage locations")}
       </h2>
@@ -621,7 +630,7 @@ function InventoryLocationManagementContents({
           event.preventDefault();
           if (!mutationsAvailable || !validInventoryLocationName(newName)) return;
           void runAction(() => onCreate(normalizedNewName), (created) => {
-            if (created) setNewName("");
+            if (created) { setNewName(""); setLocationSearch(""); }
           });
         }}
       >
@@ -648,13 +657,14 @@ function InventoryLocationManagementContents({
             type="submit"
             disabled={busy || !mutationsAvailable || !validInventoryLocationName(newName)}
           >
+            <Plus size={16} aria-hidden="true" />
             {t("common.create", "Create")}
           </PageHeaderButton>
         </div>
       </form>
 
       <div className="mt-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="location-list-heading">
           <h3
             id={activeLocationsHeadingId}
             className={fieldLabelClassName}
@@ -662,18 +672,33 @@ function InventoryLocationManagementContents({
           >
             {t("inventory.locationActiveTitle", "Active storage locations")}
           </h3>
-          <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-1 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300">
+          <span className="location-count" role="status">
             {loading
               ? t("common.loading", "Loading…")
-              : t(
-                  "inventory.locationActiveCount",
-                  "{count, plural, one {# active location} other {# active locations}}",
-                  { count: activeGeneric.length },
-                )}
+              : query
+                ? t("inventory.catalogMatchCount", "{count, plural, one {# match} other {# matches}}", { count: matchingLocations.length })
+                : t(
+                    "inventory.locationActiveCount",
+                    "{count, plural, one {# active location} other {# active locations}}",
+                    { count: activeGeneric.length },
+                  )}
           </span>
+          {activeGeneric.length > 0 && (
+            <label className="location-search">
+              <Search size={16} aria-hidden="true" />
+              <input
+                type="search"
+                className={formInputChromeClassName}
+                aria-labelledby={activeLocationsHeadingId}
+                placeholder={t("inventory.location", "Location")}
+                value={locationSearch}
+                onChange={event => setLocationSearch(event.target.value)}
+              />
+            </label>
+          )}
         </div>
-        <div className="mt-2 grid gap-2 lg:grid-cols-2">
-          {activeGeneric.map(renderLocationRow)}
+        <div className="location-grid">
+          {matchingLocations.map(renderLocationRow)}
           {!loading && activeGeneric.length === 0 ? (
             <p className="rounded-xl border border-slate-200 px-4 py-6 text-center text-sm text-slate-500 dark:border-slate-700 lg:col-span-2">
               {t(
@@ -692,6 +717,7 @@ function InventoryLocationManagementContents({
             className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
           >
             <h3 className="min-w-0 text-sm font-semibold">
+              <Archive size={16} className="mr-2 inline" aria-hidden="true" />
               {t("inventory.locationPreviousTitle", "Previous locations")}
               <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
                 {t(
@@ -712,7 +738,7 @@ function InventoryLocationManagementContents({
                 "Archived locations disappear from new choices. Connected rolls keep the same location ID, and restoring makes that exact location available again.",
               )}
             </p>
-            <div className="grid gap-2 lg:grid-cols-2">
+            <div className="location-grid">
               {archivedGeneric.map(renderLocationRow)}
             </div>
           </div>
@@ -728,6 +754,7 @@ function InventoryLocationManagementContents({
         >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
             <h3 className="text-sm font-semibold">
+              <Merge size={16} className="mr-2 inline" aria-hidden="true" />
               {t("inventory.locationMergeAdvanced", "Advanced: merge locations")}
             </h3>
             <span aria-hidden="true" className="transition-transform group-open:rotate-180">

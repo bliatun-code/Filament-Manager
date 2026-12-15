@@ -51,17 +51,20 @@ async function buildHarness() {
       });
       React.useLayoutEffect(() => { currencyPaints.push({ ...target, currency:defaultPurchaseCurrency }); });
 
+      const [confirmId, setConfirmId] = React.useState(null);
+      const [query, setQuery] = React.useState("");
+      const [filter, setFilter] = React.useState("ON_ORDER");
       const purchaseQueueProps = {
         authorityKey,addPurchaseDisabled:false,busy:false,catalogMasterById:new Map(),
-        confirmWishlistRemoveId:null,defaultPurchaseCurrency,items:[item],loading:false,
-        onAddPurchase:noOp,onCancelDeleteItem:noOp,onDeleteItem:noOp,onFilterChange:noOp,
-        onQueryChange:noOp,onRequestDeleteItem:noOp,onStatusChange:noOp,
+        confirmWishlistRemoveId:confirmId,defaultPurchaseCurrency,items:[item],loading:false,
+        onAddPurchase:noOp,onCancelDeleteItem:()=>setConfirmId(null),onDeleteItem:()=>{throw Error("Unexpected removal")},onFilterChange:setFilter,
+        onQueryChange:setQuery,onRequestDeleteItem:setConfirmId,onStatusChange:noOp,
         onStockItem:(row,quantity,metadata,homeLocation)=>{
           calls.push({authority:capturedAuthority,itemId:row.id,quantity,metadata,homeLocation});
           return new Promise(resolve=>pending.push(resolve));
         },
-        query:"",resolvedTheme:"light",summary:{all:1,wishlist:0,onOrder:1,received:0},
-        tauriAvailable:true,value:"ON_ORDER",visibleItems:[item],
+        query,resolvedTheme:"light",summary:{all:1,wishlist:0,onOrder:1,received:0},
+        tauriAvailable:true,value:filter,visibleItems:query ? [] : [item],
       };
       return (<I18nContext.Provider value={i18n}>
         <InventoryPageWorkspace activeView="PURCHASES" addModalActive={false} addModalProps={{}}
@@ -160,6 +163,46 @@ test("purchase receipt drafts and pending submissions stay within their workspac
         }
       });
     }
+
+    await scenario("cancel removal safely and recover from empty search with the keyboard", async page => {
+      await page.setViewportSize({width: 850, height: 650});
+      const remove = page.getByRole("button", { name: "Remove", exact: true });
+      await remove.click();
+      const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+      assert.ok(await cancel.evaluate(el => document.activeElement === el));
+      await page.keyboard.press("Escape");
+      assert.ok(await remove.evaluate(el => document.activeElement === el));
+      const search = page.getByRole("searchbox", { name: "Search purchase queue" });
+      await search.fill("purple");
+      await page.getByRole("button", { name: "Reset filters" }).click();
+      assert.equal(await search.inputValue(), "");
+      assert.ok(await search.evaluate(el => document.activeElement === el));
+      assert.equal(await page.getByRole("group", {name:"Wishlist status filter"}).getByRole("button", {name:/All/}).getAttribute("aria-pressed"), "true");
+      assert.ok(await remove.isVisible());
+    });
+
+    await scenario("preview partial and full receipts without writing or silently changing quantities", async page => {
+      await page.setViewportSize({ width: 820, height: 650 });
+      await openReceipt(page);
+      const dialog = receiptDialog(page);
+      const field = dialog.getByLabel("Received quantity", { exact: true });
+      const bounds = await receiveButton(page).boundingBox();
+      assert.ok(bounds && bounds.y + bounds.height <= 650);
+      const preview = dialog.locator(".purchase-quantity-panel [aria-live=polite]");
+      assert.equal(await preview.innerText(), "Remaining 2 / 3");
+      for (const value of ["", "0", "1.5", "4"]) {
+        await field.fill(value);
+        assert.equal(await field.getAttribute("aria-invalid"), "true");
+        assert.ok(await dialog.getByRole("button", { name: "Receive purchase", exact: true }).isDisabled());
+      }
+      await dialog.getByRole("button", { name: "All", exact: true }).click();
+      assert.equal(await field.inputValue(), "3");
+      assert.equal(await preview.innerText(), "Remaining 0 / 3");
+      await field.fill("2");
+      assert.equal(await preview.innerText(), "Remaining 1 / 3");
+      assert.equal(await receiveButton(page).innerText(), "Receive 2 rolls");
+      assert.deepEqual(await page.evaluate("receiptUI.calls()"), []);
+    });
 
     await scenario("currency reads follow the exact library and late replies cannot change a receipt", async page => {
       const price = receiptDialog(page).locator('[name="purchase_price"]');

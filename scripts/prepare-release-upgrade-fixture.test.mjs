@@ -971,16 +971,22 @@ test("release upgrade fixtures remove wishlist receipts, AMS feeder evidence and
         "012_bambu_plate_usage.sql",
         "013_estimated_slot_assignments.sql",
         "014_spool_plate_rounding_remainder.sql",
+        "015_project_plate_archive.sql",
+        "016_project_library.sql",
       ]) {
         source.exec(readFileSync(new URL(`../src/database/migrations/${file}`, import.meta.url), "utf8"));
       }
-      source.pragma("user_version = 13");
+      source.pragma("user_version = 15");
       source.prepare("UPDATE filament_spools SET plate_rounding_remainder_mg = ? WHERE id = ?").run(-217, "compat-spool-1");
       source.exec(`
         INSERT INTO printers (id, model, name) VALUES ('printer-1', 'P1S', 'Test printer');
         INSERT INTO ams_units (id, printer_id) VALUES ('ams-1', 'printer-1');
         INSERT INTO ams_slots (id, ams_id, slot_index, spool_id)
         VALUES ('slot-1', 'ams-1', 2, 'compat-spool-1');
+        INSERT INTO project_library(id,revision,model) VALUES('private-model-project',1,'{}');
+        INSERT INTO project_capture_settings VALUES(1,1);
+        INSERT INTO project_plate_archive(printer_id,digest,plate,metadata,picture)
+          VALUES ('printer-1',hex(zeroblob(32)),1,'{"name":"private-model-name"}',CAST('private-model-picture' AS BLOB));
         INSERT INTO bambu_estimated_slot_assignments (slot_id, spool_id) VALUES ('slot-1', 'compat-spool-1');
       `);
       source.prepare(`INSERT INTO bambu_live_slot_feeders
@@ -1002,10 +1008,13 @@ test("release upgrade fixtures remove wishlist receipts, AMS feeder evidence and
     await prepareReleaseUpgradeFixture({ sourcePath, outputPath });
     const fixture = new Database(outputPath, { readonly: true });
     try {
-      assert.equal(fixture.pragma("user_version", { simple: true }), 13);
+      assert.equal(fixture.pragma("user_version", { simple: true }), 15);
       assert.equal(fixture.prepare("SELECT plate_rounding_remainder_mg FROM filament_spools WHERE id = ?").get("compat-spool-1").plate_rounding_remainder_mg, -217);
       assert.equal(fixture.prepare("SELECT count(*) AS count FROM wishlist_receipt_requests").get().count, 0);
       assert.equal(fixture.prepare("SELECT count(*) AS count FROM bambu_live_slot_feeders").get().count, 0);
+      assert.equal(fixture.prepare("SELECT count(*) AS count FROM project_library").get().count, 0);
+      assert.equal(fixture.prepare("SELECT count(*) AS count FROM project_capture_settings").get().count, 0);
+      assert.equal(fixture.prepare("SELECT count(*) AS count FROM project_plate_archive").get().count, 0);
       assert.equal(fixture.prepare("SELECT count(*) AS count FROM bambu_estimated_slot_assignments").get().count, 0);
       assert.equal(fixture.prepare("SELECT spool_id FROM ams_slots WHERE id = 'slot-1'").get().spool_id, "compat-spool-1");
     } finally {
@@ -1013,6 +1022,7 @@ test("release upgrade fixtures remove wishlist receipts, AMS feeder evidence and
     }
     assert.ok(!readFileSync(outputPath).includes(supplierReference));
     assert.ok(!readFileSync(outputPath).includes(trayUuid));
+    assert.ok(!readFileSync(outputPath).includes("private-model-"));
     assert.deepEqual(readFileSync(sourcePath), original);
   } finally {
     rmSync(directory, { force: true, recursive: true });

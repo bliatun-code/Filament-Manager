@@ -1,3 +1,6 @@
+import { FileJson, TriangleAlert } from "lucide-react";
+import type { Locale } from "../lib/i18n";
+import { formatDiagnosticBytes } from "../pages/settings_application_diagnostics_model";
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { AppModal } from "./app_modal";
@@ -6,12 +9,16 @@ import { ModalBody, ModalFooter, ModalHeader, ModalNotice } from "./modal_chrome
 
 export function SettingsBackupImportConfirmation({
   fileName,
+  fileSize,
+  locale,
   onConfirm,
   onCancel,
   returnFocusElement,
   t,
 }: {
   fileName: string | null;
+  fileSize: number | null;
+  locale?: Locale;
   onConfirm: () => void;
   onCancel: () => void;
   returnFocusElement?: HTMLElement | null;
@@ -56,16 +63,22 @@ export function SettingsBackupImportConfirmation({
           onClose={onCancel}
         />
         <ModalBody className="space-y-4 px-5 py-4" overscrollContain>
-          <div className="break-all text-sm font-semibold text-slate-900 dark:text-slate-100">{fileName}</div>
-          <ModalNotice tone="warning" className="whitespace-pre-line">
+          <div className="surface-subtle flex items-center gap-3 p-3 text-sm">
+            <FileJson aria-hidden="true" size={21} className="shrink-0" />
+            <bdi className="min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">{fileName}</bdi>
+            {fileSize != null ? <span className="text-xs tabular-nums">{formatDiagnosticBytes(fileSize, locale)}</span> : null}
+          </div>
+          <ModalNotice tone="warning" className="flex items-start gap-3 whitespace-pre-line">
+            <TriangleAlert size={18} className="shrink-0" aria-hidden="true" />
             {t("settings.confirmImportBackup", "Import full backup now?\n\nThis will replace current inventory, history, configured printers and maintenance data.")}
           </ModalNotice>
+          <p>{t("settings.projectBackupScope", "A full restore also replaces projects, photos and saved 3MF files.")}</p>
         </ModalBody>
-        <ModalFooter className="grid grid-cols-2 gap-3 px-5 py-4">
+        <ModalFooter className="grid grid-cols-1 gap-3 px-5 py-4 min-[480px]:grid-cols-2 [overflow-wrap:anywhere]">
           <ModalActionButton autoFocus fullWidth size="roomy" onClick={onCancel}>
             {t("common.cancel", "Cancel")}
           </ModalActionButton>
-          <ModalActionButton fullWidth size="roomy" variant="solid" onClick={onConfirm}>
+          <ModalActionButton fullWidth size="roomy" variant="danger" onClick={onConfirm}>
             {title}
           </ModalActionButton>
         </ModalFooter>

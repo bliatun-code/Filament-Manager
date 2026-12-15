@@ -37,6 +37,7 @@ pub(crate) struct DatabaseDiagnostics {
 pub(crate) struct ApplicationDiagnostics {
     pub generated_at_ms: u64,
     pub app_version: String,
+    pub build_number: &'static str,
     pub database: DatabaseDiagnostics,
 }
 
@@ -53,6 +54,7 @@ struct SanitizedDatabaseDiagnostics {
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 struct SanitizedBuildMetadata {
+    number: &'static str,
     commit: &'static str,
     target: &'static str,
     distribution_channel: &'static str,
@@ -130,6 +132,7 @@ pub(crate) fn collect_application_diagnostics(db_path: &Path) -> ApplicationDiag
     ApplicationDiagnostics {
         generated_at_ms: current_timestamp_ms(),
         app_version: env!("CARGO_PKG_VERSION").to_string(),
+        build_number: env!("FILAMENT_MANAGER_BUILD_NUMBER"),
         database,
     }
 }
@@ -158,6 +161,7 @@ pub(crate) fn sanitized_support_bundle_json(db_path: &Path) -> Result<String, se
 
 fn sanitized_build_metadata() -> SanitizedBuildMetadata {
     SanitizedBuildMetadata {
+        number: env!("FILAMENT_MANAGER_BUILD_NUMBER"),
         commit: env!("FILAMENT_MANAGER_BUILD_COMMIT"),
         target: env!("FILAMENT_MANAGER_BUILD_TARGET"),
         distribution_channel: env!("FILAMENT_MANAGER_DISTRIBUTION_CHANNEL"),
@@ -363,6 +367,7 @@ mod tests {
                 .cloned()
                 .collect::<HashSet<_>>(),
             HashSet::from([
+                "number".to_string(),
                 "commit".to_string(),
                 "target".to_string(),
                 "distribution_channel".to_string(),

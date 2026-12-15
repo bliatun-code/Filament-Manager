@@ -1,3 +1,4 @@
+import { ContentState } from "./feedback_content";
 import { dashboardOverviewStyles } from "../lib/dashboard_overview_styles";
 import { lazy, Suspense, useId, useMemo, useRef, useState } from "react";
 
@@ -175,7 +176,7 @@ export function DashboardLowStockPanel({
 
       <div id={contentId} className="mt-3" hidden={!expanded}>
         {contentRequested ? (
-          <Suspense fallback={<p role="status">{t("common.loading", "Loading...")}</p>}>
+          <Suspense fallback={<ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}>
             <DashboardLowStockContent busyIds={busyIds} hiddenItems={hiddenItems} visibleItems={visibleItems}
               onQueueLowStock={onQueueLowStock} onOpenLowStock={onOpenLowStock}
               handleHide={handleHide} handleRestore={handleRestore} />

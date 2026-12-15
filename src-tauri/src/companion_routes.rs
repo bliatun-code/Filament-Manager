@@ -51,9 +51,14 @@ fn build_router_with_security_config(
     let host_validation_state = state.clone();
     let http_security = CompanionHttpSecurity::new(security_config);
     let protected = Router::new()
+        .route("/project-photos", post(crate::project_photo::upload))
+        .route("/library/projects/read", post(crate::project_library::exchange))
+        .route("/library/projects/save", post(crate::project_library::exchange))
+        .route("/library/project-photo", post(crate::project_photo::take))
         .route("/library/default-purchase-currency", get(handle_default_purchase_currency))
         .route("/library/revisions", get(handle_library_domain_revisions))
         .route("/library/snapshot", get(handle_library_snapshot))
+        .route("/library/overview", get(crate::library_overview::handle_overview))
         .route("/library/printer-spool-picker", post(handle_printer_picker_page))
         .route("/library/loan-workspace-counts", get(handle_loan_workspace_counts))
         .route("/library/stock-purchase-count", post(handle_stock_purchase_count))

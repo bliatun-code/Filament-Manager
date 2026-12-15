@@ -962,6 +962,14 @@ pub(crate) fn pair_library_sync_host_session(
     let response = send_library_sync_auth_request(peer, "Host pairing request", |client| {
         client
             .post(&request_url)
+            .header(
+                "x-fm-desktop",
+                concat!(
+                    env!("CARGO_PKG_VERSION"),
+                    "/",
+                    env!("FILAMENT_MANAGER_BUILD_NUMBER")
+                ),
+            )
             .header(HOST, host_header.as_str())
             .header(ORIGIN, base_url)
             .header(CONTENT_TYPE, "application/json")
@@ -1027,6 +1035,14 @@ fn renew_library_sync_host_session(
         send_library_sync_auth_request(peer, "Host session renewal request", |client| {
             client
                 .post(&request_url)
+                .header(
+                    "x-fm-desktop",
+                    concat!(
+                        env!("CARGO_PKG_VERSION"),
+                        "/",
+                        env!("FILAMENT_MANAGER_BUILD_NUMBER")
+                    ),
+                )
                 .header(HOST, host_header.as_str())
                 .header(ORIGIN, base_url)
                 .header(reqwest::header::COOKIE, cookie_header.as_str())
@@ -1339,6 +1355,20 @@ pub(crate) fn is_library_sync_pairing_unauthorized_error(error: &str) -> bool {
     error == SHARED_RENEWAL_UNAUTHORIZED_ERROR
 }
 
+pub(crate) fn read_full_backup_for_target(
+    state: &AppState,
+    target: &LibrarySyncTargetGuard,
+) -> Result<crate::library_sync_models::LibrarySyncFullBackupResponse, String> {
+    // Only a full export transfers every album and saved 3MF in one request.
+    read_authenticated_host_json(
+        state,
+        "/api/v1/backup/full",
+        target,
+        Duration::from_secs(180),
+        None,
+    )
+}
+
 pub(crate) fn get_library_sync_host_json_authenticated_for_target<T: DeserializeOwned>(
     state: &AppState,
     path: &str,
@@ -1572,7 +1602,13 @@ pub(crate) fn write_library_sync_host_with_receipt<T: serde::Serialize, R: Deser
         });
     }
 
-    let parsed = if path == crate::companion_payload::stock_page::STOCK_PAGE_PATH
+    let parsed = if matches!(
+        path,
+        crate::project_library::READ | crate::project_library::WRITE
+    ) {
+        crate::project_library::read_response(response)
+            .map_err(|message| HostWriteFailure::Unconfirmed(message.into()))?
+    } else if path == crate::companion_payload::stock_page::STOCK_PAGE_PATH
         && response
             .headers()
             .get(reqwest::header::CONTENT_ENCODING)
@@ -1997,6 +2033,7 @@ mod tests {
         CompanionHealthCheckResponse {
             ok,
             app_version: None,
+            build_number: None,
             api_version: "v1".to_string(),
             capabilities: Vec::new(),
             auth_mode: "pairing".to_string(),

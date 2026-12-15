@@ -76,3 +76,23 @@ test("collapsed printer summary shows manually assigned filament without live da
   assert.doesNotMatch(html, /Channel 3/);
   assert.doesNotMatch(html, /live/i);
 });
+
+test("rack groups physical units, preserves unassigned positions and identifies the feeder", () => {
+  const slots = [
+    { slot_id: "c", ams_id: "p_ams_2", slot_index: 1, spool_id: "green" },
+    { slot_id: "b", ams_id: "p_ams_1", slot_index: 2, spool_id: "yellow" },
+    { slot_id: "a", ams_id: "p_ams_1", slot_index: 1, spool_id: null },
+  ];
+  const html = renderToStaticMarkup(
+    <I18nContext.Provider value={i18nValue}>
+      <PrinterSlotSummaryStrip detailed model="Bambu Lab P1S" slots={slots}
+        activeSlotIds={new Set(["b"])} findSpoolById={() => null} />
+    </I18nContext.Provider>,
+  );
+  assert.equal(html.match(/<ul /g)?.length, 2);
+  assert.equal(html.match(/data-filament-spool=/g)?.length, 2);
+  assert.equal(html.match(/data-feeding="true"/g)?.length, 1);
+  assert.match(html, /AMS 1 · Slot 1 · Unassigned/);
+  assert.ok(html.indexOf("Unassigned") < html.indexOf("In use"));
+  assert.ok(html.indexOf("In use") < html.indexOf("AMS 2 · Slot 1"));
+});

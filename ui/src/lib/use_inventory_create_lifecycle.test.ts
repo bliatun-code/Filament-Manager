@@ -154,7 +154,7 @@ test("real registration hook protects its commit receipt and session ownership",
         await page.evaluate(`createLifecycle.render({label:'Later',prefix:'Changed language',refreshFailure:${JSON.stringify(refreshFailure)}})`);
         await finishOperation(page, 0, 0, "server-returned-id");
         const result = await page.evaluate("createLifecycle.snapshot()");
-        assert.deepEqual(result.receipts, [{ spoolId: "server-returned-id", message: "Added to inventory: First · White", frozen: true }]);
+        assert.deepEqual(result.receipts, [{ spoolId: "server-returned-id", message: "Added to inventory: First · White", reusableLocation: "Shelf A", frozen: true }]);
         assert.equal(result.selected, "server-returned-id");
         assert.equal(result.recent, "server-returned-id");
         assert.equal(result.error, "Failed to load inventory.");

@@ -37,6 +37,8 @@ pub(crate) struct LoanListQuery {
 
 #[derive(Serialize)]
 pub(crate) struct CompanionPrinterSettingsResponse {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) project_runs: Option<Vec<crate::backend::database_project_runs::ProjectRun>>,
     pub(crate) active_printer_id: Option<String>,
     pub(crate) printers: Vec<PrinterRow>,
     pub(crate) printer_models: Vec<String>,
@@ -259,6 +261,7 @@ pub(crate) struct PairSessionRequest {
 pub(crate) struct CompanionHealthResponse {
     pub(crate) ok: bool,
     pub(crate) app_version: &'static str,
+    pub(crate) build_number: &'static str,
     pub(crate) api_version: &'static str,
     pub(crate) capabilities: &'static [&'static str],
     pub(crate) auth_mode: String,
@@ -332,6 +335,7 @@ pub(crate) struct CompanionLibrarySnapshotResponse {
     pub(crate) dashboard_stock: Option<crate::backend::dashboard_stock::DashboardStock>,
     pub(crate) ok: bool,
     pub(crate) app_version: &'static str,
+    pub(crate) build_number: &'static str,
     pub(crate) captured_at: String,
     pub(crate) library_id: String,
     pub(crate) device_name: String,

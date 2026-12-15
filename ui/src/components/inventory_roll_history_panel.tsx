@@ -1,3 +1,5 @@
+import { ContentState } from "./feedback_content";
+import { FeedbackBanner } from "./feedback_banner";
 import { useState } from "react";
 import { formatDateTime } from "../lib/date_time";
 import { useI18n } from "../lib/i18n";
@@ -52,6 +54,23 @@ export function InventoryRollHistoryPanel({
     { count: historyEventCount },
   );
 
+  const emptyState = !historyLoading && !unavailable && visibleHistoryRows.length === 0 ? (
+    <ContentState kind="empty">
+      {hasHiddenHistoryRows
+        ? t("inventory.noVisibleHistory", "No roll history beyond printer slot assignments yet.")
+        : t("inventory.noHistory", "No history events yet.")}
+    </ContentState>
+  ) : null;
+
+  if (neutral && emptyState) {
+    return (
+      <div className="mt-4">
+        <h3>{t("inventory.rollHistory", "Roll history")}</h3>
+        {emptyState}
+      </div>
+    );
+  }
+
   function handlePanelToggle() {
     if (showRollHistory) {
       setShowAllHistory(false);
@@ -94,24 +113,15 @@ export function InventoryRollHistoryPanel({
         hidden={!showRollHistory}
       >
           {unavailable ? (
-            <div role="status" className="text-xs text-slate-500">
+            <FeedbackBanner compact tone="warning">
               {t("errors.requestFailed", "The request could not be completed.")}
-            </div>
+            </FeedbackBanner>
           ) : historyLoading ? (
-            <div className="text-xs text-slate-500">
+            <ContentState kind="loading">
               {t("inventory.loadingHistory", "Loading history...")}
-            </div>
+            </ContentState>
           ) : null}
-          {!historyLoading && !unavailable && visibleHistoryRows.length === 0 ? (
-            <div className="surface-subtle border-dashed px-3 py-3 text-xs text-slate-600 dark:text-slate-300">
-              {hasHiddenHistoryRows
-                ? t(
-                    "inventory.noVisibleHistory",
-                    "No roll history beyond printer slot assignments yet.",
-                  )
-                : t("inventory.noHistory", "No history events yet.")}
-            </div>
-          ) : null}
+          {emptyState}
           {!historyLoading && !unavailable && displayedHistoryRows.length > 0 ? (
             <ol
               id="inventory-roll-history-list"

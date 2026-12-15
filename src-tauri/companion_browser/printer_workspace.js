@@ -1,4 +1,5 @@
 import { companionIcon } from "./companion_icons.js";
+import { filterSpoolsBySearch } from "./companion_logic.js";
 import { renderFilamentSpool, renderPrinterImage } from "./companion_visuals.js";
 import {
   formatInventoryDisplayTitle,
@@ -32,6 +33,7 @@ import {
   renderFormActionBlock,
   renderSwatchListRow,
   renderSwatchSelectionCard,
+  renderRemainingTrack,
   renderSwatchSurface,
 } from "./shell_chrome.js";
 
@@ -162,7 +164,36 @@ function buildPrinterLiveTelemetry(activePrinter, locale) {
   };
 }
 
-function renderActivePrinterJob(job, locale, escapeHtml) {
+function renderProject(project, locale, escapeHtml) {
+  if (!project) return "";
+  const { expires_at, required, covered, next, change_at, rolls } = project;
+  if (!Number.isSafeInteger(expires_at) || expires_at <= Date.now() || expires_at > Date.now() + 60_000 ||
+      !Number.isSafeInteger(required) || required < 1 || !Number.isSafeInteger(covered) ||
+      covered < 0 || covered > required || !Array.isArray(rolls)) return "";
+  const title = escapeHtml(t(locale, "printers.projects", "Projects"));
+  const number = value => escapeHtml(formatLocaleNumber(value, locale));
+  const time = Number.isSafeInteger(change_at) && change_at > Date.now() && change_at <= 8.64e15
+    ? new Intl.DateTimeFormat(locale, { weekday: "short", hour: "2-digit", minute: "2-digit" }).format(change_at) : "";
+  const upcoming = Number.isSafeInteger(next) && next > 0
+    ? `<strong>${escapeHtml(t(locale, "printers.plateNext", "Next plate"))} · ${number(next)}</strong>
+      ${time ? `<span>${escapeHtml(t(locale, "printers.plateChange", "Build plate change"))} · ${escapeHtml(time)}</span>` : ""}
+      ${rolls.map(roll => {
+        if (typeof roll?.reference !== "string" || typeof roll.load !== "boolean" ||
+            typeof roll.color !== "string" || !/^#[a-f0-9]{6}$/i.test(roll.color)) return "";
+        const label = roll.load ? t(locale, "printers.queueLoads", "Roll loads") : t(locale, "printers.loaded", "Loaded");
+        return `<span>${escapeHtml(label)} <i style="background:${roll.color}"></i> ${escapeHtml(roll.reference)}</span>`;
+      }).join("")}`
+    : required - covered > 1 ? escapeHtml(t(locale, "printers.queueReview", "Needs review")) : "";
+  const reminder = time && next > 0 && project.reminder === true;
+  return `<section class="printer-project${reminder ? " is-due" : ""}" data-project-expires-at="${expires_at}">
+    ${reminder ? companionIcon("clock") : ""}<strong>${title} · ${escapeHtml(t(locale, "printers.threeMatch", "Possible match"))}</strong>
+    <b>${number(covered)}/${number(required)}</b>
+    <progress aria-label="${title}" max="${required}" value="${covered}"></progress>
+    ${upcoming}
+  </section>`;
+}
+
+function renderActivePrinterJob(job, locale, escapeHtml, project) {
   const activityAt = parsePrinterObservationTime(job?.last_seen_at);
   const age = Date.now() - activityAt;
   if (!Number.isFinite(age) || Math.abs(age) > 5 * 60_000) return "";
@@ -186,6 +217,7 @@ function renderActivePrinterJob(job, locale, escapeHtml) {
   return `<div class="printer-active-job" data-job-expires-at="${activityAt + 5 * 60_000}">
     ${job.name ? `<strong>${escapeHtml(job.name)}</strong>` : ""}
     ${fields.length ? `<dl>${fields.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}
+    ${renderProject(project, locale, escapeHtml)}
   </div>`;
 }
 
@@ -253,6 +285,7 @@ function renderPrinterLiveTelemetry(telemetry, locale, escapeHtml) {
           `
           : ""
       }
+      ${telemetry.progress ? `<span class="printer-live-progress" aria-hidden="true"><span style="width:${telemetry.progress}"></span></span>` : ""}
     </div>
   `;
 }
@@ -284,35 +317,22 @@ export function renderPrinterPickerTaskSheetBody(options) {
     return `<div class="stack printer-picker-sheet">${candidates}${renderCatalogAddButton(printer, slot, locale, escapeHtml)}</div>`;
   }
 
-  const searchTerm = String(state.printerSpoolSearch || "").trim().toLowerCase();
-  const availableCount = printerSpoolOptions.length;
-  const filteredOptions = printerSpoolOptions.filter((row) => {
-    const haystack = [
-      row.master.material,
-      row.master.filament_name,
-      row.master.color_name,
-      row.master.vendor,
-      row.spool.id,
-      row.location_name,
-      row.home_location_name,
-      row.spool.location_id,
-      row.spool.home_location_id,
-      row.spool.qr_code,
-    ]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase();
-    return !searchTerm || haystack.includes(searchTerm);
-  });
+  const matches = filterSpoolsBySearch(printerSpoolOptions, state.printerSpoolSearch, locale);
+  const resultCount = state.printerSpoolSearch?.trim()
+    ? t(locale, "nav.spoolCount", "{count, plural, one {# spool} other {# spools}}", { count: matches.length })
+    : t(locale, "printers.readyToLoad", "{count} ready to load", { count: printerSpoolOptions.length });
   const alternatives = (slot?.live_candidate_spool_ids || []).filter(id => id !== slot.spool_id);
   const rank = new Map(alternatives.map((id, index) => [id, index]));
-  filteredOptions.sort((a, b) => (rank.get(a.spool.id) ?? rank.size) - (rank.get(b.spool.id) ?? rank.size));
+  const filteredOptions = rank.size
+    ? [...matches].sort((a, b) => (rank.get(a.spool.id) ?? rank.size) - (rank.get(b.spool.id) ?? rank.size))
+    : matches;
   const visibleRows = filteredOptions.slice(0, Math.max(18, state.printerPickerRenderLimit || 18));
 
   return `
     <div class="stack printer-spool-picker printer-picker-sheet">
-      <div class="meta-line">${escapeHtml(t(locale, "printers.readyToLoad", "{count} ready to load", { count: availableCount }))}</div>
+      <div class="meta-line" role="status">${escapeHtml(resultCount)}</div>
       <label class="search-field" for="companion-printer-spool-search">
+          ${companionIcon("search")}
         <span class="search-field-label visually-hidden">${escapeHtml(t(locale, "printers.pickerPlaceholder", "Search by material, color, vendor, or reference"))}</span>
         <input
           id="companion-printer-spool-search"
@@ -365,6 +385,7 @@ export function renderPrinterPickerTaskSheetBody(options) {
                         `${t(locale, "printers.slot", "Slot")} ${pendingSlotTarget.slotIndex || "?"}`,
                     },
                     className: "printer-picker-row",
+                    showSpool: true,
                     escapeHtml,
                     meta: rowMeta,
                     metaClassName: "printer-picker-row-meta",
@@ -376,6 +397,7 @@ export function renderPrinterPickerTaskSheetBody(options) {
                       locale,
                     ),
                     weight: formatGrams(row.spool.remaining_g),
+                    weightRow: row,
                   });
                 })
                 .join("")
@@ -407,10 +429,8 @@ export function renderPrinterWeightTaskSheetBody(options) {
     });
   }
 
-  const printerLabel = [task.printerName, task.slotLabel].filter(Boolean).join(" · ");
-  const currentSpoolMeta = [task.currentVendor, task.currentReference, formatGrams(task.currentRemainingWeight)]
-    .filter(Boolean)
-    .join(" · ");
+  const currentSpoolMeta = [task.currentVendor, task.currentReference].filter(Boolean).join(" · ");
+  const currentRow = state.spools?.find(row => row.spool.id === task.currentSpoolId);
   const currentPlacementLabel = formatPlacementLabel(task.currentLocationLabel || task.currentLocationId, locale);
   const defaultCurrentMeasuredWeight = task.currentMeasuredWeight ?? "";
   const weightPreview = (inputName, tare, total) => `
@@ -423,10 +443,15 @@ export function renderPrinterWeightTaskSheetBody(options) {
       ${
         task.currentSpoolId
           ? renderSwatchSelectionCard({
-              badges: [t(locale, "format.inUse", "In use")],
+              showSpool: true,
+              aside: `<div class="printer-saved-weight">
+                <span>${escapeHtml(t(locale, "detail.now", "Now"))}</span>
+                <strong>${escapeHtml(formatGrams(task.currentRemainingWeight))}</strong>
+                ${renderRemainingTrack(currentRow)}
+              </div>`,
               className: "detail-section-card printer-weight-summary",
               escapeHtml,
-              meta: [printerLabel, currentSpoolMeta, currentPlacementLabel],
+              meta: [currentSpoolMeta, currentPlacementLabel],
               swatch: task.currentSwatchColor,
               title: task.currentSpoolTitle || t(locale, "detail.spoolDetailsFallback", "Spool details"),
             })
@@ -470,6 +495,7 @@ export function renderPrinterRoster(printers, activePrinterId, escapeHtml, local
         <button
           class="printer-roster-item${brandToneStyle ? " printer-brand-surface" : ""}"
           type="button"
+          aria-pressed="${active}"
           data-action="select-printer"
           data-printer-id="${escapeHtml(row.printer.id)}"
           data-active="${active ? "true" : "false"}"
@@ -847,7 +873,7 @@ export function renderPrinterBoard(options) {
           ${printerHasLiveSignal ? `<span class="printer-live-dot" aria-hidden="true"></span>${escapeHtml(t(locale, "printers.liveBadge", "Live"))} · ` : ""}
           ${escapeHtml(t(locale, "printers.loadedSummary", "{loaded} loaded · {open} open", { loaded: loadedSlots, open: openSlots }))}
         </div>
-        ${renderActivePrinterJob(activePrinter.active_job, locale, escapeHtml)}
+        ${renderActivePrinterJob(activePrinter.active_job, locale, escapeHtml, activePrinter.project)}
         ${renderPrinterLiveTelemetry(liveTelemetry, locale, escapeHtml)}
       </div>
     </div>

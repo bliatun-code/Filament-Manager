@@ -3,6 +3,14 @@ import type { DashboardSyncSource } from "./dashboard_data_source";
 import type { WishlistPurchaseTarget } from "./tauri_wishlist_client";
 
 export type PrinterMedia = {
+  plate?: {
+    file_name: string;
+    plate_index: number;
+    prediction_seconds: number | null;
+    weight_g: number;
+    objects: { name: string | null }[];
+    filaments: { filament_id: number; material: string | null; color: string | null; used_g: number }[];
+  };
   data_url: string | null;
   captured_at: string | null;
   label: string | null;
@@ -11,12 +19,13 @@ export type PrinterMedia = {
 
 export async function getPrinterMedia(
   printerId: string,
-  kind: "plate" | "camera",
+  kind: "plate" | "camera" | "history",
   syncSource: DashboardSyncSource,
   target: WishlistPurchaseTarget,
+  runId?: string,
 ): Promise<PrinterMedia> {
   if (syncSource === "client-cached" || syncSource === "client-offline") {
     return { status: "offline", data_url: null, captured_at: null, label: null };
   }
-  return invoke<PrinterMedia>("get_printer_media", { printerId, kind, target });
+  return invoke<PrinterMedia>("get_printer_media", { printerId, kind, target, ...(runId && { runId }) });
 }

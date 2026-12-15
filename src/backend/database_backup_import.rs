@@ -5,6 +5,7 @@ use super::database_backup::{
     ensure_full_backup_purchase_metadata_types_are_valid, insert_portable_full_backup_rows,
     parse_full_backup_content, BackupValidationStats, ParsedFullBackup,
 };
+use super::database_backup_projects::{self as projects, ProjectCounts};
 use super::database_borrowed_schema::ensure_borrowed_in_schema;
 use super::database_library_sync_settings::{
     next_library_sync_target_generation, set_library_sync_target_generation,
@@ -26,7 +27,7 @@ use super::database_trusted_lan_schema::ensure_trusted_lan_schema;
 const SCHEMA_SQL: &str = include_str!("../database/schema.sql");
 
 /// An immutable portable backup that has passed a complete isolated restore.
-pub struct PreparedFullBackup(ParsedFullBackup);
+pub struct PreparedFullBackup(ParsedFullBackup, Option<ProjectCounts>);
 
 impl PreparedFullBackup {
     pub fn from_json(content: &str) -> InventoryResult<Self> {
@@ -39,11 +40,103 @@ impl PreparedFullBackup {
         let scratch = Connection::open_in_memory()?;
         super::database_schema_setup::migrate_structural_schema(&scratch, SCHEMA_SQL, 0)?;
         replace_portable_library(&scratch, &parsed, "Full backup preflight")?;
-        Ok(Self(parsed))
+        let counts = if let Some(expected) = parsed.project_sha256.as_ref() {
+            if &projects::checksum(&scratch)? != expected {
+                return Err(projects::invalid());
+            }
+            Some(projects::validate(&scratch)?)
+        } else {
+            if projects::has_data(&scratch)? {
+                return Err(projects::invalid());
+            }
+            None
+        };
+        Ok(Self(parsed, counts))
+    }
+
+    /// Preview missing projects, or restore one without replacing an existing project.
+    /// Library-wide preferences, inventory and printer records are never merged.
+    pub fn recover_project(
+        &self,
+        db: &super::database_core::FilamentDatabase,
+        selected: Option<&str>,
+    ) -> InventoryResult<std::collections::BTreeMap<String, String>> {
+        use super::database_project_library::{ProjectPatch, ProjectRequest};
+        use rusqlite::OptionalExtension;
+        use serde_json::Value;
+        let library = db.get_library_sync_library_id()?;
+        if self.1.is_none()
+            || !self
+                .0
+                .tables
+                .get("settings")
+                .into_iter()
+                .flatten()
+                .any(|r| {
+                    r.get("key").and_then(Value::as_str) == Some("library_sync_library_id")
+                        && r.get("value").and_then(Value::as_str) == Some(library.as_str())
+                })
+        {
+            return Err(projects::invalid());
+        }
+        let mut available = std::collections::BTreeMap::new();
+        for row in &self.0.tables["project_library"] {
+            if row["deleted"].as_i64() != Some(0) {
+                continue;
+            }
+            let Some(model) = row["model"].as_str() else {
+                continue;
+            };
+            let id = row["id"].as_str().ok_or_else(projects::invalid)?;
+            let current = db
+                .connection()
+                .query_row(
+                    "SELECT revision,deleted AND model IS NULL FROM project_library WHERE id=?1",
+                    [id],
+                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?)),
+                )
+                .optional()?;
+            if matches!(current, Some((_, false))) {
+                continue;
+            }
+            if Some(id) == selected {
+                let patch = ProjectPatch {
+                    id: id.into(),
+                    expected: current.map_or(0, |r| r.0),
+                    model: Some(model.into()),
+                    preferences: row["preferences"]
+                        .as_str()
+                        .map(serde_json::from_str)
+                        .transpose()
+                        .map_err(|_| projects::invalid())?,
+                    album: row["album"].as_str().map(str::to_owned),
+                    original: row["original"].as_str().map(str::to_owned),
+                    ..Default::default()
+                };
+                db.project_library(&ProjectRequest::Save {
+                    entries: vec![patch],
+                })?;
+                return Ok(std::collections::BTreeMap::new());
+            }
+            let data: Value = serde_json::from_str(model).map_err(|_| projects::invalid())?;
+            available.insert(
+                id.to_owned(),
+                data["project"]["filename"]
+                    .as_str()
+                    .ok_or_else(projects::invalid)?
+                    .into(),
+            );
+        }
+        if selected.is_some() {
+            return Err(projects::invalid());
+        }
+        Ok(available)
     }
 
     pub fn stats(&self) -> BackupValidationStats {
-        backup_stats(&self.0)
+        let mut stats = backup_stats(&self.0);
+        stats.project_counts = self.1.clone();
+        stats
     }
 
     pub(crate) fn restore(self, conn: &Connection) -> InventoryResult<()> {
@@ -66,6 +159,13 @@ fn replace_portable_library(
     }
     tx.execute_batch("PRAGMA defer_foreign_keys = ON;")?;
     let next_generation = next_library_sync_target_generation(&tx)?;
+    // An old export cannot replace or silently mix an unrelated project library.
+    if parsed.project_sha256.is_none() && projects::has_data(&tx)? {
+        return Err(InventoryError::InvalidOperation {
+            code: "document.backup_unsupported",
+            message: "Legacy backup cannot replace a library containing projects".into(),
+        });
+    }
     delete_all_rows(&tx, &FULL_BACKUP_TABLES)?;
     delete_all_rows(&tx, &["catalog_refresh_jobs"])?;
     // Pending retries can outlive a restore. Preserve installation-local receipts.

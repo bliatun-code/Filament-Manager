@@ -113,7 +113,7 @@ test("loans shell routes empty and info states through shared companion cards", 
   });
 
   assert.match(html, /class="info-card">No spools are currently available for outbound loan\./);
-  assert.match(html, /class="empty-card">No loans match this search or filter\./);
+  assert.match(html, /class="empty-card"><svg[\s\S]*?No loans match this search or filter\./);
 });
 
 test("loan lists and the loan picker render large candidate sets progressively", () => {
@@ -440,6 +440,9 @@ test("loan picker searches the full eligible library before applying the render 
     escapeHtml: (value) => String(value ?? ""), formatGrams: (value) => `${value ?? 0} g` });
   assert.match(render(), /data-spool-id="spool-169"/);
   assert.doesNotMatch(render(), /data-spool-id="spool-0"/);
+  assert.match(render(), /1\/170/);
+  state.loanPickerSearch = "#169 WHITE  shelf";
+  assert.match(render(), /data-spool-id="spool-169"/);
   assert.match(render(), /1\/170/);
   state.loanPickerSearch = "no matching spool";
   assert.match(render(), /No local spools matched/);

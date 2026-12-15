@@ -17,6 +17,9 @@ async function buildHarness() {
     import React, {useState} from "react";
     import {createRoot} from "react-dom/client";
     import {flushSync} from "react-dom";
+    import {I18nContext} from ${file("../lib/i18n.ts")};
+    import {SettingsAutomaticBackup} from ${file("../components/settings_automatic_backup.tsx")};
+    import {SettingsRecoverProject} from ${file("../components/settings_recover_project.tsx")};
     import {SettingsBackupActionFeedback} from ${file("../components/settings_backup_action_feedback.tsx")};
     import {useSettingsBackupExportActions} from ${file("./use_settings_backup_export_actions.ts")};
     import {useSettingsResetConfirm} from ${file("./use_settings_reset_confirm.ts")};
@@ -42,6 +45,8 @@ async function buildHarness() {
     window.confirm = () => {calls.confirmedByBrowser++;throw Error("Native confirm must not be used");};
     window.__TAURI__ = {invoke:async(command,payload)=>{
       calls.commands.push({command,payload});
+      if(command==="automatic_backup") return {enabled:!!payload.folder,folder:payload.folder||"",last:null,bytes:0,failed:false};
+      if(command==="recover_project") return payload.selected ? {} : {snow:"Snow.3mf"};
       if(command==="reset_app_data" || command==="reset_catalog_data") {
         return new Promise(resolve=>pendingResets.push(resolve));
       }
@@ -111,6 +116,10 @@ async function buildHarness() {
       });
       state={busy,error,info,pending:actions.backupImportConfirmation.fileName,validation:validationState.lastBackupValidation};
       return <>
+        {config.schedule && <I18nContext.Provider value={{t,locale:"en"}}>
+          <SettingsAutomaticBackup review={{library_id:config.library,target_generation:config.generation}} busy={busy}/>
+          <SettingsRecoverProject review={{library_id:config.library,target_generation:config.generation}} busy={busy}/>
+        </I18nContext.Provider>}
         <button data-testid="background">Settings background</button>
         {config.tab==="MAINTENANCE"?<>
           <button data-testid="choose" disabled={busy} onClick={()=>document.querySelector('[data-testid=file]').click()}>Choose data file</button>
@@ -173,9 +182,9 @@ const dialog = (page:Page) => page.getByRole("dialog",{name:"Import backup/data 
 const inspect = (page:Page) => page.evaluate("qa.inspect()");
 const importCalls = async(page:Page) => (await inspect(page)).calls.commands.filter((call:{command:string})=>call.command==="import_data_file");
 const idle = (page:Page) => page.waitForFunction("qa.inspect().state.busy === false");
-async function selectFile(page:Page, content="captured full backup") {
+async function selectFile(page:Page, content="captured full backup", name="selected-backup.json") {
   await page.getByTestId("choose").focus();
-  await page.getByTestId("file").setInputFiles({name:"selected-backup.json",mimeType:"application/json",buffer:Buffer.from(content)});
+  await page.getByTestId("file").setInputFiles({name,mimeType:"application/json",buffer:Buffer.from(content)});
 }
 
 test("backup file import uses explicit app confirmation in a real browser", async context => {
@@ -197,6 +206,29 @@ test("backup file import uses explicit app confirmation in a real browser", asyn
         } finally {await page.close();}
       });
     }
+
+    await scenario("backup controls keep the reviewed target and require a project selection",async page=>{
+      await page.setViewportSize({width:375,height:640});
+      await page.evaluate("qa.update({schedule:true})");
+      await page.getByText("Automatic backup",{exact:false}).first().click();
+      await page.getByRole("textbox").fill("/private/copies");
+      await page.getByRole("button",{name:"Save"}).click();
+      await page.getByRole("button",{name:"Off"}).click();
+      await page.getByText("Restore a missing project",{exact:false}).first().click();
+      await page.locator('details input[type=file]').setInputFiles({name:"copy.json",mimeType:"application/json",buffer:Buffer.from("{}")});
+      const select=page.getByRole("combobox");
+      await select.waitFor();
+      const restore=page.getByRole("button",{name:"Restore",exact:true});
+      assert.ok(await restore.isDisabled());
+      await select.selectOption("snow");
+      await restore.click();
+      await page.getByText("Success",{exact:true}).waitFor();
+      const commands=(await inspect(page)).calls.commands;
+      assert.deepEqual(commands.map((c:{payload:{review:unknown}})=>c.payload.review),
+        Array(5).fill({library_id:"library-a",target_generation:1}));
+      assert.equal(commands[4].payload.selected,"snow");
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    });
 
     for (const [handler, command] of [
       ["handleResetAppData", "reset_app_data"],
@@ -292,6 +324,20 @@ test("backup file import uses explicit app confirmation in a real browser", asyn
       assert.deepEqual(await importCalls(page),[{command:"import_data_file",payload:{content:"immutable captured content",review:{library_id:"library-a",target_generation:1},intent:"RESTORE"}}]);
       assert.equal((await inspect(page)).calls.recorded,1);
       assert.match((await inspect(page)).state.info,/Backup imported Rows: 2/);
+    });
+
+    await scenario("restore shows the selected file size and wraps long names on narrow screens",async page=>{
+      await page.setViewportSize({width:320,height:570});
+      const name = "library-".repeat(18) + ".json";
+      await selectFile(page, "captured full backup", name);
+      const modal = dialog(page);
+      await modal.getByText(name,{exact:true}).waitFor();
+      assert.equal(await modal.getByText("20 B",{exact:true}).count(),1);
+      assert.equal(await modal.evaluate(el=>el.scrollWidth <= el.clientWidth),true);
+      assert.equal(await page.evaluate("document.activeElement?.textContent"),"Cancel");
+      await page.keyboard.press("Escape");
+      await idle(page);
+      assert.deepEqual(await importCalls(page),[]);
     });
 
     await scenario("modal traps focus, hides background and keeps footer reachable in a short viewport",async page=>{

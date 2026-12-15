@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { Check, LayoutGrid, List, Search, X } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { ContentState } from "./feedback_content";
 import { SegmentedChoiceRow } from "./segmented_choice_row";
 import { inventoryFormControlClassName } from "./form_control_class";
 import {
@@ -10,9 +12,7 @@ import { toSwatchColor } from "../lib/color_utils";
 import { useI18n } from "../lib/i18n";
 import { formatGrams } from "../lib/weight_display";
 import { formatMasterDisplayTitle } from "../lib/inventory_list_model";
-import { inventoryCatalogRowStyle } from "../lib/inventory_swatch_style";
 import type { InventoryCreateMode } from "../lib/inventory_create_model";
-import type { ResolvedTheme } from "../lib/theme_mode";
 import type { InventoryCatalogLoadState } from "../lib/use_inventory_catalog_reload";
 import type { MasterCatalogRow } from "../lib/tauri_client";
 import { InventorySwatchChip } from "./inventory_swatch_chip";
@@ -44,21 +44,12 @@ type InventoryStockSourcePanelProps = {
   onRetryCatalog: () => void;
   onSelectCatalogMaster: (master: MasterCatalogRow) => void;
   onUseManualFromCatalog: () => void;
-  resolvedTheme: ResolvedTheme;
   selectedCatalogMasterId: string | null;
   tauriAvailable: boolean;
 };
 
-function inventoryStockCatalogRowClassName(selected: boolean): string {
-  const base =
-    "flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left text-[13px] outline-none transition focus-visible:border-sky-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300/70 focus-visible:ring-2 focus-visible:ring-sky-100 dark:focus-visible:border-sky-400/60 dark:focus-visible:outline-sky-400/45 dark:focus-visible:ring-sky-500/20";
-
-  if (selected) {
-    return `${base} border-slate-900/20 ring-1 ring-slate-900/10 dark:border-slate-400/50 dark:ring-slate-400/20`;
-  }
-
-  return `${base} border-slate-200 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-500`;
-}
+const inventoryStockCatalogRowClassName =
+  "catalog-product app-control-focus min-w-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300/70";
 
 const inventoryStockManualFallbackButtonClassName =
   "w-full rounded-xl border border-slate-200 bg-white/85 px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none transition hover:bg-slate-50 focus-visible:border-sky-300 focus-visible:ring-2 focus-visible:ring-sky-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-100 dark:hover:bg-slate-900/80 dark:focus-visible:border-sky-400/60 dark:focus-visible:ring-sky-500/20";
@@ -85,14 +76,28 @@ export function InventoryStockSourcePanel({
   onRetryCatalog,
   onSelectCatalogMaster,
   onUseManualFromCatalog,
-  resolvedTheme,
   selectedCatalogMasterId,
   tauriAvailable,
 }: InventoryStockSourcePanelProps) {
   const { locale, t } = useI18n();
-  const [hoveredCatalogMasterId, setHoveredCatalogMasterId] = useState<string | null>(
-    null,
-  );
+  const [cards, setCards] = useState(true);
+  const search = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const list = results.current;
+    if (!list) return;
+    const selected = list.querySelector<HTMLElement>(".catalog-product[aria-pressed=true]");
+    if (!selected) {
+      list.scrollTop = 0;
+      return;
+    }
+    // Keep the selection in view without scrolling the surrounding dialog.
+    const bounds = list.getBoundingClientRect();
+    const item = selected.getBoundingClientRect();
+    if (item.top < bounds.top || item.bottom > bounds.bottom) {
+      list.scrollTop += item.top - bounds.top - (list.clientHeight - item.height) / 2;
+    }
+  }, [cards, createMode, selectedCatalogMasterId, activeCatalogMasters]);
   const catalogMatchCountLabel = t(
     "inventory.catalogMatchCount",
     "{count, plural, one {# match} other {# matches}}",
@@ -103,8 +108,8 @@ export function InventoryStockSourcePanel({
   const catalogReady = catalogLoadState === "READY";
 
   return (
-    <div className="surface-card space-y-4">
-      <div className="surface-subtle px-4 py-4">
+    <div className="catalog-source space-y-3">
+      <div className="catalog-source-tools">
         <div className="flex flex-col gap-3.5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <SegmentedChoiceRow
@@ -141,25 +146,64 @@ export function InventoryStockSourcePanel({
           </div>
 
           {isCatalogCreateMode ? (
-            <div className="space-y-2.5">
-              <input
-                type="search"
-                autoFocus={autoFocusCatalogSearch}
-                aria-label={
-                  createMode === "bambu"
-                    ? t("wishlist.searchBambu", "Search Bambu material/color or filament code")
-                    : t("wishlist.searchEsun", "Search eSUN material/color")
-                }
-                value={catalogQuery}
-                onChange={(event) => onCatalogQueryChange(event.target.value)}
-                placeholder={
-                  createMode === "bambu"
-                    ? t("wishlist.searchBambu", "Search Bambu material/color or filament code")
-                    : t("wishlist.searchEsun", "Search eSUN material/color")
-                }
-                className="page-header-search !w-full"
-                disabled={!tauriAvailable || !catalogReady}
-              />
+            <div className="catalog-search-row">
+              <div className="catalog-search-field">
+                <Search size={17} aria-hidden="true" />
+                <input
+                  ref={search}
+                  type="search"
+                  autoFocus={autoFocusCatalogSearch}
+                  aria-label={
+                    createMode === "bambu"
+                      ? t("wishlist.searchBambu", "Search Bambu material/color or filament code")
+                      : t("wishlist.searchEsun", "Search eSUN material/color")
+                  }
+                  onKeyDown={event => {
+                    if (event.nativeEvent.isComposing) return;
+                    if (event.key === "Escape" && catalogQuery) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      onCatalogQueryChange("");
+                    }
+                    if (event.key === "ArrowDown") {
+                      const list = results.current;
+                      const match = list?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ??
+                        list?.querySelector<HTMLButtonElement>(".catalog-product");
+                      if (match) {
+                        event.preventDefault();
+                        match.focus();
+                      }
+                    }
+                  }}
+                  value={catalogQuery}
+                  onChange={(event) => onCatalogQueryChange(event.target.value)}
+                  placeholder={
+                    createMode === "bambu"
+                      ? t("wishlist.searchBambu", "Search Bambu material/color or filament code")
+                      : t("wishlist.searchEsun", "Search eSUN material/color")
+                  }
+                  className="page-header-search !w-full"
+                  disabled={!tauriAvailable || !catalogReady}
+                />
+                {catalogQuery && (
+                  <button type="button" className="catalog-search-clear app-control-focus"
+                    disabled={!tauriAvailable || !catalogReady}
+                    aria-label={`${t("common.remove", "Remove")} «${catalogQuery}»`}
+                    onClick={() => { onCatalogQueryChange(""); search.current?.focus(); }}>
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <div className="catalog-view-switch">
+                <button type="button" aria-pressed={cards} title={t("inventory.viewCards", "Card view")}
+                  aria-label={t("inventory.viewCards", "Card view")} onClick={() => setCards(true)}>
+                  <LayoutGrid size={16} aria-hidden="true" />
+                </button>
+                <button type="button" aria-pressed={!cards} title={t("inventory.viewList", "List view")}
+                  aria-label={t("inventory.viewList", "List view")} onClick={() => setCards(false)}>
+                  <List size={17} aria-hidden="true" />
+                </button>
+              </div>
             </div>
           ) : null}
         </div>
@@ -167,16 +211,9 @@ export function InventoryStockSourcePanel({
 
       {isCatalogCreateMode ? (
         <div className="space-y-3">
-          <div className="max-h-[22rem] space-y-1.5 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-950/70 lg:max-h-[26rem]">
-            {catalogLoading ? (
-              <div
-                aria-live="polite"
-                className="px-3 py-6 text-center text-sm text-slate-500 dark:text-slate-400"
-                role="status"
-              >
-                {t("common.loading", "Loading...")}
-              </div>
-            ) : null}
+          <div ref={results} data-cards={cards}
+            className="catalog-products max-h-[22rem] overflow-y-auto overscroll-contain lg:max-h-[26rem]">
+            {catalogLoading && <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}
 
             {catalogLoadState === "ERROR" ? (
               <ModalNotice className="m-1" role="alert" tone="danger">
@@ -194,39 +231,45 @@ export function InventoryStockSourcePanel({
               </ModalNotice>
             ) : null}
 
-            {catalogReady ? activeCatalogMasters.map((master) => {
+            {catalogReady ? activeCatalogMasters.map((master, index) => {
               const selected = selectedCatalogMasterId === master.id;
               return (
                 <button
                   key={master.id}
                   type="button"
                   aria-pressed={selected}
-                  onMouseEnter={() => setHoveredCatalogMasterId(master.id)}
-                  onMouseLeave={() => setHoveredCatalogMasterId(null)}
                   onClick={() => onSelectCatalogMaster(master)}
-                  className={inventoryStockCatalogRowClassName(selected)}
-                  style={inventoryCatalogRowStyle(
-                    master.hex_color ?? null,
-                    selected,
-                    resolvedTheme,
-                    hoveredCatalogMasterId === master.id,
-                  )}
+                  onKeyDown={event => {
+                    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                    const columns = cards ? 2 : 1;
+                    const next = event.key === "ArrowDown" ? index + columns
+                      : event.key === "ArrowUp" ? index - columns
+                      : event.key === "ArrowLeft" ? index - 1
+                      : event.key === "ArrowRight" ? index + 1
+                      : event.key === "Home" ? 0
+                      : event.key === "End" ? activeCatalogMasters.length - 1 : null;
+                    if (next === null) return;
+                    event.preventDefault();
+                    if (next < 0) search.current?.focus();
+                    else (results.current?.children[next] as HTMLButtonElement | undefined)?.focus();
+                  }}
+                  className={inventoryStockCatalogRowClassName}
                 >
-                  <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="catalog-product-body">
                     <InventorySwatchChip
-                      className="h-8 w-8 rounded-md"
+                      className="catalog-product-swatch"
                       swatchColor={master.hex_color}
                       tone="tiny"
                     />
                     <span className="min-w-0">
                       <span
-                        className="block overflow-hidden break-words font-semibold leading-tight text-slate-900 [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [display:-webkit-box] dark:text-slate-50"
+                        className="catalog-product-title"
                         title={formatMasterDisplayTitle(master)}
                       >
                         {formatMasterDisplayTitle(master)}
                       </span>
                       <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span>{master.material}</span>
+                        {master.hex_color && <span className="catalog-color-code">{master.hex_color}</span>}
                         <span>{formatGrams(master.default_weight, "zero", locale)}</span>
                         {master.is_discontinued ? (
                           <span className={inlineStatusSignalClass("warning", "text-[11px]")}>
@@ -238,8 +281,8 @@ export function InventoryStockSourcePanel({
                   </span>
 
                   {selected ? (
-                    <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600 dark:text-slate-300">
-                      ✓ {t("common.selected", "Selected")}
+                    <span className="catalog-product-selected">
+                      <Check size={14} aria-hidden="true" /><span className="sr-only">{t("common.selected", "Selected")}</span>
                     </span>
                   ) : null}
                 </button>
@@ -247,12 +290,12 @@ export function InventoryStockSourcePanel({
             }) : null}
 
             {catalogReady && activeCatalogMasters.length === 0 ? (
-              <div className="px-2 py-4 text-xs text-slate-500 dark:text-slate-400">
+              <ContentState kind="filtered">
                 {t(
                   "inventory.noCatalogMatches",
                   "No catalog entries match the current vendor filters.",
                 )}
-              </div>
+              </ContentState>
             ) : null}
           </div>
           <button

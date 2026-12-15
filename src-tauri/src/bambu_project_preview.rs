@@ -1,0 +1,448 @@
+// Offline preview of a user-selected document. No file paths, printer calls,
+// inventory writes or credentials cross this boundary.
+use super::*;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+#[path = "project_download.rs"]
+pub(crate) mod download;
+#[path = "bambu_project_identity.rs"]
+mod identity;
+#[path = "bambu_project_paint.rs"]
+mod paint;
+use tauri::ipc::{InvokeBody, Request};
+
+#[tauri::command]
+pub(crate) async fn inspect_bambu_project(request: Request<'_>) -> Result<Value, String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("invalid project".into());
+    };
+    if bytes.len() > MAX_ARCHIVE_BYTES {
+        return Err("project too large".into());
+    }
+    let bytes = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || inspect(&bytes))
+        .await
+        .map_err(|_| "invalid project")?
+}
+
+#[derive(Default)]
+struct ModelPlate {
+    index: Option<i64>,
+    name: Option<String>,
+    objects: Vec<i64>,
+    instances: Vec<usize>,
+    ids: Vec<String>,
+    options: Sha256,
+}
+
+fn attribute(e: &BytesStart<'_>, key: &str) -> Option<String> {
+    let a = e.try_get_attribute(key).ok()??;
+    safe_text(&a.normalized_value(XmlVersion::Implicit1_0).ok()?)
+}
+
+fn positive(value: &str) -> Result<i64, String> {
+    value
+        .parse::<i64>()
+        .ok()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| "invalid id".into())
+}
+
+#[derive(Default)]
+struct ObjectInfo {
+    materials: BTreeSet<i64>,
+    config: Sha256,
+}
+type ObjectMaterials = BTreeMap<i64, ObjectInfo>;
+
+fn model(bytes: &[u8]) -> Result<(Vec<ModelPlate>, ObjectMaterials), String> {
+    let mut reader = Reader::from_reader(bytes);
+    reader.config_mut().expand_empty_elements = true;
+    let mut path: Vec<&str> = Vec::new();
+    let mut plates = Vec::new();
+    let mut indices = BTreeSet::new();
+    let mut objects = ObjectMaterials::new();
+    let mut root_seen = false;
+    let mut active = None;
+    let mut current = ModelPlate::default();
+    loop {
+        match reader.read_event().map_err(|_| "invalid model")? {
+            Event::Start(e) => {
+                if path.len() >= 32 {
+                    return Err("model nesting".into());
+                }
+                let tag = e.name();
+                let field = |key| attribute(&e, key);
+                if path.starts_with(&["config", "object"])
+                    && field("key").as_deref() != Some("source_file")
+                    && let Some(info) = active.and_then(|id| objects.get_mut(&id))
+                {
+                    info.config.update((e.len() as u64).to_le_bytes());
+                    info.config.update(e.as_bytes());
+                }
+                if path.as_slice() == ["config", "plate"]
+                    && tag.as_ref() == "metadata"
+                    && !matches!(
+                        field("key").as_deref(),
+                        Some("plater_name" | "locked" | "filament_maps" | "filament_volume_maps")
+                    )
+                {
+                    current.options.update((e.len() as u64).to_le_bytes());
+                    current.options.update(e.as_bytes());
+                }
+                match (path.as_slice(), tag.as_ref()) {
+                    ([], "config") if !root_seen => root_seen = true,
+                    ([], _) => return Err("unknown model".into()),
+                    (["config"], "object") => {
+                        let id = positive(&field("id").ok_or("object id")?)?;
+                        if objects.insert(id, ObjectInfo::default()).is_some() {
+                            return Err("duplicate object".into());
+                        }
+                        active = Some(id);
+                    }
+                    (["config", "object"] | ["config", "object", "part"], "metadata")
+                        if field("key").as_deref() == Some("extruder") =>
+                    {
+                        if let Some(set) = active.and_then(|id| objects.get_mut(&id))
+                            && let Some(id) = field("value")
+                                .and_then(|v| positive(&v).ok())
+                                .filter(|v| *v <= 256)
+                        {
+                            set.materials.insert(id);
+                        }
+                    }
+                    (["config", "plate"], "metadata") => match field("key").as_deref() {
+                        Some("plater_id") => {
+                            let id = positive(&field("value").ok_or("plate id")?)?;
+                            if current.index.replace(id).is_some() || !indices.insert(id) {
+                                return Err("duplicate plate".into());
+                            }
+                        }
+                        Some("plater_name") => current.name = field("value"),
+                        _ => (),
+                    },
+                    (["config", "plate", "model_instance"], "metadata")
+                        if field("key").as_deref() == Some("instance_id") =>
+                    {
+                        if let Some(n) = field("value").and_then(|v| v.parse().ok()) {
+                            current.instances.push(n);
+                        }
+                    }
+                    (["config", "plate", "model_instance"], "metadata")
+                        if field("key").as_deref() == Some("identify_id") =>
+                    {
+                        if let Some(id) = field("value") {
+                            current.ids.push(id);
+                        }
+                    }
+                    (["config", "plate", "model_instance"], "metadata")
+                        if field("key").as_deref() == Some("object_id") =>
+                    {
+                        current
+                            .objects
+                            .push(positive(&field("value").ok_or("instance id")?)?);
+                    }
+                    _ => (),
+                }
+                path.push(match tag.as_ref() {
+                    "config" => "config",
+                    "object" => "object",
+                    "plate" => "plate",
+                    "part" => "part",
+                    "model_instance" => "model_instance",
+                    _ => "other",
+                });
+            }
+            Event::End(_) => {
+                if path.as_slice() == ["config", "plate"] {
+                    if current.index.is_none() || plates.len() >= MAX_XML_PLATES {
+                        return Err("invalid plate".into());
+                    }
+                    plates.push(std::mem::take(&mut current));
+                }
+                path.pop().ok_or("model structure")?;
+            }
+            Event::DocType(_) => return Err("unsupported doctype".into()),
+            Event::Eof => break,
+            _ => (),
+        }
+    }
+    if !path.is_empty() || plates.is_empty() {
+        return Err("missing plates".into());
+    }
+    Ok((plates, objects))
+}
+
+fn inspect(bytes: &[u8]) -> Result<Value, String> {
+    let mut archive = checked_archive(bytes)?;
+    let (plates, mut objects) = model(&read_member(
+        &mut archive,
+        "Metadata/model_settings.config",
+        MAX_XML,
+    )?)?;
+    let settings: Value = serde_json::from_slice(&read_member(
+        &mut archive,
+        "Metadata/project_settings.config",
+        MAX_JSON,
+    )?)
+    .map_err(|_| "invalid settings")?;
+    let settings_hash = sha256_hex(&serde_json::to_vec(&settings).map_err(|_| "invalid settings")?);
+    let geometry = identity::Geometry::read(&mut archive);
+    if let Some(geometry) = &geometry {
+        let count = settings["filament_colour"].as_array().map_or(0, Vec::len);
+        for (id, colors) in &geometry.paint {
+            if let Some(object) = objects.get_mut(id) {
+                object
+                    .materials
+                    .extend(colors.iter().copied().filter(|n| *n as usize <= count));
+            }
+        }
+    }
+    let mut slices = read_member(&mut archive, "Metadata/slice_info.config", MAX_XML)
+        .ok()
+        .and_then(|xml| xml_plates(&xml).ok())
+        .unwrap_or_default();
+    let mut result = Vec::new();
+    let mut budget = 8 * 1024 * 1024;
+    let mut lines = 0;
+    for plate in plates {
+        let index = plate.index.ok_or("missing index")?;
+        let sliced = slices
+            .remove(&index)
+            .filter(|_| {
+                archive
+                    .by_name(&format!("Metadata/plate_{index}.gcode"))
+                    .is_ok_and(|entry| entry.size() > 0)
+            })
+            .and_then(|s| s.into_print_plate(index).ok());
+        let ids: BTreeSet<_> = if let Some(s) = &sliced {
+            s.filaments.iter().map(|f| f.filament_id).collect()
+        } else {
+            plate
+                .objects
+                .iter()
+                .filter_map(|id| objects.get(id).map(|o| &o.materials))
+                .flatten()
+                .copied()
+                .collect()
+        };
+        lines += ids.len();
+        if lines > 1024 {
+            return Err("too many materials".into());
+        }
+        let mut materials = Vec::new();
+        for id in ids {
+            let get = |key: &str| {
+                settings[key]
+                    .get((id - 1) as usize)
+                    .and_then(Value::as_str)
+                    .and_then(safe_text)
+            };
+            let line = sliced
+                .as_ref()
+                .and_then(|s| s.filaments.iter().find(|f| f.filament_id == id));
+            materials.push(json!({"id":id,"material":line.and_then(|f|f.material.clone()).or_else(||get("filament_type")),
+                "color":line.and_then(|f|f.color.clone()).or_else(||get("filament_colour").as_deref().and_then(color)),
+                "grams":line.map(|f|f.used_g)}));
+        }
+        let image = if result.len() < 32 && budget > 0 {
+            read_member(
+                &mut archive,
+                &format!("Metadata/plate_{index}.png"),
+                budget.min(2 * 1024 * 1024),
+            )
+            .ok()
+            .filter(|b| valid_preview(b))
+            .map(|b| {
+                budget -= b.len();
+                STANDARD.encode(b)
+            })
+        } else {
+            None
+        };
+        let revision = geometry
+            .as_ref()
+            .and_then(|g| g.signature(&plate, &objects, &settings_hash));
+        let parts = sliced
+            .as_ref()
+            .map(|s| s.objects.len())
+            .filter(|n| *n > 0)
+            .unwrap_or(plate.objects.len());
+        let ids = if let Some(s) = &sliced {
+            s.objects
+                .iter()
+                .map(|o| o.id.clone().unwrap_or_default())
+                .collect()
+        } else if plate.ids.len() == plate.objects.len() {
+            plate.ids
+        } else {
+            vec![]
+        };
+        let export_key = identity::export_key(&settings_hash, image.as_deref(), ids);
+        result.push(json!({"parts":parts,"revision":revision,"exportKey":export_key,"index":index,"name":plate.name,"image":image,"materials":materials,
+            "seconds":sliced.as_ref().and_then(|s|s.prediction_seconds),"grams":sliced.map(|s|s.weight_g)}));
+    }
+    // Prefer the assembled model over the first plate. Never follow paths
+    // or external URLs from package relationships. Plates keep priority
+    // within the shared preview budget, including for their export keys.
+    let cover = [
+        "Auxiliaries/.thumbnails/thumbnail_middle.png",
+        "Auxiliaries/.thumbnails/thumbnail_3mf.png",
+        "Auxiliaries/.thumbnails/thumbnail_small.png",
+    ]
+    .into_iter()
+    .find_map(|name| {
+        read_member(&mut archive, name, budget.min(1024 * 1024))
+            .ok()
+            .filter(|bytes| valid_preview(bytes))
+            .map(|bytes| STANDARD.encode(bytes))
+    });
+    Ok(
+        json!({"cover":cover,"digest":sha256_hex(bytes),"printer":settings["printer_settings_id"].as_str().and_then(safe_text),"plates":result}),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+
+    fn project(xml: &str, toolpath: bool) -> Vec<u8> {
+        project_with_mesh(xml, toolpath, "<model>geometry</model>")
+    }
+
+    fn project_with_mesh(xml: &str, toolpath: bool, mesh: &str) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let mut add = |name: &str, data: &str| {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(data.as_bytes()).unwrap();
+        };
+        add("Metadata/model_settings.config", xml);
+        add(
+            "3D/3dmodel.model",
+            r#"<model><object id="8"><components><component p:path="/3D/Objects/a.model" objectid="7"/></components></object><build><item objectid="8" printable="1"/></build></model>"#,
+        );
+        add("3D/Objects/a.model", mesh);
+        add(
+            "Metadata/project_settings.config",
+            r##"{"filament_type":["PLA","PETG","PLA","PLA","PLA"],"filament_colour":["#FF00FF","#FFFFFF","#C12E1F","#FF6A13","#00FF00"]}"##,
+        );
+        add(
+            "Metadata/slice_info.config",
+            r#"<config><plate><metadata key="index" value="2"/><metadata key="weight" value="7.68"/><metadata key="prediction" value="3668"/><filament id="1" used_g="7.68" type="ABS"/></plate></config>"#,
+        );
+        if toolpath {
+            add("Metadata/plate_2.gcode", "; sliced test")
+        }
+        zip.finish().unwrap().into_inner()
+    }
+    #[test]
+    fn cover_ignores_invalid_images_and_uses_a_valid_fallback() {
+        let bytes = project(MODEL, false);
+        assert!(inspect(&bytes).unwrap()["cover"].is_null());
+        let mut zip = zip::ZipWriter::new_append(Cursor::new(bytes)).unwrap();
+        zip.start_file(
+            "Auxiliaries/.thumbnails/thumbnail_middle.png",
+            SimpleFileOptions::default(),
+        )
+        .unwrap();
+        zip.write_all(b"invalid").unwrap();
+        let mut png = Vec::new();
+        png::Encoder::new(&mut png, 1, 1)
+            .write_header()
+            .unwrap()
+            .write_image_data(&[0])
+            .unwrap();
+        zip.start_file(
+            "Auxiliaries/.thumbnails/thumbnail_3mf.png",
+            SimpleFileOptions::default(),
+        )
+        .unwrap();
+        zip.write_all(&png).unwrap();
+        let archive = zip.finish().unwrap().into_inner();
+        assert_eq!(inspect(&archive).unwrap()["cover"], STANDARD.encode(png));
+    }
+
+    const MODEL: &str = r#"<config><object id="8"><metadata key="extruder" value="2"/></object><plate><metadata key="plater_id" value="2"/><model_instance><metadata key="object_id" value="8"/></model_instance></plate></config>"#;
+
+    #[test]
+    fn revision_ignores_transient_identifiers_but_tracks_material_and_geometry() {
+        let xml=MODEL.replace("</model_instance>",r#"<metadata key="instance_id" value="0"/><metadata key="identify_id" value="123"/></model_instance>"#);
+        let revision =
+            |s: &str| inspect(&project(s, false)).unwrap()["plates"][0]["revision"].clone();
+        assert!(revision(&xml).is_string());
+        assert_eq!(revision(&xml), revision(&xml.replace("123", "456")));
+        assert_ne!(
+            revision(&xml),
+            revision(&xml.replace("extruder", "disabled"))
+        );
+        assert!(revision(MODEL).is_null());
+        let export =
+            |id: &str| identity::export_key("settings", Some("image"), vec![id.to_string()]);
+        assert_ne!(export("123"), export("456"));
+        assert!(export("").is_none());
+    }
+
+    #[test]
+    fn model_only_never_uses_leftover_slice_estimates() {
+        let result = inspect(&project(MODEL, false)).unwrap();
+        let row = &result["plates"][0];
+        assert_eq!(row["index"], 2);
+        assert_eq!(row["parts"], 1);
+        assert_eq!(row["materials"][0]["material"], "PETG");
+        assert!(row["grams"].is_null() && row["seconds"].is_null());
+    }
+    #[test]
+    fn painted_components_add_only_referenced_palette_entries_without_estimates() {
+        let mesh = r#"<model><resources>
+          <object id="7"><mesh><triangles>
+            <triangle/><triangle paint_color="8"/><triangle paint_color="0C"/>
+            <triangle paint_color="1C"/><triangle paint_color="1C"/>
+            <triangle paint_color="3C"/>
+          </triangles></mesh></object>
+          <object id="9"><mesh><triangles><triangle paint_color="2C"/></triangles></mesh></object>
+        </resources></model>"#;
+        let xml = MODEL.replace(r#"key="extruder" value="2""#, r#"key="extruder" value="1""#);
+        let result = inspect(&project_with_mesh(&xml, false, mesh)).unwrap();
+        let row = &result["plates"][0];
+        let materials = row["materials"].as_array().unwrap();
+        assert_eq!(
+            materials
+                .iter()
+                .map(|m| m["color"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["#FF00FF", "#FFFFFF", "#C12E1F", "#FF6A13"]
+        );
+        assert!(materials.iter().all(|m| m["grams"].is_null()));
+        assert!(row["grams"].is_null() && row["seconds"].is_null());
+
+        let sliced = inspect(&project_with_mesh(&xml, true, mesh)).unwrap();
+        let materials = sliced["plates"][0]["materials"].as_array().unwrap();
+        assert_eq!(materials.len(), 1);
+        assert_eq!(materials[0]["grams"], 7.68);
+    }
+
+    #[test]
+    fn matching_sliced_plate_takes_priority() {
+        let result = inspect(&project(MODEL, true)).unwrap();
+        let row = &result["plates"][0];
+        assert_eq!(row["materials"][0]["material"], "ABS");
+        assert_eq!(row["grams"], 7.68);
+        assert_eq!(row["seconds"], 3668);
+    }
+    #[test]
+    fn rejects_ambiguous_and_non_project_files() {
+        assert!(inspect(b"not a project").is_err());
+        assert!(inspect(&project(
+            &MODEL.replace(
+                "</config>",
+                r#"<plate><metadata key="plater_id" value="2"/></plate></config>"#
+            ),
+            false
+        ))
+        .is_err());
+        assert!(inspect(&project(&format!("<!DOCTYPE config>{MODEL}"), false)).is_err());
+    }
+}

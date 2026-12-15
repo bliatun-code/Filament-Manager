@@ -199,6 +199,28 @@ test("keydown handler supports Home, End and wrapped ArrowLeft tab navigation", 
   assert.deepEqual(flows, ["settings", "storage", "settings"]);
 });
 
+test("phone and desktop arrows move focus without switching views or taking browser shortcuts", () => {
+  for (const vertical of [false, true]) {
+    let focused = 0;
+    const group = { classList: { contains: () => vertical }, querySelectorAll: () => buttons };
+    const buttons = [0, 1, 2].map(index => ({
+      disabled: index === 1,
+      closest: selector => selector.startsWith("button") ? buttons[index] : selector.startsWith(".") ? group : null,
+      focus: () => { focused = index; },
+    }));
+    const options = createBaseOptions({ setRootFlow: () => assert.fail("Unexpected activation") });
+    const press = (key, altKey = false) => handleCompanionKeydownEvent({ key, target: buttons[focused], altKey }, options);
+    assert.equal(press(vertical ? "ArrowRight" : "ArrowDown"), false);
+    assert.equal(press("End", true), false);
+    assert.equal(press(vertical ? "ArrowDown" : "ArrowRight"), true);
+    assert.equal(focused, 2);
+    assert.equal(press("Home"), true);
+    assert.equal(focused, 0);
+    assert.equal(press(vertical ? "ArrowUp" : "ArrowLeft"), true);
+    assert.equal(focused, 2);
+  }
+});
+
 test("click handler refreshes current trusted-LAN companion data", async () => {
   let refreshCount = 0;
   const options = createBaseOptions({

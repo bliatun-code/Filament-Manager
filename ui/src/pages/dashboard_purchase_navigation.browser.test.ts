@@ -275,7 +275,18 @@ test("Dashboard purchase handoff stays with the reviewed library", async (t) => 
             assert.ok(!calls.includes("fetch_library_sync_filament_standards"));
             await dialog.getByRole("button", { name: "Receive 1 roll", exact: true }).click();
             await page.getByText(/Received 1 ×/).first().waitFor();
-            await stockTab.click();
+            const purchasesTab = page.locator("#inventory-purchases-tab");
+            await purchasesTab.focus();
+            await page.keyboard.press("ArrowRight");
+            assert.ok(await stockTab.evaluate(el => el === document.activeElement));
+            assert.equal(await purchasesTab.getAttribute("aria-pressed"), "true");
+            await page.keyboard.press("End");
+            assert.ok(await purchasesTab.evaluate(el => el === document.activeElement));
+            await page.keyboard.press("Home");
+            await page.keyboard.press("Enter");
+            await page.locator("#inventory-stock-panel").waitFor();
+            assert.ok(await stockTab.evaluate(el => el === document.activeElement && el.matches(":focus-visible") &&
+              parseFloat(getComputedStyle(el).outlineWidth) >= 2));
             await page.locator("#inventory-stock-panel").getByText(/Delivered roll/).first().waitFor();
             assert.equal(await stockTab.locator(".inventory-workspace-count").innerText(), "3");
             assert.equal(calls.filter(cmd => cmd === "receive_library_sync_host_wishlist_item").length, 1);

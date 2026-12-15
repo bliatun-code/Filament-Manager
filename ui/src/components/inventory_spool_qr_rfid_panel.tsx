@@ -1,3 +1,4 @@
+import { Check, Download, QrCode } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../lib/i18n";
 import { toErrorMessage } from "../lib/error_text";
@@ -392,6 +393,7 @@ export function InventorySpoolQrRfidPanel({
           onClick={() => labelPanelOpen ? closeLabelPanel() : setLabelPanelOpen(true)}
           disabled={!runtimeAvailable || !companionAvailable || !dataUrl || !target}
         >
+          <QrCode size={16} aria-hidden="true" />
           {t("inventory.printQr", "Create QR label")}
         </button>
       </div>
@@ -417,7 +419,7 @@ export function InventorySpoolQrRfidPanel({
         <AppModal
           zIndex={80}
           onBackdropClose={closeLabelPanel}
-          panelClassName="app-modal-panel flex max-h-[calc(100dvh-3rem)] w-[min(92vw,58rem)] flex-col overflow-hidden rounded-2xl border"
+          panelClassName="label-dialog app-modal-panel flex max-h-[calc(100dvh-3rem)] w-[min(92vw,58rem)] flex-col overflow-hidden rounded-2xl border"
         >
           <ModalHeader
             eyebrow={t("inventory.qrLabel", "QR label")}
@@ -429,38 +431,50 @@ export function InventorySpoolQrRfidPanel({
             closeLabel={t("common.close", "Close")}
             onClose={closeLabelPanel}
           />
-          <div id="inventory-label-builder" className="grid min-h-0 gap-5 overflow-y-auto p-5 md:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.65fr)]">
-            <div className="app-modal-inset flex min-h-64 items-center rounded-xl border p-5">
-              {currentLabelPreview ? (
-                <img
-                  src={currentLabelPreview}
-                  alt={t("inventory.labelPreview", "Label preview")}
-                  className="mx-auto max-h-[22rem] max-w-full bg-white object-contain shadow-lg"
-                />
-              ) : (
-                <div className="flex w-full flex-col items-center justify-center gap-3 text-center text-sm text-slate-500">
-                  {customValidationMessage && labelPreferences.selectedSize === "custom"
-                    ? customValidationMessage
-                    : labelPreviewBusy
-                    ? t("inventory.labelRendering", "Rendering label...")
-                    : labelPreviewFailed === labelRenderKey
-                    ? t("inventory.labelPreviewFailed", "Could not prepare the label preview. Try again.")
-                    : t("inventory.labelPreviewUnavailable", "Label preview unavailable")}
-                  {labelPreviewFailed === labelRenderKey && labelRenderKey && labelSize ? (
-                    <button type="button" className={inventoryDetailActionButtonClassName}
-                      onClick={() => { setLabelPreviewBusy(true); setLabelPreviewFailed(null); setPreviewAttempt((attempt) => attempt + 1); }}>
-                      {t("inventory.labelRetryPreview", "Try preview again")}
-                    </button>
-                  ) : null}
-                </div>
-              )}
+          <div id="inventory-label-builder" className="label-workspace grid min-h-0 gap-4 overflow-y-auto p-4">
+            <div className="min-w-0">
+              <div className="label-canvas app-modal-inset flex items-center rounded-xl border p-5">
+                {currentLabelPreview ? (
+                  <img
+                    src={currentLabelPreview}
+                    alt={t("inventory.labelPreview", "Label preview")}
+                    className="mx-auto max-h-[22rem] max-w-full bg-white object-contain shadow-lg"
+                  />
+                ) : (
+                  <div className="flex w-full flex-col items-center justify-center gap-3 text-center text-sm text-slate-500">
+                    {customValidationMessage && labelPreferences.selectedSize === "custom"
+                      ? customValidationMessage
+                      : labelPreviewBusy
+                      ? t("inventory.labelRendering", "Rendering label...")
+                      : labelPreviewFailed === labelRenderKey
+                      ? t("inventory.labelPreviewFailed", "Could not prepare the label preview. Try again.")
+                      : t("inventory.labelPreviewUnavailable", "Label preview unavailable")}
+                    {labelPreviewFailed === labelRenderKey && labelRenderKey && labelSize ? (
+                      <button type="button" className={inventoryDetailActionButtonClassName}
+                        onClick={() => { setLabelPreviewBusy(true); setLabelPreviewFailed(null); setPreviewAttempt((attempt) => attempt + 1); }}>
+                        {t("inventory.labelRetryPreview", "Try preview again")}
+                      </button>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+              {labelSize && <div className="label-measure">
+                <QrCode size={16} aria-hidden="true" />
+                {labelSize.widthMm} × {labelSize.heightMm} mm
+              </div>}
+              <div className="app-modal-inset mt-3 rounded-lg border px-3 py-2.5 text-xs leading-5 text-slate-600 dark:text-slate-300">
+                {t(
+                  "inventory.labelSheetInventoryHint",
+                  "Need labels for several rolls? Choose “Select multiple” in Inventory, or create a label sheet for all stock from the header.",
+                )}
+              </div>
             </div>
-            <div className="flex flex-col">
+            <div className="flex min-w-0 flex-col">
               <div className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
                 {t("inventory.labelSize", "Label size")}
               </div>
               <div
-                className="mt-2 grid grid-cols-2 gap-2"
+                className="label-options mt-2 grid grid-cols-2 gap-2"
                 role="group"
                 aria-label={t("inventory.labelSize", "Label size")}
               >
@@ -476,6 +490,7 @@ export function InventorySpoolQrRfidPanel({
                     }`}
                     onClick={() => selectLabelSize(profile.id)}
                   >
+                    {labelPreferences.selectedSize === profile.id && <Check aria-hidden="true" size={15} />}
                     <span className="block font-semibold">
                       {t(`inventory.labelProfile.${profile.id}`, profile.title)}
                     </span>
@@ -494,6 +509,7 @@ export function InventorySpoolQrRfidPanel({
                   }`}
                   onClick={() => selectLabelSize("custom")}
                 >
+                  {labelPreferences.selectedSize === "custom" && <Check aria-hidden="true" size={15} />}
                   <span className="block font-semibold">
                     {t("inventory.labelProfile.custom", "Custom")}
                   </span>
@@ -570,23 +586,18 @@ export function InventorySpoolQrRfidPanel({
                       "The PNG is rendered at 300 DPI for predictable physical sizing.",
                     )}
               </div>
-              <div className="app-modal-inset mt-3 rounded-lg border px-3 py-2.5 text-xs leading-5 text-slate-600 dark:text-slate-300">
-                {t(
-                  "inventory.labelSheetInventoryHint",
-                  "Need labels for several rolls? Choose “Select multiple” in Inventory, or create a label sheet for all stock from the header.",
-                )}
-              </div>
               <p className="mt-3 text-xs leading-5 text-slate-600 dark:text-slate-300">
                 {t("inventory.labelPrintActualSize", "Print at 100% or Actual size, with page fitting turned off. Match the selected label or paper size in your print settings.")}
               </p>
               <button
                 type="button"
-                className={`mt-4 w-full ${inventoryDetailActionButtonClassName}`}
+                className={`label-download mt-4 w-full ${inventoryDetailActionButtonClassName}`}
                 onClick={() => void exportLabel()}
                 disabled={
                   !labelSize || !currentLabelPreview || labelPreviewBusy || labelExportBusy
                 }
               >
+                <Download size={16} aria-hidden="true" />
                 {labelExportBusy
                   ? t("inventory.labelSaving", "Saving PNG...")
                   : t("inventory.labelSaveDownloads", "Save PNG to Downloads")}

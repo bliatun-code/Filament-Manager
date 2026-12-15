@@ -72,3 +72,9 @@ test("LoanReturnSummaryCard renders the localized Norwegian summary", () => {
   assert.match(html, />Returnert<\/div><div[^>]*>700 g<\/div>/);
   assert.match(html, />Beregnet brukt<\/div><div[^>]*>300 g<\/div>/);
 });
+
+test("return meter uses net filament and skips unknown or excess weights", () => {
+  assert.match(renderSummary("en", "950"), /width:70%/);
+  assert.doesNotMatch(renderSummary("en", ""), /inventory-remaining-fill/);
+  assert.doesNotMatch(renderSummary("en", "1400"), /inventory-remaining-fill/);
+});

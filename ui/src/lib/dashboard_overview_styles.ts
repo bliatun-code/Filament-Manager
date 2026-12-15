@@ -2,7 +2,7 @@
 export const dashboardOverviewStyles = {
   "between": "flex flex-wrap items-center justify-between gap-3",
   "heading": "text-base font-semibold text-slate-950 dark:text-slate-50",
-  "action": "text-xs font-semibold text-sky-700 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 dark:text-sky-300",
+  "action": "app-control-focus inline-flex min-h-9 items-center gap-1.5 px-2 text-[13px] font-semibold text-[var(--app-theme-accent)] hover:bg-[var(--app-theme-control-hover-background)]",
   "muted": "text-slate-600 dark:text-slate-300",
   "subtle": "text-slate-500 dark:text-slate-400",
   "primary": "text-slate-950 dark:text-slate-50",

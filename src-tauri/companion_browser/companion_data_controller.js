@@ -190,6 +190,29 @@ export function createCompanionDataController(options) {
     }
   }
 
+  let checkingJob = false;
+  async function refreshPrinterJob() {
+    const { printers, activePrinterId } = state;
+    const visible = () => state.apiReady && !state.busy && !state.activeTaskSheet && !state.detailOpen &&
+      state.activeRootFlow === "printers" && state.activePrinterId === activePrinterId && state.printers === printers;
+    if (checkingJob || !visible() || !printers.some(row => row.printer.id === activePrinterId && row.active_job)) return;
+    checkingJob = true;
+    try {
+      const rows = await fetchJson("/api/v1/printers/overview", { cache: "no-store" });
+      if (!visible() || !Array.isArray(rows)) return;
+      const fresh = rows.find(row => row.printer.id === activePrinterId);
+      if (!fresh) return;
+      // Leave assignment and picker state under the normal overview refresh.
+      state.printers = printers.map(row => row.printer.id === activePrinterId
+        ? { ...row, active_job: fresh.active_job, project: fresh.project } : row);
+      render();
+    } catch {
+      // The existing expiry timers remove stale observations while offline.
+    } finally {
+      checkingJob = false;
+    }
+  }
+
   async function refreshOverview() {
     setBusy(true);
     try {
@@ -258,6 +281,7 @@ export function createCompanionDataController(options) {
       } else {
         state.selectedDetail = null;
         state.detailBusy = false;
+        state.detailRefreshing = false;
       }
 
       if (optionalFailures.length > 0) {
@@ -292,6 +316,7 @@ export function createCompanionDataController(options) {
       state.selectedSpoolId = "";
       state.detailFeedback = null;
       state.detailBusy = false;
+      state.detailRefreshing = false;
       state.detailOpen = false;
       render();
       return;
@@ -301,6 +326,8 @@ export function createCompanionDataController(options) {
       state.detailFeedback = null;
     }
 
+    // Retain the existing form and any unsaved edits only for this same open spool.
+    state.detailRefreshing = Boolean(state.detailOpen && state.selectedSpoolId === spoolId);
     const deferSelectionUntilLoaded = Boolean(detailOptions.deferSelectionUntilLoaded);
     if (!deferSelectionUntilLoaded) {
       state.selectionRecoveryReason = "";
@@ -342,14 +369,17 @@ export function createCompanionDataController(options) {
       if (deferSelectionUntilLoaded) {
         state.selectedSpoolId = "";
       }
+      const genericFailure = error.code === "common.internal" && !error.safe_detail && !error.diagnostic_id;
       setStatus(
-        error.message ||
-          t(state.locale || "en", "status.detailLoadFailed", "Failed to load spool detail."),
+        !genericFailure && error.message
+          ? error.message
+          : t(state.locale || "en", "status.detailLoadFailed", "Failed to load spool detail."),
         "error",
       );
     } finally {
       if (state.detailRequestId === requestId) {
         state.detailBusy = false;
+        state.detailRefreshing = false;
         render();
       }
     }
@@ -370,6 +400,7 @@ export function createCompanionDataController(options) {
     renewAndLoad,
     loadSpoolDetail,
     openSpoolDetail,
+    refreshPrinterJob,
     refreshOverview,
   };
 }

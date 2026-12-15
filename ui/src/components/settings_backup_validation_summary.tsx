@@ -1,5 +1,5 @@
 import type { SettingsBackupValidation } from "../pages/settings_backup_model";
-import { SettingsMetricTile } from "./settings_ui";
+import { FileCheck2, FileWarning } from "lucide-react";
 import { inlineStatusSignalClass } from "../lib/chip_styles";
 import type { Locale } from "../lib/i18n";
 import { formatDisplayInteger } from "../lib/number_display";
@@ -23,73 +23,56 @@ export function SettingsBackupValidationSummary({
   summary,
   t,
 }: SettingsBackupValidationSummaryProps) {
+  const counts = summary.project_counts;
+  const StatusIcon = hasWarnings ? FileWarning : FileCheck2;
   return (
-    <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50/90 p-4 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-950/50 dark:text-slate-200">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="font-semibold">
+    <div className="surface-subtle mt-4 p-4 text-xs [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <StatusIcon aria-hidden="true" size={18} className="shrink-0" />
           {t("settings.backupValidationSummary", "Backup validation summary")}
         </div>
-        <span className={inlineStatusSignalClass(hasWarnings ? "warning" : "neutral")}>
+        <span className={inlineStatusSignalClass(hasWarnings ? "warning" : "success", "text-xs")}>
           {hasWarnings
             ? t("settings.validationStatusWarn", "Has warnings")
             : t("settings.validationStatusOk", "Fully compatible")}
         </span>
       </div>
-      {summary.fileName ? <p className="mt-2 break-all font-medium">{summary.fileName}</p> : null}
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <SettingsMetricTile
-          label={t("settings.validationFormat", "Format")}
-          value={summary.format}
-          className="bg-white/80 dark:bg-slate-900/60"
-        />
-        <SettingsMetricTile
-          label={t("settings.validationTables", "Tables")}
-          value={`${formatDisplayInteger(
-            summary.present_tables,
-            locale,
-          )}/${formatDisplayInteger(summary.expected_tables, locale)}`}
-          className="bg-white/80 dark:bg-slate-900/60"
-        />
-        <SettingsMetricTile
-          label={t("settings.validationRows", "Rows")}
-          value={summary.total_rows}
-          className="bg-white/80 dark:bg-slate-900/60"
-        />
-      </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div
-          className={`rounded-xl border px-3 py-3 ${
-            hasMissingTables
-              ? "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-200"
-              : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200"
-          }`}
-        >
-          <div className="text-[11px] font-semibold uppercase tracking-[0.18em]">
-            {t("settings.validationMissingTables", "Missing tables")}
+      {summary.fileName ? <p className="mt-2 font-medium"><bdi>{summary.fileName}</bdi></p> : null}
+      <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3">
+        {[
+          [t("settings.validationFormat", "Format"), summary.format],
+          [t("settings.validationTables", "Tables"), `${formatDisplayInteger(summary.present_tables, locale)}/${formatDisplayInteger(summary.expected_tables, locale)}`],
+          [t("settings.validationRows", "Rows"), formatDisplayInteger(summary.total_rows, locale)],
+          ...(counts ? [
+            [t("nav.projects", "Projects"), formatDisplayInteger(counts.projects, locale)],
+            [t("inventory.projectTrash", "Trash"), formatDisplayInteger(counts.trashed ?? 0, locale)],
+            [t("inventory.projectPhotos", "Project photos"), formatDisplayInteger(counts.photos, locale)],
+            [t("settings.storedModelCopies", "Saved 3MF copies"), formatDisplayInteger(counts.originals, locale)],
+            [t("settings.archivedPlates", "Archived plates"), formatDisplayInteger(counts.plates, locale)],
+          ] : []),
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-slate-600 dark:text-slate-300">{label}</dt>
+            <dd className="mt-1 text-sm font-semibold tabular-nums">{value}</dd>
           </div>
-          <div className="mt-1 text-xs leading-relaxed">
-            {summary.missing_tables.length > 0
-              ? summary.missing_tables.join(", ")
-              : formatDisplayInteger(0, locale)}
-          </div>
+        ))}
+      </dl>
+      {hasMissingTables ? (
+        <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800 dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-200">
+          {summary.missing_tables.includes("project_library") && <p className="mb-2">
+            {t("settings.legacyProjects", "This backup excludes projects. Restore it only into a library without project data.")}
+          </p>}
+          <strong>{t("settings.validationMissingTables", "Missing tables")}</strong>
+          <p className="mt-1 leading-relaxed">{summary.missing_tables.join(", ")}</p>
         </div>
-        <div
-          className={`rounded-xl border px-3 py-3 ${
-            hasExtraTables
-              ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200"
-              : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200"
-          }`}
-        >
-          <div className="text-[11px] font-semibold uppercase tracking-[0.18em]">
-            {t("settings.validationExtraTables", "Extra tables")}
-          </div>
-          <div className="mt-1 text-xs leading-relaxed">
-            {summary.extra_tables.length > 0
-              ? summary.extra_tables.join(", ")
-              : formatDisplayInteger(0, locale)}
-          </div>
+      ) : null}
+      {hasExtraTables ? (
+        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <strong>{t("settings.validationExtraTables", "Extra tables")}</strong>
+          <p className="mt-1 leading-relaxed">{summary.extra_tables.join(", ")}</p>
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }

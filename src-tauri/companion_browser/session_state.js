@@ -23,6 +23,7 @@ export function createBorrowedInDraft() {
 
 export function createInitialCompanionState() {
   return {
+    projectPhoto: null,
     apiReady: false,
     connectionUnavailable: false,
     overviewStale: false,
@@ -62,6 +63,7 @@ export function createInitialCompanionState() {
     skipNextAutoSelect: false,
     busy: false,
     detailBusy: false,
+    detailRefreshing: false,
     layoutMode: "desktop",
     compactLayout: false,
     activeRootFlow: "storage",

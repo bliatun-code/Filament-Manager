@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { AppModal } from "./app_modal";
 import {
   inventoryModalOverlayClassName,
@@ -94,7 +95,7 @@ export function InventoryRfidCaptureModal({
       closeOnBackdrop
       onBackdropClose={onClose}
       overlayClassName={inventoryModalOverlayClassName}
-      panelClassName={inventoryWideContentModalPanelClassName}
+      panelClassName={`capture-dialog ${inventoryWideContentModalPanelClassName}`}
       zIndex={60}
     >
       <div className="flex min-h-0 flex-1 flex-col">
@@ -110,7 +111,7 @@ export function InventoryRfidCaptureModal({
         </div>
 
         <ModalBody className="px-5 py-4 sm:px-6">
-          <div className="grid gap-3 sm:grid-cols-2 min-[900px]:grid-cols-4">
+          <div className="capture-overview grid gap-3 sm:grid-cols-2 min-[900px]:grid-cols-4">
             <InventoryRfidCaptureSlotPicker
               onSelectSlot={onSelectSlot}
               selectedSlotId={selectedSlot?.slotId ?? null}
@@ -133,6 +134,7 @@ export function InventoryRfidCaptureModal({
 
           <details className="app-modal-inset mt-4 rounded-xl border">
             <summary className="app-control-focus cursor-pointer px-4 py-3 text-sm font-semibold text-slate-700 outline-none transition dark:text-slate-100">
+              <ChevronDown size={18} aria-hidden="true" />
               <span className="block">
                 {t("inventory.rfidTechnicalDetails", "Technical details")}
               </span>

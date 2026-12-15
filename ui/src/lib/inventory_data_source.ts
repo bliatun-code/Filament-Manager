@@ -110,6 +110,7 @@ export function mapSpoolRowToInventorySpool(row: SpoolWithMasterRow): InventoryS
     filamentName: normalizedRow.master.filament_name,
     colorName: normalizedRow.master.color_name,
     hexColor: normalizedRow.master.hex_color,
+    initialWeightEstimated: !(Number(normalizedRow.spool.initial_weight_g) > 0),
     initialWeightGrams:
       normalizedRow.spool.initial_weight_g && normalizedRow.spool.initial_weight_g > 0
         ? normalizedRow.spool.initial_weight_g

@@ -35,3 +35,9 @@ export const SettingsPrintersRoute = lazy(() =>
     default: module.SettingsPrintersRoute,
   })),
 );
+
+export const SettingsBackupImportConfirmation = lazy(() =>
+  import("../components/settings_backup_import_confirmation").then((module) => ({
+    default: module.SettingsBackupImportConfirmation,
+  })),
+);

@@ -1,3 +1,4 @@
+import { focusGroupButton } from "../lib/button_group_navigation";
 import {
   appControlGroupClassName,
   appControlDisabledClassName,
@@ -87,7 +88,7 @@ export function SegmentedChoiceRow<T extends string>({
       ) : null}
       <div
         className={segmentedChoiceGroupClass(groupClassName)}
-        role="group"
+        role="group" onKeyDown={focusGroupButton}
         aria-label={groupAriaLabel ?? label}
       >
         {options.map((option) => {

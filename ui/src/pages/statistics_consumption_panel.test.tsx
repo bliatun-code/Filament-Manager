@@ -29,6 +29,9 @@ test("consumption headline uses authoritative report totals and actual filament 
   assert.doesNotMatch(html, />8</);
   assert.match(html, /PLA[\s\S]*?>1,000 g</);
   assert.match(html, /PETG[\s\S]*?>250 g</);
+  assert.match(html, />80%<.*width:80%/);
+  assert.match(html, />20%<.*width:20%/);
+  assert.match(html, />#FF0000<.*>750 g</);
   assert.match(html, /width:75%;background:#FF0000/);
   assert.match(html, /width:25%;background:#0000FF/);
   assert.match(html, /background:#00FF00/);

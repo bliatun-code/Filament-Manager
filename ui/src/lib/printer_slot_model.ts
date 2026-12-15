@@ -1,4 +1,5 @@
-import { formatPlacementLabel, parsePlacementLocation } from "./display_format";
+import { filterBySearchTerms } from "../../../src-tauri/companion_browser/search_terms.js";
+import { formatPlacementLabel, formatSpoolReference, parsePlacementLocation } from "./display_format";
 import type {
   AssignPrinterSlotInput,
   BambuLiveIntegrationEntry,
@@ -288,15 +289,16 @@ export function filterSlotOptionsBySearch<Row extends SpoolWithMasterRow>(
   search: string,
   placementLabel?: (row: Row) => string,
 ): Row[] {
-  const searchTerm = search.trim().toLowerCase();
-  if (!searchTerm) {
-    return slotOptions;
-  }
-  return slotOptions.filter((row) =>
-    `${row.master.vendor} ${row.master.material} ${row.master.filament_name} ${row.master.color_name} ${row.spool.id} ${placementLabel?.(row) ?? row.location_name?.trim() ?? ""} ${row.spool.location_id ?? ""}`
-      .toLowerCase()
-      .includes(searchTerm),
-  );
+  return filterBySearchTerms(slotOptions, search, (row) => [
+    row.master.vendor,
+    row.master.material,
+    row.master.filament_name,
+    row.master.color_name,
+    row.spool.id,
+    formatSpoolReference(row.spool.id),
+    placementLabel?.(row) ?? row.location_name,
+    row.spool.location_id,
+  ]);
 }
 
 export function buildSlotSwapDraft(slot: PrinterAmsSlotRow, search = ""): SlotSwapDraft {

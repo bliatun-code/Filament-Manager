@@ -682,6 +682,17 @@ test("printer picker displays and searches a renamed storage location instead of
   assert.deepEqual(filterSlotOptionsBySearch([row], "location_opaque_uuid"), [row]);
 });
 
+test("printer picker matches every term on the same roll, including its displayed reference", () => {
+  const target = placementTestRow("shelf_a", "Hylle Øst");
+  target.spool.id = "spool_demo_100002";
+  const other = placementTestRow("shelf_b", "Hylle Vest");
+  other.spool.id = "spool_demo_100003";
+  const rows = [target, other];
+  assert.deepEqual(filterSlotOptionsBySearch(rows, "  ØST  white\tPLA #100002  "), [target]);
+  assert.deepEqual(filterSlotOptionsBySearch(rows, "#100003 øst"), []);
+  assert.deepEqual(filterSlotOptionsBySearch(rows, "  PLA \tBAMBU "), rows);
+});
+
 test("printer picker resolves raw and legacy printer slot IDs before backend display names", () => {
   const map = new Map([["qa_bambu_slot_4", "Atlas · AMS 1 · Slot 4"]]);
   for (const raw of ["qa_bambu_slot_4", "Printer:Atlas:qa_bambu_slot_4"]) {

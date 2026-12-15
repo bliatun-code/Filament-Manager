@@ -1,8 +1,11 @@
+import { ContentState, FeedbackContent, FeedbackIcon } from "./feedback_content";
+import { RefreshCw } from "lucide-react";
 import type { FilamentLabelExportResult } from "../lib/tauri_label_file_client";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AppModal } from "./app_modal";
 import {
   inventoryDetailActionButtonClassName,
+  inventoryDetailCompactActionButtonClassName,
 } from "./inventory_detail_panel_class";
 import { InventoryCatalogMetadataPanel } from "./inventory_catalog_metadata_panel";
 import { InventoryDangerZonePanel } from "./inventory_danger_zone_panel";
@@ -28,11 +31,14 @@ import {
 import { WeightInput } from "./weight_input";
 import { useI18n } from "../lib/i18n";
 import type { FilamentLabelSize } from "../lib/filament_label_profiles";
+import { isInventorySpoolLowStockCandidate } from "../lib/inventory_list_model";
 import type {
   InventorySemanticTone,
   InventorySpool,
   OwnershipType,
 } from "../lib/inventory_list_model";
+import { FilamentSpoolVisual } from "./filament_spool_visual";
+import { formatDisplayPercent } from "../lib/number_display";
 import { formatGrams } from "../lib/weight_display";
 import { formatDateTime } from "../lib/date_time";
 import { resolveSpoolTareWeight } from "../lib/spool_weight";
@@ -135,6 +141,7 @@ type InventorySpoolDetailModalProps = {
   onToggleLostStatus: () => void;
   onToggleRollHistory: () => void;
   open: boolean;
+  openActivity?: boolean;
   ownershipLabel: string;
   ownershipNoteDraft: string;
   ownershipTone: InventorySemanticTone;
@@ -164,6 +171,26 @@ type InventorySpoolDetailModalProps = {
   vendor: string;
   visibleHistoryRows: SpoolHistoryEventRow[];
 };
+
+function showActivity(details: HTMLDetailsElement | null) {
+  if (!details) return;
+  details.open = true;
+  details.querySelector("summary")?.focus({ preventScroll: true });
+  alignActivity(details);
+}
+
+function alignActivity(details: HTMLDetailsElement) {
+  const viewport = details.closest("[data-inventory-detail-scroll]");
+  if (viewport) {
+    viewport.scrollTop += details.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+  }
+}
+
+// The lazy chart can change the scroll range after the toolbar jump.
+function onChartReady(node: HTMLDivElement | null) {
+  const details = node?.closest("details");
+  if (details && details.querySelector("summary") === document.activeElement) alignActivity(details);
+}
 
 export function InventorySpoolDetailModal({
   clientDataWarning,
@@ -232,6 +259,7 @@ export function InventorySpoolDetailModal({
   onToggleLostStatus,
   onToggleRollHistory,
   open,
+  openActivity = false,
   ownershipLabel,
   ownershipNoteDraft,
   ownershipTone,
@@ -263,15 +291,28 @@ export function InventorySpoolDetailModal({
 }: InventorySpoolDetailModalProps) {
   const { t, locale } = useI18n();
   const [labelPanelRequestId, setLabelPanelRequestId] = useState(0);
+  const activity = useRef<HTMLDetailsElement>(null);
   const [activityExpanded, setActivityExpanded] = useState(false);
   useEffect(() => { setActivityExpanded(false); }, [open, spool?.id]);
+  useEffect(() => {
+    if (open && openActivity) showActivity(activity.current);
+  }, [open, openActivity, spool?.id]);
 
   if (!open || !spool) {
     return null;
   }
 
+  const remainingPercent = spool.remainingGrams != null && spool.remainingGrams >= 0 && spool.initialWeightGrams > 0
+    ? (spool.remainingGrams / spool.initialWeightGrams) * 100 : null;
   const savedTare = resolveSpoolTareWeight(spool.spoolTareWeightGrams, spool.vendor);
   const tareUnsaved = tareDraft.trim() === "" || Number(tareDraft) !== savedTare;
+  const refreshDetails = onRefreshData && (
+    <button type="button" className={`${inventoryDetailCompactActionButtonClassName} inline-flex items-center gap-2`}
+      onClick={onRefreshData} disabled={refreshingData} aria-busy={refreshingData}>
+      {refreshingData ? <FeedbackIcon kind="loading" compact /> : <RefreshCw size={16} aria-hidden="true" />}
+      {refreshingData ? t("common.loading", "Loading...") : t("common.refresh", "Refresh")}
+    </button>
+  );
   const latestEvent = !historyLoading && !detailUnavailable ? visibleHistoryRows[0] : null;
 
   return (
@@ -303,6 +344,7 @@ export function InventorySpoolDetailModal({
           loanDisabled={!runtimeAvailable || manageBusy || !canLoanOut}
           onLoadInPrinter={onLoadInPrinter}
           onLoanOut={onLoanOut}
+          onShowActivity={() => showActivity(activity.current)}
           onPrintLabel={() => setLabelPanelRequestId((current) => current + 1)}
           printDisabled={
             !runtimeAvailable || manageBusy || !qrCompanionAvailable || !qrDataUrl
@@ -314,13 +356,13 @@ export function InventorySpoolDetailModal({
           data-inventory-detail-scroll
         >
           {clientDataWarning || detailUnavailable ? (
-            <ModalNotice tone="warning" className="mb-4">
-              <div role="status">
-                {clientDataWarning ?? t("errors.requestFailed", "The request could not be completed.")}
+            <ModalNotice tone="warning" className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div role="status" className="min-w-0 flex-[1_1_16rem]">
+                <FeedbackContent tone="warning">
+                  {clientDataWarning || t("errors.requestFailed", "The request could not be completed.")}
+                </FeedbackContent>
               </div>
-              <button type="button" className="mt-2 underline" onClick={onRefreshData} disabled={refreshingData}>
-                {refreshingData ? t("common.loading", "Loading...") : t("common.refresh", "Refresh")}
-              </button>
+              {refreshDetails}
             </ModalNotice>
           ) : null}
           {error || infoMessage ? <div className="mb-4 space-y-3">
@@ -339,8 +381,28 @@ export function InventorySpoolDetailModal({
               <section className="inventory-balanced-section" aria-labelledby="inventory-balanced-weight-heading">
                 <h2 id="inventory-balanced-weight-heading">{t("inventory.detailWeight", "Weight")}</h2>
                 <div className="inventory-balanced-weight-summary">
-                  <div><strong>{formatGrams(spool.remainingGrams, "dash", locale)}</strong><span>{t("inventory.remainingWeight", "Remaining weight (g)")}</span></div>
-                  <div><span>{t("inventory.initialWeight", "Initial weight (g)")}</span><b>{formatGrams(spool.initialWeightGrams, "dash", locale)}</b></div>
+                  <FilamentSpoolVisual className="inventory-detail-roll" color={spool.hexColor} />
+                  <div>
+                    <span>{t("inventory.remainingWeight", "Remaining weight (g)")}</span>
+                    <strong>{formatGrams(spool.remainingGrams, "dash", locale)}</strong>
+                    {isInventorySpoolLowStockCandidate(spool) && (
+                      <span className="inventory-detail-low">{t("dashboard.lowStock", "Low Stock")}</span>
+                    )}
+                  </div>
+                  <div><span>{t("inventory.initialWeight", "Initial weight (g)")}</span><b>{formatGrams(spool.initialWeightGrams, "dash", locale)}</b>
+                    {spool.remainingGrams != null && remainingPercent != null && remainingPercent <= 100 && (
+                      <span>{t("loans.consumed", "Consumed")} · <b>{formatGrams(spool.initialWeightGrams - spool.remainingGrams, "zero", locale)}</b></span>
+                    )}
+                  </div>
+                  {remainingPercent != null && (
+                    <div className="inventory-detail-gauge">
+                      <div className="inventory-remaining-track" aria-hidden="true">
+                        <div className={`inventory-remaining-fill${isInventorySpoolLowStockCandidate(spool) ? " is-low" : ""}`}
+                          style={{ width: `${Math.min(100, remainingPercent)}%` }} />
+                      </div>
+                      <b>{formatDisplayPercent(remainingPercent, locale)}</b>
+                    </div>
+                  )}
                 </div>
                 <WeightInput compact label={t("inventory.measuredTotalWeight", "Measured total weight (g)")}
                   value={measuredTotal} onSubmit={onSubmitWeight}
@@ -467,29 +529,48 @@ export function InventorySpoolDetailModal({
             </div>
           </div>
           <section className="inventory-balanced-activity">
-            <details className="inventory-balanced-disclosure" onToggle={event => { setActivityExpanded(event.currentTarget.open); if (event.currentTarget.open && !showRollHistory) onToggleRollHistory(); }}>
+            <details key={spool.id} ref={activity} id="inventory-detail-activity" className="inventory-balanced-disclosure" onToggle={event => { setActivityExpanded(event.currentTarget.open); if (event.currentTarget.open && !showRollHistory) onToggleRollHistory(); }}>
               <summary className="app-control-focus">
-                <span><strong>{t("inventory.detailUsageHistory", "Usage and history")}</strong><small>{detailUnavailable ? t("errors.requestFailed", "The request could not be completed.") : historyLoading ? t("inventory.loadingHistory", "Loading history...") : t("inventory.historyEventCount", "{count, plural, one {# event} other {# events}}", {count:visibleHistoryRows.length})}</small></span>
-                <span className="text-sm">{t("inventory.detailShowUsageHistory", "Show chart and history")}</span>
+                <span>
+                  <strong>{t("inventory.detailUsageHistory", "Usage and history")}</strong>
+                  {!detailUnavailable && !historyLoading && !activityExpanded && (
+                    <small>{t("inventory.historyEventCount", "{count, plural, one {# event} other {# events}}", {count:visibleHistoryRows.length})}</small>
+                  )}
+                </span>
+                <span className="text-sm">
+                  {activityExpanded ? t("common.hide", "Hide") : t("inventory.detailShowUsageHistory", "Show chart and history")}
+                </span>
               </summary>
               <div className="inventory-balanced-activity-content">
-                <h3>{t("inventory.usageDiagram", "Usage diagram")}</h3>
-                {detailUnavailable ? <div role="status">{t("errors.requestFailed", "The request could not be completed.")}</div> : activityExpanded ? <Suspense fallback={<div role="status">{t("common.loading", "Loading...")}</div>}><RollUsageChart
-                  points={usagePoints}
-                  loading={usageLoading}
-                  initialWeight={spool.initialWeightGrams}
-                /></Suspense> : null}
-                <InventoryRollHistoryPanel neutral
-                unavailable={detailUnavailable}
-                formatHistoryEventDetails={formatHistoryEventDetails}
-                formatHistoryEventType={formatHistoryEventType}
-                hasHiddenHistoryRows={hasHiddenHistoryRows}
-                historyLoading={historyLoading}
-                onToggle={onToggleRollHistory}
-                resolvedTheme={resolvedTheme}
-                showRollHistory={showRollHistory}
-                visibleHistoryRows={visibleHistoryRows}
-              />
+                {detailUnavailable ? (
+                  <ModalNotice tone="warning" className="flex flex-wrap items-center justify-between gap-3">
+                    <FeedbackContent tone="warning">{t("errors.requestFailed", "The request could not be completed.")}</FeedbackContent>
+                    {refreshDetails}
+                  </ModalNotice>
+                ) : historyLoading && usageLoading ? (
+                  <ContentState kind="loading">{t("inventory.loadingHistory", "Loading history...")}</ContentState>
+                ) : (
+                  <>
+                    <h3>{t("inventory.usageDiagram", "Usage diagram")}</h3>
+                    {activityExpanded && (
+                      <Suspense fallback={<ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}>
+                        <div ref={usageLoading ? undefined : onChartReady}>
+                          <RollUsageChart points={usagePoints} loading={usageLoading} initialWeight={spool.initialWeightGrams} />
+                        </div>
+                      </Suspense>
+                    )}
+                    <InventoryRollHistoryPanel neutral
+                      formatHistoryEventDetails={formatHistoryEventDetails}
+                      formatHistoryEventType={formatHistoryEventType}
+                      hasHiddenHistoryRows={hasHiddenHistoryRows}
+                      historyLoading={historyLoading}
+                      onToggle={onToggleRollHistory}
+                      resolvedTheme={resolvedTheme}
+                      showRollHistory={showRollHistory}
+                      visibleHistoryRows={visibleHistoryRows}
+                    />
+                  </>
+                )}
               </div>
             </details>
             {latestEvent ? <div className="inventory-balanced-latest-event"><span>{formatHistoryEventType(latestEvent.event_type)} · <time dateTime={latestEvent.created_at}>{formatDateTime(latestEvent.created_at, locale)}</time></span><span>{formatHistoryEventDetails(latestEvent)}</span></div> : null}

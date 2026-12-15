@@ -1,4 +1,7 @@
+import { renderFilamentSpool } from "./companion_visuals.js";
+import { companionIcon } from "./companion_icons.js";
 import { t } from "./companion_i18n.js";
+import { filterSpoolsBySearch } from "./companion_logic.js";
 import {
   isLoanCurrentlyActive,
   isLoanReturned,
@@ -13,6 +16,7 @@ import {
   renderDetailField,
   renderFilterChipButton,
   renderFormActionBlock,
+  renderLoanPickerButton,
   renderSelectionBanner,
   renderSwatchListRow,
   renderSwatchSelectionCard,
@@ -39,6 +43,7 @@ function renderLoanFilterButton(filterValue, label, active, escapeHtml) {
     attributes: {
       "data-action": "set-loan-status",
       "data-loan-status": filterValue,
+      "aria-pressed": String(active),
     },
     className: "loan-filter-button",
     escapeHtml,
@@ -114,13 +119,14 @@ function renderLoanPickerRows(options) {
       const metadata = [
         row.master?.vendor || "",
         formatRollReference(row.spool, locale),
-        formatGrams(row.spool?.remaining_g),
         row.location_name || row.spool?.location_id || t(locale, "format.unassigned", "Unassigned"),
       ].filter(Boolean);
       return renderSwatchListRow({
         action: "select-loan-spool",
         attributes: { "data-spool-id": row.spool.id },
         className: "loan-picker-option",
+        weight: formatGrams(row.spool.remaining_g),
+        weightRow: row,
         escapeHtml,
         meta: metadata,
         swatch,
@@ -141,6 +147,15 @@ function renderLoanPickerRows(options) {
   })}`;
 }
 
+function showAllLoansButton(locale, escapeHtml) {
+  return renderCompanionActionButton({
+    variant: "ghost",
+    attributes: { "data-action": "show-all-loans" },
+    escapeHtml,
+    label: t(locale, "loans.showAll", "Show all loans"),
+  });
+}
+
 function renderLoanRows(options) {
   const { state, loanRows, escapeHtml, formatDate, formatGrams } = options;
   const locale = state.locale || "en";
@@ -148,6 +163,9 @@ function renderLoanRows(options) {
   if (loanRows.length <= 0) {
     return renderCompanionStateCard({
       escapeHtml,
+      icon: state.loanSearch.trim() ? "emptySearch" : "loans",
+      actions: options.total > 0 && (state.loanSearch.trim() || state.loanStatusFilter !== "ALL")
+        ? showAllLoansButton(locale, escapeHtml) : "",
       message: t(locale, "loans.noMatch", "No loans match this search or filter."),
     });
   }
@@ -179,18 +197,12 @@ function renderLoanRows(options) {
       const displayTitle = formatInventoryDisplayTitle(row.material, row.filament_name, row.color_name, locale);
       const loanReference = formatRollReference({ id: row.loan.spool_id }, locale);
       const vendorName = row.vendor || t(locale, "loans.unknownVendor", "Unknown vendor");
-      const subtitleBits = [
-        direction === "INBOUND"
-          ? t(locale, "loans.borrowedFrom", "Borrowed from {name}", { name: counterparty })
-          : counterparty,
-        formatGrams(row.loan.grams_out),
-        returned
-          ? t(locale, "loans.returnedAt", "Returned {date}", { date: formatDate(row.loan.returned_at, locale) })
-          : t(locale, "loans.lentAt", "Lent {date}", { date: formatDate(row.loan.lent_at, locale) }),
-      ]
-        .filter(Boolean)
-        .map((value) => escapeHtml(value))
-        .join(" · ");
+      const person = direction === "INBOUND"
+        ? t(locale, "loans.borrowedFrom", "Borrowed from {name}", { name: counterparty })
+        : counterparty;
+      const date = returned
+        ? t(locale, "loans.returnedAt", "Returned {date}", { date: formatDate(row.loan.returned_at, locale) })
+        : t(locale, "loans.lentAt", "Lent {date}", { date: formatDate(row.loan.lent_at, locale) });
       const metaBits = [
         vendorName,
         loanReference,
@@ -207,18 +219,20 @@ function renderLoanRows(options) {
         swatch,
         body: `
           <div class="loan-card-head">
+            ${renderFilamentSpool(swatch)}
             <div class="stack loan-card-copy">
               <div class="swatch-line">
                 <span class="swatch-dot" style="background:${escapeHtml(swatchCssBackground(swatch))};"></span>
                 <span class="list-title">${escapeHtml(displayTitle)}</span>
               </div>
-              <div class="list-subtitle">${subtitleBits}</div>
               <div class="meta-line">${metaBits}</div>
             </div>
-            <div class="pill-row compact-pill-row">
-              <span class="pill">${escapeHtml(loanStateLabel(row, locale))}</span>
-            </div>
           </div>
+          <div class="loan-party">
+            <strong>${escapeHtml(person)}</strong>
+            <span>${escapeHtml(formatGrams(row.loan.grams_out))}</span>
+          </div>
+          <div class="loan-date">${companionIcon("clock")}${escapeHtml(date)}</div>
           ${
             row.loan.lent_note
               ? `<div class="loan-note"><strong>${escapeHtml(t(locale, "loans.loanNote", "Loan note:"))}</strong> ${escapeHtml(row.loan.lent_note)}</div>`
@@ -230,6 +244,9 @@ function renderLoanRows(options) {
               : ""
           }
           <div class="loan-card-actions">
+            <span class="loan-status" data-returned="${returned}">
+              ${returned ? companionIcon("check") : ""}${escapeHtml(loanStateLabel(row, locale))}
+            </span>
             ${
               active
                 ? renderCompanionActionButton({
@@ -268,13 +285,7 @@ function renderLoanRows(options) {
 export function renderLoanPickerTaskSheetBody(options) {
   const { state, loanSpoolOptions, escapeHtml, formatGrams } = options;
   const locale = state.locale || "en";
-  const query = (state.loanPickerSearch || "").trim().toLocaleLowerCase(locale);
-  const matchingSpools = loanSpoolOptions.filter((row) => !query || [
-    row.spool.id, row.master.material, row.master.filament_name,
-    row.master.color_name, row.master.vendor, row.spool.owner_name,
-    row.location_name, row.home_location_name, row.spool.location_id,
-    row.spool.home_location_id,
-  ].some((value) => String(value || "").toLocaleLowerCase(locale).includes(query)));
+  const matchingSpools = filterSpoolsBySearch(loanSpoolOptions, state.loanPickerSearch, locale);
 
   if (!loanSpoolOptions.length) {
     return renderCompanionStateCard({
@@ -286,6 +297,7 @@ export function renderLoanPickerTaskSheetBody(options) {
   return `
     <div class="stack loan-picker-sheet">
       <label class="search-field" for="companion-loan-picker-search">
+          ${companionIcon("search")}
         <span class="search-field-label visually-hidden">${escapeHtml(t(locale, "storage.catalogSearch", "Search material, filament, color, or vendor"))}</span>
         <input id="companion-loan-picker-search" class="search-input" type="search" name="loan-picker-search" value="${escapeHtml(state.loanPickerSearch || "")}" placeholder="${escapeHtml(t(locale, "storage.searchPlaceholder", "Search filament, color, owner, or placement"))}" />
       </label>
@@ -293,7 +305,7 @@ export function renderLoanPickerTaskSheetBody(options) {
       <div class="stack loan-list">
         ${matchingSpools.length
           ? renderLoanPickerRows({ state, locale, loanSpoolOptions: matchingSpools, escapeHtml, formatGrams })
-          : renderCompanionStateCard({ escapeHtml, message: t(locale, "storage.noMatch", "No local spools matched the current search.") })}
+          : renderCompanionStateCard({ escapeHtml, icon: "emptySearch", message: t(locale, "storage.noMatch", "No local spools matched the current search.") })}
       </div>
     </div>
   `;
@@ -615,6 +627,7 @@ export function renderLoansShell(options) {
       <div class="workflow-toolbar">
         <div class="toolbar-row">
           <label class="search-field toolbar-search" for="companion-loan-search">
+          ${companionIcon("search")}
             <span class="search-field-label visually-hidden">${escapeHtml(t(locale, "loans.searchPlaceholder", "Search borrower, note, filament, or reference"))}</span>
             <input
               id="companion-loan-search"
@@ -626,19 +639,10 @@ export function renderLoansShell(options) {
               autocomplete="off"
             />
           </label>
-          <div class="toolbar-actions">
-            ${renderCompanionActionButton({
-              attributes: { "data-action": "start-loan-picker" },
-              escapeHtml,
-              label: t(locale, "detail.lendSpool", "Lend spool"),
-            })}
-            ${state.loanSearch.trim() ? renderCompanionActionButton({
-              variant: "ghost",
-              attributes: { "data-action": "show-all-loans" },
-              escapeHtml,
-              label: t(locale, "loans.showAll", "Show all loans"),
-            }) : ""}
-          </div>
+          ${state.layoutMode !== "phone" || (loanRows.length && state.loanSearch.trim()) ? `<div class="toolbar-actions">
+            ${state.layoutMode !== "phone" ? renderLoanPickerButton(locale, escapeHtml) : ""}
+            ${loanRows.length && state.loanSearch.trim() ? showAllLoansButton(locale, escapeHtml) : ""}
+          </div>` : ""}
         </div>
         <div class="loan-filter-row" role="group" aria-label="${escapeHtml(t(locale, "loans.filterAria", "Loan status filters"))}">
           ${renderLoanFilterButton("ACTIVE", t(locale, "loans.activeFilter", "Active {count}", { count: loanSummary.active }), state.loanStatusFilter === "ACTIVE", escapeHtml)}
@@ -666,6 +670,7 @@ export function renderLoansShell(options) {
       <div class="workflow-body">
         <div class="stack loan-list">
           ${renderLoanRows({
+            total: loanSummary.total,
             state,
             loanRows,
             escapeHtml,

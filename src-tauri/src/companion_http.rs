@@ -270,6 +270,15 @@ pub(crate) async fn enforce_companion_body_limit(
     request: Request<Body>,
     next: Next,
 ) -> Response {
+    // The upload handlers bound larger bodies after session and CSRF checks.
+    if request.method() == axum::http::Method::POST
+        && matches!(
+            request.uri().path(),
+            "/api/v1/project-photos" | crate::project_library::WRITE
+        )
+    {
+        return next.run(request).await;
+    }
     let (parts, body) = request.into_parts();
     // No handler has started yet, so cancelling an incomplete upload cannot
     // interrupt a mutation. Bound this phase for every method so a stalled
@@ -316,7 +325,8 @@ pub(crate) fn is_companion_data_read<B>(request: &Request<B>) -> bool {
     request.method() == Method::POST
         && matches!(
             uri.path(),
-            "/api/v1/library/printer-spool-picker"
+            crate::project_library::READ
+                | "/api/v1/library/printer-spool-picker"
                 | "/api/v1/library/loan-spool-picker"
                 | "/api/v1/library/purchase-queue"
                 | "/api/v1/library/stock-purchase-count"

@@ -80,8 +80,8 @@ test("detail content routes timeline empty states through shared companion cards
 
   const html = renderBody();
 
-  assert.match(html, /class="empty-card">No usage points recorded yet\./);
-  assert.match(html, /class="empty-card">No history recorded yet\./);
+  assert.match(html, /class="empty-card"><svg[^>]*lucide-scale[\s\S]*?No usage points recorded yet\./);
+  assert.match(html, /class="empty-card"><svg[^>]*lucide-clock[\s\S]*?No history recorded yet\./);
 });
 
 test("detail content keeps borrowed-in spools out of loan actions inside detail", () => {

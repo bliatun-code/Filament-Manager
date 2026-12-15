@@ -73,6 +73,10 @@ file deliberately does not include the metadata URL.
 The build script records non-secret identity fields for the sanitized
 `filament-manager-support-v2` file:
 
+- `build.number` comes from `FILAMENT_MANAGER_BUILD_NUMBER` (1–16 ASCII
+  digits). For a paired distribution, set the same value on every target.
+  A local build without this variable derives a 12-digit fingerprint from
+  source inputs, including uncommitted desktop and Companion code.
 - `build.commit`: `FILAMENT_MANAGER_BUILD_COMMIT`, or the validated
   `GITHUB_SHA`, otherwise `unknown`;
 - `build.target`: `FILAMENT_MANAGER_BUILD_TARGET`, or Cargo's target triple;
@@ -83,3 +87,10 @@ The build script records non-secret identity fields for the sanitized
 These fields identify the binary being diagnosed without exposing the local
 database path, repository checkout path, update endpoint, credentials, or
 inventory data.
+
+The Library status screen compares the verified Host version and build
+number with the local Client. Older Hosts can omit the build number. The
+Host also displays the last version and number a paired desktop reported
+in the current Host session. Build numbers are opaque identifiers for
+diagnostics. Use semantic versions for update ordering and the advertised
+capabilities for protocol features.

@@ -358,12 +358,13 @@ export function useInventoryAddWorkflow({
     resetBorrowedInDraft();
   }, [busy, resetBorrowedInDraft, resetCatalogLoadState]);
 
-  const registerAnotherSpool = useCallback(() => {
+  const registerAnotherSpool = useCallback((reuseLocation = false) => {
     if (busy || !createdSpool) return;
+    if (reuseLocation && createdSpool.reusableLocation) setNewLocation(createdSpool.reusableLocation);
     updateCreateSession({ type: "reset" });
     setError(null);
     setInfoMessage(null);
-  }, [busy, createdSpool, setError, setInfoMessage]);
+  }, [busy, createdSpool, setError, setInfoMessage, setNewLocation]);
 
   const openCreatedSpool = useCallback((spoolId: string) => {
     if (busy || createdSpool?.spoolId !== spoolId) return;
@@ -477,7 +478,6 @@ export function useInventoryAddWorkflow({
     ownershipType: newOwnershipType,
     panelStyle: currentCreatePanelStyle,
     purpose: entryPurpose,
-    resolvedTheme,
     selectedCatalogMasterId: selectedCatalogMaster?.id ?? null,
     tauriAvailable,
   };

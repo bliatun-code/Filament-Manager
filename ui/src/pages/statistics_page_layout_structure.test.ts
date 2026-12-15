@@ -29,7 +29,7 @@ test("period metrics use the selected range while slot count remains a current s
 
 test("analysis views share one persistent reporting period and preserve all advanced panels", () => {
   assert.equal((source.match(/<StatisticsPeriodPicker/g) ?? []).length, 1);
-  for (const view of ["CONSUMPTION", "VALUE", "PRINTERS"]) {
+  for (const view of ["CONSUMPTION", "VALUE", "PRODUCTION", "YEAR", "PRINTERS"]) {
     assert.match(source, new RegExp(`<StatisticsAnalysisPanel activeView=\\{analysisView\\} view="${view}"`));
   }
   assert.match(source, /<details[\s\S]*statistics\.showForecast[\s\S]*<StatisticsForecastPanel/);

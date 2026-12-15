@@ -1,3 +1,4 @@
+import { CircleMinus, Search } from "lucide-react";
 import { PRINTER_PICKER_PAGE_SIZE, usePrinterPickerPage } from "../lib/printer_picker_page";
 import {
   Fragment,
@@ -332,20 +333,24 @@ export function PrinterSlotPicker({
               </button>
             </div>
           </div>
-          <input
-            id={searchInputId}
-            type="text"
-            value={draft.search}
-            onChange={(event) =>
-              setSlotDraft(slot.slot_id, {
-                ...draft,
-                search: event.target.value,
-              })
-            }
-            placeholder={t("printers.searchRolls", "Search rolls by name/vendor")}
-            className={`w-full text-slate-700 ${formInputChromeClassName}`}
-            disabled={!tauri || busy}
-          />
+          <div className="relative">
+            <Search aria-hidden="true" size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2" />
+            <input
+              id={searchInputId}
+              type="text"
+              style={{ paddingInlineStart: "2.3rem" }}
+              value={draft.search}
+              onChange={(event) =>
+                setSlotDraft(slot.slot_id, {
+                  ...draft,
+                  search: event.target.value,
+                })
+              }
+              placeholder={t("printers.searchRolls", "Search rolls by name/vendor")}
+              className={`w-full text-slate-700 ${formInputChromeClassName}`}
+              disabled={!tauri || busy}
+            />
+          </div>
           <div hidden={!!notice} className="mt-2.5 max-h-44 space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 p-2.5 dark:border-slate-600">
             <button
               type="button"
@@ -373,10 +378,7 @@ export function PrinterSlotPicker({
               }
             >
               <span className="flex min-w-0 items-center gap-2.5">
-                <span
-                  className={slotOptionSwatchClassName}
-                  style={{ backgroundColor: "#CBD5E1" }}
-                />
+                <CircleMinus size={18} className="shrink-0" aria-hidden="true" />
                 <span className="min-w-0">
                   <span className="block truncate font-semibold">
                     {t("printers.emptySlot", "Empty slot")}
@@ -441,13 +443,15 @@ export function PrinterSlotPicker({
                         {displayTitle}
                       </span>
                       <span className="mt-0.5 block truncate text-xs text-slate-600 dark:text-slate-400">
-                        {row.master.vendor} · {formatSpoolReference(row.spool.id)} ·{" "}
-                        {formatGrams(row.spool.remaining_g, "dash", locale)}
+                        {formatSpoolReference(row.spool.id)} · {row.master.vendor}
                       </span>
                       <span className="mt-px block truncate text-[11px] leading-tight text-slate-500 dark:text-slate-400">
                         {placementLabel}
                       </span>
                     </span>
+                  </span>
+                  <span className="shrink-0 text-sm font-semibold tabular-nums">
+                    {formatGrams(row.spool.remaining_g, "dash", locale)}
                   </span>
                 </button>
                 </Fragment>

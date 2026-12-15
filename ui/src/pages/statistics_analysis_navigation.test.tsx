@@ -13,12 +13,14 @@ test("analysis views expose one tab stop and matched tab/panel relationships", (
     <StatisticsAnalysisNavigation view="VALUE" onViewChange={() => {}} t={t} />
     <StatisticsAnalysisPanel view="CONSUMPTION" activeView="VALUE">Consumption detail state</StatisticsAnalysisPanel>
     <StatisticsAnalysisPanel view="VALUE" activeView="VALUE">Currency detail state</StatisticsAnalysisPanel>
+    <StatisticsAnalysisPanel view="PRODUCTION" activeView="VALUE">Production</StatisticsAnalysisPanel>
+    <StatisticsAnalysisPanel view="YEAR" activeView="VALUE">My print year</StatisticsAnalysisPanel>
     <StatisticsAnalysisPanel view="PRINTERS" activeView="VALUE">Printer detail state</StatisticsAnalysisPanel>
   </>);
   assert.match(html, /role="tablist" aria-label="Statistics views" aria-orientation="horizontal"/);
-  assert.equal((html.match(/role="tab"/g) ?? []).length, 3);
+  assert.equal((html.match(/role="tab"/g) ?? []).length, 5);
   assert.match(html, /id="statistics-view-value" aria-controls="statistics-panel-value" aria-selected="true" tabindex="0"/);
-  assert.equal((html.match(/aria-selected="false" tabindex="-1"/g) ?? []).length, 2);
+  assert.equal((html.match(/aria-selected="false" tabindex="-1"/g) ?? []).length, 4);
   assert.match(html, /id="statistics-panel-value" aria-labelledby="statistics-view-value" tabindex="0" class=/);
   assert.match(html, /id="statistics-panel-printers"[^>]*hidden=""/);
   assert.match(html, /id="statistics-panel-consumption"[^>]*hidden=""/);

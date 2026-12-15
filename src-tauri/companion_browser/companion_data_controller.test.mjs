@@ -492,3 +492,26 @@ test("partial refresh marks cached data stale until every overview dataset succe
   assert.equal(harness.state.overviewStale, false);
   assert.deepEqual(harness.state.printers, []);
 });
+
+test("printer refresh ignores late results and leaves assignments alone", async () => {
+  const printer = { id: "p" };
+  const original = [{ printer, active_job: { name: "old" }, slots: ["assigned"] }];
+  let finish;
+  const { controller, state, renderCalls } = createDataHarness({
+    state: { printers: original, activeRootFlow: "printers", activePrinterId: "p" },
+    fetchJson: () => new Promise(resolve => { finish = resolve; }),
+  });
+  const rows = [{ printer, active_job: { name: "new" }, project: { next: 3 }, slots: [] }];
+  const late = controller.refreshPrinterJob();
+  state.activeTaskSheet = "picker";
+  finish(rows);
+  await late;
+  assert.equal(state.printers, original);
+  state.activeTaskSheet = null;
+  const current = controller.refreshPrinterJob();
+  finish(rows);
+  await current;
+  assert.deepEqual(state.printers[0].slots, ["assigned"]);
+  assert.equal(state.printers[0].project.next, 3);
+  assert.equal(renderCalls.length, 1);
+});

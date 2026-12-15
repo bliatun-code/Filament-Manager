@@ -19,6 +19,7 @@ const requiredPageAssets = [
   asset("inventory-required.js", "", 207_000),
   asset("loans-required.js", "", 20_000),
   asset("printers-required.js", "", 75_000),
+  asset("projects-required.js", "", 15_000),
   asset("settings-required.js", "", 127_000),
   asset("statistics-required.js", "", 42_000),
 ];
@@ -79,6 +80,7 @@ test("UI bundle chunk contract enforces cold-start and page-navigation budgets",
     asset("inventory-too-large.js", "", 260_001),
     asset("loans-too-large.js", "", 55_001),
     asset("printers-too-large.js", "", 115_001),
+    asset("projects-too-large.js", "", 30_001),
     asset("settings-too-large.js", "", 190_001),
     asset("statistics-too-large.js", "", 90_001),
   ]);
@@ -89,6 +91,7 @@ test("UI bundle chunk contract enforces cold-start and page-navigation budgets",
     "inventory-",
     "loans-",
     "printers-",
+    "projects-",
     "settings-",
     "statistics-",
   ]) {
@@ -111,6 +114,7 @@ test("UI bundle chunk contract leaves headroom for the v0.22.0 baseline", () => 
     asset("inventory-baseline.js", "", 207_000),
     asset("loans-baseline.js", "", 20_000),
     asset("printers-baseline.js", "", 75_000),
+    asset("projects-baseline.js", "", 15_000),
     asset("settings-baseline.js", "", 127_000),
     asset("statistics-baseline.js", "", 42_000),
   ]);

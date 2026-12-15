@@ -61,7 +61,7 @@ export function formatDiagnosticJson(value: unknown): string {
 
 export function isFullBackupValidationFormat(format?: string | null): boolean {
   const normalized = (format ?? "").trim().toUpperCase();
-  return normalized === "FULL_BACKUP" || normalized === "FILAMENT-MANAGER-BACKUP-V1";
+  return normalized === "FULL_BACKUP" || normalized === "FILAMENT-MANAGER-BACKUP-V1" || normalized === "FILAMENT-MANAGER-BACKUP-V2";
 }
 
 export function extractBaseUrlFromPairingInput(raw: string): string | null {

@@ -1,3 +1,4 @@
+import { ContentState } from "../components/feedback_content";
 import { neutralChipClass } from "../lib/chip_styles";
 import {
   formatDisplayInteger,
@@ -60,7 +61,7 @@ export function StatisticsOutboundLoanUsagePanel({
                 type="button"
                 aria-pressed={loanUsageListFilter === mode}
                 onClick={() => setLoanUsageListFilter(mode)}
-                className={neutralChipClass(loanUsageListFilter === mode, "px-3 py-1.5 text-xs")}
+                className={neutralChipClass(loanUsageListFilter === mode, "min-h-9 px-3 py-1.5 text-[13px]")}
               >
                 {mode === "ALL"
                   ? t("common.all", "All")
@@ -80,9 +81,7 @@ export function StatisticsOutboundLoanUsagePanel({
         </div>
       </div>
       {loading ? (
-        <div className="mt-4 text-sm text-slate-500">
-          {t("statistics.loadingLoan", "Loading loan usage...")}
-        </div>
+        <ContentState kind="loading" className="mt-4">{t("statistics.loadingLoan", "Loading loan usage...")}</ContentState>
       ) : null}
       {!loading && filteredLoanUsage.length === 0 ? (
         <StatisticsEmptyState>
@@ -140,9 +139,7 @@ export function StatisticsInboundLoanUsagePanel({
         </div>
       </div>
       {loading ? (
-        <div className="mt-4 text-sm text-slate-500">
-          {t("statistics.loadingInboundUsage", "Loading borrowed-in usage...")}
-        </div>
+        <ContentState kind="loading" className="mt-4">{t("statistics.loadingInboundUsage", "Loading borrowed-in usage...")}</ContentState>
       ) : null}
       {!loading && inboundLoanUsage.length === 0 ? (
         <StatisticsEmptyState>

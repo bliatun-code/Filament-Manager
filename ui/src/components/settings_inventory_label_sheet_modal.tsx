@@ -1,3 +1,4 @@
+import { Check, ChevronLeft, ChevronRight, Download, FileText } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   INVENTORY_LABEL_SHEET_PAPER_PROFILES,
@@ -78,7 +79,7 @@ export function InventoryLabelSheetModal({
     <AppModal
       zIndex={80}
       onBackdropClose={onClose}
-      panelClassName="app-modal-panel flex max-h-[calc(100dvh-3rem)] w-[min(94vw,72rem)] flex-col overflow-hidden rounded-2xl border"
+      panelClassName="label-dialog app-modal-panel flex max-h-[calc(100dvh-3rem)] w-[min(94vw,72rem)] flex-col overflow-hidden rounded-2xl border"
     >
       <ModalHeader
         eyebrow={t("settings.inventoryOverviewPrint", "Inventory label sheets")}
@@ -101,13 +102,16 @@ export function InventoryLabelSheetModal({
       </ModalNotice> : null}
       {!(error && !loading && items.length === 0) ? <div
         id="inventory-label-sheet-builder"
-        className="grid min-h-0 gap-5 overflow-y-auto p-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(17rem,0.55fr)]"
+        className="label-workspace grid min-h-0 gap-4 overflow-y-auto p-4"
       >
-        <section aria-label={t("settings.inventoryOverviewPreview", "Sheet preview")}>
-          <div className="rounded-xl border border-slate-200 bg-slate-100 p-4 dark:border-slate-700 dark:bg-slate-950/60 sm:p-5">
+        <section className="label-pages" aria-label={t("settings.inventoryOverviewPreview", "Sheet preview")}>
+          <div className="label-canvas app-modal-inset rounded-xl border p-4">
             <div
-              className="relative mx-auto w-full max-w-[31rem] overflow-hidden bg-white shadow-xl ring-1 ring-slate-300"
-              style={{ aspectRatio: `${layout.paper.widthMm} / ${layout.paper.heightMm}` }}
+              className="relative mx-auto w-full overflow-hidden bg-[#fff] shadow-xl ring-1 ring-slate-300"
+              style={{
+                aspectRatio: `${layout.paper.widthMm} / ${layout.paper.heightMm}`,
+                maxWidth: `min(31rem, max(12rem, calc((100dvh - 19rem) * ${layout.paper.widthMm / layout.paper.heightMm})))`,
+              }}
             >
               {visibleItems.map((item, index) => {
                 const column = index % layout.columns;
@@ -135,11 +139,11 @@ export function InventoryLabelSheetModal({
               })}
 
               {loading ? (
-                <div className="absolute inset-0 flex items-center justify-center bg-white/92 px-6 text-center text-sm font-medium text-slate-500">
+                <div className="absolute inset-0 flex items-center justify-center bg-[#ffffffee] px-6 text-center text-sm font-medium text-[#475569]">
                   {t("settings.inventoryOverviewRendering", "Preparing label sheets...")}
                 </div>
               ) : items.length === 0 ? (
-                <div className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-slate-500">
+                <div className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-[#475569]">
                   {t(
                     "settings.inventoryOverviewEmpty",
                     "No on-hand filament rolls to include.",
@@ -157,9 +161,9 @@ export function InventoryLabelSheetModal({
               onClick={() => setPageIndex((current) => Math.max(0, current - 1))}
               disabled={loading || pageIndex === 0}
             >
-              ←
+              <ChevronLeft size={17} aria-hidden="true" />
             </button>
-            <div className="text-center">
+            <div className="text-center" aria-live="polite">
               <div className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                 {pageCountText}
               </div>
@@ -174,7 +178,7 @@ export function InventoryLabelSheetModal({
               onClick={() => setPageIndex((current) => Math.min(pageCount - 1, current + 1))}
               disabled={loading || pageIndex >= pageCount - 1}
             >
-              →
+              <ChevronRight size={17} aria-hidden="true" />
             </button>
           </div>
         </section>
@@ -183,7 +187,7 @@ export function InventoryLabelSheetModal({
           <div className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
             {t("settings.inventoryOverviewPaperFormat", "Paper format")}
           </div>
-          <div className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-1">
+          <div className="label-options mt-2 grid gap-2">
             {INVENTORY_LABEL_SHEET_PAPER_PROFILES.map((paper) => {
               const selected = paper.id === paperId;
               const title =
@@ -214,6 +218,8 @@ export function InventoryLabelSheetModal({
                     setPageIndex(0);
                   }}
                 >
+                  {selected && <Check aria-hidden="true" size={16} />}
+                  <FileText className="float-left mr-3 mt-1" size={26} aria-hidden="true" />
                   <span className="block font-semibold">{title}</span>
                   <span className={`mt-0.5 block text-xs ${selected ? "opacity-85" : "text-slate-500 dark:text-slate-400"}`}>
                     {hint}
@@ -244,6 +250,7 @@ export function InventoryLabelSheetModal({
             onClick={() => void onSave(paperId)}
             disabled={loading || saving || openingSavedFile || items.length === 0}
           >
+            <Download size={16} aria-hidden="true" />
             {saving
               ? t("settings.inventoryOverviewPrintSaving", "Saving PDF...")
               : t("settings.inventoryOverviewPrintSave", "Save PDF to Downloads")}

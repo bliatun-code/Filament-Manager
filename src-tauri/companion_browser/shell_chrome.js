@@ -3,7 +3,7 @@ import { renderFilamentSpool } from "./companion_visuals.js";
 import { renderAccessRecovery } from "./companion_access_recovery.js";
 import { formatInventoryDisplayTitle } from "./formatters.js";
 import { t } from "./companion_i18n.js";
-import { buildPurchaseReceiptMetadataDraft } from "./companion_domain.js";
+import { buildPurchaseReceiptMetadataDraft, parseSpoolStatus } from "./companion_domain.js";
 import { swatchCssStyle, swatchCssBackground } from "./companion_theme.js";
 
 export const COMPANION_ROOT_FLOW_PANEL_ID = "companion-root-panel";
@@ -59,7 +59,8 @@ function renderStatusLine(statusMessage, statusTone, busy, escapeHtml, locale = 
   if (!busy && hiddenMessages.has(message)) {
     return "";
   }
-  return `<div class="status-line app-status-line" data-tone="${escapeHtml(statusTone)}">${escapeHtml(message)}</div>`;
+  const icon = statusTone === "error" ? "error" : busy ? "refresh" : statusTone === "success" ? "success" : "";
+  return `<div class="status-line app-status-line" data-busy="${icon === "refresh"}" data-tone="${escapeHtml(statusTone)}">${companionIcon(icon)}<span>${escapeHtml(message)}</span></div>`;
 }
 
 function renderAttributeMap(attributes, escapeHtml) {
@@ -111,7 +112,7 @@ export function renderCompanionActionButton(options) {
     },
     escape,
   );
-  const actionIcon = { "toggle-add-spool-form": "plus", "add-live-catalog-spool": "plus", refresh: "refresh", "close-detail": "close", "start-printer-weight-update": "weight", "start-printer-load": "plus", "start-printer-swap": "swap" }[attributes["data-action"]];
+  const actionIcon = { "start-loan-picker": "plus", "toggle-add-spool-form": "plus", "add-live-catalog-spool": "plus", refresh: "refresh", "close-detail": "close", "start-printer-weight-update": attributes["data-printer-task-mode"] === "clear" ? "close" : "weight", "start-printer-slot-assignment": "plus" }[attributes["data-action"]];
   return `<button class="${escape(classes)}"${renderedAttributes ? ` ${renderedAttributes}` : ""}>${actionIcon ? companionIcon(actionIcon) : ""}${escape(actionIcon ? String(label).replace(/^[⚖↔⇄＋+]\s*/u, "") : label)}</button>`;
 }
 
@@ -171,6 +172,7 @@ export function renderSegmentedControl(options) {
           ...(valueAttribute ? { [valueAttribute]: value } : {}),
           "data-active": String(activeValue) === value ? "true" : "false",
           disabled: item.disabled,
+          "aria-pressed": String(activeValue) === value ? "true" : "false",
         },
         escape,
       );
@@ -205,7 +207,7 @@ export function renderFilterChipButton(options) {
     },
     escape,
   );
-  const actionIcon = { "toggle-add-spool-form": "plus", "add-live-catalog-spool": "plus", refresh: "refresh", "close-detail": "close", "start-printer-weight-update": "weight", "start-printer-load": "plus", "start-printer-swap": "swap" }[attributes["data-action"]];
+  const actionIcon = { "start-loan-picker": "plus", "toggle-add-spool-form": "plus", "add-live-catalog-spool": "plus", refresh: "refresh", "close-detail": "close", "start-printer-weight-update": attributes["data-printer-task-mode"] === "clear" ? "close" : "weight", "start-printer-slot-assignment": "plus" }[attributes["data-action"]];
   return `<button class="${escape(classes)}"${renderedAttributes ? ` ${renderedAttributes}` : ""}>${actionIcon ? companionIcon(actionIcon) : ""}${escape(actionIcon ? String(label).replace(/^[⚖↔⇄＋+]\s*/u, "") : label)}</button>`;
 }
 
@@ -364,19 +366,22 @@ export function renderCompanionStateCard(options) {
     message = "",
     tag = "div",
     tone = "empty",
+    icon = "",
+    actions = "",
   } = options;
   const escape = typeof escapeHtml === "function" ? escapeHtml : (value) => String(value ?? "");
   const tagName = ["article", "div", "section"].includes(tag) ? tag : "div";
   const toneClass = tone === "info" ? "info-card" : "empty-card";
   const classes = [toneClass, className].filter(Boolean).join(" ");
   const content = body || escape(message);
-  return `<${tagName} class="${escape(classes)}">${content}</${tagName}>`;
+  return `<${tagName} class="${escape(classes)}">${icon ? companionIcon(icon) : ""}${content}${actions}</${tagName}>`;
 }
 
 export function renderSwatchSelectionCard(options) {
   const {
     actions = "",
     aside = "",
+    showSpool = false,
     badges = [],
     body = "",
     className = "",
@@ -404,6 +409,7 @@ export function renderSwatchSelectionCard(options) {
   return `
     <div class="${escape(classes)}" style="${escape(swatchCssStyle(swatch))}">
       <div class="companion-selection-card-head">
+        ${showSpool ? renderFilamentSpool(swatch) : ""}
         <div class="stack companion-selection-card-copy">
           <div class="swatch-line">
             <span class="swatch-dot" style="background:${escape(swatchCssBackground(swatch))};"></span>
@@ -490,6 +496,17 @@ export function renderSelectionBanner(options) {
   });
 }
 
+export function renderRemainingTrack(row) {
+  const grams = row?.spool?.remaining_g;
+  const initial = row?.spool?.initial_weight_g || row?.master?.default_weight;
+  if (!Number.isFinite(grams) || grams < 0 || !(initial > 0)) return "";
+  const percent = grams === 0 ? 0 : Math.min(100, Math.max(4, Math.round(100 * grams / initial)));
+  const status = parseSpoolStatus(row.spool.status);
+  const low = (status === "IN_STOCK" || status === "ASSIGNED") &&
+    Number.isFinite(row.low_stock_threshold_g) && grams <= row.low_stock_threshold_g;
+  return `<span class="companion-remaining-track" data-low="${low}" aria-hidden="true"><span style="width:${percent}%"></span></span>`;
+}
+
 export function renderSwatchListRow(options) {
   const {
     action,
@@ -505,7 +522,7 @@ export function renderSwatchListRow(options) {
     title,
     type = "button",
     weight = "",
-    remainingRatio = null,
+    weightRow,
     showSpool = false,
   } = options;
   const escape = typeof escapeHtml === "function" ? escapeHtml : (value) => String(value ?? "");
@@ -537,8 +554,8 @@ export function renderSwatchListRow(options) {
     weight || cleanedBadges.length > 0
       ? `
         <div class="dense-list-side">
-          ${Number.isFinite(remainingRatio) ? `<span class="companion-remaining-track" aria-hidden="true"><span style="width:${Math.max(0,Math.min(100,Math.round(remainingRatio*100)))}%"></span></span>` : ""}
           ${weight ? `<div class="spool-row-weight">${escape(weight)}</div>` : ""}
+          ${renderRemainingTrack(weightRow)}
           ${
             cleanedBadges.length > 0
               ? `<div class="pill-row compact-pill-row">${cleanedBadges.map((badge) => `<span class="pill">${badge}</span>`).join("")}</div>`
@@ -615,6 +632,14 @@ export function renderPhoneBottomNav(options) {
   `;
 }
 
+export function renderLoanPickerButton(locale, escapeHtml) {
+  return renderCompanionActionButton({
+    attributes: { "data-action": "start-loan-picker" },
+    escapeHtml,
+    label: t(locale, "detail.lendSpool", "Lend spool"),
+  });
+}
+
 export function renderTopbar(options) {
   const {
     layoutMode,
@@ -646,6 +671,7 @@ export function renderTopbar(options) {
               ? '<div class="topbar-utility-spacer" aria-hidden="true"></div>'
               : ""
         }
+        ${showHeading && activeRootFlow === "loans" ? renderLoanPickerButton(locale, escapeHtml) : ""}
         ${layoutMode === "tablet" ? renderTabletRootSwitch(activeRootFlow, rootFlowItems, escapeHtml, locale) : ""}
       </div>
       ${renderStatusLine(statusMessage, statusTone, busy, escapeHtml, locale)}
@@ -663,6 +689,9 @@ export function renderDetailModalShell(options) {
     body,
     escapeHtml,
   } = options;
+  const feedback = options.status
+    ? renderStatusLine(options.status.message, options.status.tone, options.status.busy, escapeHtml, locale)
+    : "";
   const selectedTitle = selectedSpool
     ? formatInventoryDisplayTitle(
         selectedSpool.master.material,
@@ -672,10 +701,10 @@ export function renderDetailModalShell(options) {
       )
     : t(locale, "detail.spoolDetailsFallback", "Spool details");
   const statusChips = [];
-  if (!selectedSpool && layoutMode !== "phone") {
+  if (!selectedSpool && !detailBusy && layoutMode !== "phone") {
     statusChips.push(`<span class="chip chip-quiet">${escapeHtml(t(locale, "detail.noSelection", "No selection"))}</span>`);
   }
-  if (detailBusy) {
+  if (detailBusy && detailBusyLabel) {
     statusChips.push(`<span class="chip chip-quiet">${escapeHtml(detailBusyLabel)}</span>`);
   }
   const closeLabel =
@@ -708,7 +737,16 @@ export function renderDetailModalShell(options) {
                 </button>
               </div>
             </div>
-            ${options.status ? renderStatusLine(options.status.message, options.status.tone, options.status.busy, escapeHtml, locale) : ""}
+            ${options.retryDetail ? `<div class="detail-read-error">
+              ${feedback}
+              ${renderCompanionActionButton({
+                attributes: { "data-action": "open-current-detail" },
+                label: t(locale, "shell.refresh", "Refresh"),
+                variant: "secondary",
+                disabled: options.retryDisabled,
+                escapeHtml,
+              })}
+            </div>` : feedback}
           </div>
           <div class="detail-modal-body">
             ${body}

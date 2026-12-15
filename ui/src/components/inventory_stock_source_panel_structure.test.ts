@@ -12,10 +12,9 @@ test("InventoryStockSourcePanel shares focus treatment for catalog and manual ac
   assert.match(source, /inventoryStockManualFallbackButtonClassName/);
   assert.match(source, /semanticChipClass/);
   assert.match(source, /catalogMatchCountLabel/);
-  assert.match(source, /hoveredCatalogMasterId/);
-  assert.match(source, /setHoveredCatalogMasterId\(master\.id\)/);
-  assert.match(source, /setHoveredCatalogMasterId\(null\)/);
-  assert.match(source, /hoveredCatalogMasterId === master\.id/);
+  assert.doesNotMatch(source, /onMouseEnter|onMouseLeave/);
+  assert.match(source, /aria-pressed=\{selected\}/);
+  assert.match(source, /app-control-focus/);
   assert.match(source, /focus-visible:outline-sky-300\/70/);
   assert.match(source, /focus-visible:border-sky-300/);
   assert.match(source, /disabled:cursor-not-allowed/);

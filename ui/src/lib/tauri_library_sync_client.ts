@@ -105,6 +105,8 @@ export type LibrarySyncHostValidationResult = {
   target_generation?: number | null;
   /** App release version reported by the Host; never inferred from api_version. */
   app_version?: string | null;
+  build_number?: string | null;
+  capabilities?: string[];
   api_version?: string | null;
   auth_mode?: string | null;
   access_mode?: string | null;
@@ -161,6 +163,7 @@ export type LibrarySyncRemoteSnapshot = {
   captured_at: string;
   /** Missing on older Hosts and their cached snapshots. */
   app_version?: string | null;
+  build_number?: string | null;
   library_id: string;
   device_name: string;
   sync_mode: string;
@@ -204,6 +207,7 @@ export type TrustedLanPairingLink = {
 };
 
 export type TrustedLanPairedBrowser = {
+  desktop?: { app_version: string; build_number: string };
   id: string;
   display_name?: string | null;
   paired_at: string;
@@ -347,10 +351,12 @@ export async function fetchLibrarySyncPrinterSettings(
   baseUrl: string,
   expectedLibraryId?: string | null,
   expectedGeneration?: number,
+  historyPrinter?: string,
 ) {
   return invoke<PrinterSettingsSnapshot>(
     "fetch_library_sync_printer_settings",
     {
+      ...(historyPrinter && { historyPrinter }),
       expectedGeneration,
       input: {
         base_url: baseUrl,
@@ -536,4 +542,15 @@ export async function revokeTrustedLanPairedBrowser(browserId: string) {
 
 export async function revokeAllTrustedLanPairedBrowsers() {
   return invoke<void>("revoke_all_trusted_lan_paired_browsers");
+}
+
+export type LibraryOverview = {
+  library_id: string;
+  mode: string;
+  counts: { projects: number; photos: number; originals: number; plates: number; printers: number };
+  backup: { enabled: boolean; failed: boolean; last: number | null } | null;
+};
+
+export function getLibraryOverview(target: LibraryReadTarget) {
+  return invoke<LibraryOverview>("get_library_overview", { target });
 }

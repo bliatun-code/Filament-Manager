@@ -106,6 +106,18 @@ const STRUCTURAL_MIGRATIONS: &[StructuralMigration] = &[
         sql: include_str!("../database/migrations/014_spool_plate_rounding_remainder.sql"),
         to_version: 13,
     },
+    StructuralMigration {
+        from_version: 13,
+        name: "015_project_plate_archive.sql",
+        sql: include_str!("../database/migrations/015_project_plate_archive.sql"),
+        to_version: 14,
+    },
+    StructuralMigration {
+        from_version: 14,
+        name: "016_project_library.sql",
+        sql: include_str!("../database/migrations/016_project_library.sql"),
+        to_version: 15,
+    },
 ];
 
 pub(crate) fn apply_schema_migrations(conn: &Connection, schema_sql: &str) -> InventoryResult<()> {
@@ -234,7 +246,7 @@ mod tests {
         let last = STRUCTURAL_MIGRATIONS.last().expect("last migration");
         assert_eq!(first.name, "003_library_domain_revisions.sql");
         assert_eq!(first.from_version, BASELINE_SCHEMA_VERSION);
-        assert_eq!(last.name, "014_spool_plate_rounding_remainder.sql");
+        assert_eq!(last.name, "016_project_library.sql");
         assert_eq!(last.to_version, CURRENT_SCHEMA_VERSION);
     }
 
@@ -727,6 +739,9 @@ mod tests {
                 ).unwrap();
             }
             apply_schema_migrations(&conn, CURRENT_SCHEMA_SQL).expect("upgrade job storage");
+            assert!(table_has_column(&conn, "project_library", "original").unwrap());
+            assert!(table_has_column(&conn, "project_plate_archive", "picture").unwrap());
+            assert!(table_has_column(&conn, "project_capture_settings", "enabled").unwrap());
             assert!(table_has_column(&conn, "catalog_refresh_jobs", "result_json").unwrap());
             assert!(table_has_column(&conn, "catalog_spool_batches", "receipt_json").unwrap());
             assert!(table_has_column(&conn, "wishlist_receipt_requests", "receipt_json").unwrap());

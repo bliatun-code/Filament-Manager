@@ -27,6 +27,8 @@ function renderModal(
         homeLocation=""
         itemTitle="PLA · Basic · Black"
         maxQuantity={5}
+        remainingQuantity={5}
+        validQuantity
         metadataDraft={emptyPurchaseReceiptMetadataDraft()}
         onCancel={() => {}}
         onConfirm={() => {}}
@@ -73,7 +75,7 @@ test("receipt dialog disables every write control while submitting", () => {
   assert.match(html, /<input[^>]*type="number"[^>]*disabled=""/);
   const locationInput = html.match(/<input[^>]*name="home_location"[^>]*>/)?.[0] ?? "";
   assert.match(locationInput, /disabled=""/);
-  assert.equal((html.match(/<button[^>]*disabled=""/g) ?? []).length, 2);
+  assert.equal((html.match(/<button[^>]*disabled=""/g) ?? []).length, 3);
 });
 
 test("an uncertain legacy receipt offers an acknowledgment while preventing a second write", () => {
@@ -88,4 +90,11 @@ test("an uncertain legacy receipt offers an acknowledgment while preventing a se
   const acknowledgement = html.match(/<button[^>]*>I checked the order on the Host<\/button>/)?.[0] ?? "";
   assert.match(acknowledgement, /type="button"/);
   assert.doesNotMatch(acknowledgement, /disabled=""/);
+});
+
+test("a capped receipt previews the real balance and never offers a partial All action", () => {
+  const html = renderModal({ remainingQuantity: 130, maxQuantity: 100 });
+  assert.match(html, /127 \/ 130/);
+  assert.doesNotMatch(html, />All<\/button>/);
+  assert.doesNotMatch(renderModal({ locked: true }), /purchase-quantity-track|>All<\/button>/);
 });

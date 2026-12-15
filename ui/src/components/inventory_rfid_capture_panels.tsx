@@ -1,3 +1,4 @@
+import { CheckCircle2, Printer, Tag } from "lucide-react";
 import { CloseButton } from "./close_button";
 import {
   inventoryDetailSectionLabelClassName,
@@ -155,7 +156,7 @@ export function InventoryRfidCaptureSlotPicker({
       <div className={inventoryDetailSectionLabelClassName}>
         {t("inventory.rfidSourceSlot", "RFID source slot")}
       </div>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="capture-slots">
         {slots.map((slot) => {
           const active = selectedSlotId === slot.slotId;
           const label = formatPrinterSlotLabelForModel(t, slot.printerModel, {
@@ -173,17 +174,25 @@ export function InventoryRfidCaptureSlotPicker({
             <button
               key={slot.slotId}
               type="button"
+              aria-pressed={active}
               className={inventoryRfidCaptureSlotButtonClassName(active)}
               onClick={() => onSelectSlot(slot.slotId)}
             >
-              <div className="flex items-center gap-2">
-                <InventorySwatchChip
-                  className="h-4 w-4 rounded"
-                  swatchColor={slotSummary.colorHex ?? spool.hexColor}
-                  tone="tiny"
-                />
+              <span className="capture-printer">
+                <Printer size={14} aria-hidden="true" />
+                <span>{slot.printerName}</span>
+                {active && <CheckCircle2 size={16} aria-hidden="true" />}
+              </span>
+              <span className="capture-slot-name">
+                {slotSummary.colorHex ? (
+                  <InventorySwatchChip
+                    className="h-5 w-5 rounded"
+                    swatchColor={slotSummary.colorHex}
+                    tone="tiny"
+                  />
+                ) : <span className="capture-unknown" aria-hidden="true" />}
                 <span>{label ?? `${t("printers.slot", "Slot")} ${slot.slotIndex}`}</span>
-              </div>
+              </span>
               {hasSlotMeta ? (
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   {slotMatchMeta ? (
@@ -220,6 +229,7 @@ export function InventoryRfidCaptureSummaryCards({
     <>
       <ModalFactCard compact>
         <div className={inventoryDetailSectionLabelClassName}>
+          <Tag size={14} className="mr-1.5 inline" aria-hidden="true" />
           {t("inventory.rfidCurrentTag", "Saved RFID")}
         </div>
         <div className="mt-2 break-all font-mono text-sm text-slate-900 dark:text-slate-100">
@@ -228,6 +238,7 @@ export function InventoryRfidCaptureSummaryCards({
       </ModalFactCard>
       <ModalFactCard compact>
         <div className={inventoryDetailSectionLabelClassName}>
+          <Tag size={14} className="mr-1.5 inline" aria-hidden="true" />
           {t("inventory.rfidObservedTag", "Observed RFID")}
         </div>
         <div className="mt-2 break-all font-mono text-sm text-slate-900 dark:text-slate-100">
@@ -252,11 +263,9 @@ export function InventoryRfidCaptureSummaryCards({
           {t("inventory.rfidObservedColor", "Observed color")}
         </div>
         <div className="mt-2 flex items-center gap-2 text-sm text-slate-900 dark:text-slate-100">
-          <InventorySwatchChip
-            className="h-5 w-5 rounded"
-            swatchColor={summary.colorHex ?? "#0F172A"}
-            tone="tiny"
-          />
+          {summary.colorHex ? (
+            <InventorySwatchChip className="h-5 w-5 rounded" swatchColor={summary.colorHex} tone="tiny" />
+          ) : <span className="capture-unknown" aria-hidden="true" />}
           <span className="font-mono">
             {summary.colorHex || summary.trayColorRaw || "—"}
           </span>
@@ -384,7 +393,7 @@ export function InventoryRfidCapturedFieldsPanel({
 
   return (
     <div className="app-modal-inset mt-4 rounded-xl border">
-      <div className="app-modal-divider flex items-center justify-between gap-3 border-b px-4 py-3 text-xs">
+      <div className="app-modal-divider flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 text-xs">
         <div className="font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
           {t("inventory.rfidCapturedFields", "Captured slot fields")}
         </div>

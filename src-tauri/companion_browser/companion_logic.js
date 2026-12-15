@@ -9,6 +9,26 @@ import {
   isSpoolStatusUnavailableForPrinterSlot,
 } from "./companion_domain.js";
 import { isLoanCurrentlyActive, isLoanReturned } from "./companion_loan_state.js";
+import { formatRollReference } from "./formatters.js";
+import { filterBySearchTerms } from "./search_terms.js";
+
+export function filterSpoolsBySearch(rows, search, locale) {
+  return filterBySearchTerms(rows, search, ({ spool, master, location_name, home_location_name }) => [
+    spool.id,
+    formatRollReference(spool, locale),
+    master.material,
+    master.filament_name,
+    master.color_name,
+    master.vendor,
+    spool.owner_name,
+    spool.status,
+    location_name,
+    home_location_name,
+    spool.location_id,
+    spool.home_location_id,
+    spool.qr_code,
+  ], locale);
+}
 
 export function createCompanionLogic({ state, sections, sectionLabels }) {
   const locale = () => state.locale || "en";
@@ -127,59 +147,25 @@ export function createCompanionLogic({ state, sections, sectionLabels }) {
     const visibleRows = state.spools.filter((row) => {
       return !isSpoolStatusEmpty(row?.spool?.status);
     });
-    const query = state.search.trim().toLowerCase();
-    if (!query) {
-      return visibleRows;
-    }
-    return visibleRows.filter((row) => {
-      const values = [
-        row.spool.id,
-        row.master.material,
-        row.master.filament_name,
-        row.master.color_name,
-        row.master.vendor,
-        row.spool.owner_name,
-        row.spool.status,
-        row.location_name,
-        row.home_location_name,
-        row.spool.location_id,
-        row.spool.home_location_id,
-      ];
-      return values.some((value) => String(value || "").toLowerCase().includes(query));
-    });
+    return filterSpoolsBySearch(visibleRows, state.search, locale());
   }
 
   function filteredLoanRows() {
-    const query = state.loanSearch.trim().toLowerCase();
-    return state.loanHistory.filter((row) => {
-      const matchesStatus =
-        state.loanStatusFilter === "ALL"
-          ? true
-          : state.loanStatusFilter === "RETURNED"
-            ? isLoanReturned(row)
-            : isLoanCurrentlyActive(row);
-
-      if (!matchesStatus) {
-        return false;
-      }
-
-      if (!query) {
-        return true;
-      }
-
-      const values = [
-        row.loan.borrower_name,
-        row.loan.counterparty_name,
-        row.loan.spool_id,
-        row.material,
-        row.filament_name,
-        row.color_name,
-        row.vendor,
-        row.loan.lent_note,
-        row.loan.return_note,
-      ];
-      return values.some((value) => String(value || "").toLowerCase().includes(query));
-    });
+    const rows = state.loanStatusFilter === "ALL"
+      ? state.loanHistory
+      : state.loanHistory.filter(state.loanStatusFilter === "RETURNED" ? isLoanReturned : isLoanCurrentlyActive);
+    return filterBySearchTerms(rows, state.loanSearch, (row) => [
+      row.loan.borrower_name,
+      row.loan.counterparty_name,
+      row.loan.spool_id,
+      formatRollReference({ id: row.loan.spool_id }, locale()),
+      row.material,
+      row.filament_name,
+      row.color_name,
+      row.vendor,
+      row.loan.lent_note,
+      row.loan.return_note,
+    ], locale());
   }
 
   function loanHistorySummary() {

@@ -50,6 +50,9 @@ export const RELEASE_UPGRADE_EMPTY_TABLES = Object.freeze([
   "trusted_lan_paired_browsers",
   "trusted_lan_pairings",
   "wishlist_receipt_requests",
+  "project_library",
+  "project_plate_archive",
+  "project_capture_settings",
   "bambu_live_slot_feeders",
   "bambu_estimated_slot_assignments",
 ]);

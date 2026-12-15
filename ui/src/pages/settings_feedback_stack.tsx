@@ -16,18 +16,18 @@ export function SettingsFeedbackStack({
   return (
     <>
       {!tauri ? (
-        <FeedbackBanner tone="warning" className="mt-4">
+        <FeedbackBanner tone="warning" className="my-4">
           {desktopOnlyMessage}
         </FeedbackBanner>
       ) : null}
 
       {error ? (
-        <FeedbackBanner tone="danger" className="mt-4">
+        <FeedbackBanner tone="danger" className="my-4">
           {error}
         </FeedbackBanner>
       ) : null}
       {info ? (
-        <FeedbackBanner tone="success" className="mt-4">
+        <FeedbackBanner tone="success" className="my-4">
           {info}
         </FeedbackBanner>
       ) : null}

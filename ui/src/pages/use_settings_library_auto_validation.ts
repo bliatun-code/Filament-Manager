@@ -51,6 +51,8 @@ export function useSettingsLibraryAutoValidation({
     const autoValidationKey = [
       activeTab,
       librarySyncModeDraft,
+      librarySyncSettings?.library_id,
+      librarySyncSettings?.target_generation,
       settingsClientHostBaseUrl ?? librarySyncHostBaseUrlDraft.trim(),
       librarySyncSettings?.client_auth_paired_at ?? "",
       librarySyncSettings?.client_auth_expires_at ?? "",
@@ -67,6 +69,8 @@ export function useSettingsLibraryAutoValidation({
     librarySyncHostBaseUrlDraft,
     librarySyncModeDraft,
     librarySyncSettings?.client_auth_expires_at,
+    librarySyncSettings?.library_id,
+    librarySyncSettings?.target_generation,
     librarySyncSettings?.client_auth_paired_at,
     librarySyncValidationBusy,
     loading,

@@ -476,6 +476,10 @@ pub(super) async fn handle_pair_session(
                         )
                     })?;
 
+                state
+                    .runtime
+                    .client_builds
+                    .note(&paired_browser.id, &headers);
                 build_authenticated_session_response(
                     &state.sessions,
                     &state.db_path,
@@ -506,6 +510,10 @@ pub(super) async fn handle_renew_session(
                         )
                     })?;
 
+                state
+                    .runtime
+                    .client_builds
+                    .note(&paired_browser.id, &headers);
                 build_authenticated_session_response(
                     &state.sessions,
                     &state.db_path,

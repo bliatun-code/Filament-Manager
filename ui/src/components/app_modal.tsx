@@ -3,6 +3,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
 } from "react";
 import { AppModalTitleIdContext } from "./app_modal_context";
@@ -45,7 +46,8 @@ export function AppModal({
     panelClassName ??
     "app-modal-panel max-h-[calc(100dvh-3rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border p-5 backdrop-blur-xl";
 
-  useEffect(() => {
+  // A lazy dialog must receive Escape and Tab as soon as it becomes visible.
+  useLayoutEffect(() => {
     const panel = panelRef.current;
     if (!panel) {
       return;
@@ -54,10 +56,13 @@ export function AppModal({
     if (!panel.contains(document.activeElement)) {
       (modalFocusableElements(panel)[0] ?? panel).focus({ preventScroll: true });
     }
+  }, []);
 
+  // Return focus after React has removed any disabled or inert state on the opener.
+  useEffect(() => {
     const returnFocus = returnFocusRef.current;
     return () => {
-      if (returnFocus?.isConnected) {
+      if (returnFocus?.isConnected && !document.activeElement?.closest('[aria-modal="true"]')) {
         returnFocus.focus({ preventScroll: true });
       }
     };

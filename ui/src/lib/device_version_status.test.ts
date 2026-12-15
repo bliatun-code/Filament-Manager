@@ -103,3 +103,27 @@ test("a published release must be explicitly available before either device is d
     assert.equal(buildDeviceVersionStatus({ ...input, updateState: { status: "SUCCESS", result } }).latest, null);
   }
 });
+
+test("build identifiers compare verified peers and never infer protocol support", () => {
+  const live = { ...validation, app_version: input.appVersion, build_number: "2026121501",
+    capabilities: ["library-overview-v1", "project-backup-v2"] };
+  const status = (change: Partial<LibrarySyncHostValidationResult>) =>
+    buildDeviceVersionStatus({ ...input, buildNumber: "2026121501", validation: { ...live, ...change } });
+  assert.equal(status({}).buildsMatch, true);
+  assert.equal(status({}).host.overviewSupported, true);
+  assert.equal(status({ build_number: "2026121502" }).buildsMatch, false);
+  assert.equal(status({ app_version: "0.39.9" }).buildsMatch, false);
+  assert.equal(status({ capabilities: [] }).host.backupSupported, false);
+  assert.equal(status({ target_generation: 2 }).host.overviewSupported, false);
+  for (const change of [{ build_number: undefined }, { build_number: "0.32.1" }, { build_number: "0".repeat(17) },
+    { library_id: "wrong" }, { base_url: "http://wrong.local" }, { pairing_valid: false }, { target_generation: 2 }]) {
+    assert.equal(status(change).host.build, null);
+    assert.equal(status(change).buildsMatch, null);
+  }
+  const cached_snapshot = { ...live } as unknown as NonNullable<typeof settings.cached_snapshot>;
+  const cached = buildDeviceVersionStatus({ ...input, settings: { ...settings, cached_snapshot },
+    validation: null, buildNumber: live.build_number });
+  assert.equal(cached.host.build, live.build_number);
+  assert.equal(cached.buildsMatch, null);
+  assert.equal(cached.host.overviewSupported, false);
+});

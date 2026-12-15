@@ -109,7 +109,7 @@ async fn cached_success_survives_restart_and_cancellation_and_respects_binding_a
     state.online = false; // A cache hit must work without a printer socket.
     cfg.observed_state = Some(state.clone());
     db.save_bambu_live_integration("fixture", cfg).unwrap();
-    cache_active_plate(observer.clone(), plate("first", 1), vec![1])
+    cache_active_plate(observer.clone(), plate("first", 1), Some(vec![1]))
         .await
         .unwrap();
     #[cfg(unix)]
@@ -121,7 +121,7 @@ async fn cached_success_survives_restart_and_cancellation_and_respects_binding_a
             0o600
         );
     }
-    cache_active_plate(observer.clone(), plate("first", 2), vec![2])
+    cache_active_plate(observer.clone(), plate("first", 2), Some(vec![2]))
         .await
         .unwrap();
     let (png, time, label) = get_plate_preview(&observer).await.unwrap().unwrap();
@@ -133,10 +133,10 @@ async fn cached_success_survives_restart_and_cancellation_and_respects_binding_a
     let mut cfg = observer.entry.config.clone();
     cfg.observed_state = Some(state.clone());
     db.save_bambu_live_integration("fixture", &cfg).unwrap();
-    cache_active_plate(observer.clone(), plate("failed", 1), vec![9])
+    cache_active_plate(observer.clone(), plate("failed", 1), Some(vec![9]))
         .await
         .unwrap();
-    cache_active_plate(observer.clone(), plate("failed2", 1), vec![7])
+    cache_active_plate(observer.clone(), plate("failed2", 1), Some(vec![7]))
         .await
         .unwrap();
     // New connections reload the sidecar. Many later unsuccessful prints cannot evict this success.
@@ -185,16 +185,20 @@ async fn idle_model_follows_the_latest_success_even_when_archive_names_are_reuse
         ).unwrap();
     };
     add_completed("old", "first", "2026-01-01T00:01:00Z");
-    cache_active_plate(observer.clone(), plate("first", 1), vec![1])
+    cache_active_plate(observer.clone(), plate("first", 1), Some(vec![1]))
         .await
         .unwrap();
     assert_eq!(get_plate_preview(&observer).await.unwrap().unwrap().0, [1]);
+    assert_eq!(completed_picture(&observer).unwrap().unwrap().2, "old");
     add_completed("new", "second", "2026-01-01T00:02:00Z");
     assert!(get_plate_preview(&observer).await.unwrap().is_none());
-    cache_active_plate(observer.clone(), plate("second", 1), vec![2])
+    assert!(completed_picture(&observer).unwrap().is_none());
+    cache_active_plate(observer.clone(), plate("second", 1), Some(vec![2]))
         .await
         .unwrap();
     assert_eq!(get_plate_preview(&observer).await.unwrap().unwrap().0, [2]);
+    let (png, _, id) = completed_picture(&observer).unwrap().unwrap();
+    assert_eq!((png, id.as_str()), (vec![2], "new"));
 }
 
 #[test]
@@ -230,4 +234,53 @@ fn heartbeat_resolves_confirmed_model_and_never_certifies_name_only() {
     assert_eq!(t.file, "Fixture_Mount_Pair.3mf");
     assert_eq!(t.layers, Some(60));
     assert!(t.finished);
+}
+
+#[tokio::test]
+async fn automatic_archive_respects_history_media_and_library_authority() {
+    let (_dir, mut observer) = printer();
+    let db = FilamentDatabase::open(&observer.db_path).unwrap();
+    let count = || {
+        db.connection()
+            .query_row("SELECT count(*) FROM project_plate_archive", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap()
+    };
+    let model = plate(&"a".repeat(64), 2);
+    db.set_project_capture(true).unwrap();
+    cache_active_plate(observer.clone(), model.clone(), Some(vec![1]))
+        .await
+        .unwrap();
+    assert_eq!(count(), 0);
+    observer.entry.config.media_enabled = true;
+    db.save_bambu_live_integration("fixture", &observer.entry.config)
+        .unwrap();
+    db.set_project_capture(false).unwrap();
+    cache_active_plate(observer.clone(), model.clone(), Some(vec![1]))
+        .await
+        .unwrap();
+    assert_eq!(count(), 0);
+    db.set_project_capture(true).unwrap();
+    let mut stale = observer.clone();
+    stale.authority.target_generation += 1;
+    cache_active_plate(stale, model.clone(), Some(vec![1]))
+        .await
+        .unwrap();
+    assert_eq!(count(), 0);
+    cache_active_plate(observer.clone(), model.clone(), None)
+        .await
+        .unwrap();
+    assert_eq!(count(), 1);
+    cache_active_plate(observer, model, Some(vec![2]))
+        .await
+        .unwrap();
+    assert_eq!(count(), 1);
+    assert_eq!(
+        db.connection()
+            .query_row("SELECT picture FROM project_plate_archive", [], |r| r
+                .get::<_, Vec<u8>>(0))
+            .unwrap(),
+        vec![2]
+    );
 }

@@ -115,6 +115,7 @@ export type StatisticsValueCostReport = {
 };
 
 export type StatisticsPeriodReport = {
+  print_activity?: { empty_spools: number; seconds: number; timed: number; longest_seconds: number | null; longest_at: number | null; jobs: [number, number][] } | null;
   period: StatisticsPeriod;
   total_used_g: number;
   owned_used_g: number;

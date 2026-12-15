@@ -4,6 +4,7 @@ import { resolve, basename } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, webkit } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
+import { formatMessage } from '../src-tauri/companion_browser/message_format.js';
 const root=resolve('.');const dir=resolve('src-tauri/companion_browser');
 const seed=JSON.parse(await readFile(resolve('test_fixtures/visual_qa_seed.json'),'utf8')).tables;
 const masters=seed.filament_master_list;
@@ -42,7 +43,8 @@ async function assertPageHeading(page, name, width) {
 }
 
 async function assertInventoryCount(page, expected) {
- const label = localeCatalog.nb.nav.visibleCount.replace('{count}', String(expected));
+ const searching = (await page.locator('#companion-inventory-search').inputValue()).trim();
+ const label = formatMessage(searching ? localeCatalog.nb.nav.spoolCount : localeCatalog.nb.nav.visibleCount, {count: expected}, 'nb');
  const inventoryCount = page.locator('.storage-controls').getByText(label, {exact: true});
  await inventoryCount.waitFor({state: 'visible'});
  assert.equal(await page.getByText(label, {exact: true}).filter({visible: true}).count(), 1, `One visible “${label}” next to search`);
@@ -106,7 +108,19 @@ try{for(const theme of themes)for(const [device,width,height] of devicesForTheme
   await page.evaluate(async()=>{await Promise.all([...document.images].map(image=>{image.loading='eager';return image.decode().catch(()=>{});}));});
   const metrics=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,brokenImages:[...document.images].filter(i=>!i.naturalWidth).map(i=>i.src.slice(0,70))}));
   assert.equal(metrics.overflow,false,`${device} ${theme} ${flow} overflow`);assert.deepEqual(metrics.brokenImages,[]);
+  if (flow === 'loans') {
+   const start = page.locator('[data-action="start-loan-picker"]');
+   assert.equal(await start.count(), 1);
+   assert.ok(await start.isVisible());
+   assert.equal(await page.locator('.loan-filter-button[aria-pressed="true"]').count(), 1);
+   if (width < 768) {
+    const tops = await page.locator('.loan-filter-button').evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().top));
+    assert.equal(new Set(tops).size, 1, 'Loan filters fit on one line');
+   }
+  }
+  if (flow === 'settings') assert.equal(await page.locator('.settings-theme-control [aria-pressed="true"]').count(), 1);
   if(flow==='printers') {
+   assert.equal(await page.locator('.printer-roster-item[aria-pressed="true"]').count(), 1);
    const alpha=await page.evaluate(async()=>{
     const source=document.querySelector('.printer-board-header .companion-printer-image image');
     const image=new Image();image.src=source.href.baseVal;await image.decode();
@@ -133,6 +147,16 @@ try{for(const theme of themes)for(const [device,width,height] of devicesForTheme
   const axe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa']).analyze();const violations=axe.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))}));
   await page.screenshot({path:resolve(out,`${device}-${theme}-${flow}.png`),fullPage:true});
   await page.screenshot({path:resolve(out,`${device}-${theme}-${flow}-viewport.png`)});
+  if (flow === 'loans' && device === 'phone') {
+   const loanSearch = page.locator('#companion-loan-search');
+   await loanSearch.fill('no-such-loan');
+   const reset = page.locator('.loan-list .empty-card [data-action="show-all-loans"]');
+   await reset.waitFor();
+   await page.screenshot({path:resolve(out,`${device}-${theme}-empty-loans.png`)});
+   await reset.click();
+   assert.equal(await loanSearch.inputValue(), '');
+   assert.ok(await page.locator('[data-loan-status="ALL"]').evaluate(el => el === document.activeElement && el.getAttribute("aria-pressed") === "true"));
+  }
   report.push({device,theme,flow,...metrics,violations});console.log(device,theme,flow,violations.length?'findings '+violations.length:'OK');
  }
  if(device==='phone-small' && theme==='dark') {
@@ -173,13 +197,53 @@ try{for(const theme of themes)for(const [device,width,height] of devicesForTheme
  await search.fill(spools[0].spool.id);
  assert.equal(await rows.count(), 1);
  await assertInventoryCount(page, 1);
+ await search.fill('blue  #100003 PETG shelf');
+ await assertInventoryCount(page, 1);
+ assert.equal(await rows.getAttribute('data-spool-id'), 'spool_demo_100003');
+ const clearControl = page.locator('.inventory-search-control [data-action="clear-inventory-search"]');
+ assert.equal(await clearControl.count(), 1);
+ await search.press('Escape');
+ assert.equal(await search.inputValue(), '');
+ assert.ok(await search.evaluate(node => node === document.activeElement));
+ assert.equal(await rows.count(), initialCount);
  await search.fill('no-such-filament');
  assert.equal(await rows.count(), 0);
  await assertInventoryCount(page, 0);
- await search.fill('');
+ const resetSearch = page.locator('[data-action="clear-inventory-search"]');
+ assert.equal(await resetSearch.count(), 1);
+ if (device === 'phone') await page.screenshot({path:resolve(out,`${device}-${theme}-empty-search.png`)});
+ await resetSearch.click();
+ assert.ok(await search.evaluate(node => node === document.activeElement));
+ assert.equal(await search.inputValue(), '');
  assert.equal(await rows.count(), initialCount);
  await assertInventoryCount(page, initialCount);
  if (smoke) {
+  // The initial spool can already have a successful detail snapshot.
+  const readId = spools[1].spool.id;
+  const readUrl = url => url.pathname === `/api/v1/spools/${readId}`;
+  let reads = 0;
+  await page.route(readUrl, async route => {
+   assert.equal(route.request().method(), "GET");
+   if (++reads === 1) {
+    return route.fulfill({ status: 503, json: { message: "QA: detail unavailable" } });
+   }
+   return route.fallback();
+  });
+  await page.locator(`.storage-shell .spool-list-row[data-spool-id="${readId}"]`).click();
+  const panel = page.getByRole("dialog");
+  const retry = panel.locator('.detail-read-error [data-action="open-current-detail"]');
+  await retry.waitFor({ timeout: 5000 });
+  assert.equal(await panel.locator(".detail-history-card").count(), 0);
+  await page.screenshot({ path:resolve(out, `${device}-${theme}-detail-retry.png`) });
+  const draftWeight = panel.locator('input[name="grams"]');
+  await draftWeight.fill("715");
+  await retry.click();
+  await panel.locator(".detail-history-card").waitFor({ timeout: 5000 });
+  assert.equal(await panel.locator(".detail-read-error").count(), 0);
+  assert.equal(reads, 2);
+  assert.equal(await draftWeight.inputValue(), "715");
+  await page.unroute(readUrl);
+  await panel.locator('[data-action="close-detail"]').click();
   const spool = spools[1].spool;
   const spoolUrl = new URL('/companion', companionOrigin);
   spoolUrl.searchParams.set('spool_qr', `v1:${spool.qr_code}`);
@@ -193,6 +257,14 @@ try{for(const theme of themes)for(const [device,width,height] of devicesForTheme
  } else {
   await page.locator('.storage-shell .spool-list-row').first().click();await page.getByRole('dialog').waitFor();
  }
+ // Detail fetch replaces the initial preview. Measure both columns in the same frame.
+ await page.waitForFunction(() => {
+  const element = document.querySelector('.detail-weight-overview');
+  if (!element?.querySelector('.companion-remaining-track')) return false;
+  const image = element.querySelector('img').getBoundingClientRect();
+  const stats = element.querySelector('.detail-summary-stats').getBoundingClientRect();
+  return image.width > 0 && image.right <= stats.left && image.bottom > stats.top && stats.bottom > image.top;
+ });
  const modal=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa']).analyze();report.push({device,theme,flow:'detail',violations:modal.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))}))});
  await page.screenshot({path:resolve(out,`${device}-${theme}-detail.png`)});
  if(device.startsWith('phone')) {
@@ -250,7 +322,54 @@ try{for(const theme of themes)for(const [device,width,height] of devicesForTheme
   await page.locator('.storage-shell .spool-list-row').first().click();await page.getByRole('dialog').waitFor();
   report.push({device,theme,flow:'keyboard-viewport',violations:[]});console.log(device,theme,'keyboard viewport and zoom OK');
  }
- await page.locator('[data-action="close-detail"]').click();await page.locator('[data-action="toggle-add-spool-form"]').click();await page.getByRole('dialog').waitFor();await page.locator('[data-action="close-task-sheet"]').click();
+ await page.locator('[data-action="close-detail"]').click();
+ await page.locator('[data-action="toggle-add-spool-form"]').click();
+ await page.getByRole('dialog').waitFor();
+ const closeTask = page.locator('[data-action="close-task-sheet"]');
+ if (device.startsWith('phone')) {
+  const checkTaskWidth = async flow => {
+   const fits = await page.locator('.task-sheet-body').evaluate(body => body.scrollWidth <= body.clientWidth);
+   assert.ok(fits, `${device}: ${flow} fits the sheet`);
+  };
+  await page.locator('.add-spool-selection-card .companion-spool-visual').waitFor();
+  await checkTaskWidth('registration');
+  const catalogInput = page.locator('#companion-filament-catalog-search');
+  await catalogInput.fill('blue ASA');
+  const matched = page.locator('.add-spool-catalog-row');
+  assert.equal(await matched.count(), 1);
+  assert.match(await matched.innerText(), /#256D85/i);
+  await catalogInput.fill('#256d85');
+  assert.equal(await matched.count(), 1);
+  await checkTaskWidth('catalog search');
+  await page.screenshot({path:resolve(out,`${device}-${theme}-catalog-search.png`)});
+  await page.locator('[data-action="clear-catalog-search"]').click();
+  assert.equal(await catalogInput.inputValue(), '');
+  assert.ok(await catalogInput.evaluate(field => document.activeElement === field));
+  assert.ok(await matched.count() > 1);
+  const queue = page.locator('[data-collapsible="wishlist-queue"]');
+  assert.equal(await queue.locator('.wishlist-count').innerText(), String(seed.wishlist_items.length));
+  await queue.locator('summary').first().click();
+  const receipt = queue.locator('.wishlist-receipt-form').filter({has:page.locator('[data-action="wishlist-receive-all"]')}).first();
+  const quantities = queue.locator('[name="received-quantity"]');
+  assert.equal(await queue.locator('[data-action="wishlist-receive-all"]').count(), 1);
+  await receipt.locator('[data-action="wishlist-receive-all"]').click();
+  assert.equal(await receipt.locator('[name="received-quantity"]').inputValue(), "2");
+  assert.equal(await quantities.evaluateAll(fields => fields.filter(field => field.value === "1").length), 1);
+  await receipt.evaluate(form => form.closest(".add-spool-wishlist-row").scrollIntoView({block:"center"}));
+  await page.screenshot({path:resolve(out,`${device}-${theme}-purchase.png`)});
+  await queue.locator('.wishlist-receipt-details summary').first().click();
+  await checkTaskWidth('purchase details');
+  await closeTask.click();
+  await page.locator('[data-action="set-root-flow"][data-root-flow="printers"]').filter({visible:true}).first().click();
+  await page.locator('[data-printer-task-mode="update"]').first().click();
+  await page.locator('.printer-saved-weight .companion-remaining-track').waitFor();
+  await checkTaskWidth('printer weight');
+  await closeTask.click();
+  await page.locator('[data-action="start-printer-slot-assignment"]').first().click();
+  await page.locator('.printer-picker-row .companion-spool-visual').first().waitFor();
+  await checkTaskWidth('slot picker');
+ }
+ await closeTask.click();
  if(theme==='auto'){await page.emulateMedia({colorScheme:'light'});await page.waitForFunction(()=>document.documentElement.dataset.resolvedTheme==='light');}
  if(device==='phone' && (theme==='dark'||theme==='light')) {
   authenticated=false;await page.reload();await page.locator('.pairing-card').waitFor();assert.equal(await page.locator('.spool-list-row').count(),0);
@@ -261,7 +380,14 @@ try{for(const theme of themes)for(const [device,width,height] of devicesForTheme
   const pendingAxe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa']).analyze();report.push({device,theme,flow:'access-pending',violations:pendingAxe.violations});
   accessStatus='approved';await page.reload();await page.locator('#access-code').waitFor();await page.screenshot({path:resolve(out,`${device}-${theme}-access-code.png`)});
   const codeAxe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa']).analyze();report.push({device,theme,flow:'access-code',violations:codeAxe.violations});
+  await page.locator('.access-fallback summary').click();
   await page.locator('#access-code').fill('000000');await page.locator('[data-access-form="confirm"] button').click();await page.locator('#access-feedback').filter({hasText:'2'}).waitFor();
+  assert.equal(await page.locator('#access-code').getAttribute('aria-invalid'), 'true');
+  assert.ok(await page.locator('.access-fallback[open]').isVisible(), 'Pairing help stays open after a failed code');
+  await page.locator('.access-fallback summary').click();
+  const invalidCode = await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa']).analyze();
+  report.push({device,theme,flow:'access-error',violations:invalidCode.violations});
+  await page.screenshot({path:resolve(out,`${device}-${theme}-access-error.png`)});
   await page.locator('#access-code').fill('482913');await page.locator('[data-access-form="confirm"] button').click();await page.locator('.storage-shell .spool-list-row').first().waitFor();
   for(const terminal of ['rejected','expired','locked']){
    authenticated=false;accessStatus=terminal;await page.reload();await page.locator('[data-access-form="request"]').waitFor();assert.equal(await page.locator('#access-code').count(),0);

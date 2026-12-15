@@ -6,6 +6,8 @@ pub(crate) struct CompanionHealthCheckResponse {
     pub(crate) ok: bool,
     #[serde(default)]
     pub(crate) app_version: Option<String>,
+    #[serde(default)]
+    pub(crate) build_number: Option<String>,
     pub(crate) api_version: String,
     #[serde(default)]
     pub(crate) capabilities: Vec<String>,

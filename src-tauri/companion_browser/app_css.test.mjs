@@ -136,8 +136,11 @@ test("companion shell defines reusable status and panel surface tokens", () => {
 });
 
 test("brand surfaces keep AA text contrast without replacing filament colors", () => {
-  const css = readCssBundle();
+  const palette = readCssFile("./theme.css", new Set());
+  const css = palette.slice(palette.lastIndexOf(":root {"));
   const themes = [
+    { selector: ":root", accent: "#0962d3" },
+    { selector: ':root[data-resolved-theme="dark"]', accent: "#0962d3" },
     {
       selector: ':root[data-theme="dark-deep"]',
       accent: "#0962d3",
@@ -162,12 +165,16 @@ test("brand surfaces keep AA text contrast without replacing filament colors", (
     assert.ok(contrastRatio(hexToRgb(text), hexToRgb(background)) >= 4.5);
     assert.ok(contrastRatio(hexToRgb(mutedText), hexToRgb(surface)) >= 4.5);
     assert.ok(contrastRatio(hexToRgb(accentColor), hexToRgb(accentContrast)) >= 4.5);
-    assert.ok(contrastRatio(hexToRgb(controlBorder), hexToRgb(surface)) >= 3);
+    for (const token of ["--input-bg", "--surface-strong", "--accent-soft"]) {
+      const fill = hexToRgb(readHexToken(block, token));
+      assert.ok(contrastRatio(hexToRgb(controlBorder), fill) >= 3, `${selector} control edge on ${token}`);
+      assert.ok(contrastRatio(hexToRgb(mutedText), fill) >= 4.5, `${selector} secondary text on ${token}`);
+    }
     assert.doesNotMatch(block, /--swatch-(?!surface-base:)/);
     assert.doesNotMatch(block, /--brand-rgb/);
   }
 
-  assert.match(css, /radial-gradient\(circle at top right, var\(--hero-glow\), transparent 34%\)/);
+  assert.match(readCssBundle(), /radial-gradient\(circle at top right, var\(--hero-glow\), transparent 34%\)/);
 });
 
 test("companion controls use shared focus and radius primitives", () => {

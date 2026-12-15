@@ -360,6 +360,8 @@ pub(crate) struct LibrarySyncHostValidationResult {
     pub(crate) pairing_valid: bool,
     pub(crate) target_generation: Option<u64>,
     pub(crate) app_version: Option<String>,
+    pub(crate) build_number: Option<String>,
+    pub(crate) capabilities: Vec<String>,
     pub(crate) api_version: Option<String>,
     pub(crate) auth_mode: Option<String>,
     pub(crate) access_mode: Option<String>,
@@ -375,6 +377,8 @@ pub(crate) struct LibrarySyncSnapshotResponse {
     pub(crate) ok: bool,
     #[serde(default)]
     pub(crate) app_version: Option<String>,
+    #[serde(default)]
+    pub(crate) build_number: Option<String>,
     pub(crate) captured_at: String,
     pub(crate) library_id: String,
     pub(crate) device_name: String,

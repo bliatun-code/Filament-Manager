@@ -1,3 +1,4 @@
+import { Barcode, Camera, ImagePlus, Plus, Square } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -7,6 +8,7 @@ import {
   type ChangeEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { FilamentSpoolVisual } from "./filament_spool_visual";
 import { AppModal } from "./app_modal";
 import {
   inventoryModalOverlayClassName,
@@ -20,6 +22,8 @@ import {
   bambuBatchCameraStatusLabel,
   bambuBatchImageScanMessage,
   bambuBatchPanelClassName,
+  bambuBatchRowPreview,
+  bambuBatchRowStatusLabel,
   bambuBatchWorkspaceClassName,
   type BambuBatchCameraStatus,
 } from "./inventory_bambu_batch_modal_model";
@@ -100,6 +104,9 @@ function BambuFilamentCodeBatchPanel({
   tauriAvailable: boolean;
 }) {
   const { t } = useI18n();
+  const scanField = useRef<HTMLInputElement>(null);
+  const lastRow = batch.rows.at(-1);
+  const lastPreview = lastRow && bambuBatchRowPreview(lastRow);
   const [scanInput, setScanInput] = useState("");
   const [imageScanBusy, setImageScanBusy] = useState(false);
   const [imageScanMessage, setImageScanMessage] = useState<string | null>(null);
@@ -435,6 +442,7 @@ function BambuFilamentCodeBatchPanel({
     }
     onInputChange(append.input);
     setScanInput("");
+    scanField.current?.focus();
   };
 
   const handleImageScan = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -482,12 +490,13 @@ function BambuFilamentCodeBatchPanel({
   };
 
   return (
-    <div className={bambuBatchWorkspaceClassName(cameraPanelVisible)}>
+    <div className={`batch-workspace ${bambuBatchWorkspaceClassName(cameraPanelVisible)}`}>
       <section className="flex min-h-0 flex-col gap-3 min-[900px]:overflow-hidden">
-        <div className={bambuBatchScanPanelClassName}>
+        <div className={`batch-scan ${bambuBatchScanPanelClassName}`}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <div className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                <Barcode aria-hidden="true" className="mr-2 inline" size={19} />
                 {t("inventory.bambuBatchScanTitle", "Scan or enter codes")}
               </div>
               <div className="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
@@ -509,7 +518,7 @@ function BambuFilamentCodeBatchPanel({
           </div>
 
           <form
-            className="mt-3 flex flex-col gap-2 sm:flex-row"
+            className="mt-3 grid gap-2"
             onSubmit={(event) => {
               event.preventDefault();
               appendScanInput();
@@ -517,6 +526,9 @@ function BambuFilamentCodeBatchPanel({
           >
             <input
               type="text"
+              ref={scanField}
+              autoComplete="off"
+              spellCheck={false}
               value={scanInput}
               onChange={(event) => setScanInput(event.target.value)}
               placeholder={t("inventory.bambuBatchScanPlaceholder", "Scan or type one code")}
@@ -529,11 +541,12 @@ function BambuFilamentCodeBatchPanel({
               className={bambuBatchSecondaryButtonClassName}
               disabled={!tauriAvailable || !trimmedScanInput}
             >
+              <Plus size={16} aria-hidden="true" />
               {t("inventory.bambuBatchAppendScan", "Add to batch")}
             </button>
           </form>
 
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+          <div className="batch-sources mt-2 grid gap-2">
             <label
               className={`cursor-pointer ${bambuBatchSecondaryButtonClassName} ${
                 !tauriAvailable || imageScanBusy ? "pointer-events-none opacity-50" : ""
@@ -542,10 +555,11 @@ function BambuFilamentCodeBatchPanel({
               <input
                 type="file"
                 accept="image/*"
-                className="hidden"
+                className="sr-only"
                 onChange={(event) => void handleImageScan(event)}
                 disabled={!tauriAvailable || imageScanBusy}
               />
+              <ImagePlus size={16} aria-hidden="true" />
               {imageScanBusy
                 ? t("inventory.bambuBatchImageScanning", "Reading image...")
                 : t("inventory.bambuBatchImageAction", "Add from image")}
@@ -556,6 +570,7 @@ function BambuFilamentCodeBatchPanel({
               onClick={cameraActive ? stopCamera : () => void startCamera()}
               disabled={!tauriAvailable || cameraStarting}
             >
+              {cameraActive ? <Square size={16} aria-hidden="true" /> : <Camera size={16} aria-hidden="true" />}
               {cameraActive
                 ? t("inventory.bambuBatchCameraStop", "Stop webcam")
                 : cameraStarting
@@ -569,6 +584,22 @@ function BambuFilamentCodeBatchPanel({
             ) : null}
           </div>
         </div>
+
+        {lastRow && !cameraPanelVisible && (
+          <div className="batch-latest" data-ready={Boolean(lastRow.master)}>
+            {lastRow.master?.hex_color ? (
+              <FilamentSpoolVisual color={lastRow.master.hex_color} className="h-14 w-14" />
+            ) : <Barcode size={36} aria-hidden="true" />}
+            <div className="min-w-0">
+              <div className="text-xs">{t("chart.latest", "Latest")} · #{batch.rows.length}</div>
+              <div className="mt-1 font-semibold">{lastPreview}</div>
+              <div className="batch-latest-status">
+                {lastRow.code && !lastPreview?.includes(lastRow.code) && <strong>{lastRow.code}</strong>}
+                {bambuBatchRowStatusLabel(lastRow, t)}
+              </div>
+            </div>
+          </div>
+        )}
 
         <div
           className={`min-h-0 overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 shadow-sm shadow-slate-900/[0.03] dark:border-slate-700 ${

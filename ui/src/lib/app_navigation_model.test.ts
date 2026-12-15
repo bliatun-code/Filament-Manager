@@ -14,6 +14,7 @@ test("app page order keeps the primary navigation stable", () => {
     "inventory",
     "loans",
     "printers",
+    "projects",
     "statistics",
     "settings",
   ] satisfies PageKey[]);
@@ -22,6 +23,7 @@ test("app page order keeps the primary navigation stable", () => {
     inventory: "Inventory",
     loans: "Loans",
     printers: "Printers",
+    projects: "Projects",
     statistics: "Statistics",
     settings: "Settings",
   } satisfies Record<PageKey, string>);

@@ -1,4 +1,7 @@
+import { ContentState, FeedbackContent } from "./feedback_content";
 import { useReducer, useRef, useState } from "react";
+import { CircleCheck, Heart, Package, Search, Truck } from "lucide-react";
+import { FilamentSpoolVisual } from "./filament_spool_visual";
 import { VendorBadge } from "./vendor_badge";
 import { SegmentedChoiceRow } from "./segmented_choice_row";
 import { InventorySwatchChip } from "./inventory_swatch_chip";
@@ -44,6 +47,7 @@ export type WishlistQueuePanelProps = {
   } | null;
   items: WishlistItemRow[];
   loading: boolean;
+  resultsAvailable?: boolean;
   onCancelDeleteItem: () => void;
   onAddPurchase: () => void;
   showAddAction?: boolean;
@@ -100,7 +104,8 @@ export function WishlistQueuePanel({
   getPendingWishlistReceipt,
   items,
   loading,
-  onCancelDeleteItem,
+  resultsAvailable = true,
+  onCancelDeleteItem: cancelRemoval,
   onAddPurchase,
   showAddAction = true,
   onDeleteItem,
@@ -119,6 +124,12 @@ export function WishlistQueuePanel({
   visibleItems,
 }: WishlistQueuePanelProps) {
   const { t } = useI18n();
+  const searchInput = useRef<HTMLInputElement>(null);
+  const restoreRemovalFocus = useRef<string | null>(null);
+  const onCancelDeleteItem = () => {
+    restoreRemovalFocus.current = confirmWishlistRemoveId;
+    cancelRemoval();
+  };
   const [receiptQuantities, setReceiptQuantities] = useState<Record<string, string>>({});
   const [receiptDraft, updateReceiptDraft] = useReducer(
     wishlistReceiptDraftReducer,
@@ -135,6 +146,12 @@ export function WishlistQueuePanel({
   const receiptQuantity = receiptItem
     ? pendingReceipt?.input.quantity ?? normalizeWishlistReceiptQuantity(receiptQuantityRaw, receiptItem.quantity)
     : 1;
+  const validQuantity = Boolean(pendingReceipt) || (
+    /^\d+$/.test(receiptQuantityRaw) &&
+    Number(receiptQuantityRaw) === receiptQuantity &&
+    receiptQuantity <= (receiptItem?.quantity ?? 0)
+  );
+  const showResults = resultsAvailable && !loading;
   const resultCount = t(
     "wishlist.resultCount",
     "{count, plural, one {# item} other {# items}}",
@@ -160,7 +177,7 @@ export function WishlistQueuePanel({
   };
 
   const confirmReceipt = async () => {
-    if (!receiptItem || busy || receiptOperation.current.inFlight || receiptOperation.current.completed) {
+    if (!receiptItem || !validQuantity || busy || receiptOperation.current.inFlight || receiptOperation.current.completed) {
       return;
     }
     const parsed = parsePurchaseReceiptMetadataDraft(receiptDraft.metadata);
@@ -212,7 +229,7 @@ export function WishlistQueuePanel({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="purchase-queue space-y-4">
       <div className="surface-card">
         {showAddAction ? <div className="mb-3 flex flex-col items-start justify-between gap-3 sm:flex-row">
           <PageHeaderButton
@@ -235,31 +252,33 @@ export function WishlistQueuePanel({
             {
               value: "ALL",
               label: t("common.all", "All"),
-              count: summary.all,
+              count: showResults ? summary.all : undefined,
             },
             {
               value: "WISHLIST",
               label: t("wishlist.statusWishlist", "Wishlist"),
-              count: summary.wishlist,
+              count: showResults ? summary.wishlist : undefined,
             },
             {
               value: "ON_ORDER",
               label: t("wishlist.statusOnOrder", "On order"),
-              count: summary.onOrder,
+              count: showResults ? summary.onOrder : undefined,
             },
             {
               value: "RECEIVED",
               label: t("wishlist.statusReceived", "Received"),
-              count: summary.received,
+              count: showResults ? summary.received : undefined,
             },
           ]}
         />
-        <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-end gap-3 sm:max-w-sm">
-          <label className="block min-w-0">
+        <div className="purchase-search">
+          <label className="relative block min-w-0">
+            <Search size={16} aria-hidden="true" />
             <span className="sr-only">
               {t("wishlist.searchQueueLabel", "Search purchase queue")}
             </span>
             <input
+              ref={searchInput}
               type="search"
               value={query}
               onChange={(event) => onQueryChange(event.target.value)}
@@ -270,79 +289,96 @@ export function WishlistQueuePanel({
               className={`w-full ${formInputChromeClassName}`}
             />
           </label>
-          <span className="count-pill tabular-nums" aria-live="polite">
-            {resultCount}
-          </span>
+          {showResults ? (
+            <span className="count-pill tabular-nums" aria-live="polite">{resultCount}</span>
+          ) : null}
         </div>
         </div>
       </div>
 
       {loading ? (
-        <div className="surface-subtle border-dashed px-4 py-3 text-xs text-slate-600 dark:text-slate-300">
-          {t("wishlist.loading", "Loading wishlist...")}
-        </div>
+        <ContentState kind="loading">{t("wishlist.loading", "Loading wishlist...")}</ContentState>
       ) : null}
-      {!loading && summary.all === 0 ? (
-        <div className="surface-subtle border-dashed px-4 py-3 text-xs text-slate-600 dark:text-slate-300">
-          {t("wishlist.empty", "No wishlist items yet.")}
-        </div>
+      {showResults && summary.all === 0 ? (
+        <ContentState kind="empty">{t("wishlist.empty", "No wishlist items yet.")}</ContentState>
       ) : null}
-      {!loading && summary.all > 0 && visibleItems.length === 0 ? (
-        <div className="surface-subtle border-dashed px-4 py-3 text-xs text-slate-600 dark:text-slate-300">
+      {showResults && summary.all > 0 && visibleItems.length === 0 ? (
+        <ContentState kind="filtered" action={
+          <PageHeaderButton
+            responsive={false}
+            variant="soft"
+            onClick={() => {
+              if (query) onQueryChange("");
+              if (value !== "ALL") onFilterChange("ALL");
+              searchInput.current?.focus();
+            }}
+          >
+            {t("inventory.resetFilters", "Reset filters")}
+          </PageHeaderButton>
+        }>
           {query.trim()
             ? t("wishlist.noSearchResults", "No wishlist items match this search.")
             : t("wishlist.noneFiltered", "No items match the selected status filter.")}
-        </div>
+        </ContentState>
       ) : null}
 
       <div className="space-y-2">
         {visibleItems.map((item) => {
           const itemHex = wishlistItemHex(item, catalogMasterById);
           const itemStatus = normalizeWishlistStatus(item.status);
-          const canStockItem = canStockWishlistItem(item.status) || Boolean(getPendingWishlistReceipt?.(item.id));
+          const pending = getPendingWishlistReceipt?.(item.id);
+          const canStockItem = canStockWishlistItem(item.status) || Boolean(pending);
+          const StatusIcon = itemStatus === "RECEIVED" ? CircleCheck : itemStatus === "ON_ORDER" ? Truck : Heart;
           const itemTitle = formatInventoryDisplayTitle(
             item.material,
             item.filament_name,
             item.color_name,
           );
           const confirmingRemove = confirmWishlistRemoveId === item.id;
-          const receiptQuantityRaw = receiptQuantities[item.id] ?? "1";
+          const receiptQuantityRaw = pending?.input.quantity.toString() ?? receiptQuantities[item.id] ?? "1";
           return (
             <div
               key={item.id}
-              className="rounded-2xl border border-slate-200 p-3.5 text-xs shadow-sm shadow-slate-900/5 dark:border-slate-700 dark:shadow-none"
-              style={inventorySwatchInsetStyle(itemHex, resolvedTheme)}
+              className="purchase-line"
+              data-status={itemStatus}
             >
-              <div className="flex items-start gap-3">
-                <InventorySwatchChip
-                  className="h-12 w-12 rounded-2xl"
-                  swatchColor={itemHex}
-                  tone="soft"
-                />
+              <div className="purchase-product">
+                <div className="purchase-preview" style={itemHex ? inventorySwatchInsetStyle(itemHex, resolvedTheme) : undefined}>
+                  {itemHex ? (
+                    <>
+                      <FilamentSpoolVisual className="h-full w-full" color={itemHex} />
+                      <InventorySwatchChip className="purchase-swatch" swatchColor={itemHex} tone="soft" />
+                    </>
+                  ) : <Package size={26} aria-hidden="true" />}
+                </div>
                 <div className="min-w-0 flex-1">
-                  <div className="font-semibold text-slate-900 dark:text-slate-50">
+                  <div className="purchase-title">
                     {itemTitle}
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <VendorBadge vendor={item.vendor} compact />
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                      {t("wishlist.qty", "Qty")} {item.quantity}
+                    <span className="purchase-count">
+                      <StatusIcon size={14} aria-hidden="true" />
+                      {itemStatus === "RECEIVED" ? t("wishlist.statusReceived", "Received")
+                        : itemStatus === "ON_ORDER" ? t("wishlist.statusOnOrder", "On order")
+                        : t("wishlist.statusWishlist", "Wishlist")}
+                      {itemStatus !== "RECEIVED" && <strong>× {item.quantity}</strong>}
                     </span>
                   </div>
                   {item.note ? (
-                    <div className="mt-3 rounded-xl border border-slate-200 bg-white/70 px-3 py-2 text-slate-600 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-300">
+                    <div className="purchase-note">
                       {item.note}
                     </div>
                   ) : null}
                 </div>
               </div>
-              <div className="mt-3 flex flex-wrap items-end justify-between gap-3 border-t border-slate-200/80 pt-3 dark:border-slate-700/80">
+              <div className="purchase-controls">
                 <div className="min-w-0">
-                <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
+                <div className="purchase-status-label">
                   {t("inventory.status", "Status")}
                 </div>
                 <SegmentedChoiceRow<WishlistStatus>
-                  className="mt-2"
+                  className="mt-1"
                   groupAriaLabel={t("wishlist.itemStatusGroup", "Status for {name}", {
                     name: itemTitle,
                   })}
@@ -376,20 +412,29 @@ export function WishlistQueuePanel({
                   <div
                     className="w-full rounded-xl border border-rose-300 bg-rose-50/95 p-3 text-rose-950 dark:border-rose-400/45 dark:bg-rose-500/15 dark:text-rose-100"
                     role="alert"
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape" && !busy) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onCancelDeleteItem();
+                      }
+                    }}
                   >
-                    <div className="font-semibold">
-                      {t(
-                        "wishlist.confirmRemoveTitle",
-                        "Remove {name} from the purchase queue?",
-                        { name: itemTitle },
-                      )}
-                    </div>
-                    <div className="mt-1 text-[11px] leading-5 text-rose-800 dark:text-rose-200">
-                      {t(
-                        "wishlist.confirmRemoveHint",
-                        "This removes the queue entry. Existing inventory rolls are not affected.",
-                      )}
-                    </div>
+                    <FeedbackContent tone="danger" compact>
+                      <div className="font-semibold">
+                        {t(
+                          "wishlist.confirmRemoveTitle",
+                          "Remove {name} from the purchase queue?",
+                          { name: itemTitle },
+                        )}
+                      </div>
+                      <div className="mt-1 text-[11px] leading-5 text-rose-800 dark:text-rose-200">
+                        {t(
+                          "wishlist.confirmRemoveHint",
+                          "This removes the queue entry. Existing inventory rolls are not affected.",
+                        )}
+                      </div>
+                    </FeedbackContent>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button
                         type="button"
@@ -402,6 +447,7 @@ export function WishlistQueuePanel({
                       <button
                         type="button"
                         className={wishlistQueueActionButtonClassName("remove")}
+                        autoFocus
                         onClick={onCancelDeleteItem}
                         disabled={busy}
                       >
@@ -410,15 +456,15 @@ export function WishlistQueuePanel({
                     </div>
                   </div>
                 ) : (
-                  <div className="flex flex-wrap items-end gap-2">
+                  <div className="purchase-actions">
                     {canStockItem ? (
-                      <div className="flex items-end gap-2">
+                      <div className="purchase-receive">
                         <label className="block">
                           <span className="mb-1 block text-xs text-slate-600 dark:text-slate-300">{t("wishlist.qty", "Qty")}</span>
                           <input
                             type="number"
                             min={1}
-                            max={maxWishlistReceiptQuantity(item.quantity)}
+                            max={pending?.input.quantity ?? maxWishlistReceiptQuantity(item.quantity)}
                             value={receiptQuantityRaw}
                             onChange={(event) =>
                               setReceiptQuantities((current) => ({
@@ -428,7 +474,7 @@ export function WishlistQueuePanel({
                             }
                             className={`w-20 ${formInputChromeClassName}`}
                             aria-label={t("wishlist.qty", "Qty")}
-                            disabled={!tauriAvailable || busy}
+                            disabled={!tauriAvailable || busy || Boolean(pending)}
                           />
                         </label>
                         <button
@@ -444,6 +490,12 @@ export function WishlistQueuePanel({
                     <button
                       type="button"
                       className={wishlistQueueActionButtonClassName("remove")}
+                      ref={(button) => {
+                        if (button && restoreRemovalFocus.current === item.id) {
+                          restoreRemovalFocus.current = null;
+                          button.focus();
+                        }
+                      }}
                       onClick={() => onRequestDeleteItem(item.id)}
                       disabled={!tauriAvailable || busy}
                     >
@@ -478,6 +530,8 @@ export function WishlistQueuePanel({
             receiptItem.color_name,
           )}
           maxQuantity={pendingReceipt?.input.quantity ?? maxWishlistReceiptQuantity(receiptItem.quantity)}
+          remainingQuantity={receiptItem.quantity}
+          validQuantity={validQuantity}
           locked={Boolean(pendingReceipt)}
           retryDisabled={pendingReceipt?.needsHostCheck}
           pendingMessage={pendingReceipt && !busy && !receiptSubmitting ? (pendingReceipt.needsHostCheck

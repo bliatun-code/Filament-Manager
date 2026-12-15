@@ -1,5 +1,7 @@
-import { useMemo } from "react";
-import { swatchCssBackground } from "../lib/color_utils";
+import { PeriodComparison, type LoadComparison } from "./statistics_period_comparison";
+import { UsageBreakdown } from "./usage_breakdown";
+import type { Comparison } from "./period_comparison_chart";
+import { useState } from "react";
 import {
   formatDisplayInteger,
   formatDisplayPercent,
@@ -7,8 +9,7 @@ import {
 } from "../lib/number_display";
 import { gramsToKgText, type MetricModalKind, type TranslateFn } from "../lib/statistics_model";
 import type { StatisticsPeriodReport } from "../lib/tauri_client";
-import { formatGrams } from "../lib/weight_display";
-import { buildStatisticsMaterialBreakdown } from "./statistics_analysis_model";
+import type { UsageDimension } from "./statistics_analysis_model";
 import { statisticsFilterButtonClass } from "./statistics_view_helpers";
 
 function CompactMetric({
@@ -48,6 +49,8 @@ function CompactMetric({
 
 export function StatisticsConsumptionPanel({
   activeSlots,
+  loadComparison,
+  comparisonScope,
   loading,
   locale,
   onOpenConsumption,
@@ -59,6 +62,8 @@ export function StatisticsConsumptionPanel({
   unavailableMessage,
 }: {
   activeSlots: number;
+  loadComparison?: LoadComparison;
+  comparisonScope?: number | null;
   loading: boolean;
   locale: NumberDisplayLocale;
   onOpenConsumption: () => void;
@@ -69,11 +74,11 @@ export function StatisticsConsumptionPanel({
   tauri: boolean;
   unavailableMessage: string;
 }) {
-  const materials = useMemo(
-    () => buildStatisticsMaterialBreakdown(report?.filament_consumption ?? []),
-    [report],
+  const [dimension, setDimension] = useState<UsageDimension>("material");
+  const breakdown = (previous?: Comparison) => (
+    <UsageBreakdown dimension={dimension} onChange={setDimension} report={report} previous={previous}
+      periodLabel={periodLabel} locale={locale} t={t} loading={loading} unavailableMessage={unavailableMessage} />
   );
-  const maxMaterialGrams = materials[0]?.usedGrams ?? 0;
   const periodAvailable = report != null && !loading;
   return (
     <section className="content-section surface-card" aria-labelledby="statistics-recorded-use-title" aria-busy={loading}>
@@ -123,39 +128,12 @@ export function StatisticsConsumptionPanel({
           />
         </div>
       </div>
-      <div className="mt-6 border-t border-slate-200/80 pt-5 dark:border-slate-700">
-        <h3 className="text-base font-semibold text-slate-950 dark:text-slate-50">
-          {t("statistics.materialsUsed", "Materials used")}
-        </h3>
-        <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-500 dark:text-slate-400">
-          {t("statistics.materialBreakdownHint", "Recorded use by material in the selected period. Bar segments keep the recorded filament colors.")}
-        </p>
-        {loading ? (
-          <p className="mt-4 text-sm text-slate-600 dark:text-slate-300" role="status">{t("common.loading", "Loading...")}</p>
-        ) : !report ? (
-          <p className="mt-4 text-sm text-slate-600 dark:text-slate-300" role="status">{unavailableMessage}</p>
-        ) : materials.length === 0 ? (
-          <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">{t("statistics.noPeriodConsumption", "No material use recorded in this period.")}</p>
-        ) : (
-          <ul className="mt-5 space-y-4">
-            {materials.map((row) => (
-              <li key={row.material}>
-                <div className="mb-1.5 flex items-center justify-between gap-4 text-sm">
-                  <span className="min-w-0 break-words font-medium text-slate-900 dark:text-slate-100">{row.material || t("common.unknown", "Unknown")}</span>
-                  <span className="shrink-0 font-semibold tabular-nums text-slate-900 dark:text-slate-100">{formatGrams(row.usedGrams, "zero", locale)}</span>
-                </div>
-                <div aria-hidden="true" className="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                  <div className="flex h-full overflow-hidden rounded-full" style={{ width: `${(row.usedGrams / maxMaterialGrams) * 100}%` }}>
-                    {row.colors.map((segment) => (
-                      <span key={segment.color ?? "unknown"} className="h-full shadow-[inset_0_0_0_1px_rgba(148,163,184,0.35)]" style={{ width: `${(segment.usedGrams / row.usedGrams) * 100}%`, background: swatchCssBackground(segment.color) }} />
-                    ))}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {periodAvailable && tauri && comparisonScope !== undefined ? (
+        <PeriodComparison key={comparisonScope} load={loadComparison} current={report}
+          currentLabel={periodLabel} locale={locale} t={t}>
+          {breakdown}
+        </PeriodComparison>
+      ) : breakdown()}
       <details className="mt-5 border-t border-slate-200/80 pt-4 dark:border-slate-700">
         <summary className="app-control-focus cursor-pointer rounded text-sm font-medium text-slate-600 outline-none dark:text-slate-300">
           {t("statistics.consumptionDataDetails", "Data and limitations")}

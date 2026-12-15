@@ -315,6 +315,17 @@ test("swatch list row helper owns filament row chrome", () => {
   assert.match(html, /Borrowed &lt;in&gt;/);
 });
 
+test("phone status indicates pending work but gives errors priority", () => {
+  const props = {
+    layoutMode: "phone", activeRootFlow: "storage", busy: true,
+    statusMessage: "Saving...", statusTone: "default", escapeHtml: String,
+  };
+  assert.match(renderTopbar(props), /data-busy="true"[^>]*><svg[^]*Saving\.\.\./);
+  assert.match(renderTopbar({ ...props, statusTone: "error", statusMessage: "Failed" }),
+    /data-busy="false" data-tone="error"[^]*Failed/);
+  assert.doesNotMatch(renderTopbar({ ...props, busy: false }), /app-status-line/);
+});
+
 test("topbar renders the tablet root switch with all primary flows", () => {
   const html = renderTopbar({
     layoutMode: "tablet",

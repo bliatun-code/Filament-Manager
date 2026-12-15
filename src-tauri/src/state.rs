@@ -26,6 +26,9 @@ pub struct CompanionRuntimeState {
 
 #[derive(Clone)]
 pub struct TrustedLanCompanionRuntime {
+    pub(crate) photos: crate::project_photo::PhotoStore,
+    pub(crate) projects: crate::project_status::ProjectStatusCache,
+    pub(crate) client_builds: crate::trusted_lan_browser_read_commands::ReportedBuilds,
     pub(crate) access_recovery: crate::companion_access_recovery::AccessRecoveryStore,
     config: Arc<RwLock<TrustedLanCompanionConfig>>,
     status: Arc<RwLock<TrustedLanCompanionRuntimeStatus>>,
@@ -118,6 +121,9 @@ impl TrustedLanCompanionRuntime {
             reconcile_gate: Arc::new(tokio::sync::Mutex::new(())),
             shutting_down: tokio::sync::watch::channel(false).0,
             qa_mode: companion_visual_qa_enabled(),
+            photos: Default::default(),
+            projects: Default::default(),
+            client_builds: Default::default(),
             access_recovery: crate::companion_access_recovery::AccessRecoveryStore::default(),
         }
     }
@@ -212,6 +218,7 @@ impl TrustedLanCompanionRuntime {
     }
 
     pub fn mark_stopped(&self) {
+        self.photos.clear();
         self.access_recovery.clear();
         if let Ok(mut status) = self.status.write() {
             status.running = false;

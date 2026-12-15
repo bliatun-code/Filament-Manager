@@ -349,6 +349,11 @@ pub fn start_background_tasks(app: &App) -> Result<(), String> {
         }),
     )?;
 
+    let backup = crate::automatic_backup::watch(
+        app.state::<AppState>().inner().clone(),
+        subscribe_to_shutdown(app),
+    );
+    register_background_task(app, tauri::async_runtime::spawn(backup))?;
     let live_state = app.state::<AppState>().inner().clone();
     let live_shutdown = subscribe_to_shutdown(app);
     register_background_task(

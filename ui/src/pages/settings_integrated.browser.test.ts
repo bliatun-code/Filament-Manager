@@ -79,7 +79,11 @@ test("all Settings sections work together in the app at desktop, narrow and enla
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     const calls: { command: string }[] = [];
-    await installTauriFixtureBridge(page, fixture, calls);
+    await installTauriFixtureBridge(page, fixture, calls, (data, command, payload) => {
+      // Keep the backup error state in the contrast and enlarged-text checks.
+      if (command === "automatic_backup") return { folder: "", enabled: true, failed: true, bytes: 0, last: null };
+      return resolveUiBrowserPerformanceInvoke(data, command, payload);
+    });
     await page.goto(`http://127.0.0.1:${address.port}/?bfm_locale=en`);
     const navigation = page.getByRole("navigation", { name: "Navigation", exact: true });
     calls.length = 0;
@@ -113,6 +117,9 @@ test("all Settings sections work together in the app at desktop, narrow and enla
         assert.ok(Math.abs(contentOffset) <= 1, `${sections[index]} starts at the top of its content area`);
         const geometry = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
         assert.ok(geometry.scroll <= geometry.width + 2, `${name} · ${sections[index]}: ${JSON.stringify(geometry)}`);
+        if (sections[index] === "App maintenance") {
+          await page.getByRole("tabpanel").locator('summary [role="alert"]').waitFor();
+        }
         const result = await new AxeBuilder({ page }).include(".settings-balanced-layout").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
         assert.deepEqual(result.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })), [], `${name} · ${sections[index]}`);
         if (name === "desktop" && index < 2) {

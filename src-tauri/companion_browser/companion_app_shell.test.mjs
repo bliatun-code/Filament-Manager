@@ -12,7 +12,7 @@ test("failed task submissions display feedback inside the active overlay without
   runtime.setStatus("Enter a borrower name before creating a loan.", "error");
   const html = createRenderer({ state: { ...state, apiReady: true } }).renderRoot();
   const overlay = html.slice(html.indexOf('class="task-sheet-backdrop"'));
-  assert.match(overlay, /data-tone="error">Enter a borrower name/);
+  assert.match(overlay, /data-tone="error"><svg[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg><span>Enter a borrower name/);
   assert.ok(overlay.indexOf('data-tone="error"') < overlay.indexOf('class="task-sheet-body"'));
 
   state.activeTaskSheet = { type: "loan-create", spoolId: "spool-1" };
@@ -426,4 +426,20 @@ test("app shell renderer uses observed tag uid as RFID capture fallback", () => 
   assert.match(html, /TAG-ONLY-123/);
   assert.match(html, /name="rfid-tag" value="TAG-ONLY-123"/);
   assert.match(html, /RFID not registered/);
+});
+
+test("spool reads distinguish opening, missing details and a confirmed empty timeline", () => {
+  const overlay = (state) => createRenderer({ state: { detailOpen: true, ...state } })
+    .renderRoot().split('class="detail-modal-backdrop"').at(-1);
+  const opening = overlay({ detailBusy: true });
+  assert.match(opening, /detail-loading/);
+  assert.doesNotMatch(opening, /detail-read-error|No recent history|No history recorded/);
+  for (const selectedDetail of [null, createSelectedDetail("another"), { ...createSelectedDetail("spool-1"), history: null }]) {
+    const missing = overlay({ selectedDetail });
+    assert.match(missing, /detail-read-error[\s\S]*data-action="open-current-detail"/);
+    assert.doesNotMatch(missing, /No recent history|No history recorded|No usage points/);
+  }
+  const empty = overlay({ selectedDetail: createSelectedDetail("spool-1") });
+  assert.match(empty, /No history recorded/);
+  assert.doesNotMatch(empty, /detail-read-error|detail-loading/);
 });

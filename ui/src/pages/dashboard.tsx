@@ -1,3 +1,6 @@
+import type { AlbumLink } from "../lib/project_gallery";
+import { ContentState, FeedbackContent, FeedbackIcon } from "../components/feedback_content";
+import { ArrowLeftRight, ChartColumn, Package, Printer } from "lucide-react";
 import { dashboardOverviewStyles } from "../lib/dashboard_overview_styles";
 import { OwnershipSnapshotPanel } from "./dashboard_panels";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -54,7 +57,10 @@ const DashboardLowStockPanel = lazy(() => import("../components/dashboard_low_st
 const ActivityTimeline = lazy(() => import("../components/dashboard_activity_timeline").then((module) => ({ default: module.ActivityTimeline })));
 const DashboardConsumptionPanel = lazy(() => import("./dashboard_consumption_panel"));
 
+const DashboardMemory = lazy(() => import("./dashboard_memory"));
+
 type DashboardPageProps = {
+  onOpenAlbum?: (link: AlbumLink) => void;
   onNavigate?: (page: PageKey) => void;
   onAddFirstSpool?: () => void;
   onOpenLowStock?: () => void;
@@ -83,10 +89,11 @@ export default function DashboardPage(props: DashboardPageProps) {
     });
     return () => { cancelled = true; };
   }, [checking]);
-  return checking ? <p role="status">{t("common.loading", "Loading...")}</p> : <DashboardContent {...props} />;
+  return checking ? <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState> : <DashboardContent {...props} />;
 }
 
 function DashboardContent({
+  onOpenAlbum,
   onNavigate,
   onAddFirstSpool,
   onOpenLowStock,
@@ -457,9 +464,7 @@ function DashboardContent({
       <div className="page-shell" aria-busy={loading}>
         <h1 className="sr-only">{t("nav.dashboard", "Dashboard")}</h1>
         {error ? loadErrorBanner : (
-          <div role="status" className="surface-subtle px-4 py-4">
-            {t("common.loading", "Loading...")}
-          </div>
+          <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>
         )}
       </div>
     );
@@ -470,16 +475,30 @@ function DashboardContent({
       {stats.filter((stat) => stat.id !== "lowStock").map(stat => (
         <button type="button" key={stat.id} className="app-control-focus" title={stat.subtitle}
           onClick={() => onNavigate?.(stat.id === "total" ? "inventory" : stat.id === "outboundLoans" ? "loans" : "statistics")}>
+          {stat.id === "total" ? <Package aria-hidden="true" /> :
+            stat.id === "outboundLoans" ? <ArrowLeftRight aria-hidden="true" /> : <ChartColumn aria-hidden="true" />}
           <span>{stat.title}</span><strong>{setupDataAvailable ? stat.value : "—"}</strong>
         </button>
       ))}
     </div>
   );
 
+  const followUp = (
+    <DashboardActionPanel
+      items={priorityActionItems}
+      key={JSON.stringify([libraryTarget, clientHostPaired])}
+      purchaseTarget={libraryTarget}
+      paired={clientHostPaired}
+      onOpenBambuLiveSettings={onOpenBambuLiveSettings}
+      onOpenLoans={() => onNavigate?.("loans")}
+      onOpenPurchases={onOpenPurchases}
+    />
+  );
+
   return (
     <div className="page-shell">
       <h1 className="sr-only">{t("nav.dashboard", "Dashboard")}</h1>
-      <div className="flex flex-wrap items-center justify-end gap-3">
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 text-sm">
         <PageHeaderButton
           onClick={() => onOpenCompanionSettings?.()}
           className="gap-2"
@@ -493,7 +512,7 @@ function DashboardContent({
           <span className={`h-2.5 w-2.5 rounded-full ${companionDotClass}`} />
           {companionPresentation.label}
         </PageHeaderButton>
-        <div className="rounded-lg border border-slate-300/70 bg-white/72 px-3 py-2 text-sm text-slate-600 shadow-sm shadow-slate-300/20 backdrop-blur dark:border-slate-700/70 dark:bg-slate-900/60 dark:text-slate-300 dark:shadow-none">
+        <div className="min-w-0 text-xs tabular-nums text-[var(--app-theme-control-text)] [overflow-wrap:anywhere]">
           {lastSyncLabel}
         </div>
         {!printerOverviewAvailable || !lowStockPreviewAvailable ? (
@@ -510,18 +529,15 @@ function DashboardContent({
 
       {loadErrorBanner}
 
-      <DashboardActionPanel
-        items={priorityActionItems}
-        onOpenBambuLiveSettings={onOpenBambuLiveSettings}
-        onOpenLoans={() => onNavigate?.("loans")}
-        onOpenPurchases={onOpenPurchases}
-      />
+      {priorityActionItems.length > 0 && followUp}
 
       {showRequiredSetup && !hasConfiguredPrinters ? onboardingChecklist : null}
 
       <section className="mt-4 min-w-0" aria-label={t("dashboard.controlRoom", "Control room")} data-testid="dashboard-balanced-primary">
         <div className={`mb-3 ${dashboardOverviewStyles.between}`}>
-          <h2 className={dashboardOverviewStyles.heading}>{t("nav.printers", "Printers")}</h2>
+          <h2 className={`${dashboardOverviewStyles.heading} flex items-center gap-2`}>
+            <Printer size={19} aria-hidden="true" />{t("nav.printers", "Printers")}
+          </h2>
           {onOpenPrinters && (
             <button type="button" onClick={onOpenPrinters} className={`rounded ${dashboardOverviewStyles.action}`}>
               {t("dashboard.printerOpen", "Open printers")} <span aria-hidden="true">→</span>
@@ -540,14 +556,23 @@ function DashboardContent({
           />
         ) : (
           <div className="surface-subtle p-4">
-            <p className={`my-2 text-sm ${dashboardOverviewStyles.muted}`}>{printerOverviewAvailable ? t("dashboard.noPrintersConfigured", "No printers configured") : overviewDetailsUnavailable}</p>
+            <div role="status" className={`my-2 text-sm ${dashboardOverviewStyles.muted}`}>
+              {printerOverviewAvailable ? (
+                <div className="flex items-center gap-2">
+                  <FeedbackIcon kind="empty" />
+                  {t("dashboard.noPrintersConfigured", "No printers configured")}
+                </div>
+              ) : (
+                <FeedbackContent tone="warning">{overviewDetailsUnavailable}</FeedbackContent>
+              )}
+            </div>
             {inventorySummary}
           </div>
         )}
       </section>
 
       <div className="mt-4 min-w-0">
-        <Suspense fallback={<p role="status" className={`surface-subtle p-4 text-sm ${dashboardOverviewStyles.muted}`}>{t("common.loading", "Loading...")}</p>}>
+        <Suspense fallback={<ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}>
           <DashboardConsumptionPanel
             consumptionPanelRef={consumptionPanelRef}
             onOpenStatistics={() => onNavigate?.("statistics")}
@@ -558,6 +583,13 @@ function DashboardContent({
           />
         </Suspense>
       </div>
+
+      {priorityActionItems.length === 0 && followUp}
+
+      {onOpenAlbum && libraryTarget && libraryTarget.mode === dashboardSyncMode && libraryTarget.library_id === libraryId &&
+        <Suspense fallback={null}>
+          <DashboardMemory key={JSON.stringify(libraryTarget)} target={libraryTarget} open={onOpenAlbum} />
+        </Suspense>}
 
       <div className="mt-4 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] items-start gap-4" data-testid="dashboard-balanced-secondary">
         <DashboardStockOverview items={lowStockPreview} available={lowStockPreviewAvailable} onOpenLowStock={onOpenLowStock}>

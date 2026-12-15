@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { SettingsTabNav } from "./settings_tab_nav";
 
 import {
   resolveSettingsTabNavigationIndex,
@@ -8,6 +11,8 @@ import {
   settingsTabPanelId,
 } from "./settings_tab_accessibility";
 import { settingsRouteOutletGridClass } from "./settings_route_layout";
+
+(globalThis as typeof globalThis & { React: typeof React }).React = React;
 
 const navSource = readFileSync(new URL("./settings_tab_nav.tsx", import.meta.url), "utf8");
 const accessibilitySource = readFileSync(
@@ -44,7 +49,26 @@ test("settings tabs and active panel expose matching ARIA relationships", () => 
 test("settings navigation uses a vertical sidebar with a compact narrow layout", () => {
   assert.match(navSource, /settings-balanced-sidebar/);
   assert.match(navSource, /aria-orientation="vertical"/);
-  assert.match(navSource, /tab.active \? "app-selected-control" : "app-soft-control"/);
+  const html = renderToStaticMarkup(React.createElement(SettingsTabNav, {
+    label: "Settings",
+    onTabChange: () => {},
+    tabs: [
+      { id: "GENERAL", active: false, label: "General" },
+      { id: "MAINTENANCE", active: true, label: "Maintenance" },
+    ],
+  }));
+  const buttons = html.match(/<button[^>]*>/g) ?? [];
+  assert.equal(buttons.length, 2);
+  for (const button of buttons) {
+    assert.match(button, /app-view-tab/);
+    assert.match(button, /app-control-focus/);
+  }
+  assert.match(buttons[0], /aria-selected="false"/);
+  assert.match(buttons[0], /tabindex="-1"/i);
+  assert.doesNotMatch(buttons[0], /app-selected-control/);
+  assert.match(buttons[1], /aria-selected="true"/);
+  assert.match(buttons[1], /tabindex="0"/i);
+  assert.match(buttons[1], /app-selected-control/);
   assert.doesNotMatch(navSource, /min-\[1050px\]:grid-cols-6/);
 });
 

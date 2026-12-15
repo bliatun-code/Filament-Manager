@@ -74,12 +74,41 @@ async function buildPageHarness() {
     import StatisticsPage from ${file("./statistics.tsx")};
     import { I18nContext } from ${file("../lib/i18n.ts")};
     import { formatMessage } from ${file("../../../src-tauri/companion_browser/message_format.js")};
-    window.__TAURI__={invoke:(command,payload)=>window.statisticsInvoke(command,payload)};
+    let projectRevision = 0;
+    window.__TAURI__={invoke:(command,payload)=> {
+      if (command === "project_library_exchange") {
+        const revisions = {};
+        for (const entry of payload.request.entries || []) revisions[entry.id] = ++projectRevision;
+        return Promise.resolve({ rows: [], more: false, revisions });
+      }
+      return window.statisticsInvoke(command,payload);
+    }};
+    import { saveModelTags } from ${file("../lib/project_tags.ts")};
+    import { saveModel } from ${file("../lib/project_library.ts")};
+    import { planKey, saveChanges } from ${file("../lib/inventory_plate_plan.ts")};
+    import { startRound } from ${file("../lib/project_rounds.ts")};
+    window.seedProduction = async () => {
+      const scope='filament-manager:palettes:["test-library"]';
+      const digest="c".repeat(64);
+      const key=planKey(scope,digest);
+      const project={digest,filename:"Shoes.3mf",plates:[{index:3,materials:[]}]};
+      await saveModel(scope,project,true);
+      saveModelTags(key,["🎄 Christmas","Gifts"]);
+      const at=Date.parse("2026-09-13T13:00:00Z");
+      const attempt=(id,defect)=>({stage:"completed",at,defect,run:{id,printer:"Atlas",grams:4.96,estimated:true,
+        cost:{NOK:1.24},seconds:1220,finished:new Date(at).toISOString(),filaments:[defect?"PLA Red":"PLA Black"]}});
+      const summer=attempt("summer");
+      summer.run.finished="2026-07-12T10:00:00Z";
+      summer.at=Date.parse(summer.run.finished);
+      saveChanges(key,3,[summer,attempt("red","color")]);
+      startRound(key,0);
+      saveChanges(key+":round:1",3,[attempt("black")]);
+    };
     const targets=[];
     window.statisticsLifecycle={targets:()=>targets};
     const i18n={locale:"en",setLocale:()=>{},t:(_key,fallback="",params={})=>formatMessage(fallback,params,"en")};
     createRoot(document.getElementById("root")).render(<I18nContext.Provider value={i18n}>
-      <StatisticsPage onOpenFilamentDefaults={target=>targets.push(target)}/>
+      <StatisticsPage onOpenAlbum={link=>window.albumLink=link} onOpenFilamentDefaults={target=>targets.push(target)}/>
     </I18nContext.Provider>);
   `;
   const result = await build({
@@ -98,7 +127,7 @@ async function buildPageHarness() {
   return `<html lang="en"><head><meta charset="UTF-8"><style>${css}</style></head><body><div id="root"></div><script>${script.replaceAll("</script", "<\\/script")}</script></body></html>`;
 }
 
-async function selectedView(page: Page, view: "consumption" | "value" | "printers") {
+async function selectedView(page: Page, view: "consumption" | "value" | "production" | "year" | "printers") {
   await page.waitForFunction((expected) => {
     const tab = document.getElementById(`statistics-view-${expected}`);
     const panel = document.getElementById(`statistics-panel-${expected}`);
@@ -106,7 +135,7 @@ async function selectedView(page: Page, view: "consumption" | "value" | "printer
   }, view);
 }
 
-async function focusedTab(page: Page, view: "consumption" | "value" | "printers") {
+async function focusedTab(page: Page, view: "consumption" | "value" | "production" | "year" | "printers") {
   await selectedView(page, view);
   assert.equal(await page.evaluate(() => document.activeElement?.id), `statistics-view-${view}`);
 }
@@ -149,6 +178,8 @@ test("actual StatisticsPage keeps its range, keyboard navigation, filters and de
     await page.exposeFunction("statisticsInvoke", async (command: string, payload: Record<string, unknown> = {}) => {
       calls.push({ command, payload });
       switch (command) {
+        case "export_label_png": return "/Downloads/print-year.png";
+        case "open_exported_label_file": return;
         case "get_library_sync_page_status":
           if (lateReturning) lateStatusChecked.resolve();
           return {
@@ -156,11 +187,31 @@ test("actual StatisticsPage keeps its range, keyboard navigation, filters and de
             library_id: "test-library", target_generation: 1, client_auth_paired: false,
           };
         case "get_library_domain_revisions": return revisions;
+        case "get_purchase_queue_page": return { rows: [], offset: 0, matched: 0 };
+        case "ensure_dashboard_purchase": {
+          assert.deepEqual(payload.target, { mode:"STANDALONE", library_id:"test-library", host_base_url:null, target_generation:1 });
+          const input = payload.input as { quantity:number; color_name:string };
+          assert.equal(input.quantity, 1);
+          assert.equal(input.color_name, "Red");
+          if (calls.filter(call => call.command === command).length === 1) throw new Error("Connection closed");
+          return { status:"WISHLIST", itemId:"new-red", kind:"CREATED" };
+        }
+        case "get_stock_card_page":
+          assert.deepEqual(payload.target, {base_url:null, expected_library_id:"test-library", target_generation:1});
+          return { visible:1, revisions:[revisions.inventory, revisions.catalog], cards:[{ rows:[{
+            master: { material:"PLA", filament_name:"Basic", color_name:"Red", hex_color:"#FF0000", vendor:"Bambu Lab" },
+            spool: { id:"owned-red", status:"IN_STOCK", ownership_type:"OWNED", remaining_g:250 },
+          }] }] };
         case "inventory_overview": return inventoryOverview;
         case "list_printer_overview": return printers;
         case "list_loan_usage_by_person": return [];
         case "statistics_period_report": {
           const report = periodResponse(payload.period as StatisticsPeriod);
+          if (report.period.start_at_utc.endsWith("-01-01T00:00:00Z") &&
+              report.period.end_at_utc.endsWith("-01-01T00:00:00Z")) {
+            const at = Date.parse(report.period.start_at_utc) / 1000;
+            report.print_activity = { empty_spools: 2, timed: 1, seconds: 94000, longest_at: at, longest_seconds: 94000, jobs: [[at, 1]] };
+          }
           if (payload.trace === "summary") {
             report.value_cost!.trace = "summary";
             report.value_cost!.inventory_trace = [];
@@ -190,13 +241,54 @@ test("actual StatisticsPage keeps its range, keyboard navigation, filters and de
     await page.getByText("2.50 kg", { exact: true }).waitFor();
     const periodCalls = () => calls.filter((call) => call.command === "statistics_period_report");
     const tabs = page.getByRole("tablist", { name: "Statistics views", exact: true });
-    assert.equal(await tabs.getByRole("tab").count(), 3);
+    assert.equal(await tabs.getByRole("tab").count(), 5);
     await page.getByRole("button", { name: "Custom range", exact: true }).click();
     await page.getByLabel("Start date", { exact: true }).fill("2026-09-01");
     await page.getByLabel("End date", { exact: true }).fill("2026-09-30");
     const initialCallCount = periodCalls().length;
     await tabs.getByRole("tab", { name: "Inventory value", exact: true }).click();
     await tabs.getByRole("tab", { name: "Inventory value", exact: true }).press("ArrowRight");
+    await focusedTab(page, "production");
+    await tabs.getByRole("tab", { name: "Production", exact: true }).press("ArrowRight");
+    await focusedTab(page, "year");
+    const yearPanel = page.getByTestId("print-year");
+    assert.match(await yearPanel.getByTestId("year-recap").innerText(), /Blue/);
+    const poster = yearPanel.getByRole("button", { name: "Year poster" });
+    await poster.click();
+    const preview = page.getByTestId("poster-preview");
+    await preview.evaluate((image: HTMLImageElement) => image.decode());
+    assert.deepEqual(await preview.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight]), [2480, 3508]);
+    const posterDialog = page.getByRole("dialog");
+    assert.equal(await posterDialog.getByRole("checkbox").count(), 0);
+    await posterDialog.getByRole("button", { name: "Save PNG to Downloads" }).click();
+    await posterDialog.getByRole("button", { name: "Open saved file" }).click();
+    const png = calls.find(c => c.command === "export_label_png")?.payload;
+    assert.equal(png?.filenameStem, "filament-manager-" + new Date().getFullYear());
+    assert.ok(png?.pngBase64 === await preview.getAttribute("src"));
+    assert.equal(calls.find(c => c.command === "open_exported_label_file")?.payload.path, "/Downloads/print-year.png");
+    await posterDialog.getByRole("button", { name: "Light", exact: true }).click();
+    await preview.evaluate((image: HTMLImageElement) => image.decode());
+    assert.ok(png?.pngBase64 !== await preview.getAttribute("src"));
+    const headline = posterDialog.getByRole("textbox", { name: "Headline" });
+    await headline.fill("Winter workshop");
+    await posterDialog.getByRole("button", { name: /^Palette 3/ }).click();
+    await preview.evaluate((image: HTMLImageElement) => image.decode());
+    assert.match(await preview.getAttribute("alt") ?? "", /Winter workshop/);
+    await posterDialog.getByRole("button", { name: "Restore", exact: true }).click();
+    await preview.evaluate((image: HTMLImageElement) => image.decode());
+    assert.equal(await headline.inputValue(), "");
+    assert.ok(png?.pngBase64 === await preview.getAttribute("src"));
+    await page.keyboard.press("Escape");
+    await posterDialog.waitFor({ state: "detached" });
+    assert.ok(await poster.evaluate(el => el === document.activeElement));
+    await yearPanel.getByRole("button", { name: "Jan · Jobs · 1" }).click();
+    await yearPanel.getByText("Jan 1 · Jobs · 1").waitFor();
+    assert.equal(await page.getByRole("group", { name: "Reporting period" }).count(), 0);
+    const year = new Date().getFullYear();
+    await page.getByRole("combobox", { name: "My print year" }).selectOption(String(year - 1));
+    await yearPanel.getByText((year - 1) + " · My print year").waitFor();
+    assert.equal(await yearPanel.getByText("Jan 1 · Jobs · 1").count(), 0);
+    await tabs.getByRole("tab", { name: "My print year", exact: true }).press("ArrowRight");
     await focusedTab(page, "printers");
     await tabs.getByRole("tab", { name: "Printers", exact: true }).press("Home");
     await focusedTab(page, "consumption");
@@ -210,7 +302,10 @@ test("actual StatisticsPage keeps its range, keyboard navigation, filters and de
     assert.equal(await page.getByLabel("Start date", { exact: true }).inputValue(), "2026-09-01");
     assert.equal(await page.getByLabel("End date", { exact: true }).inputValue(), "2026-09-30");
     assert.equal(await page.getByRole("button", { name: "Custom range", exact: true }).getAttribute("aria-pressed"), "false");
-    assert.equal(periodCalls().length, initialCallCount, "changing views must not apply date drafts or reload the reporting period");
+    assert.equal(periodCalls().length, initialCallCount + 2, "only the two calendar years are requested");
+    assert.deepEqual(periodCalls().at(-1)?.payload.period, {
+      start_at_utc: (year - 1) + "-01-01T00:00:00Z", end_at_utc: year + "-01-01T00:00:00Z",
+    });
     await page.getByRole("button", { name: "Apply range", exact: true }).click();
     await page.getByText("1.25 kg", { exact: true }).waitFor();
     assert.deepEqual(periodCalls().at(-1)?.payload.period, customPeriod);
@@ -218,6 +313,25 @@ test("actual StatisticsPage keeps its range, keyboard navigation, filters and de
     const appliedRange = await page.getByRole("group", { name: "Reporting period", exact: true }).locator("..").locator('[aria-live="polite"]').textContent();
     assert.match(appliedRange ?? "", /Sep/);
 
+    await page.evaluate("window.seedProduction()");
+    await tabs.getByRole("tab", { name: "Production", exact: true }).click();
+    const production = page.getByTestId("production-analysis");
+    await production.getByText("PLA Red", { exact: true }).waitFor();
+    assert.doesNotMatch(await production.innerText(), /PLA Black/);
+    assert.match(await production.innerText(), /50%/);
+    assert.match(await production.innerText(), /9\.92/);
+    const wheel = production.getByTestId("project-wheel");
+    assert.match(await wheel.locator("li").innerText(), /Shoes\s*2/);
+    assert.equal(await wheel.getByRole("button", { name: /^July 2026/ }).isDisabled(), true);
+    const tags = production.getByTestId("tag-analysis");
+    const christmas = tags.getByRole("button", { name: /Christmas/ });
+    assert.match(await christmas.innerText(), /Complete sets\s*·\s*1/);
+    await christmas.click();
+    assert.equal(await christmas.getAttribute("aria-pressed"), "true");
+    await tags.getByRole("button", { name: /^All/ }).click();
+    assert.equal(await christmas.getAttribute("aria-pressed"), "false");
+    assert.equal(periodCalls().length, appliedCallCount);
+    await tabs.getByRole("tab", { name: "Consumption", exact: true }).click();
     const openConsumption = page.getByRole("button", { name: "Consumption by filament", exact: true });
     await openConsumption.click();
     const dialog = page.getByRole("dialog");
@@ -279,6 +393,56 @@ test("actual StatisticsPage keeps its range, keyboard navigation, filters and de
       await page.getByRole("dialog", { name: heading, exact: true }).waitFor();
       await closeDialog(page);
     }
+    const compare = page.getByRole("button", { name: "Compare with previous period" });
+    await compare.click();
+    const chart = page.locator(".statistics-comparison");
+    await chart.waitFor();
+    assert.deepEqual(periodCalls().at(-1)?.payload.period, {
+      start_at_utc: "2026-08-02T00:00:00Z", end_at_utc: customPeriod.start_at_utc,
+    });
+    assert.match(await chart.innerText(), /−50%/);
+    const reads = periodCalls().length;
+    const breakdown = page.locator(".usage-breakdown");
+    await breakdown.getByRole("button", { name: "Color name" }).press("Enter");
+    const firstGroup = breakdown.locator("summary").first();
+    assert.match(await firstGroup.innerText(), /Blue.*−750 g/s);
+    await firstGroup.click();
+    assert.match(await breakdown.locator("details[open]").innerText(), /1,500 g/);
+    await breakdown.getByRole("button", { name: "Vendor" }).click();
+    assert.match(await firstGroup.innerText(), /Prusa/);
+    assert.equal(await breakdown.locator("details[open]").count(), 0);
+    await breakdown.getByRole("button", { name: "Material" }).click();
+    assert.match(await firstGroup.innerText(), /PETG/);
+    await chart.getByRole("button", { name: "Logged Jobs" }).press("Enter");
+    assert.match(await chart.innerText(), /0%/);
+    assert.equal(periodCalls().length, reads);
+    await page.setViewportSize({ width: 390, height: 800 });
+    assert.ok(await chart.evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.equal(calls.some(call => call.command === "get_stock_card_page"), false);
+    const plannerToggle = page.locator("summary").filter({ hasText: "Restock planner" });
+    await plannerToggle.click();
+    const planner = page.locator(".restock-plan");
+    await planner.waitFor();
+    assert.equal(await planner.locator("li").count(), 1);
+    assert.match(await planner.innerText(), /Bambu Lab/);
+    assert.doesNotMatch(await planner.innerText(), /Prusa/);
+    assert.match(await planner.innerText(), /\+750 g/);
+    assert.ok(await planner.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await planner.getByRole("button", { name: /Estimated shortage/ }).click();
+    assert.equal(await planner.locator("button[aria-pressed=true]").count(), 1);
+    const addWish = planner.getByRole("button", { name: /Add to wishlist/ });
+    await addWish.click();
+    await planner.getByText(/Save unconfirmed/).waitFor();
+    assert.equal(await addWish.count(), 0);
+    await planner.getByRole("button", {name:"Refresh"}).click();
+    await addWish.waitFor();
+    assert.equal(calls.filter(call => call.command === "ensure_dashboard_purchase").length, 1);
+    await addWish.click();
+    await planner.getByText(/Wishlist × 1/).waitFor();
+    assert.equal(await addWish.count(), 0);
+    await plannerToggle.click();
+    await planner.waitFor({ state: "detached" });
+    await page.setViewportSize({ width: 1280, height: 900 });
     await tabs.getByRole("tab", { name: "Inventory value", exact: true }).click();
     await trace.click(); // Close the already loaded trace.
     holdTrace = true;
@@ -290,6 +454,7 @@ test("actual StatisticsPage keeps its range, keyboard navigation, filters and de
     const raceStart = calls.length;
     await page.getByRole("button", { name: "90 d", exact: true }).click();
     await slowStarted.promise;
+    assert.equal(await chart.count(), 0);
     await page.getByRole("button", { name: "Last 12 months", exact: true }).click();
     await page.getByText("8.23 kg", { exact: true }).first().waitFor();
     releaseTrace.resolve();
@@ -304,6 +469,49 @@ test("actual StatisticsPage keeps its range, keyboard navigation, filters and de
     assert.equal(await page.getByText("7.12 kg", { exact: true }).count(), 0);
     assert.equal(await page.getByText("8.23 kg", { exact: true }).first().isVisible(), true);
     assert.equal(calls.slice(raceStart).filter(call => call.command === "list_spools").length, 0);
+    await tabs.getByRole("tab", { name: "Production", exact: true }).click();
+    await wheel.getByRole("combobox").selectOption("2026");
+    await wheel.getByRole("button", { name: /^July 2026/ }).press("Enter");
+    assert.equal(await wheel.locator("h4").textContent(), "July 2026");
+    assert.match(await wheel.locator("li").innerText(), /Shoes\s*1/);
+    assert.equal(await page.getByLabel("Start date", { exact: true }).inputValue(), "2026-01-01");
+    assert.equal(await page.getByLabel("End date", { exact: true }).inputValue(), "2026-12-31");
+    await tabs.getByRole("tab", { name: "My print year", exact: true }).click();
+    await page.getByRole("combobox", { name: "My print year" }).selectOption("2026");
+    const mosaic = yearPanel.getByTestId("year-mosaic");
+    await mosaic.getByRole("button", { name: /Shoes/ }).click();
+    assert.deepEqual(await page.evaluate("window.albumLink"), {
+      scope: 'filament-manager:palettes:["test-library"]', generation: 1, year: 2026,
+      card: "c".repeat(64) + ":" + Date.UTC(2026, 8, 1),
+    });
+    await poster.click();
+    const chosen = posterDialog.getByRole("button", { name: "Selected projects", exact: true });
+    await chosen.click();
+    const savePoster = posterDialog.getByRole("button", { name: "Save PNG to Downloads" });
+    assert.ok(await savePoster.isDisabled());
+    await posterDialog.getByRole("button", { name: "Shoes", exact: true }).click();
+    await headline.fill("Gift collection");
+    await preview.evaluate((image: HTMLImageElement) => image.decode());
+    const selectionImage = await preview.getAttribute("src");
+    const templates = posterDialog.getByTestId("poster-templates");
+    await templates.locator("summary").click();
+    await templates.getByRole("textbox").fill("Winter");
+    await templates.getByRole("button", { name: "Save", exact: true }).click();
+    await posterDialog.getByRole("button", { name: "Close", exact: true }).click();
+    await poster.click();
+    await templates.locator("summary").click();
+    await templates.getByRole("button", { name: /^Winter/ }).click();
+    assert.equal(await chosen.getAttribute("aria-pressed"), "true");
+    assert.equal(await headline.inputValue(), "Gift collection");
+    await preview.evaluate((image: HTMLImageElement) => image.decode());
+    assert.ok(selectionImage === await preview.getAttribute("src"));
+    await templates.getByRole("button", { name: "Remove · Winter" }).click();
+    await templates.getByRole("button", { name: "Remove?" }).click();
+    assert.equal(await templates.locator("li").count(), 0);
+    await posterDialog.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("combobox", { name: "My print year" }).selectOption("2025");
+    await yearPanel.getByText("2025 · My print year").waitFor();
+    assert.equal(await mosaic.count(), 0);
     assert.deepEqual(errors, []);
     assert.deepEqual(consoleIssues, []);
     assert.deepEqual(requests, [], "the fixture must never reach a Host, printer or external service");

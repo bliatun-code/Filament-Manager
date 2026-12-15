@@ -13,6 +13,9 @@ use std::{
 };
 use zip::{unstable::read::ZipIterable, ZipArchive};
 
+#[path = "bambu_project_preview.rs"]
+pub(crate) mod project_preview;
+
 pub(super) const MAX_ARCHIVE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_XML: usize = 2 * 1024 * 1024;
 const MAX_JSON: usize = 4 * 1024 * 1024;
@@ -64,6 +67,23 @@ pub(super) fn parse_archive(
     read_plate(name, index, total_layers, bytes, false).map(|(plate, _)| plate)
 }
 
+fn checked_archive(bytes: &[u8]) -> Result<ZipArchive<Cursor<&[u8]>>, String> {
+    let cursor = Cursor::new(bytes);
+    let iterable = ZipIterable::try_new(cursor.clone(), Default::default())
+        .map_err(|_| "invalid printer archive")?;
+    if iterable.len() > 8192 {
+        return Err("too many entries in printer archive".into());
+    }
+    let mut archive = ZipArchive::new(cursor).map_err(|_| "invalid printer archive")?;
+    if archive.len() != iterable.len() {
+        return Err("duplicate archive entries".into());
+    }
+    archive
+        .validate_header_consistency()
+        .map_err(|_| "inconsistent printer archive")?;
+    Ok(archive)
+}
+
 pub(super) fn read_plate(
     name: &str,
     index: Option<i64>,
@@ -74,16 +94,7 @@ pub(super) fn read_plate(
     if !valid_file_name(name) || bytes.len() > MAX_ARCHIVE_BYTES || index.is_some_and(|i| i < 1) {
         return Err("invalid printer plate request".into());
     }
-    let cursor = Cursor::new(bytes);
-    let iterable = ZipIterable::try_new(cursor.clone(), Default::default())
-        .map_err(|_| "invalid printer archive")?;
-    if iterable.len() > 8192 {
-        return Err("too many entries in printer archive".into());
-    }
-    let mut archive = ZipArchive::new(cursor).map_err(|_| "invalid printer archive")?;
-    archive
-        .validate_header_consistency()
-        .map_err(|_| "inconsistent printer archive")?;
+    let mut archive = checked_archive(bytes)?;
     let slice = read_member(&mut archive, "Metadata/slice_info.config", MAX_XML)?;
     let mut plate = select_plate(&mut archive, xml_plates(&slice)?, index, total_layers)?;
     // Model-only 3MF projects can contain previews and stale print estimates.
@@ -119,7 +130,7 @@ pub(super) fn read_plate(
     Ok((plate, preview))
 }
 
-fn valid_preview(bytes: &[u8]) -> bool {
+pub(crate) fn valid_preview(bytes: &[u8]) -> bool {
     let decoder = png::Decoder::new_with_limits(
         Cursor::new(bytes),
         png::Limits {
