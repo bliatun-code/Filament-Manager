@@ -8,6 +8,12 @@ Silicon and Intel runners. The Windows gate tests clean NSIS installation and
 upgrades from the pinned published MSI and NSIS installers. The Windows
 installer and installed executable must both report Authenticode `NotSigned`.
 
+Immediately after upload, the macOS and Windows build jobs download their
+own ZIP by artifact ID. If GitHub returns HTTP 404, the job retries after
+2, 4, 8 and 16 seconds. The job checks the ZIP against the upload digest
+before extraction, then verifies the installer checksum before testing it.
+Other HTTP errors and checksum mismatches stop the job immediately.
+
 Release publication uses the separate `github-release` environment and an
 exact `refs/tags/v<package-version>` source check. The GitHub environment must
 also be configured to accept only `v*` tags. One tag ruleset restricts creation

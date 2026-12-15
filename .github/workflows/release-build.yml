@@ -213,6 +213,9 @@ jobs:
     environment: macos-release
     runs-on: macos-15
     timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
     steps:
       - name: Configure temporary release paths
         run: |
@@ -425,6 +428,7 @@ jobs:
           shasum -a 256 "$dmg_name" > SHA256SUMS.txt
 
       - name: Upload verified DMG artifact
+        id: upload-dmg
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: filament-manager-macos-dmg-${{ github.run_id }}
@@ -436,10 +440,15 @@ jobs:
           retention-days: 14
 
       - name: Download release DMG candidate
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: filament-manager-macos-dmg-${{ github.run_id }}
-          path: ${{ runner.temp }}/filament-manager-macos-release-candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload-dmg.outputs.artifact-id }}
+          ARTIFACT_SHA256: ${{ steps.upload-dmg.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/filament-manager-macos-release.zip"
+          node ./scripts/download-release-artifact.mjs "$archive"
+          ditto -x -k "$archive" "$RUNNER_TEMP/filament-manager-macos-release-candidate"
 
       - name: Verify downloaded DMG candidate
         run: |
@@ -719,7 +728,7 @@ jobs:
           ARTIFACT_SHA256: ${{ steps.upload-nsis.outputs.artifact-digest }}
         run: |
           $archive = Join-Path $env:RUNNER_TEMP "filament-manager-windows-release.zip"
-          node ./scripts/download-windows-release-artifact.mjs "$archive"
+          node ./scripts/download-release-artifact.mjs "$archive"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $env:RUNNER_TEMP "filament-manager-windows-release-candidate")
 
