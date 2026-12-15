@@ -369,7 +369,11 @@ Approved browsers renew automatically, with a rolling one-year lifetime.
 A recovery code is valid for five minutes and at most three attempts; approve
 only devices you recognize. The original pairing link/QR route remains available.
 
-Update the Host first, then the Clients. Open **Settings → Program maintenance**. Export a full JSON backup and validate it. Check the project, photo, saved 3MF and archived plate counts. Format v2 also includes project plans, print history, inventory and configured printers. External files, credentials and device pairings stay outside the backup. A v1 backup contains no project data. Restore it in a new, empty library before enabling automatic print history. Even when the project list is empty, enabled history, archived plates or projects in Trash can block a restore. A full backup includes Trash. If the project is still there, use **Restore** in Trash. Use a build that supports Trash when opening backups containing those projects.
+Before updating, open **Settings → Program maintenance** and choose **Export full backup (JSON)**. On a paired Client, the Host creates the backup and the Client downloads it. Choose **Validate backup file** and open the downloaded file to check the saved copy. Keep it in a private location.
+
+Update the Host first, then the Clients. Make a new v2 backup and check the project, photo, saved 3MF and archived plate counts. Format v2 also includes project plans, print history, inventory, configured printers and Trash. External files, credentials and device pairings stay outside the backup.
+
+A v1 backup contains no project data. Restore it in a new, empty library before enabling automatic print history. Even when the project list is empty, enabled history, archived plates or projects in Trash can block a restore. If the project is still in Trash, use **Restore** there. Use a build that supports Trash when opening backups containing those projects.
 
 **Automatic backup** is optional on the Host or a standalone computer. Create a private folder on another drive or a mounted network share. Enter the absolute folder path and choose **Save**. The app creates an unencrypted copy immediately and then once per UTC day while running. It keeps seven daily copies and up to four older weekly copies. **Off** stops new backups. If you switch folders, manage the old copies separately.
 

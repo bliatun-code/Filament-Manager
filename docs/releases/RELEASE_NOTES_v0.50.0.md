@@ -11,7 +11,7 @@
 
 ## Before you upgrade
 
-Export and validate a full backup on your Host or standalone computer. Keep that copy. If you share a library, update the Host first, then each desktop Client. Check the library ID and counts, then make a new full backup in format v2.
+Before updating, export and validate a full backup in **Settings → Program maintenance**. A paired Client can download the backup from its Host. Keep that copy. If you share a library, update the Host first, then each desktop Client. Check the library ID and counts, then make a new full backup in format v2.
 
 The library upgrade changes the database format. The published 0.40.0 app cannot open the upgraded library. If you need to restore a v1 backup, use a new, empty library before enabling automatic print history. Store backups in a private location. They are unencrypted and exclude credentials, device pairings and external files.
 
