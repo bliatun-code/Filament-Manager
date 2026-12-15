@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { downloadWindowsReleaseArtifact } from "./download-windows-release-artifact.mjs";
+import { downloadReleaseArtifact } from "./download-release-artifact.mjs";
 
 const releaseWorkflow = readFileSync(
   ".github/workflows/release-build.yml",
@@ -286,7 +286,7 @@ test("release workflow gates tag and manual installer builds", () => {
   const download = readSection(windowsJob, "- name: Download release NSIS candidate", "- name: Verify downloaded NSIS candidate");
   assert.match(download, /ARTIFACT_ID: \$\{\{ steps\.upload-nsis\.outputs\.artifact-id \}\}/);
   assert.match(download, /ARTIFACT_SHA256: \$\{\{ steps\.upload-nsis\.outputs\.artifact-digest \}\}/);
-  assert.match(download, /download-windows-release-artifact\.mjs "\$archive"\s+if \(\$LASTEXITCODE -ne 0\) \{ exit \$LASTEXITCODE \}\s+Expand-Archive[^\n]+filament-manager-windows-release-candidate/);
+  assert.match(download, /download-release-artifact\.mjs "\$archive"\s+if \(\$LASTEXITCODE -ne 0\) \{ exit \$LASTEXITCODE \}\s+Expand-Archive[^\n]+filament-manager-windows-release-candidate/);
   assert.match(windowsJob, /path: \|\s+\$\{\{ runner\.temp \}\}\/filament-manager-windows-release-staging\/\*\.exe\s+\$\{\{ runner\.temp \}\}\/filament-manager-windows-release-staging\/SHA256SUMS-windows\.txt/);
   assert.match(windowsJob, /NSIS_INSTALLER: \$\{\{ steps\.candidate\.outputs\.installer \}\}/);
   assert.match(windowsJob, /\.\/scripts\/smoke-windows-msi\.ps1/);
@@ -678,7 +678,7 @@ test("release artifacts remain stable across partial workflow reruns", () => {
 
   assert.equal(
     countOccurrences(releaseWorkflow, `name: ${macosArtifactName}`),
-    5,
+    4,
   );
   assert.equal(
     countOccurrences(releaseWorkflow, `name: ${windowsArtifactName}`),
@@ -699,7 +699,7 @@ test("release artifacts remain stable across partial workflow reruns", () => {
   );
   assert.match(
     macosJob,
-    /- name: Download release DMG candidate[\s\S]*?name: filament-manager-macos-dmg-\$\{\{ github\.run_id \}\}/,
+    /- name: Download release DMG candidate[\s\S]*?ARTIFACT_ID: \$\{\{ steps\.upload-dmg\.outputs\.artifact-id \}\}/,
   );
   assert.match(
     intelMacosSmokeJob,
@@ -1537,10 +1537,10 @@ test("packaged releases preserve pinned v0.28 data on DMG and NSIS", () => {
     /PREVIOUS_RELEASE_COMMIT =\s*\n\s*"76cba513eadd5137d6703f9abd1c0452531ef788"/,
   );
   // The published SQL boundary advances independently of the historical fixture.
-  assert.equal(databaseMigrationManifest.publishedThroughSequence, 14);
+  assert.equal(databaseMigrationManifest.publishedThroughSequence, 16);
   assert.deepEqual(databaseMigrationManifest.publishedReference, {
-    ref: "v0.40.0",
-    commit: "6ed9b4718d0633f1ef701fbc073795f18613935c",
+    ref: "v0.50.0",
+    commit: "95d8106128825c4022ef8556f1b121fadd2ae3fb",
   });
   assert.match(
     previousReleaseFixturePreparer,
@@ -1763,11 +1763,20 @@ test("release workflow keeps the protected macOS signing sequence fail-closed", 
     macosJob,
     /- name: Upload verified DMG artifact[\s\S]*?if-no-files-found: error\s+overwrite: true\s+retention-days: 14/,
   );
-  assert.match(
+  assert.match(macosJob, /permissions:\s+actions: read\s+contents: read\s+steps:/);
+  assert.match(macosJob, /- name: Upload verified DMG artifact\s+id: upload-dmg/);
+  const download = readSection(
     macosJob,
-    /- name: Download release DMG candidate[\s\S]*?actions\/download-artifact@[a-f0-9]{40} # v8\.\d+\.\d+[\s\S]*?name: filament-manager-macos-dmg-\$\{\{ github\.run_id \}\}/,
+    "- name: Download release DMG candidate",
+    "- name: Verify downloaded DMG candidate",
   );
-  assert.match(macosJob, /- name: Verify downloaded DMG candidate/);
+  assert.match(download, /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.match(download, /ARTIFACT_ID: \$\{\{ steps\.upload-dmg\.outputs\.artifact-id \}\}/);
+  assert.match(download, /ARTIFACT_SHA256: \$\{\{ steps\.upload-dmg\.outputs\.artifact-digest \}\}/);
+  assert.match(
+    download,
+    /set -euo pipefail[\s\S]*?node \.\/scripts\/download-release-artifact\.mjs "\$archive"\s+ditto -x -k "\$archive" "\$RUNNER_TEMP\/filament-manager-macos-release-candidate"/,
+  );
   assert.match(macosJob, /shasum -a 256 --check SHA256SUMS\.txt/);
   assert.match(
     macosJob,
@@ -2114,7 +2123,7 @@ test("partial Host-Client work deletion resumes only through an authorized clean
   assert.match(windowsMsiSmoke, /if \(\$packagedHostClientE2eExitCode -ne 0\) \{\s+throw/);
 });
 
-test("Windows release download retries only missing artifacts and checks the upload digest", async () => {
+test("release download retries only missing artifacts and checks the upload digest", async () => {
   const archive = Buffer.from("release archive");
   const env = {
     GITHUB_API_URL: "https://api.github.test", GITHUB_REPOSITORY: "owner/repo",
@@ -2123,7 +2132,7 @@ test("Windows release download retries only missing artifacts and checks the upl
   };
   async function run(statuses, settings = env) {
     const waits = [];
-    const download = downloadWindowsReleaseArtifact(settings, async (url, options) => {
+    const download = downloadReleaseArtifact(settings, async (url, options) => {
       assert.equal(url, "https://api.github.test/repos/owner/repo/actions/artifacts/123/zip");
       assert.equal(options.headers.Authorization, "Bearer test-token");
       assert.ok(statuses.length, "unexpected extra download");
@@ -2131,7 +2140,11 @@ test("Windows release download retries only missing artifacts and checks the upl
     }, async ms => { waits.push(ms); });
     return { download, waits };
   }
-  for (const [statuses, delays] of [[[200], []], [[404, 404, 200], [2000, 4000]]]) {
+  for (const [statuses, delays] of [
+    [[200], []],
+    [[404, 404, 200], [2000, 4000]],
+    [[404, 404, 404, 404, 200], [2000, 4000, 8000, 16000]],
+  ]) {
     const { download, waits } = await run(statuses);
     assert.deepEqual(await download, archive);
     assert.deepEqual(waits, delays);
@@ -2139,7 +2152,9 @@ test("Windows release download retries only missing artifacts and checks the upl
   for (const [statuses, digest, error, delays] of [
     [[404, 404, 404, 404, 404], env.ARTIFACT_SHA256, /HTTP 404/, [2000, 4000, 8000, 16000]],
     [[403], env.ARTIFACT_SHA256, /HTTP 403/, []],
+    [[404, 403], env.ARTIFACT_SHA256, /HTTP 403/, [2000]],
     [[200], "0".repeat(64), /SHA-256/, []],
+    [[404, 200], "0".repeat(64), /SHA-256/, [2000]],
   ]) {
     const { download, waits } = await run(statuses, { ...env, ARTIFACT_SHA256: digest });
     await assert.rejects(download, error);

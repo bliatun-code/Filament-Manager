@@ -13,7 +13,7 @@ migration.
   the rest of that same frozen baseline. The manifest locks the exact
   `apply_structural_baseline` function, every helper file, and the complete set
   of `ensure_*` calls. Originally frozen at v0.28.0, these unchanged sources
-  are now checked against the pinned v0.40.0 release. This prevents clean
+  are now checked against the pinned v0.50.0 release. This prevents clean
   installs from gaining unversioned DDL that versioned upgrades would skip.
 - `001_init.sql` and `002_sync_queue.sql` reconstruct old databases that were
   released before `PRAGMA user_version` was authoritative. They remain locked
@@ -78,7 +78,7 @@ versions, unlisted SQL files, and hash drift.
 
 ## Advance the published boundary
 
-The published boundary is v0.40.0, through sequence `014` and schema 13.
+The published boundary is v0.50.0, through sequence `016` and schema 15.
 The packaged upgrade fixture remains pinned to v0.28.0 and schema 5 so that
 it continues to exercise a historical migration rather than a current-schema
 restart.

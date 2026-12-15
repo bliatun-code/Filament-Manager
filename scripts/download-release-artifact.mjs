@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
-export async function downloadWindowsReleaseArtifact(env, request = fetch, wait = delay) {
+export async function downloadReleaseArtifact(env, request = fetch, wait = delay) {
   const { ARTIFACT_ID, ARTIFACT_SHA256, GITHUB_API_URL, GITHUB_REPOSITORY, GH_TOKEN } = env;
   if (!/^\d+$/.test(ARTIFACT_ID) || !/^[a-f\d]{64}$/i.test(ARTIFACT_SHA256) || !GH_TOKEN) {
     throw new Error("Missing artifact ID, upload digest or Actions token.");
@@ -30,5 +30,5 @@ export async function downloadWindowsReleaseArtifact(env, request = fetch, wait 
 }
 
 if (import.meta.main) {
-  await writeFile(process.argv[2], await downloadWindowsReleaseArtifact(process.env), { flag: "wx" });
+  await writeFile(process.argv[2], await downloadReleaseArtifact(process.env), { flag: "wx" });
 }
