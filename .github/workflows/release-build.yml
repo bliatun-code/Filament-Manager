@@ -28,6 +28,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Give both desktop installers the same identifier, including on a rerun.
+  FILAMENT_MANAGER_BUILD_NUMBER: ${{ github.run_id }}
+
 jobs:
   validate-release:
     name: Validate release request

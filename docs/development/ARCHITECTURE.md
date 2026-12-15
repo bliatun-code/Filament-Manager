@@ -676,7 +676,9 @@ Disabling collection preserves the archive.
 desktops use their own library. Paired desktops use the Host for both reads
 and writes. The projects endpoints require the session, CSRF token and the
 matching device credential. The desktop checks the Host URL, library ID and
-target generation. Original 3MF copies are opt-in and fetched separately.
+target generation. Saving an original 3MF copy is on by default for new
+imports. Each desktop remembers this choice per library. Clients fetch
+the original separately when requested.
 The Host verifies the SHA-256 before saving each source.
 
 Project edits, production journals, favorites, tags, albums, AMS projects

@@ -74,7 +74,9 @@ The build script records non-secret identity fields for the sanitized
 `filament-manager-support-v2` file:
 
 - `build.number` comes from `FILAMENT_MANAGER_BUILD_NUMBER` (1–16 ASCII
-  digits). For a paired distribution, set the same value on every target.
+  digits). The release workflow sets it to the same GitHub Actions run ID
+  for macOS and Windows. For other paired builds, use the same value on
+  every target.
   A local build without this variable derives a 12-digit fingerprint from
   source inputs, including uncommitted desktop and Companion code.
 - `build.commit`: `FILAMENT_MANAGER_BUILD_COMMIT`, or the validated
