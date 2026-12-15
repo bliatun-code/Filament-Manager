@@ -60,7 +60,7 @@ jobs:
         run: node ./scripts/read-rust-toolchain.mjs --github-output
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ steps.rust-toolchain.outputs.toolchain }}
 
@@ -110,7 +110,7 @@ jobs:
         run: node ./scripts/read-rust-toolchain.mjs --github-output
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ steps.rust-toolchain.outputs.toolchain }}
 
@@ -149,7 +149,7 @@ jobs:
         run: node ./scripts/read-rust-toolchain.mjs --github-output
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ steps.rust-toolchain.outputs.toolchain }}
 
@@ -206,7 +206,7 @@ jobs:
         uses: ./.github/actions/setup-npm
 
       - name: Setup Rust MSRV
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.90.0
 
@@ -215,7 +215,7 @@ jobs:
         run: node ./scripts/read-rust-toolchain.mjs --github-output
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ steps.rust-toolchain.outputs.toolchain }}
           components: clippy,rustfmt
@@ -449,7 +449,7 @@ jobs:
         run: npm run check:command-portability
 
       - name: Setup Rust MSRV
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.90.0
 
@@ -458,7 +458,7 @@ jobs:
         run: node ./scripts/read-rust-toolchain.mjs --github-output
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ steps.rust-toolchain.outputs.toolchain }}
           components: clippy,rustfmt

@@ -8,7 +8,7 @@ state or an extra audit tool, while `verify` must remain a repeatable source and
 build gate. The deterministic npm lockfile policy is also exercised by the
 ordinary script test suite.
 
-The desktop smoke and installer release jobs use pinned npm 12.2.2 with its
+The desktop smoke and installer release jobs use pinned npm 12.2.3 with its
 default policy of blocking dependency install scripts. CI also uses npm 12 to
 generate and verify both historical release database fixtures on Linux and
 verify the downloaded v0.28 fixture on Windows. The fixture generators use the
@@ -35,8 +35,11 @@ Dependabot surfaces major npm and Cargo upgrades as focused pull requests
 instead of suppressing them with wildcard rules. The UI has two temporary,
 named compatibility holds: `@types/node` follows the application's Node 26
 runtime contract, and ESLint and the localization checks use the TypeScript 6.0
-API through the `typescript` alias. The UI build runs the TypeScript 7.0 compiler
-through `@typescript/native`. This follows the
+API through the `typescript` alias. The UI build runs the stable TypeScript 7.0
+compiler through the `typescript7` alias. This keeps the compiler separate
+from the optional `@typescript/native` peer that typescript-eslint reserves
+for TypeScript 7.1 or newer. Run `npm --prefix ./ui ls --all` after updating
+either tool to check peer compatibility. See the
 [TypeScript side-by-side setup](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0).
 Revisit the aliases when the [lint toolchain](https://typescript-eslint.io/users/dependency-versions/)
 and localization checks can use a newer compiler API.
@@ -83,11 +86,13 @@ review reason, and remain in active use.
 
 ## Local Checks
 
-Install the same Rust tools used in CI:
+Install the same Rust tools used in CI with the pinned project toolchain.
+The license checker requires Rust 1.95 or later. The application build is
+still checked against Rust 1.90.
 
 ```bash
 cargo install --locked cargo-audit --version 0.23.0
-cargo install --locked cargo-deny --version 0.20.2
+cargo install --locked cargo-deny --version 0.22.3
 ```
 
 Run all live dependency checks:
