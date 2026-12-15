@@ -1,26 +1,25 @@
-import { resolve } from "node:path";
+import { globSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import {
-  collectTestFiles,
   normalizeNodeTestArgs,
   runNodeTestCommand,
 } from "./test-runner-utils.mjs";
 
-const testsDir = resolve("ui", "src");
-const testFiles = collectTestFiles(testsDir, /\.test\.tsx?$/).sort();
-
-if (testFiles.length === 0) {
-  console.error(`No UI tests found in ${testsDir}`);
-  process.exit(1);
-}
-
-runNodeTestCommand(
-  [
+export function uiTestArgs(argv) {
+  // Let Node expand the pattern after spawn. Passing each absolute path
+  // exceeded the Windows command-line limit as the UI suite grew.
+  const pattern = "ui/src/**/*.test.{ts,tsx}";
+  if (globSync(pattern).length === 0) {
+    throw new Error("No UI tests found in ui/src");
+  }
+  return [
     "./node_modules/tsx/dist/cli.mjs",
     "--test",
-    ...normalizeNodeTestArgs(process.argv.slice(2)),
-    ...testFiles,
-  ],
-  {
-    cwd: resolve("."),
-  },
-);
+    ...normalizeNodeTestArgs(argv),
+    pattern,
+  ];
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  runNodeTestCommand(uiTestArgs(process.argv.slice(2)));
+}
