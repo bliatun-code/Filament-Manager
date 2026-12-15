@@ -98,7 +98,20 @@ pub struct StatisticsPeriodPrinterUsageRow {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PrintActivity {
+    pub empty_spools: i64,
+    pub seconds: i64,
+    pub timed: i64,
+    pub longest_seconds: Option<i64>,
+    pub longest_at: Option<i64>,
+    // Unix seconds let the viewer assign dates in its own time zone, including DST.
+    pub jobs: Vec<(i64, i64)>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StatisticsPeriodReport {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub print_activity: Option<PrintActivity>,
     pub period: StatisticsPeriod,
     pub total_used_g: i64,
     pub owned_used_g: i64,
@@ -257,6 +270,56 @@ fn usage_rows() -> String {
                    CASE WHEN remaining_file_mg / 1000 >= allocated_g THEN remaining_file_mg % 1000 ELSE 0 END, success
             FROM unallocated
         )")
+}
+
+fn print_activity(
+    connection: &Connection,
+    bounds: ValidatedStatisticsPeriod,
+) -> rusqlite::Result<Option<PrintActivity>> {
+    // Only year-length reports need the calendar. Keep everyday period requests small.
+    let span = bounds.end_unix_seconds - bounds.start_unix_seconds;
+    if !(364 * 86400..=367 * 86400).contains(&span) {
+        return Ok(None);
+    }
+    let args = params![bounds.start_unix_seconds, bounds.end_unix_seconds];
+    let empty_spools = connection.query_row(
+        "SELECT COUNT(DISTINCT spool_id) FROM spool_history_events
+         WHERE event_type='USED_UP' AND unixepoch(created_at) >= ?1 AND unixepoch(created_at) < ?2",
+        args,
+        |r| r.get(0),
+    )?;
+    let mut result = PrintActivity {
+        empty_spools,
+        seconds: 0,
+        timed: 0,
+        longest_seconds: None,
+        longest_at: None,
+        jobs: Vec::new(),
+    };
+    // Count executions directly. Joining spool rows would multiply multicolor jobs.
+    let mut statement = connection.prepare(
+        "WITH attempts AS (
+           SELECT unixepoch(started_at) AS at_time, unixepoch(ended_at)-unixepoch(started_at) AS elapsed
+           FROM print_jobs
+           UNION ALL
+           SELECT unixepoch(finished_at), unixepoch(finished_at)-unixepoch(started_at)
+           FROM printer_live_usage_sessions WHERE status IN ('COMPLETED','FAILED')
+         )
+         SELECT at_time, COUNT(*), COUNT(*) FILTER (WHERE elapsed>0), SUM(MAX(0,coalesce(elapsed,0))), MAX(elapsed)
+         FROM attempts WHERE at_time>=?1 AND at_time<?2 GROUP BY at_time ORDER BY at_time")?;
+    let mut rows = statement.query(args)?;
+    while let Some(row) = rows.next()? {
+        let at = row.get(0)?;
+        result.jobs.push((at, row.get(1)?));
+        result.timed += row.get::<_, i64>(2)?;
+        result.seconds += row.get::<_, i64>(3)?;
+        let longest: Option<i64> = row.get(4)?;
+        if longest.unwrap_or(0) > result.longest_seconds.unwrap_or(0) {
+            result.longest_at = Some(at);
+            result.longest_seconds = longest;
+        }
+    }
+    Ok(Some(result))
 }
 
 pub struct StatisticsEngine {
@@ -428,6 +491,7 @@ impl StatisticsEngine {
         )?);
 
         Ok(StatisticsPeriodReport {
+            print_activity: print_activity(connection, bounds)?,
             period: StatisticsPeriod {
                 start_at_utc: period.start_at_utc.trim().to_string(),
                 end_at_utc: period.end_at_utc.trim().to_string(),
@@ -715,6 +779,45 @@ mod tests {
         assert!(!overview.consumption_12m_available);
         assert_eq!(overview.low_stock_policy.default_threshold_g, 200);
         assert!(overview.low_stock_policy.material_overrides.is_empty());
+    }
+
+    #[test]
+    fn print_year_counts_jobs_and_distinct_empty_rolls_in_half_open_period() {
+        let db = FilamentDatabase::open(std::path::Path::new(":memory:")).unwrap();
+        db.apply_schema().unwrap();
+        db.upsert_printer_with_ams("p", "P1S", "Test", 1, 4)
+            .unwrap();
+        let conn = db.connection();
+        conn.execute_batch("INSERT INTO printer_live_usage_sessions
+          (id, printer_id, session_key, started_at, last_seen_at, finished_at, status, success) VALUES
+          ('x','p','1','2025-12-31 23:45:00','','2026-01-01','COMPLETED',1),
+          ('y','p','2','2026-01-01','','2026-01-01 00:02:00','FAILED',0),
+          ('z','p','3','2026-01-01','',NULL,'ACTIVE',NULL);
+          INSERT INTO print_jobs(id,started_at,ended_at) VALUES
+          ('a','2026-01-01','2026-01-01 00:05:00'), ('b','2026-01-01',NULL), ('c','2027-01-01',NULL);
+          INSERT INTO filament_master_list(id,material,filament_name,color_name,vendor) VALUES ('pla','PLA','Basic','Red','Test');
+          INSERT INTO filament_spools(id,master_id,status) VALUES ('s','pla','EMPTY');
+          INSERT INTO spool_history_events(id,spool_id,event_type,created_at,payload_json) VALUES
+          ('a','s','USED_UP','2026-02-01','{}'), ('b','s','USED_UP','2026-04-01','{}');").unwrap();
+        let bounds = super::validate_statistics_period(&StatisticsPeriod {
+            start_at_utc: "2026-01-01T00:00:00Z".into(),
+            end_at_utc: "2027-01-01T00:00:00Z".into(),
+        })
+        .unwrap();
+        let activity = super::print_activity(conn, bounds).unwrap().unwrap();
+        assert_eq!(
+            activity.jobs,
+            vec![
+                (bounds.start_unix_seconds, 3),
+                (bounds.start_unix_seconds + 120, 1)
+            ]
+        );
+        assert_eq!(
+            (activity.empty_spools, activity.timed, activity.seconds),
+            (1, 3, 1320)
+        );
+        assert_eq!(activity.longest_seconds, Some(900));
+        assert_eq!(activity.longest_at, Some(bounds.start_unix_seconds));
     }
 
     #[test]

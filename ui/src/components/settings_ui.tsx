@@ -1,3 +1,4 @@
+import { ContentState, FeedbackContent } from "./feedback_content";
 import { useContext, type ReactNode } from "react";
 import { I18nContext } from "../lib/i18n";
 import { formatDisplayInteger } from "../lib/number_display";
@@ -45,7 +46,7 @@ export function SettingsNotice({
         className,
       )}
     >
-      {children}
+      <FeedbackContent tone={tone} compact>{children}</FeedbackContent>
     </div>
   );
 }
@@ -155,23 +156,8 @@ export function SettingsSectionControls({
   );
 }
 
-export function SettingsSectionEmptyState({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={joinClassNames(
-        "surface-subtle mt-4 border-dashed px-4 py-6 text-center text-sm text-slate-600 dark:text-slate-300",
-        className,
-      )}
-    >
-      {children}
-    </div>
-  );
+export function SettingsSectionEmptyState({ children, filtered }: { children: ReactNode; filtered?: boolean }) {
+  return <ContentState className="mt-4" kind={filtered ? "filtered" : "empty"}>{children}</ContentState>;
 }
 
 export function SettingsMetricTile({

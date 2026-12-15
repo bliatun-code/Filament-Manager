@@ -103,3 +103,15 @@ test("dashboard action panel keeps mandatory actions compact and direct", () => 
 test("dashboard action panel disappears when no mandatory action needs attention", () => {
   assert.equal(renderPanel({ items: [] }), "");
 });
+
+test("the collapsed list reserves a row for each category", () => {
+  const loans = Array.from({ length: 5 }, (_, index) => ({
+    ...items[0], id: String(index), borrowerName: "Borrower " + index,
+  }));
+  const html = renderPanel({ items: [...loans, ...items.slice(1)] });
+  assert.match(html, /Borrower 0/);
+  assert.doesNotMatch(html, /Borrower 1/);
+  assert.match(html, /Workshop X1C/);
+  assert.match(html, /Ocean/);
+  assert.match(html, /Show more/);
+});

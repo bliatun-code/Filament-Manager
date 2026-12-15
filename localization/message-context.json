@@ -3,6 +3,276 @@
   "messages": [
     {
       "surface": "desktop",
+      "key": "settings.storedModelCopies",
+      "meaning": "Number of original 3MF files saved in the library or included in a backup. A project may exist without a saved file.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.exportPaletteShort",
+      "meaning": "Short inventory action for exporting the color palette to Bambu Studio in narrow desktop windows.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectLibraryNav",
+      "meaning": "Projects tab listing 3MF and AMS plans.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectGalleryNav",
+      "meaning": "Short navigation label for the project gallery.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectSettings",
+      "meaning": "Settings and management for the project library.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.manageProject",
+      "meaning": "Open actions for one project, including its saved 3MF and archiving.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.captureOnHost",
+      "meaning": "Only the host can configure automatic print history.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.copySettingScope",
+      "meaning": "Automatic 3MF copying is scoped to this library and desktop, starting with the next import.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.calendarLog",
+      "meaning": "Read-only calendar overlay of recent printer jobs. Does not create projects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectFiles",
+      "meaning": "Section for a project's saved 3MF copy.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.noPrintsDay",
+      "meaning": "Empty selected day in recorded print history.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.jumpPrintMonth",
+      "meaning": "Select a month with recorded print activity.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.lastPrintDay",
+      "meaning": "Jump to the most recent recorded print.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectCalendar",
+      "meaning": "Short project navigation label for the calendar of actual jobs.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectIdeas",
+      "meaning": "Projects view suggesting the user's own previous work.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.ideaNext",
+      "meaning": "Cycle to another project without starting a job.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.ideaSeason",
+      "meaning": "A successful print in this local month in a previous year.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.ideaMore",
+      "meaning": "Other saved projects, most closely related first.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.ideaColors",
+      "meaning": "Exact recorded print colors shared by two projects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.ideaHistory",
+      "meaning": "A suggestion based on successful print history.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.ideaEmpty",
+      "meaning": "Placeholder for the inspiration view before usable history exists.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectTrash",
+      "meaning": "Shared Trash for removed models and AMS projects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.moveToTrash",
+      "meaning": "Reversible project removal.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.trashHelp",
+      "meaning": "Explain retention and shared scope in project Trash.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.trashEmpty",
+      "meaning": "Empty project trash state.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.purgeProject",
+      "meaning": "Permanently remove a single trashed project.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.purgeProjectHint",
+      "meaning": "Final confirmation to discard the trashed project and its saved files.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectRecovered",
+      "meaning": "Success after recovering a project from Trash.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.inTrash",
+      "meaning": "Prevent duplicate 3MF imports from overwriting trashed work.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.trashUpgrade",
+      "meaning": "An older Host cannot safely move projects to Trash.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.amsRestoreConflict",
+      "meaning": "A duplicate active AMS project name prevents restoration.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.buildNumber",
+      "meaning": "Display label for the numeric app build identifier, separate from the release version.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.libraryStatus",
+      "meaning": "Aggregate details for the active library in Settings.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.buildsMatch",
+      "meaning": "Verified host and client have identical release and build numbers.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.buildsDiffer",
+      "meaning": "Advisory after comparing verified desktop builds, without assuming protocol incompatibility.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.overviewUpgrade",
+      "meaning": "Older host did not advertise access to aggregate library status.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.lastDailyCopy",
+      "meaning": "Last successful automatic backup known on the library authority.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.recoverProject",
+      "meaning": "Local recovery of one absent project from the same library without overwriting live records.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.archivedPlates",
+      "meaning": "Count of archived printer plate records in backup validation.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.legacyProjects",
+      "meaning": "Legacy backup restore restriction.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.dailyBackup",
+      "meaning": "Local authority schedule heading in program maintenance.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.dailyBackupHelp",
+      "meaning": "Backup folder label, encryption and retention disclosure.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.projectBackupScope",
+      "meaning": "Replacement warning before full library restore.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.quickFavorite",
+      "meaning": "Star toggle for a favorite navigation command in the global quick actions dialog.",
+      "screenshot": "docs/images/v0.39.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.quickRecent",
+      "meaning": "Clock marker for one of the last three commands used in the quick actions dialog.",
+      "screenshot": "docs/images/v0.39.0/overview.png"
+    },
+    {
+      "surface": "desktop",
       "key": "dashboard.controlRoom",
       "meaning": "Dashboard section for monitoring one selected printer and switching between configured printers.",
       "screenshot": "docs/images/v0.39.0/overview.png"
@@ -119,6 +389,42 @@
       "surface": "companion",
       "key": "printers.jobFile",
       "meaning": "Basename of the G-code file reported for this job. Shown separately from the project title.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.queueReview",
+      "meaning": "Queue needs review on the host.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.queueLoads",
+      "meaning": "Spools to load for the next plate.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.plateChange",
+      "meaning": "Estimated time of the upcoming build plate change.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.plateNext",
+      "meaning": "Next queued build plate.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.threeMatch",
+      "meaning": "Possible match to a saved project.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.projects",
+      "meaning": "Matching 3MF project in the active library.",
       "screenshot": "docs/images/v0.39.0/companion-mobile.png"
     },
     {
@@ -990,6 +1296,1140 @@
     },
     {
       "surface": "desktop",
+      "key": "statistics.restockAdd",
+      "meaning": "Add one roll to the wishlist from the restock planner. This action never places an order.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "statistics.restockUnconfirmed",
+      "meaning": "The wishlist write may have succeeded. Check before another attempt.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.closestShades",
+      "meaning": "Heading above the nearest solid filament colors by visual similarity to the selected swatch.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.rotateColors",
+      "meaning": "Cycle the order of the chosen swatches, moving the first color to the end.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.complementaryShades",
+      "meaning": "Available solid colors near the opposite hue of the first palette color.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.paletteHint",
+      "meaning": "The first swatch fills the sky of the landscape preview.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.colorPalette",
+      "meaning": "Compact color map button for assembling a filament palette.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.paletteSaveError",
+      "meaning": "Local palette storage failed.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.paletteConflict",
+      "meaning": "Another palette uses this name.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.shadeMissing",
+      "meaning": "No on-hand rolls match a saved swatch.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.orbit",
+      "meaning": "Planet with rings in space.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.lighthouse",
+      "meaning": "Coastal lighthouse preview.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.mountains",
+      "meaning": "Mountain landscape preview.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.paletteName",
+      "meaning": "Name field for a new saved palette.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.myPalettes",
+      "meaning": "Local collection of named filament palettes.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.inspireNeedsColors",
+      "meaning": "Suggestions need two distinct solid shades in the current inventory filters.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.newIdeas",
+      "meaning": "Cycle through suggested palettes.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.inspireNeon",
+      "meaning": "Bright high contrast color scheme, not a filament property.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.inspirePastel",
+      "meaning": "Soft light color scheme.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.inspireRetro",
+      "meaning": "Vintage color scheme.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.inspireNature",
+      "meaning": "Nature inspired color scheme.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.inspireMe",
+      "meaning": "Open a gallery of suggested palettes using inventory colors.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.amsMixed",
+      "meaning": "Reminder to verify print compatibility of the selected materials.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.amsShort",
+      "meaning": "Shortfall for one selected roll. Weight already includes its unit.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.amsNeeded",
+      "meaning": "Estimated filament mass for this color from the slicer, in grams.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.amsPlanHint",
+      "meaning": "Only explicitly saved projects retain the virtual plan in the library. Physical printer assignments never change.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.updateProject",
+      "meaning": "Replace the opened project with the edited plan.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.saveProject",
+      "meaning": "Save a new virtual print plan in the library.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectTime",
+      "meaning": "User estimate in hours and minutes.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectName",
+      "meaning": "Name identifying a saved print plan.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.amsProjects",
+      "meaning": "List of saved virtual AMS projects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.amsStudio",
+      "meaning": "Open the virtual four-slot AMS planner in the color map.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectReserveHint",
+      "meaning": "Reservations are project planning estimates and do not change physical inventory.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectReserved",
+      "meaning": "Grams earmarked on specific rolls for ready or active projects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectDemand",
+      "meaning": "Total known grams needed by unfinished projects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectCompleted",
+      "meaning": "Finished project with no further demand.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectActive",
+      "meaning": "Project in progress, reserves rolls.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectReady",
+      "meaning": "Project ready for printing, reserves rolls.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectPlanned",
+      "meaning": "Default project stage, counted in future demand.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.queueHint",
+      "meaning": "Explains queue priority and local simulation only.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.queueReview",
+      "meaning": "Projects excluded from the suggested order due to unresolved material needs.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.queueLoads",
+      "meaning": "Number of spool insertions including swaps, per project or for the entire queue.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.printQueue",
+      "meaning": "Suggested sequence of print projects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.calendarMissing",
+      "meaning": "Request the missing duration of a project before estimating later times.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.calendarNight",
+      "meaning": "Night hours shown on the print timeline.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.calendarGap",
+      "meaning": "Pause in minutes between successive prints.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.calendarFinish",
+      "meaning": "Estimated completion date and time of the whole queue.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.calendarStart",
+      "meaning": "Local start date and time for the first print.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.printCalendar",
+      "meaning": "Local print timeline view in the suggested print queue.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.nightNoBetter",
+      "meaning": "No improvement found within 24 hours of the selected start time.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.nightOriginal",
+      "meaning": "Restore the original print schedule and roll assignments in the preview.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.nightApply",
+      "meaning": "Preview the recommended order and start in the local calendar.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.nightLoads",
+      "meaning": "Number of individual rolls to insert between 22 and 06 including initial setup.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.smartNight",
+      "meaning": "Suggest local print times and order to avoid loading spools at night.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.productionFinish",
+      "meaning": "Estimated finish of the whole local queue, including gaps.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.productionMaterial",
+      "meaning": "Full material requirement counted once on the day each print starts.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.productionEmpty",
+      "meaning": "No scheduled prints overlap the selected day.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.productionToday",
+      "meaning": "Jump to the current local day.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.production",
+      "meaning": "Dashboard for scheduled print projects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.plateQueueHint",
+      "meaning": "Estimated start after current live plate, without any printer commands.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.plateQueueStart",
+      "meaning": "Set local queue start to the displayed estimate once.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.nightPlates",
+      "meaning": "Count of build plate changes between 22 and 06.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.plateChange",
+      "meaning": "Manual build plate change between queued prints even when spools stay loaded.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.threeHint",
+      "meaning": "Project colors are independent of physical AMS slot assignments.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.threeMatch",
+      "meaning": "Filename and plate number suggest an active print, without confirming it.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.threeUnsliced",
+      "meaning": "No usable slice estimate for this build plate.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.threeError",
+      "meaning": "Failed to open selected 3MF or exceeded file size limit.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.threePreview",
+      "meaning": "Open a local Bambu Studio archive for read-only preview.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.plateSaveHint",
+      "meaning": "The exact saved 3MF identifies the project progress record.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.plateLink",
+      "meaning": "Confirm a successful historical run for this plate only.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.plateNext",
+      "meaning": "Next planned build plate after the active one.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.platePartial",
+      "meaning": "Some parts still need printing.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.plateWaiting",
+      "meaning": "Defer until the required filament is available.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.plateHistory",
+      "meaning": "Local build plate status changes and linked prints.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.revisionRestore",
+      "meaning": "Copy saved progress after reviewing matching plate content.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.revisionChanged",
+      "meaning": "A previous plate could not be matched to this revision.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.extraPrint",
+      "meaning": "Record another successful print of one plate.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.exportPlateChanged",
+      "meaning": "Warning before using a different sliced build plate in a saved project.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.exportPartCount",
+      "meaning": "Number of parts on a single build plate before and after the change.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.useExportPlate",
+      "meaning": "Use the exported plate as the project plan, without starting a print.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.updateModel",
+      "meaning": "Choose a revised 3MF for this project.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.updateCode",
+      "meaning": "Refresh previously imported sliced estimates.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.keepModel",
+      "meaning": "Optional library copy of the selected 3MF design file.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.autoCopyModel",
+      "meaning": "Persistent opt-in for future 3MF imports on this desktop and library.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.modelOnHost",
+      "meaning": "The paired Host holds the design file.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.modelSaved",
+      "meaning": "The local library holds the design file.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.modelMissing",
+      "meaning": "No copy of the current design is available.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.attachModel",
+      "meaning": "Attach the matching original without changing project details.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.exactModel",
+      "meaning": "File contents must match the imported design.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.downloadModel",
+      "meaning": "Save the retained design as a new file in Downloads.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.deleteModel",
+      "meaning": "Permanently remove a project from the active library.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.deleteModelHint",
+      "meaning": "Warn that deletion affects everyone using the library.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.samePrintName",
+      "meaning": "Expandable groups of completed printer jobs that share a descriptive name. The models may differ.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.autoHistory",
+      "meaning": "Optional import of successful printer sessions into completed projects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.modelMismatch",
+      "meaning": "Project update rejected because the file would change recorded production.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.exportMismatch",
+      "meaning": "All sliced plates must correspond to the open project.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.addEstimates",
+      "meaning": "Attach optional time and weight estimates for this 3MF.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.printsLeft",
+      "meaning": "Number of successful runs still needed for all sets.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.afterCurrent",
+      "meaning": "Full runs still needed excluding one active run.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.completeSets",
+      "meaning": "Number of whole sets covered by confirmed prints.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.perSet",
+      "meaning": "How many successful runs of each build plate one set requires.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.setTarget",
+      "meaning": "Desired quantity of complete sets for this 3MF project.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "nav.projects",
+      "meaning": "Main navigation item for the project library.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.modelRate",
+      "meaning": "Material cost estimate per kilogram.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.emptyModels",
+      "meaning": "Empty project gallery guidance.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.localModels",
+      "meaning": "Projects are local to this device and library.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.moveProjectToArchive",
+      "meaning": "Move a saved project out of the active list. Avoid wording that implies saving a file.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectAutoSaved",
+      "meaning": "The imported model has been saved in the active library.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.undoProjectArchive",
+      "meaning": "Restore the project just moved to the archive.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.archiveDuringPrint",
+      "meaning": "Warn that archiving a live project ends tracking while the physical print continues.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectReadError",
+      "meaning": "Could not read the authoritative project library.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectSyncUnconfirmed",
+      "meaning": "A project write lacks confirmation or the library changed during editing. Reload before making more changes.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.savedModel",
+      "meaning": "Confirmation after saving a model.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.importModel",
+      "meaning": "Import a saved 3MF project.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.orderHint",
+      "meaning": "How to override the plate sequence locally.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.suggestedOrder",
+      "meaning": "Proposed printing sequence for remaining build plates.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.avoidChangesHint",
+      "meaning": "Unattended hours affect changes and starts in the local queue only.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.aboveTarget",
+      "meaning": "Successful plate copies beyond the requested quantity.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.setCost",
+      "meaning": "Material cost of all linked attempts divided by the number of completed sets.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.linkFailed",
+      "meaning": "Link a failed printer session to the plate without changing progress.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.confirmRun",
+      "meaning": "Confirmation before closing the current journal and opening a new one with the same goal.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.newRun",
+      "meaning": "Start a fresh local production record for the same model.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.productionRun",
+      "meaning": "Numbered production run for a saved 3MF model.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.reviewPrint",
+      "meaning": "Review a possible completed job before adding it to the project.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.countCompleted",
+      "meaning": "Reverse a quality rejection for this copy.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.otherDefect",
+      "meaning": "A defect other than the wrong color.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.wrongColor",
+      "meaning": "The part was printed in the wrong color.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.misprint",
+      "meaning": "Printed part rejected by the user. Its time and material still count.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.wasteCause",
+      "meaning": "Group rejected and failed attempts by reason.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.printWaste",
+      "meaning": "Material, time and cost of failed jobs and rejected copies in the selected projects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.filamentFrequency",
+      "meaning": "A multicolor job counts once for each distinct filament used.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.wasteFilaments",
+      "meaning": "Rank filaments by how often they occur in failed and rejected jobs.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.wasteShare",
+      "meaning": "Percentage of recorded project print weight spent on failed and rejected jobs.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.printDuration",
+      "meaning": "Total recorded printing duration.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.largestProject",
+      "meaning": "Project with the most accepted plates this year.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.printedParts",
+      "meaning": "Estimated model instances on accepted project plates.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.spentSpools",
+      "meaning": "Distinct spools marked as used up.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.longestPrint",
+      "meaning": "Longest recorded print duration.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.printDays",
+      "meaning": "Local dates with recorded jobs.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.yearRecap",
+      "meaning": "Title of a personal annual review of 3D printing activity.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.yearColor",
+      "meaning": "Filament color with the greatest recorded weight in the selected calendar year.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.yearPoster",
+      "meaning": "Button and preview title for an exportable annual 3D printing poster.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.posterError",
+      "meaning": "The print year poster could not be rendered as a PNG.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.posterHeadline",
+      "meaning": "Editable title on the annual printing poster.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.posterSelection",
+      "meaning": "Project selection changes the pictures on the poster. Annual figures stay unchanged.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.posterTemplates",
+      "meaning": "Named local templates for annual posters.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.posterTemplateName",
+      "meaning": "User-defined title of a saved poster template.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.posterSelected",
+      "meaning": "Calculate poster metrics for only the selected projects.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.posterYear",
+      "meaning": "Calculate poster metrics for the whole calendar year.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.posterSelectedHint",
+      "meaning": "The selection includes waste and failed jobs in its totals.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.printYear",
+      "meaning": "Personal calendar year of printing.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.galleryEmpty",
+      "meaning": "A project needs an accepted print to appear here.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.galleryYears",
+      "meaning": "Show prints from all calendar years.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.openProject",
+      "meaning": "Open this project or its archived production run.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.modelCover",
+      "meaning": "Model cover image embedded in the 3MF.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.onThisDay",
+      "meaning": "Dashboard memory of a project printed on the same local calendar date in an earlier year.",
+      "screenshot": "docs/images/v0.39.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectAlbum",
+      "meaning": "A chronological album of approved prints with personal photos and model previews.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectGallery",
+      "meaning": "Monthly gallery of accepted prints from saved projects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.photoError",
+      "meaning": "Personal project album. Could not process the photo. Try a smaller JPEG or PNG.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.photoMissing",
+      "meaning": "Personal project album. Photo unavailable. Check the code or send the photo again.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.getPhoto",
+      "meaning": "Personal project album. Get photo",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.photoCode",
+      "meaning": "Personal project album. Companion code",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.usePhoto",
+      "meaning": "Personal project album. Use as cover",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.choosePhoto",
+      "meaning": "Personal project album. Choose photo",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectNoteHint",
+      "meaning": "Placeholder inviting the user to record settings and lessons for the next print.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectNote",
+      "meaning": "Personal note stored locally for one production run.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.recentProjects",
+      "meaning": "Shortcuts to the last three distinct projects opened on this device in the current library.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.newProjectTag",
+      "meaning": "Name of a new category to assign to a project.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.tagStatisticsHint",
+      "meaning": "Production statistics count sets at completion. A print can be included in more than one project tag.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.manageTags",
+      "meaning": "Open tag management for all projects in this library.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.mergeTags",
+      "meaning": "Combine a tag with an existing target tag.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.tagColor",
+      "meaning": "Custom background color of the project tag.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.perProject",
+      "meaning": "The tag counter applies to a single project.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.removeTagHint",
+      "meaning": "Confirm removal of an assignment from every project without deleting projects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.deleteTag",
+      "meaning": "Remove the selected tag across the library.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectTags",
+      "meaning": "User-defined categories for organizing 3MF and AMS Studio projects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectFavorites",
+      "meaning": "Filter the project library to starred 3MF and AMS Studio projects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectMemories",
+      "meaning": "Open a photo retrospective for a production run with its print history and material totals.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.cropPhoto",
+      "meaning": "Open the project photo crop tool or apply a preview crop.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.freeCrop",
+      "meaning": "Allow any aspect ratio when resizing the crop.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.cropHint",
+      "meaning": "Instructions for moving the selection and resizing the corners.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.cropOriginal",
+      "meaning": "Explain that an existing album photo retains its full image after cropping.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectPhotos",
+      "meaning": "Personal project album. Project photos",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.plateReminder",
+      "meaning": "How far ahead the app should flag an upcoming plate swap for this project.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.avoidChanges",
+      "meaning": "Daily time range to defer manual plate and roll changes.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.colorMap",
+      "meaning": "Short inventory toolbar action opening a spectrum of all on-hand filament colors.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "statistics.restockPlanner",
+      "meaning": "Disclosure for a purchasing aid ranking individual filaments by estimated days of owned stock.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "statistics.restockShortfall",
+      "meaning": "Purchasing aid ranking filaments by estimated days of owned stock. Shortage is the additional mass needed for the next 30 days at the recent rate, excluding incoming orders.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "statistics.comparePeriods",
+      "meaning": "Toggle a comparison against the immediately preceding span of the same number of local calendar days.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
+    },
+    {
+      "surface": "desktop",
       "key": "statistics.recordedMaterialConsumption",
       "meaning": "Headline material weight used in recorded printer-linked jobs and Bambu Live sessions during the selected reporting period. Missing period capability is unavailable, not zero.",
       "screenshot": "docs/images/v0.40.0/statistics.png"
@@ -1550,6 +2990,48 @@
       "surface": "companion",
       "key": "printers.otherRolls",
       "meaning": "Heading for remaining eligible inventory in the slot picker.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.photoHint",
+      "meaning": "Personal project album. Enter this one-time code in Project photos on your computer within 10 minutes.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.photoWarning",
+      "meaning": "Personal project album. HTTP is unencrypted. Only send photos on a trusted network.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.sendPhoto",
+      "meaning": "Personal project album. Send photo",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.takePhoto",
+      "meaning": "Personal project album. Take photo",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.photoError",
+      "meaning": "Personal project album. Could not process the photo. Try a smaller JPEG or PNG.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.choosePhoto",
+      "meaning": "Personal project album. Choose photo",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.projectPhotos",
+      "meaning": "Personal project album. Project photos",
       "screenshot": "docs/images/v0.39.0/companion-mobile.png"
     },
     {

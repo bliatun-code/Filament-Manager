@@ -19,7 +19,7 @@ test("fallback feedback keeps one warning and an in-place retry action", () => {
 
   assert.match(html, /role="status"/);
   assert.match(html, /Host unavailable\. Showing cached data\./);
-  assert.match(html, /<button[^>]*>Refresh<\/button>/);
+  assert.match(html, /<button[^>]*><svg[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg>Refresh<\/button>/);
   assert.doesNotMatch(html, /role="alert"/);
 });
 

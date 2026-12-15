@@ -490,6 +490,12 @@ test("low-stock search and status filters use each material-effective threshold"
   );
 });
 
+test("unknown stock totals do not imply a new library", () => {
+  assert.equal(resolveInventoryCollectionEmptyState({
+    loading: false, totalSpoolCount: null, visibleSpoolCount: 0,
+  }), null);
+});
+
 test("inventory collection empty state distinguishes loading, empty data and filtered results", () => {
   assert.equal(
     resolveInventoryCollectionEmptyState({

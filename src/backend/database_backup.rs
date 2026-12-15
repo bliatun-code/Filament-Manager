@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::database_backup_projects::{decode_picture, FORMAT, PROJECT_TABLES};
 use super::database_result::{InventoryError, InventoryResult};
 use super::database_schema::{table_columns, CURRENT_SCHEMA_VERSION};
 use super::database_tables::{
@@ -14,6 +15,7 @@ use super::database_values::json_value_to_sql;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BackupValidationStats {
     pub format: String,
+    pub project_counts: Option<super::database_backup_projects::ProjectCounts>,
     pub expected_tables: i64,
     pub present_tables: i64,
     pub total_rows: i64,
@@ -22,6 +24,7 @@ pub struct BackupValidationStats {
 }
 
 pub(crate) struct ParsedFullBackup {
+    pub project_sha256: Option<String>,
     pub format: String,
     pub schema_version: Option<i64>,
     pub tables: BTreeMap<String, Vec<Map<String, Value>>>,
@@ -56,7 +59,7 @@ fn parse_full_backup_value_inner(mut parsed: Value) -> InventoryResult<ParsedFul
         .get("format")
         .and_then(Value::as_str)
         .ok_or_else(|| InventoryError::Db("Backup format field is missing".to_string()))?;
-    if format != "filament-manager-backup-v1" {
+    if !matches!(format, "filament-manager-backup-v1" | FORMAT) {
         return Err(InventoryError::InvalidOperation {
             code: "document.backup_unsupported",
             message: format!("Unsupported backup format: {format}"),
@@ -91,7 +94,19 @@ fn parse_full_backup_value_inner(mut parsed: Value) -> InventoryResult<ParsedFul
         tables.insert(table_name, table_rows);
     }
 
+    let project_sha256 = if format == FORMAT {
+        Some(
+            root.get("project_sha256")
+                .and_then(Value::as_str)
+                .filter(|s| s.len() == 64)
+                .ok_or_else(|| InventoryError::Db("Missing project checksum".into()))?
+                .to_owned(),
+        )
+    } else {
+        None
+    };
     Ok(ParsedFullBackup {
+        project_sha256,
         format,
         schema_version,
         tables,
@@ -128,6 +143,7 @@ fn validate_optional_app_version(root: &Map<String, Value>) -> InventoryResult<(
 pub(crate) fn backup_stats(parsed: &ParsedFullBackup) -> BackupValidationStats {
     BackupValidationStats {
         format: parsed.format.clone(),
+        project_counts: None,
         expected_tables: FULL_BACKUP_TABLES.len() as i64,
         present_tables: parsed.tables.len() as i64,
         total_rows: parsed.tables.values().map(|rows| rows.len() as i64).sum(),
@@ -260,6 +276,15 @@ pub(crate) fn insert_portable_full_backup_rows(
 
             // SQLite accepts NULL in ordinary TEXT PRIMARY KEY columns. Every
             // portable row needs an identity that the application can address.
+            if PROJECT_TABLES.contains(&table) {
+                if row.len() != allowed_columns.len()
+                    || !row.keys().all(|key| allowed_columns.contains(key))
+                {
+                    return Err(super::database_backup_projects::invalid());
+                }
+                insert_portable_backup_row(conn, table, row_index, row, &allowed_columns)?;
+                continue;
+            }
             let identity = match table {
                 "settings" => "key",
                 "bambu_live_slot_feeders" => "slot_id",
@@ -311,8 +336,14 @@ fn insert_portable_backup_row(
     );
     let values: Vec<rusqlite::types::Value> = columns
         .iter()
-        .map(|column| json_value_to_sql(row.get(column).unwrap_or(&Value::Null)))
-        .collect();
+        .map(|column| {
+            let value = row.get(column).unwrap_or(&Value::Null);
+            if table == "project_plate_archive" && column == "picture" {
+                return decode_picture(value);
+            }
+            Ok(json_value_to_sql(value))
+        })
+        .collect::<InventoryResult<_>>()?;
     conn.prepare_cached(&sql)?
         .execute(rusqlite::params_from_iter(values.iter()))?;
     Ok(())
@@ -337,7 +368,16 @@ pub(crate) fn ensure_full_backup_is_safe_to_import(
     let missing_required_tables: Vec<&str> = FULL_BACKUP_TABLES
         .iter()
         .copied()
-        .filter(|table| is_required_full_backup_table(table, parsed.schema_version))
+        .filter(|table| {
+            if PROJECT_TABLES.contains(table) {
+                parsed.format == FORMAT
+                    || PROJECT_TABLES
+                        .iter()
+                        .any(|name| parsed.tables.contains_key(*name))
+            } else {
+                is_required_full_backup_table(table, parsed.schema_version)
+            }
+        })
         .filter(|table| !parsed.tables.contains_key(*table))
         .collect();
 

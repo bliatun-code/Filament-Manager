@@ -1,5 +1,11 @@
 #[cfg(target_os = "macos")]
+use objc2::{AnyThread, MainThreadMarker};
+#[cfg(target_os = "macos")]
 use objc2_app_kit::NSAppearanceCustomization;
+#[cfg(target_os = "macos")]
+use objc2_app_kit::{NSApp, NSImage};
+#[cfg(target_os = "macos")]
+use objc2_foundation::NSData;
 use serde::Deserialize;
 #[cfg(target_os = "macos")]
 use tauri::TitleBarStyle;
@@ -24,6 +30,51 @@ fn normalize_native_appearance(value: Option<&str>) -> Result<Option<Theme>, Str
 #[cfg(any(target_os = "macos", test))]
 fn uses_transparent_title_bar(background_color: Option<[u8; 4]>) -> bool {
     background_color.is_some()
+}
+
+#[tauri::command]
+pub(crate) fn set_dock_icon_theme(app: tauri::AppHandle, theme: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let icon_bytes = if theme.trim().eq_ignore_ascii_case("dark") {
+            include_bytes!("../icons/dock-dark.png").as_slice()
+        } else {
+            include_bytes!("../icons/dock-light.png").as_slice()
+        };
+        apply_macos_dock_icon(&app, icon_bytes)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, theme);
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn apply_macos_dock_icon(app: &tauri::AppHandle, icon_bytes: &'static [u8]) -> Result<(), String> {
+    let (sender, receiver) = std::sync::mpsc::channel::<Result<(), String>>();
+    app.run_on_main_thread(move || {
+        let result = (|| {
+            let mtm = MainThreadMarker::new()
+                .ok_or_else(|| "Dock icon update must run on main thread".to_string())?;
+            let app_instance = NSApp(mtm);
+            let icon_data = unsafe {
+                NSData::dataWithBytes_length(icon_bytes.as_ptr().cast(), icon_bytes.len())
+            };
+            let image = NSImage::initWithData(NSImage::alloc(), &icon_data)
+                .ok_or_else(|| "Failed to decode dock icon image".to_string())?;
+            unsafe {
+                app_instance.setApplicationIconImage(Some(&image));
+            }
+            Ok(())
+        })();
+        let _ = sender.send(result);
+    })
+    .map_err(|error| format!("Failed to schedule dock icon update: {error}"))?;
+    receiver
+        .recv()
+        .map_err(|error| format!("Dock icon update did not complete: {error}"))?
 }
 
 #[tauri::command]

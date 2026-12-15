@@ -1,3 +1,5 @@
+import { FeedbackBanner } from "../components/feedback_banner";
+import { ContentState } from "../components/feedback_content";
 import { clientPairingActionHint } from "../lib/error_text";
 import {
   lazy,
@@ -82,6 +84,7 @@ import { isTauri } from "../lib/tauri_client";
 const LoanOutModal = lazy(() => import("../components/loan_out_modal").then(module => ({ default: module.LoanOutModal })));
 
 const defaultListFilters = { list_rows: true, low_stock: false, include_options: false };
+const InventoryColorMap = lazy(() => import("../components/inventory_color_map"));
 const LoansPage = lazy(() => import("./loans"));
 type LocationPanelComponent = typeof import("../components/inventory_location_spools_panel").InventoryLocationSpoolsPanel;
 
@@ -100,7 +103,11 @@ function LinkedLocationView(props: ComponentProps<LocationPanelComponent>) {
   }, []);
   if (Panel) return <Panel {...props} />;
   return <div className="surface-card p-5">
-    <p role="status">{failed ? t("inventory.error.loadInventory", "Failed to load inventory.") : t("inventory.loading", "Loading spools...")}</p>
+    {failed ? (
+      <FeedbackBanner tone="danger">{t("inventory.error.loadInventory", "Failed to load inventory.")}</FeedbackBanner>
+    ) : (
+      <ContentState kind="loading">{t("inventory.loading", "Loading spools...")}</ContentState>
+    )}
     <button type="button" className="mt-2 underline" onClick={props.onBack}>{t("common.back", "Back")}</button>
   </div>;
 }
@@ -404,9 +411,11 @@ export default function InventoryPage({
     autoOpenBambuBatch: desktopVisualQaScenario === "bambu-batch-add",
   };
 
+  const [mapAuthority, setMapAuthority] = useState<string | null>(null);
   const [requiresFullStock, setRequiresFullStock] = useState(false);
-  const [pendingStockAction, setPendingStockAction] = useState<{authority: string; kind: "labels" | "bulk"} | null>(null);
+  const [pendingStockAction, setPendingStockAction] = useState<{authority: string; kind: "labels" | "bulk" | "map"} | null>(null);
   useEffect(() => {
+    setMapAuthority(null);
     setRequiresFullStock(false);
     setPendingStockAction(null);
   }, [activeWorkspaceView, locationAuthorityKey]);
@@ -519,7 +528,45 @@ export default function InventoryPage({
     }
     if (navigationIntent.kind === "LOANS") {
       setActiveWorkspaceView("LOANS");
+    } else if (navigationIntent.kind === "LOCATIONS" || navigationIntent.kind === "STOCK") {
+      setActiveWorkspaceView(navigationIntent.kind);
+    } else if (navigationIntent.kind === "SEARCH") {
+      resetFilters();
+      setSearch(navigationIntent.query);
+      setActiveWorkspaceView("STOCK");
     } else if (navigationIntent.kind === "SPOOL_DETAIL") {
+      const target = navigationIntent.target;
+      if (target) {
+        if (librarySyncResolving) return;
+        if (!librarySyncReady || (target.base_url !== null) !== clientReadOnly || target.expected_library_id !== clientLibraryId ||
+            target.target_generation !== clientTargetGeneration ||
+            target.base_url !== (clientReadOnly ? clientHostBaseUrl : null)) {
+          onConsumeNavigationIntent?.();
+          return;
+        }
+        if (activeWorkspaceView !== "STOCK") {
+          setActiveWorkspaceView("STOCK");
+          return;
+        }
+        if (loading || refreshing) return;
+        if (cardPage) {
+          if (loadError) onConsumeNavigationIntent?.();
+          return;
+        }
+        let current = true;
+        const id = navigationIntent.spoolId;
+        void isLocationSpoolTargetCurrent(target).catch(() => false).then(valid => {
+          if (!current) return;
+          if (valid && spools.some(spool => spool.id === id)) {
+            resetFilters();
+            openRollModal(id);
+          } else {
+            setError(t("inventory.noMatch", "No spools match current filters."));
+          }
+          onConsumeNavigationIntent?.();
+        });
+        return () => { current = false; };
+      }
       if (!librarySyncReady || loading) {
         return;
       }
@@ -534,6 +581,7 @@ export default function InventoryPage({
       setActiveWorkspaceView("STOCK");
       showLowStockList();
     } else if (navigationIntent.kind === "ADD_SPOOL") {
+      if (librarySyncResolving) return;
       setActiveWorkspaceView("STOCK");
       openAddModal();
     } else if (navigationIntent.kind === "PURCHASES") {
@@ -554,6 +602,16 @@ export default function InventoryPage({
     onConsumeNavigationIntent?.();
   }, [
     navigationIntent,
+    activeWorkspaceView,
+    clientHostBaseUrl,
+    clientLibraryId,
+    clientTargetGeneration,
+    refreshing,
+    cardPage,
+    loadError,
+    setError,
+    setSearch,
+    librarySyncResolving,
     libraryStatus,
     clientHostWritePaired,
     clientReadOnly,
@@ -807,7 +865,12 @@ export default function InventoryPage({
     t,
   });
 
-  const selectRollForManage = useCallback((spoolId: string) => {
+  const [activityRollId, setActivityRollId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!showRollModal) setActivityRollId(null);
+  }, [showRollModal]);
+
+  const selectRollForManage = useCallback((spoolId: string, activity = false) => {
     // An explicit selection supersedes any pending drilldown into Stock.
     pendingLocationStock.current = null;
     const openSelectedRoll = () => {
@@ -823,6 +886,7 @@ export default function InventoryPage({
         setInfoMessage(null);
       }
       switchToManageMode();
+      setActivityRollId(activity ? spoolId : null);
       setShowRollHistory(false);
       openRollModal(spoolId);
     };
@@ -953,6 +1017,7 @@ export default function InventoryPage({
     setPendingStockAction(null);
     if (loadError) return;
     if (pendingStockAction.kind === "labels") void openInventoryLabelSheet();
+    else if (pendingStockAction.kind === "map") setMapAuthority(locationAuthorityKey);
     else inventoryBulkSelectionTriggerProps.onActiveChange(true);
   }, [activeWorkspaceView, cardPage, inventoryBulkSelectionTriggerProps, librarySyncReady, loadError, loading,
     locationAuthorityKey, openInventoryLabelSheet, pendingStockAction, refreshing]);
@@ -1465,6 +1530,7 @@ export default function InventoryPage({
       {showRollModal ? (
         <Suspense fallback={null}>
           <InventorySpoolDetailModal
+            openActivity={activityRollId !== null && activityRollId === selectedSpool?.id}
             clientDataWarning={clientReadOnly && !clientHostWritePaired
               ? `${t("inventory.clientWriteRequiresPairing", "Pair this desktop client with the host before running protected sync actions.")} ${clientPairingActionHint(t)}`
               : clientReadOnly && (clientInventorySource === "CACHED" || clientInventorySource === "OFFLINE")
@@ -1597,11 +1663,21 @@ export default function InventoryPage({
         supportsRfidCapture={selectedSpoolSupportsRfidCapture}
       />
 
+      {mapAuthority === locationAuthorityKey && librarySyncReady && activeWorkspaceView === "STOCK" && !cardPage && (
+        <Suspense fallback={<ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}>
+          <InventoryColorMap printers={printerOverview} printerSourceLive={domainSources.printers === "LIVE"}
+            slots={printerSlotOptions} assigned={printerSlotBySpoolId} slotLabels={slotLabelById} loanedOut={activeOutboundLoanSpoolIds}
+            key={mapAuthority} library={clientLibraryId} client={clientReadOnly}
+            host={clientHostBaseUrl} generation={clientTargetGeneration} spools={spools} onClose={() => setMapAuthority(null)}
+            onOpen={id => { setMapAuthority(null); selectRollForManage(id); }} />
+        </Suspense>
+      )}
+
       <InventoryPageWorkspace
         activeView={activeWorkspaceView}
         totalLoanCount={compactBadges ? compactCounts?.loans ?? null : hasCount(domainSources.loans) && hasCount(domainSources.spools)
           ? activeLoans.length + (cardPage?.borrowed ?? spools.filter(spool => spool.ownershipType === "BORROWED_IN").length) : null}
-        loansPanel={<Suspense fallback={<div role="status">{t("loans.loading", "Loading loans...")}</div>}>
+        loansPanel={<Suspense fallback={<ContentState kind="loading">{t("loans.loading", "Loading loans...")}</ContentState>}>
           <LoansPage embedded onCountsChange={setLoanCounts}
             library={{ clientReadOnly, clientHostBaseUrl, clientLibraryId, clientTargetGeneration, clientHostWritePaired,
               clientHostDeviceName, librarySyncReady, librarySyncResolving, librarySyncError: !librarySyncReady && !librarySyncResolving,
@@ -1640,6 +1716,7 @@ export default function InventoryPage({
           inventoryView,
           loading: loading || waitingForAllRows,
           onSelectRoll: selectRollForManage,
+          onShowActivity: id => selectRollForManage(id, true),
           recentlyAddedSpoolId,
           resolvedTheme,
           selectedSpoolId,
@@ -1711,6 +1788,12 @@ export default function InventoryPage({
         purchaseQueueProps={purchaseQueueProps}
         headerActionsProps={{
           labelSheetDisabled: !tauri || manageBusy || loading || !librarySyncReady,
+          onColorMap: () => {
+            if (cardPage) {
+              setPendingStockAction({authority: locationAuthorityKey, kind: "map"});
+              setRequiresFullStock(true);
+            } else setMapAuthority(locationAuthorityKey);
+          },
           onExportPalettes: exportPalettes,
           paletteExportDisabled: !paletteExportReady || manageBusy || loading || exportingPalettes,
           lowStockOnly,

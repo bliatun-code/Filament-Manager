@@ -81,10 +81,11 @@ test("annual usage chart renders localized accessible month bars from a zero bas
   assert.match(html, /4 176 g/);
   assert.match(html, />Siste 12 måneder</);
   assert.equal((html.match(/role="listitem"/g) ?? []).length, 12);
-  assert.equal((html.match(/tabindex="0"/g) ?? []).length, 12);
-  assert.match(html, /aria-label="september 2025: 0 g"[^>]*title="september 2025: 0 g"/);
+  assert.equal((html.match(/tabindex="0"/g) ?? []).length, 1);
+  assert.equal((html.match(/tabindex="-1"/g) ?? []).length, 11);
+  assert.match(html, /aria-label="september 2025: 0 g"/);
   assert.match(html, /aria-label="juli 2026: 3[^<]*022 g"/);
-  assert.match(html, /group-focus:opacity-100/);
+  assert.match(html, />august 2026</);
   assert.match(html, /style="height:2\.[0-9]+%;min-height:1px"/);
   assert.match(html, /style="height:100%;min-height:1px"/);
   assert.doesNotMatch(html, /<polyline/);
@@ -108,5 +109,5 @@ test("annual usage chart explains when an older host cannot provide history", ()
   );
 
   assert.match(html, /Oppdater verten for å vise 12-månedershistorikk\./);
-  assert.doesNotMatch(html, /Ingen forbrukstrend ennå/);
+  assert.doesNotMatch(html, /Ingen forbrukstrend ennå|role="listitem"|0 g/);
 });

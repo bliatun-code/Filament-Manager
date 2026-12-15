@@ -456,6 +456,49 @@ fn material_cost_from_connection(
     Ok((accumulator.finish(trace.len(), include_trace), trace))
 }
 
+// A project links a whole run. Do not turn partial spool assignments into
+// a full cost, or combine money denominated in different currencies.
+pub(super) fn project_material_cost(
+    statement: &mut rusqlite::Statement<'_>,
+    id: &str,
+    file_mass: bool,
+    grams: f64,
+) -> rusqlite::Result<Option<BTreeMap<String, f64>>> {
+    let mut rows = statement.query(params![id, file_mass])?;
+    let mut totals = BTreeMap::<String, f64>::new();
+    let mut mass = 0_i128;
+    while let Some(row) = rows.next()? {
+        let quantity = match raw_integer(row, 1)? {
+            RawInteger::Missing => WeightQuantity::Grams(raw_integer(row, 0)?),
+            mg => WeightQuantity::Milligrams(mg),
+        };
+        let value = value_for_weights(
+            row.get::<_, Option<String>>(2)?.is_some(),
+            quantity,
+            REASON_USED_WEIGHT_MISSING,
+            REASON_USED_WEIGHT_INVALID,
+            raw_integer(row, 3)?,
+            raw_number(row, 4)?,
+            raw_text(row, 5)?,
+        );
+        if value.milligrams == Some(0) {
+            continue;
+        }
+        let (Some(mg), Some(amount), Some(currency)) =
+            (value.milligrams, value.amount, value.purchase_currency)
+        else {
+            return Ok(None);
+        };
+        mass += mg;
+        let total = totals.entry(currency).or_default();
+        *total += amount;
+        if !total.is_finite() {
+            return Ok(None);
+        }
+    }
+    Ok((mass > 0 && mass == (grams * 1000.0).round() as i128).then_some(totals))
+}
+
 fn value_for_weights(
     spool_exists: bool,
     quantity: WeightQuantity,

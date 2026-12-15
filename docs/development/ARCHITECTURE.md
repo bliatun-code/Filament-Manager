@@ -279,6 +279,31 @@ the critical checks in packaged applications. Both share the loopback
 boundary, so stable `.local`/mDNS discovery, route pinning, and HTTPS/TLS
 identity require separate coverage.
 
+### Shared project library
+
+The Host owns the project models, print journals, photos, saved 3MF copies,
+AMS plans and Trash. A standalone desktop uses the same SQLite operations.
+Client requests bind to the paired Host, library ID and target generation.
+The project repository serializes writes and stops on an uncertain receipt.
+Reloading the library reads the committed revisions before editing resumes.
+
+Moving a model to Trash keeps its data under the same revisioned identity.
+Other desktops receive a small summary. Restoring returns the model and
+album, while an explicit purge leaves only a deletion marker. The Host
+rejects a stale revision for all three actions. AMS moves update the active
+and removed lists together in the shared preferences record. Full v2
+backups include retained items. Library status counts exclude them.
+
+Library status uses the paired desktop overview route. The response contains
+counts and automatic backup status without project names, files or paths.
+The Host and Client exchange [build identifiers](UPDATE_CHANNEL.md) for
+display. Clients check feature support separately and withhold live counts
+when verification fails.
+
+Inspiration and Calendar read the project journals. Linked and automatically
+collected copies of the same printer job share a run ID. Calendar can also
+read recent unlinked jobs from trusted printers without creating projects.
+
 ## Data Consistency And Request Responsiveness
 
 Catalog refresh uses a Host-owned job coordinator shared by local commands and
@@ -637,6 +662,34 @@ credential profile and printer binding. An idle printer can display its last
 successful plate even after a later cancellation. Sparse MQTT updates preserve
 the current job's confirmed image. Evidence of a different job or plate clears
 it while the new image is being fetched.
+
+**Automatic project history** uses the active plate download on the Host or
+standalone installation when both automatic history and printer media are
+enabled there. The library keeps the slicer metadata and optional validated
+PNG once per printer, archive SHA-256 and plate. The usage ledger identifies
+individual executions. Only successful, non-conflicting runs with matching
+evidence can retrieve the archived data by run ID through the authenticated
+media endpoint. The authority checks the most recent 150 runs per printer.
+Disabling collection preserves the archive.
+
+**Project library** lives in the authoritative SQLite database. Standalone
+desktops use their own library. Paired desktops use the Host for both reads
+and writes. The projects endpoints require the session, CSRF token and the
+matching device credential. The desktop checks the Host URL, library ID and
+target generation. Original 3MF copies are opt-in and fetched separately.
+The Host verifies the SHA-256 before saving each source.
+
+Project edits, production journals, favorites, tags, albums, AMS projects
+and deletion markers have monotonically increasing revisions. A transaction
+checks all expected revisions before committing the batch. The desktop
+stops writing after an unconfirmed result so the user can reload and review.
+The project monitor checks for changes every 25 seconds.
+
+On first use the desktop imports its matching legacy IndexedDB records and
+preferences. It leaves the old stores intact for recovery. A matching Host
+project keeps its journal and existing fields. An incoming matching design
+can supply a missing album, original, name, favorite or tags. Tombstones
+prevent resurrection by older devices. Recent navigation stays per device.
 
 **Camera** displays a timestamped frame. The operator can refresh manually or
 select 10, 30 or 60 seconds. Live requests the next frame one second after a

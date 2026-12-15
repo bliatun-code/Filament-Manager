@@ -124,3 +124,10 @@ test("InventoryRollHistoryPanel reports the collapsed disclosure state", () => {
   );
   assert.doesNotMatch(html, /Filamenthistorikk/);
 });
+
+test("loading hides prior events and reports an empty timeline only after the read", () => {
+  const loading = renderPanel({ historyLoading: true, rows: [historyEvent(1)] });
+  assert.match(loading, /role="status">Loading history/);
+  assert.doesNotMatch(loading, /No history|1 event|EVENT_1/);
+  assert.match(renderPanel(), /role="status">No history events yet/);
+});

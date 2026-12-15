@@ -1,6 +1,8 @@
 import { materialFamily } from "../lib/inventory_match";
 import { useI18n } from "../lib/i18n";
-import { formatPrinterSlotLabelForModel } from "../lib/printer_profiles";
+import { CircleDashed } from "lucide-react";
+import { FilamentSpoolVisual } from "./filament_spool_visual";
+import { formatPrinterSlotLabelForModel, isExternalSlotId, sortPrinterSlotsExtLast } from "../lib/printer_profiles";
 import { formatDateTime } from "../lib/printer_live_display";
 import type { observedPrinterSlots } from "../lib/printer_slot_display";
 import type { PrinterAmsSlotRow, SpoolWithMasterRow } from "../lib/tauri_client";
@@ -15,7 +17,23 @@ type PrinterSlotSummaryStripProps = {
   findSpoolById: (spoolId?: string | null) => SpoolWithMasterRow | null;
 };
 
-export function PrinterSlotSummaryStrip({
+export function PrinterSlotSummaryStrip(props: PrinterSlotSummaryStripProps) {
+  if (!props.detailed) return <SlotGroup {...props} />;
+  const units = new Map<string, PrinterAmsSlotRow[]>();
+  for (const slot of sortPrinterSlotsExtLast(props.slots)) {
+    if (isExternalSlotId(slot.ams_id) && !slot.spool_id && !props.observations?.has(slot.slot_id)) continue;
+    const group = units.get(slot.ams_id) ?? [];
+    group.push(slot);
+    units.set(slot.ams_id, group);
+  }
+  return (
+    <div className="printer-slot-racks">
+      {Array.from(units, ([id, slots]) => <SlotGroup key={id} {...props} slots={slots} />)}
+    </div>
+  );
+}
+
+function SlotGroup({
   model,
   slots,
   observations,
@@ -24,12 +42,14 @@ export function PrinterSlotSummaryStrip({
   findSpoolById,
 }: PrinterSlotSummaryStripProps) {
   const { t, locale } = useI18n();
-  const assignedSlots = slots.flatMap((slot) => {
+  const visibleSlots = slots.flatMap((slot) => {
     const physical = observations?.get(slot.slot_id);
-    if (!slot.spool_id && !physical) {
-      return [];
-    }
     const slotLabel = formatPrinterSlotLabelForModel(t, model, slot);
+    if (!slot.spool_id && !physical) {
+      if (!detailed) return [];
+      const material = t("inventory.unassigned", "Unassigned");
+      return [{ slot, slotLabel, material, colorName: "", swatchColor: null, title: `${slotLabel} · ${material}`, stale: false }];
+    }
     if (physical) {
       const {tray, fresh, seenAt} = physical;
       const colorName = tray.color_hex ?? "";
@@ -51,38 +71,41 @@ export function PrinterSlotSummaryStrip({
     return [{ slot, colorName, material, slotLabel, swatchColor, title, stale: false }];
   });
 
-  if (assignedSlots.length === 0) {
+  if (visibleSlots.length === 0) {
     return null;
   }
 
   return (
     <ul
       className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
-      aria-label={t("printers.loadedSlots", "Loaded slots")}
+      aria-label={detailed ? undefined : t("printers.loadedSlots", "Loaded slots")}
     >
-      {assignedSlots.map(({ slot, colorName, material, slotLabel, swatchColor, title, stale }) => (
+      {visibleSlots.map(({ slot, colorName, material, slotLabel, swatchColor, title, stale }) => (
         <li
           key={slot.slot_id}
           className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/55 px-1.5 py-1 shadow-sm dark:border-slate-700 dark:bg-slate-950/30 dark:shadow-none"
           title={title}
           data-feeding={activeSlotIds?.has(slot.slot_id) || undefined}
         >
-          <InventorySwatchChip
-            className="h-7 w-5 rounded-md"
+          {detailed && (slot.spool_id || observations?.has(slot.slot_id)
+            ? <FilamentSpoolVisual color={swatchColor} className="printer-rack-spool" />
+            : <CircleDashed className="printer-rack-vacancy" size={24} aria-hidden="true" />)}
+          {(slot.spool_id || observations?.has(slot.slot_id)) && <InventorySwatchChip
+            className={detailed ? "printer-rack-swatch" : "h-7 w-5 rounded-md"}
             swatchColor={swatchColor}
             title={colorName || material}
             tone="current"
-          />
-          <span className="min-w-0 pr-0.5 leading-none">
-            <span className="block max-w-28 truncate text-[9px] font-medium uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+          />}
+          <span className="min-w-0 pr-0.5 leading-tight [overflow-wrap:anywhere]">
+            <span className="block text-[11px] font-medium tracking-wide text-slate-500 dark:text-slate-400">
               {slotLabel}
             </span>
-            <span className="mt-1 block max-w-28 truncate text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+            <span className="mt-0.5 block text-[13px] font-semibold text-slate-800 dark:text-slate-100">
               {material}
             </span>
-            {detailed && colorName && <span className="mt-1 block text-[11px] text-slate-600 dark:text-slate-300">{colorName}</span>}
-            {activeSlotIds?.has(slot.slot_id) && <span className="mt-1 block text-[10px] font-medium">{t("inventory.statusInUse", "In use")}</span>}
-            {stale && <span className="text-[9px]">{t("printers.lastKnownLive", "Last live update")}</span>}
+            {detailed && colorName && <span className="mt-0.5 block text-xs text-slate-600 dark:text-slate-300">{colorName}</span>}
+            {activeSlotIds?.has(slot.slot_id) && <span className="mt-1 block text-xs font-medium">{t("inventory.statusInUse", "In use")}</span>}
+            {stale && <span className="mt-1 block text-xs">{t("printers.lastKnownLive", "Last live update")}</span>}
           </span>
         </li>
       ))}

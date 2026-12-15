@@ -57,7 +57,68 @@ fn public_update_metadata_url() -> String {
     value.to_string()
 }
 
+// A release or a paired local distribution can set a shared numeric build.
+// Otherwise identify the source, including uncommitted UI changes. The number
+// is opaque and must never determine protocol compatibility or update order.
+fn build_number() -> String {
+    use sha2::{Digest, Sha256};
+    use std::{fs, path::Path};
+
+    println!("cargo:rerun-if-env-changed=FILAMENT_MANAGER_BUILD_NUMBER");
+    if let Ok(value) = env::var("FILAMENT_MANAGER_BUILD_NUMBER") {
+        assert!(
+            (1..=16).contains(&value.len()) && value.bytes().all(|b| b.is_ascii_digit()),
+            "FILAMENT_MANAGER_BUILD_NUMBER must have 1 to 16 digits"
+        );
+        return value;
+    }
+
+    fn feed(hash: &mut Sha256, path: &Path) {
+        if path.is_dir() {
+            let mut files: Vec<_> = fs::read_dir(path)
+                .expect("build inputs")
+                .map(|entry| entry.expect("build input").path())
+                .filter(|p| !p.is_symlink())
+                .collect();
+            files.sort();
+            for child in files {
+                feed(hash, &child);
+            }
+        } else {
+            let content = fs::read(path).expect("build source");
+            hash.update(path.to_string_lossy().replace('\\', "/").as_bytes());
+            hash.update((content.len() as u64).to_le_bytes());
+            hash.update(content);
+        }
+    }
+
+    let mut hash = Sha256::new();
+    for input in [
+        "../Cargo.lock",
+        "../Cargo.toml",
+        "../src",
+        "Cargo.toml",
+        "build.rs",
+        "tauri.conf.json",
+        "src",
+        "companion_browser",
+        "../ui/src",
+        "../ui/package-lock.json",
+    ] {
+        println!("cargo:rerun-if-changed={input}");
+        feed(&mut hash, Path::new(input));
+    }
+    // Twelve decimal digits are short enough for support conversations.
+    let bytes = hash.finalize();
+    let prefix = u64::from_le_bytes(bytes[..8].try_into().expect("SHA-256 prefix"));
+    format!("{:012}", prefix % 1_000_000_000_000)
+}
+
 fn emit_build_metadata() {
+    println!(
+        "cargo:rustc-env=FILAMENT_MANAGER_BUILD_NUMBER={}",
+        build_number()
+    );
     for variable in [
         BUILD_COMMIT_ENV,
         BUILD_TARGET_ENV,

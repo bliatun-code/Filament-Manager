@@ -35,21 +35,62 @@ test("balanced maintenance keeps exports, validation, diagnostics and guarded re
       await page.evaluate(async()=>{scrollTo(0,0);await document.fonts.ready;await new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r())));});await page.screenshot({path:resolve(out,`${locale}-${width}-${theme}.png`),fullPage:true});assert.deepEqual(errors,[]);
     } finally {await context.close();}
   }}}
-  for(const scenario of ['host','issues','error','unpaired']) {
+  for(const scenario of ['host','issues','error','unpaired','warnings','unavailable','host-nb','host-small']) {
     const context=await browser.newContext({viewport:{width:1200,height:1100}});const page=await context.newPage();
     try {
-      await page.route('http://settings-preview.local/**',r=>r.fulfill({contentType:'text/html',body:'<div id="root"></div>'}));await page.goto('http://settings-preview.local/?'+scenario+'=1');await page.addStyleTag({content:css});await page.addStyleTag({content:'*,*::before,*::after{animation:none!important;transition:none!important}'});await page.addScriptTag({content:script.code});
-      await page.evaluate(async()=>{await (window as unknown as {MaintenanceSettingsPreview:{mountMaintenanceSettingsPreview:(locale:string,theme:string)=>Promise<void>}}).MaintenanceSettingsPreview.mountMaintenanceSettingsPreview('en','dark');});await page.locator('.settings-maintenance-balanced').waitFor();
-      if(scenario==='host') {
-        const reset=page.locator('.settings-maintenance-reset');await reset.locator('summary').first().click();await reset.getByRole('button',{name:'Repair catalog',exact:true}).click();await reset.getByRole('button',{name:'Confirm catalog repair',exact:true}).waitFor();assert.equal(await page.evaluate(()=>(window as unknown as {lastMaintenanceAction:string}).lastMaintenanceAction),'review-CATALOG');
-        await reset.locator('summary').first().click();assert.ok(await reset.getAttribute('open')!==null);await reset.getByRole('button',{name:'Cancel',exact:true}).click();
-        await reset.getByRole('button',{name:'Reset app data',exact:true}).click();await reset.getByRole('button',{name:'Confirm reset app data',exact:true}).waitFor();assert.equal(await page.evaluate(()=>(window as unknown as {lastMaintenanceAction:string}).lastMaintenanceAction),'review-APP');await reset.getByRole('button',{name:'Cancel',exact:true}).click();await reset.locator('summary').first().click();
-        assert.equal(await page.getByRole('button',{name:'Import backup/data file',exact:true}).isEnabled(),true);
+      await page.route('http://settings-preview.local/**',r=>r.fulfill({contentType:'text/html',body:'<div id="root"></div>'}));await page.goto('http://settings-preview.local/?'+(scenario.startsWith('host')?'host':scenario)+'=1');await page.addStyleTag({content:css});await page.addStyleTag({content:'*,*::before,*::after{animation:none!important;transition:none!important}'});await page.addScriptTag({content:script.code});
+      if (scenario==='host-small') await page.setViewportSize({width:320,height:700});
+      await page.evaluate(async (language)=>{await (window as unknown as {MaintenanceSettingsPreview:{mountMaintenanceSettingsPreview:(locale:string,theme:string)=>Promise<void>}}).MaintenanceSettingsPreview.mountMaintenanceSettingsPreview(language,'dark');},scenario==='host-nb'?'nb':'en');await page.locator('.settings-maintenance-balanced').waitFor();
+      if (scenario.startsWith('host')) {
+        const reset = page.locator('.settings-maintenance-reset');
+        await reset.locator('summary').first().click();
+        if (scenario !== 'host-nb') {
+          for (const [label, confirmation, action] of [
+            ['Repair catalog','Confirm catalog repair','CATALOG'],
+            ['Reset app data','Confirm reset app data','APP'],
+          ]) {
+            const trigger = reset.getByRole('button',{name:label,exact:true});
+            await trigger.click();
+            await reset.getByRole('button',{name:confirmation,exact:true}).waitFor();
+            assert.equal(await page.evaluate(()=>(window as unknown as {lastMaintenanceAction:string}).lastMaintenanceAction),'review-'+action);
+            assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Cancel');
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+            if (action==='CATALOG') {
+              await reset.locator('summary').first().click();
+              assert.ok(await reset.getAttribute('open')!==null);
+              await reset.getByRole('button',{name:'Cancel',exact:true}).click();
+            } else {
+              await page.keyboard.press('Escape');
+            }
+            await trigger.waitFor();
+            assert.equal(await trigger.evaluate(el=>document.activeElement===el),true);
+          }
+          assert.equal(await page.getByRole('button',{name:'Import backup/data file',exact:true}).isEnabled(),true);
+        }
+      }
+      const diagnostics = page.locator('#settings-application-diagnostics-panel');
+      assert.equal(await diagnostics.locator('time[datetime]').count(),1);
+      assert.equal(await diagnostics.locator('.settings-diagnostics-checks dd:visible').count(),2);
+      assert.equal(await diagnostics.getByText('qa-database.db').isVisible(),false);
+      if (scenario==='unavailable') await diagnostics.getByText('Database unavailable',{exact:true}).waitFor();
+      if (scenario==='issues') await diagnostics.getByText('Issues found',{exact:true}).waitFor();
+      if(scenario==='warnings') {
+        await page.setViewportSize({width:390,height:900});
+        await page.getByRole('button',{name:'Validate backup file',exact:true}).click();
+        await page.getByText('Has warnings',{exact:true}).waitFor();
+        for (const label of ['filament-manager-2026-12-12.json','print_history','legacy_colors']) {
+          assert.equal(await page.getByText(label,{exact:true}).count(),1);
+        }
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       }
       if(scenario==='issues') assert.ok(await page.locator('.settings-diagnostics-technical').getAttribute('open')!==null);
       if(scenario==='error') {await page.getByRole('alert').filter({hasText:'QA diagnostic refresh failed'}).waitFor();await page.getByText('The last successful result remains visible.',{exact:false}).waitFor();}
       if(scenario==='unpaired') assert.equal(await page.getByRole('button',{name:'Export full backup (JSON)',exact:true}).isDisabled(),true);
       const a11y=await new AxeBuilder({page}).include('.settings-balanced-layout').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();assert.deepEqual(a11y.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[]);
+      if (scenario==='host-nb') {
+        await page.locator('.settings-maintenance-reset').screenshot({path:resolve(out,'nb-repair.png')});
+        await diagnostics.screenshot({path:resolve(out,'nb-diagnostics.png')});
+      }
       await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:resolve(out,`en-${scenario}-dark.png`),fullPage:true});
     }finally{await context.close();}
   }

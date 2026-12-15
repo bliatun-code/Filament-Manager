@@ -1,3 +1,4 @@
+import { CircleDashed } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import { useI18n } from "../lib/i18n";
 import {
@@ -220,16 +221,19 @@ export function PrinterSlotCard({
         <th scope="row" className="printer-slot-label">{slotLabel}</th>
         <td className="printer-filament-cell">
           <div className="printer-filament-identity">
-            {slot.spool_id || observed ? <FilamentSpoolVisual color={color} className="printer-filament-spool" /> : <span className="printer-empty-spool" aria-hidden="true">—</span>}
+            {slot.spool_id || observed ? <FilamentSpoolVisual color={color} className="printer-filament-spool" /> : <CircleDashed className="printer-empty-spool" size={23} aria-hidden="true" />}
             <div className="printer-filament-text">
-              <div className="printer-filament-title"><InventorySwatchChip swatchColor={color} className="h-3.5 w-3.5 rounded-sm" tone="tiny"/><span>{title}</span></div>
+              <div className="printer-filament-title">
+                {slot.spool_id || observed ? <InventorySwatchChip swatchColor={color} className="h-3.5 w-3.5 rounded-sm" tone="tiny" /> : null}
+                <span>{title}</span>
+              </div>
               <div className="printer-secondary">{observedLabel ?? (slot.spool_id && savedSetup
                 ? t("inventory.slotAssignment", "Slot assignment") : current?.master.vendor)}</div>
             </div>
           </div>
         </td>
         <td className="printer-reference-cell">
-          <span>{primaryId ? formatSpoolReference(primaryId) : needsRollSelection
+          <span className={primaryId ? "printer-roll-reference" : undefined}>{primaryId ? formatSpoolReference(primaryId) : needsRollSelection
             ? t("inventory.unassigned", "Unassigned") : "—"}</span>
           {!observed && slotDisplay.liveIdentityLabel ? <div className="printer-secondary">{slotDisplay.liveIdentityLabel}</div> : null}
           {slotDisplay.liveSlotInUse ? <div className="printer-in-use">{t("inventory.statusInUse", "In use")}</div> : null}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { FilamentConsumptionRow } from "../lib/tauri_client";
 import {
-  buildStatisticsMaterialBreakdown,
+  groupPeriodUsage,
   nextStatisticsAnalysisView,
 } from "./statistics_analysis_model";
 
@@ -17,22 +17,22 @@ test("material overview sums actual rows without inventing job counts or time bu
     row({ hex_color: "#0000ff", used_grams: 250 }),
     row({ material: "PETG", used_grams: 100, hex_color: "multi(#0f0,#ff0)" }),
   ];
-  const result = buildStatisticsMaterialBreakdown(input);
+  const result = groupPeriodUsage(input, "material");
   assert.deepEqual(result, [
-    { material: "PLA", usedGrams: 500, colors: [
+    { label: "PLA", previousGrams: 0, usedGrams: 500, colors: [
       { color: "#FF0000", usedGrams: 250 }, { color: "#0000FF", usedGrams: 250 },
     ] },
-    { material: "PETG", usedGrams: 100, colors: [{ color: "multi(#0F0,#FF0)", usedGrams: 100 }] },
+    { label: "PETG", previousGrams: 0, usedGrams: 100, colors: [{ color: "multi(#0F0,#FF0)", usedGrams: 100 }] },
   ]);
   assert.equal(input[0].hex_color, "#ff0000");
 });
 
 test("invalid and zero weights never produce fabricated bars; unknown colors remain neutral", () => {
-  assert.deepEqual(buildStatisticsMaterialBreakdown([
+  assert.deepEqual(groupPeriodUsage([
     row({ used_grams: 0 }), row({ used_grams: -5 }), row({ used_grams: Number.NaN }),
     row({ used_grams: Infinity }), row({ material: " ", hex_color: "url(unsafe)", used_grams: 30 }),
-  ]), [{ material: "", usedGrams: 30, colors: [{ color: null, usedGrams: 30 }] }]);
-  assert.deepEqual(buildStatisticsMaterialBreakdown([]), []);
+  ], "material"), [{ label: "", previousGrams: 0, usedGrams: 30, colors: [{ color: null, usedGrams: 30 }] }]);
+  assert.deepEqual(groupPeriodUsage([], "material"), []);
 });
 
 test("analysis tabs wrap with arrows and support Home/End without handling unrelated keys", () => {
@@ -43,4 +43,27 @@ test("analysis tabs wrap with arrows and support Home/End without handling unrel
   assert.equal(nextStatisticsAnalysisView("VALUE", "End"), "PRINTERS");
   assert.equal(nextStatisticsAnalysisView("VALUE", "Tab"), null);
   assert.equal(nextStatisticsAnalysisView("VALUE", "ArrowDown"), null);
+});
+
+test("color and vendor rankings preserve totals, mixed shades and previous-only usage", () => {
+  const current = [
+    row({ color_name: " Red ", vendor: "Bambu", used_grams: 100 }),
+    row({ color_name: "Red", hex_color: "#AA0000", vendor: "eSUN", used_grams: 250 }),
+    row({ color_name: "", hex_color: "#00ff00", vendor: " Bambu ", used_grams: 50 }),
+  ];
+  const previous = [
+    row({ color_name: "Red", vendor: "eSUN", used_grams: 300 }),
+    row({ color_name: "Blue", vendor: "Prusa", used_grams: 400 }),
+  ];
+  const colors = groupPeriodUsage(current, "color_name", previous);
+  assert.deepEqual(colors.map(r => [r.label, r.usedGrams, r.previousGrams]), [
+    ["Red", 350, 300], ["#00FF00", 50, 0], ["Blue", 0, 400],
+  ]);
+  assert.deepEqual(colors[0].colors.map(segment => segment.color), ["#AA0000", "#FF0000"]);
+  assert.deepEqual(groupPeriodUsage(current, "vendor", previous).map(r => [r.label, r.usedGrams, r.previousGrams]), [
+    ["eSUN", 250, 300], ["Bambu", 150, 0], ["Prusa", 0, 400],
+  ]);
+  assert.deepEqual(groupPeriodUsage([], "material", previous), [
+    { label: "PLA", usedGrams: 0, previousGrams: 700, colors: [] },
+  ]);
 });

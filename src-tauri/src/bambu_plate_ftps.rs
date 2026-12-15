@@ -37,7 +37,7 @@ pub(crate) async fn fetch_print_plate(
 ) -> Result<BambuPrintPlate, String> {
     let (plate, png) =
         fetch_archive(observer, file_name, plate_index, total_layers, stop, false).await?;
-    if let Some(png) = png {
+    {
         // A cache or disk failure must never interrupt usage accounting.
         let observer = observer.clone();
         let plate = plate.clone();

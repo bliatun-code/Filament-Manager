@@ -42,6 +42,7 @@ fn seed_all_library_sync_host_caches(
             dashboard_stock: Some(Default::default()),
             captured_at: "2026-08-26 10:00:00".to_string(),
             app_version: Some("0.32.1".to_string()),
+            build_number: None,
             library_id: library_id.to_string(),
             device_name: "Cached Host".to_string(),
             sync_mode: "HOST".to_string(),
@@ -2004,7 +2005,11 @@ fn printer_picker_searches_all_eligible_rows_and_returns_one_stable_page() {
     assert_eq!(ranked.rows[2].spool.id, "roll-1");
     assert_eq!(ranked.total, first.total);
     query.candidate_spool_ids.clear();
-    for term in ["rØD roll-10000", "ROLL-10000 uten plassering"] {
+    for term in [
+        "rØD roll-10000",
+        "ROLL-10000 uten plassering",
+        "  Plassering  rØD\tPLA #-10000  ",
+    ] {
         query.search = term.into();
         let search = db.printer_picker_page(&query).unwrap();
         assert_eq!(search.total, 1);
@@ -2027,6 +2032,16 @@ fn printer_picker_searches_all_eligible_rows_and_returns_one_stable_page() {
     assert_eq!(changed.rows[0].spool.id, "roll-3");
     assert_eq!(changed.current_match.as_deref(), Some("roll-3"));
     assert_eq!(changed.rows[1].spool.ownership_type, "BORROWED_IN");
+    query.search = "#roll-3 blå".into();
+    let current = db.printer_picker_page(&query).unwrap();
+    assert_eq!(current.current_match.as_deref(), Some("roll-3"));
+    assert_eq!(current.total, 1);
+    for term in ["#roll-2", "PETG #-10000", "#roll-4"] {
+        query.search = term.into();
+        let excluded = db.printer_picker_page(&query).unwrap();
+        assert_eq!(excluded.total, 0);
+        assert!(excluded.current_match.is_none());
+    }
     query.search = "%_".into();
     assert_eq!(db.printer_picker_page(&query).unwrap().total, 0);
     let placements = query.placements.as_mut().unwrap();
@@ -4433,6 +4448,7 @@ fn library_sync_settings_default_and_persist_cleanly() {
                     dashboard_stock: None,
                     captured_at: "2026-04-09 10:00:00".to_string(),
                     app_version: None,
+                    build_number: None,
                     library_id: saved.library_id.clone(),
                     device_name: "Main Host".to_string(),
                     sync_mode: "HOST".to_string(),
@@ -5117,6 +5133,9 @@ fn import_full_backup_ignores_unknown_legacy_columns() {
             validation.missing_tables,
             [
                 "bambu_live_slot_feeders",
+                "project_library",
+                "project_capture_settings",
+                "project_plate_archive",
                 "printer_live_events",
                 "printer_live_usage_sessions",
                 "printer_live_usage_session_spools",

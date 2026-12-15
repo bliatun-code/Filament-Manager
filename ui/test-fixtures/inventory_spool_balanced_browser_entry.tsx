@@ -11,13 +11,14 @@ import type { PurchaseReceiptMetadataDraft } from "../src/lib/purchase_receipt_m
 import { buildBrandedFilamentQrDataUrl } from "../src/lib/filament_qr_branding";
 import "../src/index.css";
 
-const noop = () => {};
 const target = "http://qa-host.local:4278/companion?spool_qr=v1%3Aspool_1775592053186";
 const fixture = buildInventoryDetailVisualFixture(new Date("2026-10-25T16:00:00Z"));
 function Preview({ qr }: { qr: string }) {
   const { t } = useI18n();
   const params = new URLSearchParams(window.location.search);
   const offline = params.has("offline");
+  const loading = params.has("loading");
+  const empty = params.has("empty");
   const loanedOut = params.has("loaned");
   const [busy, setBusy] = useState(false);
   const [spool,setSpool] = useState<InventorySpool>({...fixture.spools[0],id:"spool_1775592053186",remainingGrams:520,homeLocation:"Hylle 5",purchasePrice:339,purchaseCurrency:"NOK",purchaseDate:"2026-10-25",status:loanedOut?"LOANED_OUT":"ASSIGNED"});
@@ -47,7 +48,7 @@ function Preview({ qr }: { qr: string }) {
   return <InventorySpoolDetailModal open spool={spool} assignedSlot={{printerName:"Brutus",liveIsActive:true,liveMatchedInventorySpoolId:spool.id,livePrinterLastSeenAt:"2026-10-25T16:00:00Z"}}
     displayTitle="ABS Tangerine Yellow (40402)" ownershipLabel={t("inventory.ownedByUs","Owned")} ownershipTone="neutral" statusLabel={t("inventory.statusAssigned","Assigned")} statusTone="neutral"
     colorName={color} filamentName={filament} hexColor={hex} vendor={vendor} material={material} measuredTotal={(spool.remainingGrams??0)+(spool.spoolTareWeightGrams??250)}
-    tareDraft={tare} locationDraft={homeLocationDraft} locationValue="Brutus" homeLocationLocked={loanedOut} manageBusy={busy} runtimeAvailable={!offline} detailUnavailable={offline}
+    tareDraft={tare} locationDraft={homeLocationDraft} locationValue="Brutus" homeLocationLocked={loanedOut} manageBusy={busy} runtimeAvailable={!offline} detailUnavailable={offline} onRefreshData={() => record("refresh")}
     clientDataWarning={offline?t("errors.hostUnavailable","Host is unavailable."):null} error={null} infoMessage={null}
     hasCommonChanges={dirty} hasUnsavedChanges={dirty} masterEditUnlocked={unlocked} discardConfirmationOpen={discard}
     ownerNameDraft={owner} ownerContactDraft={contact} ownershipNoteDraft={note} ownershipTypeDraft={ownership}
@@ -55,8 +56,8 @@ function Preview({ qr }: { qr: string }) {
     confirmDelete={confirmDelete} confirmPurge={confirmPurge} deterministicLabelPreferences
     qrCompanionAvailable={!offline} qrDataUrl={qr} qrLoading={false} qrTarget={target} supportsRfidCapture={!offline}
     rfidBindingMeta={{label:t("inventory.rfidRegistered","RFID registered"),hint:"",className:""}} resolvedTheme="dark"
-    usageLoading={false} usagePoints={[{captured_at:"2026-09-15T18:00:00Z",grams:1000,source:"MEASURED"},{captured_at:"2026-10-21T20:03:29Z",grams:520,source:"MEASURED"}]}
-    historyLoading={false} visibleHistoryRows={events} hasHiddenHistoryRows={false} showRollHistory={history}
+    usageLoading={loading} usagePoints={empty ? [] : [{captured_at:"2026-09-15T18:00:00Z",grams:1000,source:"MEASURED"},{captured_at:"2026-10-21T20:03:29Z",grams:520,source:"MEASURED"}]}
+    historyLoading={loading} visibleHistoryRows={empty ? [] : events} hasHiddenHistoryRows={false} showRollHistory={history}
     formatHistoryEventType={()=>t("inventory.historyEvent.weightUpdated","Weight updated")} formatHistoryEventDetails={event=>`${(event.payload_json as {remaining_g:number}).remaining_g} g`}
     canLoadInPrinter={false} canLoanOut={!loanedOut}
     onChangeColorName={setColor} onChangeFilamentName={setFilament} onChangeHexColor={setHex} onChangeLocation={setHomeLocationDraft} onChangeMaterial={setMaterial}
@@ -67,7 +68,7 @@ function Preview({ qr }: { qr: string }) {
     onPrintLabel={async()=>{record("export-label");}} onStartRfidCapture={()=>record("rfid")}
     onSaveCommonDetails={()=>{setSpool(current=>({...current,spoolTareWeightGrams:Number(tare)}));setSaved(JSON.stringify([tare,homeLocationDraft,ownership,owner,contact,note,purchase,protectedPrice]));record("save-properties");}}
     onSaveMasterMetadata={()=>record("save-catalog")} onSubmitWeight={grams=>{setSpool(current=>({...current,remainingGrams:Math.max(0,grams-(current.spoolTareWeightGrams??250))}));record("save-weight");}}
-    onToggleEditUnlocked={()=>setUnlocked(v=>!v)} onToggleLostStatus={()=>record("lost")} onToggleRollHistory={()=>setHistory(v=>!v)} onRefreshData={noop}
+    onToggleEditUnlocked={()=>setUnlocked(v=>!v)} onToggleLostStatus={()=>record("lost")} onToggleRollHistory={()=>setHistory(v=>!v)}
   />;
 }
 export async function mountBalancedSpoolPreview(locale:Locale,theme:ThemeMode="dark") {

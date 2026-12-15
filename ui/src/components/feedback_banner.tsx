@@ -1,3 +1,4 @@
+import { FeedbackContent } from "./feedback_content";
 import type { ReactNode } from "react";
 
 export type FeedbackTone = "neutral" | "warning" | "danger" | "success";
@@ -34,7 +35,7 @@ export function FeedbackBanner({
     <div
       role={tone === "danger" ? "alert" : "status"}
       className={[
-        "border",
+        "app-feedback-banner border",
         densityClassName,
         toneClassName[tone],
         className ?? "",
@@ -42,7 +43,7 @@ export function FeedbackBanner({
         .filter(Boolean)
         .join(" ")}
     >
-      {children}
+      <FeedbackContent tone={tone} compact={compact}>{children}</FeedbackContent>
     </div>
   );
 }

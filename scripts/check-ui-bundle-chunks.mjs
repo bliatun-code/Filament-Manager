@@ -16,6 +16,7 @@ const pageChunkPrefixes = [
   "inventory-",
   "loans-",
   "printers-",
+  "projects-",
   "settings-",
   "settings_",
   "statistics-",
@@ -31,6 +32,7 @@ const performanceChunkBudgets = new Map([
   ["inventory-", 260_000],
   ["loans-", 55_000],
   ["printers-", 115_000],
+  ["projects-", 30_000],
   ["settings-", 190_000],
   ["statistics-", 90_000],
 ]);

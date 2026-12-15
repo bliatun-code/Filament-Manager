@@ -231,6 +231,8 @@ export function useSettingsMaintenanceSection({
   });
 
   const settingsMaintenanceRouteProps = buildSettingsMaintenanceRouteProps({
+    backupReview: settingsClientLibraryId && settingsClientTargetGeneration != null && !settingsClientReadOnly
+      ? { library_id: settingsClientLibraryId, target_generation: settingsClientTargetGeneration } : undefined,
     backupActionError,
     backupActionInfo,
     backupImportInputRef,

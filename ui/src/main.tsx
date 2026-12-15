@@ -21,3 +21,7 @@ createRoot(document.getElementById("root")!).render(
     </I18nProvider>
   </StrictMode>,
 );
+
+if (window.__TAURI_INTERNALS__ || window.__TAURI__?.invoke) {
+  void import("./lib/project_monitor").then(module => module.startProjectMonitor()).catch(() => {});
+}

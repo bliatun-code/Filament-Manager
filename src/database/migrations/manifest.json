@@ -54,7 +54,7 @@
       }
     ]
   },
-  "currentSchemaVersion": 13,
+  "currentSchemaVersion": 15,
   "publishedThroughSequence": 9,
   "publishedReference": {
     "ref": "v0.36.3",
@@ -168,6 +168,22 @@
       "role": "schema-migration",
       "fromSchemaVersion": 12,
       "toSchemaVersion": 13
+    },
+    {
+      "sequence": 15,
+      "file": "015_project_plate_archive.sql",
+      "sha256": "6b8e3d663a33c5405d18988ef5d7553e231984cacd090a17959e3075425c14eb",
+      "role": "schema-migration",
+      "fromSchemaVersion": 13,
+      "toSchemaVersion": 14
+    },
+    {
+      "sequence": 16,
+      "file": "016_project_library.sql",
+      "sha256": "132c849fbd402951aa5c75cc8784142887a0b90e35725d33f24856d8bf88bbd6",
+      "role": "schema-migration",
+      "fromSchemaVersion": 14,
+      "toSchemaVersion": 15
     }
   ]
 }

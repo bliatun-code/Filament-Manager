@@ -1,4 +1,7 @@
-import { Aperture, Box, Camera, RefreshCw } from "lucide-react";
+import { createPortal } from "react-dom";
+import { AppModal } from "./app_modal";
+import { CloseButton } from "./close_button";
+import { Aperture, Box, Camera, Maximize2, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { DashboardSyncSource } from "../lib/dashboard_data_source";
 import { dashboardPlateIdentity } from "../lib/dashboard_plate_identity";
@@ -51,6 +54,7 @@ export function DashboardPrinterMedia({ printerId, syncSource, target, config, l
     mediaViews.set(viewKey, next);
     setView(next);
   }
+  const [expanded, setExpanded] = useState(false);
   const [request, setRequest] = useState(0);
   const [model, setModel] = useState<ModelSample | null>(null);
   const [camera, setCamera] = useState<{ result: MediaResult | null } | null>(null);
@@ -107,6 +111,7 @@ export function DashboardPrinterMedia({ printerId, syncSource, target, config, l
   const result = current?.result;
   const image = result?.data_url;
   const title = plate ? t("dashboard.modelView", "Model") : t("dashboard.cameraView", "Camera");
+  const expandLabel = `${title} · ${t("statistics.viewDetails", "View details")}`;
   const openCamera = t("dashboard.openCamera", "Open camera");
   const timestamp = result?.captured_at ? new Date(result.captured_at) : null;
   const captured = timestamp && Number.isFinite(timestamp.getTime())
@@ -131,6 +136,10 @@ export function DashboardPrinterMedia({ printerId, syncSource, target, config, l
           <button type="button" aria-pressed={plate} onClick={() => { updateView({ kind: "plate" }); setCamera(null); }}><Box size={14} aria-hidden="true" />{t("dashboard.modelView", "Model")}</button>
           <button type="button" aria-pressed={!plate} onClick={() => updateView({ kind: "camera" })}><Camera size={14} aria-hidden="true" />{t("dashboard.cameraView", "Camera")}</button>
         </div>
+        <button type="button" className="fm-enlarge" aria-haspopup="dialog"
+          aria-label={expandLabel} title={expandLabel} disabled={!image} onClick={() => setExpanded(true)}>
+          <Maximize2 size={16} aria-hidden="true" />
+        </button>
         <button type="button" className="fm-refresh" aria-label={t("common.refresh", "Refresh")} title={t("common.refresh", "Refresh")} disabled={busy || !visible}
           onClick={() => setRequest(value => value + 1)}><RefreshCw size={15} aria-hidden="true" /></button>
       </div>
@@ -149,6 +158,18 @@ export function DashboardPrinterMedia({ printerId, syncSource, target, config, l
         </label>}
         {captured ? <time dateTime={timestamp!.toISOString()}>{captured}</time> : null}
       </div>
+      {expanded && createPortal(
+        <AppModal ariaLabel={title} closeOnBackdrop onBackdropClose={() => setExpanded(false)}
+          panelClassName="app-modal-panel fm-media-dialog">
+          <header>
+            <strong>{title}</strong>
+            <span>{result?.label}</span>
+            {captured && <time dateTime={timestamp!.toISOString()}>{captured}</time>}
+            <CloseButton label={t("common.close", "Close")} onClick={() => setExpanded(false)} />
+          </header>
+          <div className="fm-media-frame">{imageContent}</div>
+        </AppModal>, document.body
+      )}
     </section>
   );
 }

@@ -1,4 +1,6 @@
-import { useId } from "react";
+import { CheckCircle2, CircleAlert, ListChecks, ScanLine } from "lucide-react";
+import { InventorySwatchChip } from "./inventory_swatch_chip";
+import { useId, useState } from "react";
 import { inventoryFormControlClassName } from "./form_control_class";
 import { useI18n } from "../lib/i18n";
 import type {
@@ -42,16 +44,27 @@ export function InventoryBambuBatchReviewPanel({
 }: InventoryBambuBatchReviewPanelProps) {
   const { t } = useI18n();
   const batchInputId = useId();
-  const visibleRows = batch.rows.slice(0, 30);
-  const hiddenCount = Math.max(0, batch.rows.length - visibleRows.length);
+  const [limit, setLimit] = useState(30);
+  const [filter, setFilter] = useState<"rows" | "creatableRows" | "blockedRows">("rows");
+  const filters = [
+    { key: "rows", label: t("common.all", "All") },
+    { key: "creatableRows", label: t("inventory.bambuBatchReadyShort", "ready") },
+    { key: "blockedRows", label: t("inventory.bambuBatchNeedsReview", "review") },
+  ] as const;
+  // Resolving the final ambiguous match should bring the full batch back.
+  if (filter !== "rows" && !batch[filter].length) setFilter("rows");
+  const rows = batch[filter];
+  const visibleRows = rows.slice(0, limit);
+  const hasMore = visibleRows.length < rows.length;
   const createMessage = bambuBatchCreateStateMessage(createState, t);
 
   return (
-    <aside className={bambuBatchReviewPanelClassName}>
+    <aside className={`batch-review ${bambuBatchReviewPanelClassName}`}>
       <div className="shrink-0 border-b border-slate-200/80 p-3 dark:border-slate-800/70">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <div className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+              <ListChecks aria-hidden="true" className="mr-2 inline" size={18} />
               {t("inventory.bambuBatchTitle", "Batch Filament Codes")}
             </div>
             <div className="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
@@ -62,17 +75,28 @@ export function InventoryBambuBatchReviewPanel({
             </div>
           </div>
           {batch.rows.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold tabular-nums">
-              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-200">
-                {batch.creatableRows.length}{" "}
-                {t("inventory.bambuBatchReadyShort", "ready")}
+            <div className="batch-counts" role="group" aria-label={t("inventory.bambuBatchTitle", "Batch Filament Codes")}>
+              {filters.map(({ key, label }) => (
+                <button
+                  type="button"
+                  className="app-control-focus"
+                  key={key}
+                  data-filter={key}
+                  aria-pressed={filter === key}
+                  disabled={!batch[key].length}
+                  onClick={() => {
+                    setFilter(key);
+                    setLimit(30);
+                  }}
+                >
+                  {key === "creatableRows" && <CheckCircle2 size={14} aria-hidden="true" />}
+                  {key === "blockedRows" && <CircleAlert size={14} aria-hidden="true" />}
+                  {key === "rows" ? `${label} · ${batch.rows.length}` : `${batch[key].length} ${label}`}
+                </button>
+              ))}
+              <span className="sr-only" role="status">
+                {batch.creatableRows.length} {filters[1].label}, {batch.blockedRows.length} {filters[2].label}
               </span>
-              {batch.blockedRows.length > 0 ? (
-                <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-slate-600 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300">
-                  {batch.blockedRows.length}{" "}
-                  {t("inventory.bambuBatchNeedsReview", "review")}
-                </span>
-              ) : null}
             </div>
           ) : null}
         </div>
@@ -105,21 +129,26 @@ export function InventoryBambuBatchReviewPanel({
           <div className="mt-3 space-y-1.5">
             {visibleRows.map((row) => {
               const ready = Boolean(row.master);
+              const preview = bambuBatchRowPreview(row);
               const selectable = row.selectionMatches.length > 1;
               return (
                 <div
                   key={row.key}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white/75 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950/55"
+                  className="batch-row"
+                  data-ready={ready}
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
-                      {row.code ?? row.sourceText}
-                    </div>
-                    <div className="mt-0.5 overflow-hidden text-ellipsis whitespace-nowrap text-slate-500 dark:text-slate-400">
-                      {bambuBatchRowPreview(row)}
-                    </div>
+                  {row.master?.hex_color ? (
+                    <InventorySwatchChip className="h-7 w-7 rounded-md" swatchColor={row.master.hex_color} />
+                  ) : (
+                    <ScanLine size={20} className="justify-self-center" aria-hidden="true" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-mono font-semibold">{row.code ?? row.sourceText}</div>
+                    {preview !== (row.code ?? row.sourceText) && (
+                      <div className="batch-preview">{preview}</div>
+                    )}
                     {selectable ? (
-                      <label className="mt-2 block">
+                      <label className="relative mt-2 block">
                         <span className="sr-only">
                           {t(
                             "inventory.bambuBatchChooseMatch",
@@ -156,15 +185,20 @@ export function InventoryBambuBatchReviewPanel({
                         : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300"
                     }`}
                   >
+                    {ready ? <CheckCircle2 size={14} aria-hidden="true" /> : <CircleAlert size={14} aria-hidden="true" />}
                     {bambuBatchRowStatusLabel(row, t)}
                   </span>
                 </div>
               );
             })}
-            {hiddenCount > 0 ? (
-              <div className="px-1 text-xs text-slate-500 dark:text-slate-400">
-                +{hiddenCount} {t("inventory.bambuBatchMoreRows", "more")}
-              </div>
+            {hasMore ? (
+              <button
+                type="button"
+                className="batch-more app-control-focus app-soft-control w-full rounded-lg border p-2 text-xs font-semibold"
+                onClick={() => setLimit(current => current + 30)}
+              >
+                {t("inventory.showMoreHistory", "Show more")} · {visibleRows.length}/{rows.length}
+              </button>
             ) : null}
           </div>
         ) : (

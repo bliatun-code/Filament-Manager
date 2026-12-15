@@ -182,6 +182,7 @@ function expandedChildren(node: ReactNode): ReactNode[] {
 }
 
 function textContent(node: ReactNode): string {
+  if (Array.isArray(node)) return node.map(textContent).join("");
   if (typeof node === "string" || typeof node === "number") {
     return String(node);
   }
@@ -403,18 +404,11 @@ test("a changed review is visible and cannot be confirmed", () => {
 });
 
 test("mismatched data plans disable only their exact-selection actions", () => {
-  const html = renderToStaticMarkup(
-    <InventoryBulkActionsPanelView
-      {...panelProps({
-        exportPlan: null,
-        labelsPlan: null,
-      })}
-    />,
-  );
-  assert.match(html, /<button(?=[^>]*disabled="")[^>]*>Labels \(3\)<\/button>/);
-  assert.match(html, /<button(?=[^>]*disabled="")[^>]*>Export CSV \(3\)<\/button>/);
-  assert.match(html, /<button(?=[^>]*disabled="")[^>]*>Export JSON \(3\)<\/button>/);
-  assert.doesNotMatch(html, /<button(?=[^>]*disabled="")[^>]*>Move<\/button>/);
+  const tree = InventoryBulkActionsPanelView(panelProps({ exportPlan: null, labelsPlan: null }));
+  for (const label of ["Labels (3)", "Export CSV (3)", "Export JSON (3)"]) {
+    assert.equal(findButton(tree, label).props.disabled, true);
+  }
+  assert.equal(findButton(tree, "Move").props.disabled, false);
 });
 
 test("selection summary calls out selected rolls hidden by current filters", () => {

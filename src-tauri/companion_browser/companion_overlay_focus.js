@@ -268,6 +268,10 @@ export function createCompanionOverlayFocusLifecycle(options) {
     if (!overlay) {
       return false;
     }
+    // The shell replaces its DOM even for edits inside an already open sheet.
+    if (normalizedNextKey !== previousOverlayKey) {
+      overlay.setAttribute?.("data-overlay-enter", "");
+    }
     if (normalizedNextKey === previousOverlayKey && overlayScrollSnapshot) {
       const body = overlay.querySelector?.(".task-sheet-body, .detail-modal-body");
       if (body) {

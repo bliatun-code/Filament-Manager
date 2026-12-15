@@ -1,3 +1,5 @@
+use super::database_backup_projects::{checksum, FORMAT};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use rusqlite::Connection;
 use serde::ser::{Error, SerializeMap, SerializeSeq};
 use serde::{Serialize, Serializer};
@@ -17,6 +19,7 @@ struct Backup<'a> {
     exported_at: String,
     format: &'static str,
     schema_version: i64,
+    project_sha256: String,
     tables: BackupTables<'a>,
 }
 
@@ -99,7 +102,13 @@ impl Serialize for PortableRow<'_> {
         let mut object = serializer.serialize_map(Some(self.columns.len()))?;
         for (index, name) in self.columns {
             let value = self.row.get_ref(*index).map_err(S::Error::custom)?;
-            object.serialize_entry(name, &sqlite_value_to_json(value))?;
+            if let rusqlite::types::ValueRef::Blob(bytes) = value
+                && name == "picture"
+            {
+                object.serialize_entry(name, &STANDARD.encode(bytes))?;
+            } else {
+                object.serialize_entry(name, &sqlite_value_to_json(value))?;
+            }
         }
         object.end()
     }
@@ -111,7 +120,8 @@ pub(crate) fn export_full_backup_content(conn: &Connection) -> InventoryResult<S
     let content = serde_json::to_string_pretty(&Backup {
         app_version: APP_VERSION,
         exported_at,
-        format: "filament-manager-backup-v1",
+        format: FORMAT,
+        project_sha256: checksum(&transaction)?,
         schema_version: CURRENT_SCHEMA_VERSION,
         tables: BackupTables(&transaction),
     })

@@ -49,6 +49,7 @@ function wishlistItem(overrides: Partial<WishlistItemRow> = {}): WishlistItemRow
 }
 
 function renderPanel(options: {
+  resultsAvailable?: boolean;
   confirmId?: string | null;
   items?: WishlistItemRow[];
   query?: string;
@@ -66,6 +67,7 @@ function renderPanel(options: {
         confirmWishlistRemoveId={options.confirmId ?? null}
         items={items}
         loading={false}
+        resultsAvailable={options.resultsAvailable}
         onAddPurchase={() => {}}
         onCancelDeleteItem={() => {}}
         onDeleteItem={() => {}}
@@ -123,6 +125,11 @@ test("wishlist removal confirmation stays inline with danger confirm and cancel"
   assert.match(html, /bg-rose-600/);
   assert.match(html, />Confirm remove<\/button>/);
   assert.match(html, />Cancel<\/button>/);
+});
+
+test("unavailable wishlist data does not report a zero count or an empty queue", () => {
+  const html = renderPanel({ items: [], resultsAvailable: false });
+  assert.doesNotMatch(html, />0 items<|>0<|No wishlist items yet|No items match/);
 });
 
 test("wishlist queue distinguishes search empty state from status empty state", () => {

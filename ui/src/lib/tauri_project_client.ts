@@ -1,0 +1,65 @@
+import { invoke } from "./tauri_invoke";
+
+export type ProjectPreview = {
+  digest?: string;
+  cover?: string | null;
+  printer: string | null;
+  plates: {
+    index: number;
+    parts?: number;
+    revision?: string | null;
+    exportKey?: string | null;
+    name: string | null;
+    image: string | null;
+    seconds: number | null;
+    grams: number | null;
+    materials: { id: number; color: string | null; material: string | null; grams: number | null }[];
+  }[];
+};
+
+export async function inspectProject(file: File) {
+  if (!/\.3mf$/i.test(file.name) || !file.size || file.size > 64 * 1024 * 1024) throw new Error("Invalid 3MF");
+  const data = await invoke<ProjectPreview>("inspect_bambu_project", new Uint8Array(await file.arrayBuffer()));
+  return { ...data, filename: file.name };
+}
+
+export type SelectedProject = ProjectPreview & { filename: string; enriched?: boolean; slicedDigest?: string; modelDigest?: string; historyRun?: string; historyName?: string };
+
+export type ProjectUpdate = {
+  printer_id: string;
+  plate: number;
+  name: string | null;
+  file: string | null;
+  status: {
+    reminder?: boolean; covered: number; required: number; next: number | null; change_at: number | null;
+    rolls: { reference: string; color: string; load: boolean }[];
+  };
+};
+
+export function publishProjectStatus(expectedLibraryId: string, expectedTargetGeneration: number, rows: ProjectUpdate[], attention: boolean) {
+  return invoke<void>("publish_project_status", { expectedLibraryId, expectedTargetGeneration, rows, attention });
+}
+
+export function takeProjectPhoto(target: import("./tauri_library_sync_client").LibraryReadTarget, code: string) {
+  return invoke<string>("take_project_photo", { target, code });
+}
+
+export async function downloadProjectModel(filename: string, bytes: ArrayBuffer) {
+  const label = new TextEncoder().encode(filename.replace(/\.3mf$/i, "").slice(0, 200) + "\0");
+  const payload = new Uint8Array(label.length + bytes.byteLength);
+  payload.set(label);
+  payload.set(new Uint8Array(bytes), label.length);
+  return invoke<string>("download_project_model", payload);
+}
+
+export function exchangeProjects<T>(target: import("./tauri_library_sync_client").LibraryReadTarget, request: unknown) {
+  return invoke<T>("project_library_exchange", { target, request });
+}
+
+export function getProjectCapture(target: import("./tauri_wishlist_client").WishlistPurchaseTarget) {
+  return invoke<boolean | null>("get_project_capture", { target });
+}
+
+export function setProjectCapture(target: import("./tauri_wishlist_client").WishlistPurchaseTarget, enabled: boolean) {
+  return invoke<void>("set_project_capture", { target, enabled });
+}

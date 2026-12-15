@@ -3,6 +3,7 @@ import type { LibraryReadTarget } from "./tauri_library_sync_client";
 import type { NativeWindowTheme } from "./theme_mode";
 
 export type BackupValidationStats = {
+  project_counts?: { projects: number; trashed?: number; photos: number; originals: number; plates: number } | null;
   format: string;
   expected_tables: number;
   present_tables: number;
@@ -34,6 +35,7 @@ export type DatabaseDiagnostics = {
 export type ApplicationDiagnostics = {
   generated_at_ms: number;
   app_version: string;
+  build_number?: string;
   database: DatabaseDiagnostics;
 };
 
@@ -175,4 +177,26 @@ export async function setWindowTitle(title: string) {
 
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   await getCurrentWindow().setTitle(title);
+}
+
+export type AutomaticBackupStatus = {
+  folder: string;
+  enabled: boolean;
+  failed: boolean;
+  last: number | null;
+  bytes: number;
+};
+
+export function automaticBackup(review: LocalLibraryReview, folder: string | null) {
+  return invoke<AutomaticBackupStatus>("automatic_backup", { review, folder });
+}
+
+type RecoverableProjects = Record<string, string>;
+
+export function recoverProject(review: LocalLibraryReview, content: string, selected: string | null) {
+  return invoke<RecoverableProjects>("recover_project", { review, content, selected });
+}
+
+export function getAppBuildNumber() {
+  return invoke<string>("get_app_build_number");
 }

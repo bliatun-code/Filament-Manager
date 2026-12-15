@@ -190,10 +190,16 @@ pub(crate) async fn fetch_library_sync_printer_settings(
     state: tauri::State<'_, AppState>,
     input: ValidateLibrarySyncHostInput,
     expected_generation: Option<u64>,
+    history_printer: Option<String>,
 ) -> Result<PrinterSettingsSnapshot, String> {
     let state = state.inner().clone();
     run_library_sync_blocking(move || {
-        fetch_library_sync_printer_settings_blocking(&state, input, expected_generation)
+        fetch_library_sync_printer_settings_blocking(
+            &state,
+            input,
+            expected_generation,
+            history_printer,
+        )
     })
     .await
 }
@@ -202,14 +208,17 @@ fn fetch_library_sync_printer_settings_blocking(
     state: &AppState,
     input: ValidateLibrarySyncHostInput,
     expected_generation: Option<u64>,
+    history_printer: Option<String>,
 ) -> Result<PrinterSettingsSnapshot, String> {
     let (_, health, target) =
         prepare_library_sync_host_write_for_generation(state, &input, expected_generation)?;
-    let snapshot: PrinterSettingsSnapshot = get_library_sync_host_json_authenticated_for_target(
-        state,
-        "/api/v1/library/printer-settings",
-        &target,
-    )?;
+    let mut path = "/api/v1/library/printer-settings".to_owned();
+    if let Some(id) = history_printer {
+        path.push_str("?history_printer=");
+        path.push_str(&encode_library_sync_path_segment(&id));
+    }
+    let snapshot: PrinterSettingsSnapshot =
+        get_library_sync_host_json_authenticated_for_target(state, &path, &target)?;
 
     save_library_sync_success(
         state,
@@ -556,8 +565,7 @@ fn fetch_library_sync_full_backup_json_blocking(
     input: ValidateLibrarySyncHostInput,
 ) -> Result<LibrarySyncFullBackupResponse, String> {
     let (_, _, target) = prepare_library_sync_host_checked(state, &input)?;
-    let payload: LibrarySyncFullBackupResponse =
-        get_library_sync_host_json_authenticated_for_target(state, "/api/v1/backup/full", &target)?;
+    let payload = crate::library_sync_host_client::read_full_backup_for_target(state, &target)?;
     save_library_sync_success(state, &target, "Host full backup exported.", None)?;
     Ok(payload)
 }

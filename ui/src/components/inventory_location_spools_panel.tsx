@@ -1,3 +1,5 @@
+import { ContentState } from "./feedback_content";
+import { InventorySwatchChip } from "./inventory_swatch_chip";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatFilamentDisplayTitle } from "../lib/display_format";
 import { useI18n } from "../lib/i18n";
@@ -129,7 +131,8 @@ function LocationSpoolResults({ read, search, onTargetChanged, onOpenRoll }: Res
           {available.rows.map(row => (
             <li key={row.id}>
               <button type="button" data-location-spool-id={row.id} onClick={() => onOpenRoll(row.id)}
-                className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded px-2 py-2 text-left hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:bg-slate-800">
+                className="location-roll app-control-focus">
+                <InventorySwatchChip className="h-8 w-8 rounded-lg" swatchColor={row.hexColor} />
                 <span>
                   <span className="block font-semibold">{formatFilamentDisplayTitle(row.material, row.filamentName, row.colorName)}</span>
                   <span className="text-sm text-slate-600 dark:text-slate-300">{row.vendor} · {formatRollReference(row)}</span>
@@ -150,7 +153,7 @@ function LocationSpoolResults({ read, search, onTargetChanged, onOpenRoll }: Res
           </PageHeaderButton>
         ) : null}
       </> : null}
-      {loading ? <p role="status" className="mt-2 text-sm">{t("inventory.loading", "Loading spools...")}</p> : null}
+      {loading ? <ContentState kind="loading" className="mt-2">{t("inventory.loading", "Loading spools...")}</ContentState> : null}
     </div>
   );
 }

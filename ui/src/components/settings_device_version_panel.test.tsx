@@ -30,7 +30,7 @@ test("device version panel shows separate device and named Host app versions and
   assert.match(html, />Workshop Host</);
   assert.match(html, />v0\.32\.1</);
   assert.match(html, />v0\.32\.0</);
-  assert.equal((html.match(/>Update available</g) ?? []).length, 1);
+  assert.equal((html.split("</summary>")[1].match(/>Update available</g) ?? []).length, 1);
   assert.match(html, />From the last host check</);
   assert.match(html, />Refresh host status</);
   assert.match(html, />Check for updates</);

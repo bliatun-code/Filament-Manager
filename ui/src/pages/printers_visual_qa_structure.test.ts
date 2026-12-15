@@ -16,7 +16,8 @@ const addPrinterModalSource = readFileSync(
 );
 
 test("printer page keeps its accessible heading and right-aligned header action", () => {
-  assert.match(pageSource, /<div className="flex justify-end">\s*<h1 className="sr-only">\{t\("nav.printers"/);
+  assert.match(pageSource, /<div className="workspace-views [^"]*justify-between[^"]*">\s*<h1 className="sr-only">\{t\("nav.printers"/);
+  assert.match(pageSource, /t\("printers.configuredPrinters"[^]*\{printers.length\}[^]*<PageHeaderButton/);
   assert.match(
     pageSource,
     /<PageHeaderButton[\s\S]*responsive=\{false\}[\s\S]*openAddPrinterModal/,

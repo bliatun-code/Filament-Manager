@@ -1,3 +1,5 @@
+import { focusGroupButton } from "../lib/button_group_navigation";
+import { ContentState } from "../components/feedback_content";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   exportLoansCsv,
@@ -426,6 +428,7 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
     }
   }
 
+  const resultsAvailable = librarySyncReady && !loading && !librarySyncError && !loadError && clientLoanSource !== "OFFLINE";
   const loanResultCount = t(
     "loans.resultCount",
     "{count, plural, one {# loan} other {# loans}}",
@@ -495,7 +498,7 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
                 </div>
                 <div
                   className="flex flex-wrap gap-1.5"
-                  role="group"
+                  role="group" onKeyDown={focusGroupButton}
                   aria-labelledby="loan-direction-filter-label"
                 >
                   {(["ALL", "OUTBOUND", "INBOUND"] as const).map((mode) => (
@@ -524,7 +527,7 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
                 </div>
                 <div
                   className="flex flex-wrap gap-1.5"
-                  role="group"
+                  role="group" onKeyDown={focusGroupButton}
                   aria-labelledby="loan-status-filter-label"
                 >
                   {(["ALL", "ACTIVE", "RETURNED"] as const).map((mode) => (
@@ -615,18 +618,14 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
         <section>
           <div className="inventory-loan-summary">
             <p>{t("loans.historyHint", "Open rows can be returned or handed back here, while completed rows stay searchable for reference.")}</p>
-            <span className="count-pill tabular-nums" aria-live="polite">{loanResultCount}</span>
+            {resultsAvailable ? <span className="count-pill tabular-nums" aria-live="polite">{loanResultCount}</span> : null}
           </div>
 
           {loading && !librarySyncError ? (
-            <div className="text-sm text-slate-500 dark:text-slate-400">
-              {t("loans.loading", "Loading loans...")}
-            </div>
+            <ContentState kind="loading">{t("loans.loading", "Loading loans...")}</ContentState>
           ) : null}
-          {!loading && filteredLoans.length === 0 ? (
-            <div className="surface-subtle border-dashed px-4 py-4 text-sm text-slate-600 dark:text-slate-300">
-              {t("loans.noMatch", "No loans match current filter.")}
-            </div>
+          {resultsAvailable && filteredLoans.length === 0 ? (
+            <ContentState kind="filtered">{t("loans.noMatch", "No loans match current filter.")}</ContentState>
           ) : null}
 
           {filteredLoans.length > 0 ? <LoanHistoryTable loans={filteredLoans} busy={busy} onReturn={openReturnModal} onOpenSpool={onOpenSpool} /> : null}

@@ -1,3 +1,4 @@
+import { normalizeBuildNumber, normalizeReportedAppVersion } from "../lib/device_version_status";
 import type { I18nContextValue, Locale } from "../lib/i18n";
 import {
   formatLocaleDateTime,
@@ -19,6 +20,7 @@ export type TrustedLanPairedBrowserRowModel = {
   pairedLabel: string;
   pairedDateTime: string | null;
   originLabel: string | null;
+  desktop?: { version: string; build: string };
   revoked: boolean;
 };
 
@@ -201,6 +203,10 @@ export function buildTrustedLanPairedBrowserListModel(
         t,
       )}`,
       pairedDateTime: timestampDateTime(browser.paired_at),
+      ...(!revoked && browser.desktop && normalizeReportedAppVersion(browser.desktop.app_version) &&
+        normalizeBuildNumber(browser.desktop.build_number) ? {
+          desktop: { version: browser.desktop.app_version, build: browser.desktop.build_number },
+        } : {}),
       originLabel: summarizeOrigin(browser.last_origin),
       revoked,
     };

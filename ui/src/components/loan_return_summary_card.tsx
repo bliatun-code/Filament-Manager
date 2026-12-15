@@ -54,6 +54,11 @@ export function LoanReturnSummaryCard({ grams, loan }: LoanReturnSummaryCardProp
           {summaryGrams(summary.estimatedUsedGrams, locale)}
         </ModalDetailItem>
       </ModalDetailGrid>
+      {summary.returnedGrams != null && summary.loanedGrams > 0 && summary.returnedGrams <= summary.loanedGrams && (
+        <div className="inventory-remaining-track mt-3" aria-hidden="true">
+          <div className="inventory-remaining-fill" style={{ width: `${summary.returnedGrams / summary.loanedGrams * 100}%` }} />
+        </div>
+      )}
     </ModalFactCard>
   );
 }

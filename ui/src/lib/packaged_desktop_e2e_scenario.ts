@@ -195,7 +195,7 @@ function parseBackupRows(content: string, step: string) {
   } catch {
     return scenarioFailure(step, "The exported full backup is not valid JSON");
   }
-  if (root.format !== "filament-manager-backup-v1") {
+  if (root.format !== "filament-manager-backup-v1" && root.format !== "filament-manager-backup-v2") {
     return scenarioFailure(step, "The exported full backup format is invalid");
   }
   if (!root.tables || typeof root.tables !== "object" || Array.isArray(root.tables)) {
@@ -477,7 +477,7 @@ async function exportAndValidateBackup(
     base_url: null, expected_library_id: target.clientLibraryId, target_generation: target.clientTargetGeneration,
   });
   if (
-    validation.format !== "filament-manager-backup-v1" ||
+    (validation.format !== "filament-manager-backup-v1" && validation.format !== "filament-manager-backup-v2") ||
     validation.expected_tables !== validation.present_tables ||
     validation.missing_tables.length !== 0 ||
     validation.extra_tables.length !== 0 ||

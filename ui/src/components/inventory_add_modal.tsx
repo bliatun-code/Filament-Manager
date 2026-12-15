@@ -8,6 +8,7 @@ import type { BambuBatchRegistrationSnapshot } from "../lib/bambu_batch_registra
 import {
   inventoryModalOverlayClassName,
   inventoryTwoColumnModalGridClassName,
+  inventoryWideContentModalPanelClassName,
   inventoryWideModalPanelClassName,
 } from "./inventory_modal_chrome";
 import { InventoryStockSourcePanel } from "./inventory_stock_source_panel";
@@ -23,7 +24,6 @@ import {
 } from "../lib/inventory_create_model";
 import type { InventoryCatalogLoadState } from "../lib/use_inventory_catalog_reload";
 import type { OwnershipType } from "../lib/inventory_list_model";
-import type { ResolvedTheme } from "../lib/theme_mode";
 import type { MasterCatalogRow } from "../lib/tauri_client";
 
 export type InventoryEntryPurpose = "STOCK" | "PURCHASE";
@@ -82,7 +82,7 @@ export type InventoryAddModalProps = {
   onManualVendorChange: (value: string) => void;
   onOwnershipTypeChange: (value: OwnershipType) => void;
   onOpenCreatedSpool: (spoolId: string) => void;
-  onRegisterAnotherSpool: () => void;
+  onRegisterAnotherSpool: (reuseLocation: boolean) => void;
   onRetryCatalog: () => void;
   onSelectCatalogMaster: (master: MasterCatalogRow) => void;
   onUseManualFromCatalog: () => void;
@@ -90,7 +90,6 @@ export type InventoryAddModalProps = {
   ownershipType: OwnershipType;
   panelStyle?: CSSProperties;
   purpose: InventoryEntryPurpose;
-  resolvedTheme: ResolvedTheme;
   returnFocusElement?: HTMLElement | null;
   selectedCatalogMasterId: string | null;
   tauriAvailable: boolean;
@@ -158,7 +157,6 @@ export function InventoryAddModal({
   ownershipType,
   panelStyle,
   purpose,
-  resolvedTheme,
   returnFocusElement,
   selectedCatalogMasterId,
   tauriAvailable,
@@ -172,12 +170,19 @@ export function InventoryAddModal({
 
   useEffect(() => {
     if (!open || showCreatedSpool || bambuBatchModalOpen) return;
-    if (formLocked) {
+    if (formLocked || form.current?.querySelector('input[type="search"]:disabled')) {
       form.current?.closest<HTMLElement>('[role="dialog"]')?.focus();
     } else {
       form.current?.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
     }
   }, [open, showCreatedSpool, formLocked, bambuBatchModalOpen]);
+  useEffect(() => {
+    if (catalogLoadState !== "READY" || !form.current) return;
+    const dialog = form.current.closest('[role="dialog"]');
+    if (dialog === document.activeElement) {
+      form.current.querySelector<HTMLInputElement>('input[type="search"]:enabled')?.focus();
+    }
+  }, [catalogLoadState]);
   const selectedCatalogMaster = selectedCatalogMasterId
     ? (catalogMasterById.get(selectedCatalogMasterId) ?? null)
     : null;
@@ -246,7 +251,7 @@ export function InventoryAddModal({
       closeOnBackdrop={!busy && !batchBusy}
       onBackdropClose={busy || batchBusy ? undefined : onClose}
       overlayClassName={inventoryModalOverlayClassName}
-      panelClassName={inventoryWideModalPanelClassName}
+      panelClassName={showCreatedSpool ? `${inventoryWideContentModalPanelClassName} max-w-2xl` : inventoryWideModalPanelClassName}
       returnFocusElement={returnFocusElement}
     >
       <>
@@ -340,7 +345,6 @@ export function InventoryAddModal({
                 onRetryCatalog={onRetryCatalog}
                 onSelectCatalogMaster={onSelectCatalogMaster}
                 onUseManualFromCatalog={onUseManualFromCatalog}
-                resolvedTheme={resolvedTheme}
                 selectedCatalogMasterId={selectedCatalogMasterId}
                 tauriAvailable={tauriAvailable}
               />

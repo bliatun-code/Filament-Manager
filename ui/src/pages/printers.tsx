@@ -1,3 +1,5 @@
+import { Plus, Printer } from "lucide-react";
+import { ContentState } from "../components/feedback_content";
 import { loadLibrarySyncPageState } from "../lib/library_sync_state";
 import { getPrinterPickerPage } from "../lib/tauri_printer_client";
 import { PrinterPickerPageContext, type ReadPrinterPickerPage } from "../lib/printer_picker_page";
@@ -709,8 +711,13 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
 
   return (
     <div className="page-shell printers-balanced-page">
-      <div className="flex justify-end">
+      <div className="workspace-views flex flex-wrap items-center justify-between gap-2">
         <h1 className="sr-only">{t("nav.printers", "Printers")}</h1>
+        <div className="flex min-h-11 min-w-0 items-center gap-2 text-sm font-semibold">
+          <Printer size={18} aria-hidden="true" className="shrink-0 text-[var(--app-theme-accent)]" />{t("printers.configuredPrinters", "Configured printers")}
+          {!loading && !librarySyncError && !loadError && clientPrinterSource !== "OFFLINE" &&
+            <span className="rounded-lg bg-[var(--app-theme-subtle-background)] px-2 py-1 text-xs tabular-nums">{printers.length}</span>}
+        </div>
         <div className="page-subtitle max-w-2xl">
           {t(
             "printers.subtitle",
@@ -728,7 +735,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
             (clientReadOnly ? !clientHostWritePaired : false)
           }
         >
-          {t("settings.addPrinter", "Add printer")}
+          <Plus size={16} aria-hidden="true" className="mr-2" />{t("settings.addPrinter", "Add printer")}
         </PageHeaderButton>
       </div>
 
@@ -796,18 +803,16 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
       ) : null}
 
       {loading && !librarySyncError ? (
-        <div className="surface-subtle mt-6 px-4 py-3 text-sm text-slate-600 dark:text-slate-300">
-          {t("common.loadingPrinters", "Loading printers...")}
-        </div>
+        <ContentState kind="loading" className="mt-6">{t("common.loadingPrinters", "Loading printers...")}</ContentState>
       ) : null}
 
-      {!loading && printers.length === 0 ? (
-        <div className="surface-subtle mt-6 border-dashed px-4 py-4 text-sm text-slate-600 dark:text-slate-300">
+      {!loading && !librarySyncError && !loadError && clientPrinterSource !== "OFFLINE" && printers.length === 0 ? (
+        <ContentState kind="empty" className="mt-6">
           {t(
             "printers.noPrinters",
             "No printers configured yet. Use Add printer to create one.",
           )}
-        </div>
+        </ContentState>
       ) : null}
 
       <PrinterPickerPageContext.Provider value={readPickerPage}>

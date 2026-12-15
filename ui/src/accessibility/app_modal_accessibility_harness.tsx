@@ -46,6 +46,8 @@ export function AppModalAccessibilityHarness() {
               homeLocation={homeLocation}
               itemTitle="PLA Basic · Jade White"
               maxQuantity={2}
+              remainingQuantity={2}
+              validQuantity
               metadataDraft={metadataDraft}
               onCancel={() => setReceiptOpen(false)}
               onConfirm={() => setReceiptOpen(false)}

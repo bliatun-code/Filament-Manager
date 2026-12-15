@@ -1,3 +1,4 @@
+import { installProjectPhoto } from "./printers_shell.js";
 import { createCompanionOverlayViewport } from "./companion_overlay_viewport.js";
 import { createCompanionApiClient } from "./companion_api_client.js";
 import { createAccessRecoveryController } from "./companion_access_recovery.js";
@@ -42,6 +43,7 @@ import { applyLocaleToDocument, localeDefinition } from "./supported_locales.js"
 
 const root = document.getElementById("app");
 let jobExpiryTimer = null;
+let projectExpiryTimer = null;
 const THEME_STORAGE_KEY = COMPANION_THEME_STORAGE_KEY;
 const LOCALE_STORAGE_KEY = COMPANION_LOCALE_STORAGE_KEY;
 const COMPANION_ICON_LIGHT_HREF = "/companion/icon-light.png";
@@ -86,6 +88,7 @@ const companionApiClient = createCompanionApiClient({
   render,
 });
 const { pairSession, renewSession, readSessionStatus, fetchJson } = companionApiClient;
+installProjectPhoto({ root, state, fetchJson, render });
 
 const companionShellState = createCompanionShellState({
   state,
@@ -157,6 +160,9 @@ const companionDataController = createCompanionDataController({
   },
 });
 const { pairAndLoad, renewAndLoad, openSpoolDetail, refreshOverview } = companionDataController;
+window.setInterval(() => {
+  if (!document.hidden) void companionDataController.refreshPrinterJob();
+}, 20000);
 const accessRecovery = createAccessRecoveryController({
   state,
   render,
@@ -539,6 +545,11 @@ function render() {
   });
   updateCompanionWeightPreviews(root, state.locale || "en");
   jobExpiryTimer = schedulePrinterJobExpiry(root, jobExpiryTimer);
+  clearTimeout(projectExpiryTimer);
+  const project = root.querySelector("[data-project-expires-at]");
+  if (project) {
+    projectExpiryTimer = setTimeout(() => project.remove(), Math.max(0, Number(project.dataset.projectExpiresAt) - Date.now()));
+  }
   companionOverlayFocusLifecycle.restoreAfterRender(overlayKey);
 }
 

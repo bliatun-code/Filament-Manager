@@ -1261,6 +1261,7 @@ dependencies = [
 name = "filament-manager-core"
 version = "0.40.0"
 dependencies = [
+ "base64 0.23.1",
  "icu_collator",
  "icu_locale_core",
  "rand",
@@ -1269,6 +1270,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "time",
 ]
 

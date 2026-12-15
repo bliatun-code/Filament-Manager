@@ -46,8 +46,13 @@ pub(super) async fn handle_health(
             Ok(Json(CompanionHealthResponse {
                 ok: true,
                 app_version: env!("CARGO_PKG_VERSION"),
+                build_number: env!("FILAMENT_MANAGER_BUILD_NUMBER"),
                 api_version: "v1",
                 capabilities: &[
+                    "library-overview-v1",
+                    "project-library-v1",
+                    "project-trash-v1",
+                    "project-backup-v2",
                     LOAN_METADATA_CAPABILITY,
                     INVENTORY_BULK_MUTATION_CAPABILITY,
                     INVENTORY_MARK_EMPTY_CAPABILITY,
@@ -144,6 +149,7 @@ pub(super) async fn handle_library_snapshot(
                 dashboard_stock: snapshot.dashboard_stock,
                 ok: true,
                 app_version: env!("CARGO_PKG_VERSION"),
+                build_number: env!("FILAMENT_MANAGER_BUILD_NUMBER"),
                 captured_at: snapshot.captured_at,
                 library_id: snapshot.identity.library_id,
                 device_name: snapshot.identity.device_name,
@@ -342,12 +348,17 @@ pub(super) async fn handle_export_full_backup(
     state
         .run_blocking("full backup export", move |state| {
             require_allowed_host(&headers, &state.runtime)?;
-            let db = FilamentDatabase::open(&state.db_path)
-                .map_err(|error| CompanionApiError::Internal(error.to_string()))?;
-            let content = db
-                .export_full_backup_json()
-                .map_err(|error| CompanionApiError::Internal(format!("{error:?}")))?;
-            Ok(Json(LibrarySyncFullBackupResponse { content }))
+            state.with_authoritative_db(|db| {
+                crate::companion_session::require_paired_desktop(
+                    &state.sessions,
+                    &state.db_path,
+                    &headers,
+                )?;
+                let content = db
+                    .export_full_backup_json()
+                    .map_err(CompanionApiError::from)?;
+                Ok(Json(LibrarySyncFullBackupResponse { content }))
+            })
         })
         .await
 }
@@ -368,19 +379,30 @@ pub(super) async fn handle_library_printers(
     Ok(Json(rows))
 }
 
+#[derive(serde::Deserialize)]
+pub(super) struct PrinterHistoryQuery {
+    history_printer: Option<String>,
+}
+
 pub(super) async fn handle_library_printer_settings(
     State(state): State<CompanionApiState>,
     headers: HeaderMap,
+    Query(query): Query<PrinterHistoryQuery>,
 ) -> Result<Json<CompanionPrinterSettingsResponse>, CompanionApiError> {
     state
         .run_blocking("library printer settings", move |state| {
             require_allowed_host(&headers, &state.runtime)?;
             let db = FilamentDatabase::open(&state.db_path).map_err(CompanionApiError::from)?;
-            let (bambu_live_integrations, printers) = db
+            let (bambu_live_integrations, printers, project_runs) = db
                 .with_read_transaction(|snapshot| {
                     let integrations =
                         crate::bambu_live_sync::printer_display_integrations(snapshot)?;
-                    Ok((integrations, snapshot.list_printers()?))
+                    let runs = query
+                        .history_printer
+                        .as_deref()
+                        .map(|id| snapshot.recent_project_runs(id))
+                        .transpose()?;
+                    Ok((integrations, snapshot.list_printers()?, runs))
                 })
                 .map_err(CompanionApiError::from)?;
             let bambu_live_integrations = sanitized_bambu_live_integrations(
@@ -391,6 +413,7 @@ pub(super) async fn handle_library_printer_settings(
             .map_err(CompanionApiError::Internal)?;
 
             Ok(Json(CompanionPrinterSettingsResponse {
+                project_runs,
                 active_printer_id: None,
                 printers,
                 printer_models: Vec::new(),

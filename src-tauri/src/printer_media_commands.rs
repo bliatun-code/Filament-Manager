@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 pub(crate) enum MediaKind {
     Camera,
     Plate,
+    History,
 }
 
 impl MediaKind {
@@ -35,18 +36,21 @@ impl MediaKind {
         match self {
             Self::Camera => "camera",
             Self::Plate => "plate",
+            Self::History => "history",
         }
     }
     fn mime(self) -> &'static str {
         match self {
             Self::Camera => "image/jpeg",
-            Self::Plate => "image/png",
+            Self::Plate | Self::History => "image/png",
         }
     }
 }
 
 #[derive(Deserialize, Serialize)]
 pub(crate) struct PrinterMedia {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    plate: Option<crate::backend::bambu_print_plate::BambuPrintPlate>,
     status: String,
     data_url: Option<String>,
     captured_at: Option<String>,
@@ -56,6 +60,7 @@ pub(crate) struct PrinterMedia {
 impl PrinterMedia {
     fn empty(status: &str) -> Self {
         Self {
+            plate: None,
             status: status.into(),
             data_url: None,
             captured_at: None,
@@ -64,6 +69,7 @@ impl PrinterMedia {
     }
     fn image(kind: MediaKind, bytes: &[u8], timestamp: String, label: Option<String>) -> Self {
         Self {
+            plate: None,
             status: "ready".into(),
             data_url: Some(format!(
                 "data:{};base64,{}",
@@ -83,6 +89,7 @@ async fn fetch(
     generation: u64,
     printer_id: String,
     kind: MediaKind,
+    run_id: Option<String>,
 ) -> Result<PrinterMedia, String> {
     let observer = run_library_sync_blocking(move || {
         let Some((authority, credentials, entries)) =
@@ -129,6 +136,53 @@ async fn fetch(
             }
             _ => PrinterMedia::empty("unavailable"),
         },
+        MediaKind::History if run_id.is_some() => {
+            let review = observer.clone();
+            let id = run_id.unwrap_or_default();
+            run_library_sync_blocking(move || {
+                let saved = review
+                    .with_media_binding(|db, _| {
+                        db.archived_project_plate(&review.entry.printer_id, &id)
+                            .map_err(|e| e.to_string())
+                    })?
+                    .flatten();
+                let Some(mut saved) = saved else {
+                    return Ok(PrinterMedia::empty("unavailable"));
+                };
+                // Only a small set of basename hints is needed to identify a model.
+                saved.metadata.objects.truncate(16);
+                for object in &mut saved.metadata.objects {
+                    object.id = None;
+                    object.name = object.name.take().and_then(|n| {
+                        n.rsplit(['/', '\\'])
+                            .next()
+                            .filter(|v| v.len() <= 255 && !v.chars().any(char::is_control))
+                            .map(str::to_owned)
+                    });
+                }
+                Ok(PrinterMedia {
+                    status: "ready".into(),
+                    label: Some(id),
+                    captured_at: Some(saved.captured_at),
+                    data_url: saved
+                        .picture
+                        .map(|png| format!("data:image/png;base64,{}", STANDARD.encode(png))),
+                    plate: Some(saved.metadata),
+                })
+            })
+            .await?
+        }
+        MediaKind::History => {
+            let review = observer.clone();
+            match run_library_sync_blocking(move || plate_preview::completed_picture(&review))
+                .await?
+            {
+                Some((png, timestamp, run_id)) => {
+                    PrinterMedia::image(kind, &png, timestamp, Some(run_id))
+                }
+                None => PrinterMedia::empty("unavailable"),
+            }
+        }
         MediaKind::Camera => {
             let review = observer.clone();
             let supported = run_library_sync_blocking(move || {
@@ -157,7 +211,7 @@ async fn fetch(
     run_library_sync_blocking(move || {
         Ok(observer
             .with_media_binding(|_, config| {
-                if result.data_url.is_some() {
+                if result.data_url.is_some() || result.plate.is_some() {
                     let key = CredentialKey::bambu_access_code(
                         &observer.entry.printer_id,
                         config
@@ -184,6 +238,7 @@ async fn fetch(
 
 #[derive(Deserialize)]
 pub(crate) struct MediaQuery {
+    run_id: Option<String>,
     printer_id: String,
     kind: MediaKind,
     library_id: String,
@@ -213,10 +268,46 @@ pub(crate) async fn handle_printer_media(
         library.target_generation,
         query.printer_id,
         query.kind,
+        query.run_id,
     ))
     .await
     .map_err(CompanionApiError::Internal)?;
     Ok(Json(media))
+}
+
+#[tauri::command]
+pub(crate) async fn get_project_capture(
+    state: tauri::State<'_, AppState>,
+    target: LibrarySettingsReview,
+) -> Result<Option<bool>, String> {
+    let state = state.inner().clone();
+    run_library_sync_blocking(move || {
+        let _gate = lock_secure_credential_mutation()?;
+        let status = target.check_under_gate(&state)?;
+        if !matches!(status.mode.as_str(), "HOST" | "STANDALONE") {
+            return Err("Only the library authority can configure capture".into());
+        }
+        crate::with_db(&state, |db| db.project_capture_enabled())
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn set_project_capture(
+    state: tauri::State<'_, AppState>,
+    target: LibrarySettingsReview,
+    enabled: bool,
+) -> Result<(), String> {
+    let state = state.inner().clone();
+    run_library_sync_blocking(move || {
+        let _gate = lock_secure_credential_mutation()?;
+        let status = target.check_under_gate(&state)?;
+        if !matches!(status.mode.as_str(), "HOST" | "STANDALONE") {
+            return Err("Only the library authority can configure capture".into());
+        }
+        crate::with_db(&state, |db| db.set_project_capture(enabled))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -225,6 +316,7 @@ pub(crate) async fn get_printer_media(
     printer_id: String,
     kind: MediaKind,
     target: LibrarySettingsReview,
+    run_id: Option<String>,
 ) -> Result<PrinterMedia, String> {
     let state = state.inner().clone();
     let expected = target.clone();
@@ -246,6 +338,7 @@ pub(crate) async fn get_printer_media(
             let query = url::form_urlencoded::Serializer::new(String::new())
                 .append_pair("printer_id", &printer_id)
                 .append_pair("library_id", &target.library_id)
+                .extend_pairs(run_id.as_deref().map(|id| ("run_id", id)))
                 .append_pair("kind", kind.name())
                 .finish();
             let media: PrinterMedia = read_authenticated_host_json(
@@ -253,7 +346,7 @@ pub(crate) async fn get_printer_media(
                 &format!("/api/v1/library/printer-media?{query}"),
                 &peer,
                 std::time::Duration::from_secs(30),
-                Some(2 * 1024 * 1024 * 4 / 3 + 8192),
+                Some(2 * 1024 * 1024 * 4 / 3 + 131072),
             )?;
             ensure_library_sync_target_current(&state, &peer)?;
             if let Some(image) = &media.data_url {
@@ -262,7 +355,9 @@ pub(crate) async fn get_printer_media(
                     .ok_or("Invalid Host image type")?;
                 let bytes = STANDARD.decode(encoded).map_err(|_| "Invalid Host image")?;
                 let valid = match kind {
-                    MediaKind::Plate => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+                    MediaKind::Plate | MediaKind::History => {
+                        bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+                    }
                     MediaKind::Camera => {
                         bytes.starts_with(&[0xff, 0xd8]) && bytes.ends_with(&[0xff, 0xd9])
                     }
@@ -284,6 +379,7 @@ pub(crate) async fn get_printer_media(
         target.target_generation,
         printer_id,
         kind,
+        run_id,
     ))
     .await
 }

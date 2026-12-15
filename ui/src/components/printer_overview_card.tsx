@@ -5,6 +5,7 @@ import {
   writeVersionedLocalPreference,
 } from "../lib/local_preference_storage";
 import {
+  findLiveTrayForSlot,
   resolveLiveConnectionIndicator,
 } from "../lib/printer_live_display";
 import { hasConfiguredMultiMaterial } from "../lib/printer_profiles";
@@ -22,7 +23,7 @@ import type {
 import { PrinterOverviewCardHeader } from "./printer_overview_card_header";
 import { PrinterSlotCard } from "./printer_slot_card";
 import { PrinterSlotSummaryStrip } from "./printer_slot_summary_strip";
-import { observedPrinterSlots } from "../lib/printer_slot_display";
+import { derivePrinterSlotDisplayState, observedPrinterSlots } from "../lib/printer_slot_display";
 
 function normalizeSlotVisibility(value: unknown) {
   return value === "expanded" || value === "collapsed" ? value : null;
@@ -112,7 +113,7 @@ export function PrinterOverviewCard({
   createLiveBambuCatalogSpool,
   openWeightPromptForDraft,
 }: PrinterOverviewCardProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const slotGridId = useId();
   const slotVisibilityPreference = {
     key: `bfm-printer-slot-visibility:${printer.printer.id}`,
@@ -129,6 +130,19 @@ export function PrinterOverviewCard({
   const hasOpenDropdown = printer.slots.some((slot) => slot.slot_id === openDropdownSlotId);
   const showSlots = slotVisibility === "expanded" || hasOpenDropdown;
   const printerLiveConfig = bambuLiveIntegrations[printer.printer.id] ?? null;
+  const activeSlotIds = new Set<string>();
+  if (!showSlots && clientPrinterSource === "LIVE") {
+    for (const slot of printer.slots) {
+      const { liveConfig, tray } = findLiveTrayForSlot(
+        printer.printer.id, slot, bambuLiveIntegrations, clientReadOnly, clientPrinterSource,
+      );
+      const state = derivePrinterSlotDisplayState({
+        slot, liveConfig, liveTray: tray, selectedTargetSpool: null, clientReadOnly,
+        clientPrinterSource, locale, t, findSpoolById,
+      });
+      if (state.liveSlotInUse) activeSlotIds.add(slot.slot_id);
+    }
+  }
   const liveConnectionIndicator = resolveLiveConnectionIndicator(
     printerLiveConfig,
     printer.slots,
@@ -154,7 +168,8 @@ export function PrinterOverviewCard({
           )}
         </span>
         {!showSlots ? (
-          <PrinterSlotSummaryStrip
+          <PrinterSlotSummaryStrip detailed
+            activeSlotIds={activeSlotIds}
             model={printer.printer.model}
             slots={printer.slots}
             observations={observedPrinterSlots(printer, bambuLiveIntegrations, clientReadOnly, clientPrinterSource)}
@@ -164,7 +179,7 @@ export function PrinterOverviewCard({
         {printer.slots.length > 0 ? (
           <button
             type="button"
-            className="ml-auto rounded-lg border border-slate-300/80 bg-white/70 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 dark:border-slate-600 dark:bg-slate-900/60 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="app-soft-control app-control-focus ml-auto min-h-9 rounded-lg border px-3 py-1.5 text-[13px] font-semibold"
             aria-controls={slotGridId}
             aria-expanded={showSlots}
             onClick={() => {

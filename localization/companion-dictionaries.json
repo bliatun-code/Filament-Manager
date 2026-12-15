@@ -288,6 +288,12 @@
         "unknownVendor": "Unknown vendor"
       },
       "printers": {
+        "projects": "Projects",
+        "threeMatch": "Possible match",
+        "plateNext": "Next plate",
+        "plateChange": "Build plate change",
+        "queueLoads": "Roll loads",
+        "queueReview": "Needs review",
         "title": "Printers",
         "subtitle": "Choose a printer and load open slots.",
         "roster": "Printer list",
@@ -342,7 +348,14 @@
         "jobTotalLayers": "Total layers",
         "suggestedRolls": "Suggested rolls",
         "otherRolls": "Other rolls",
-        "plannedFilament": "Planned filament"
+        "plannedFilament": "Planned filament",
+        "projectPhotos": "Project photos",
+        "choosePhoto": "Choose photo",
+        "photoError": "Could not process the photo. Try a smaller JPEG or PNG.",
+        "takePhoto": "Take photo",
+        "sendPhoto": "Send photo",
+        "photoWarning": "HTTP is unencrypted. Only send photos on a trusted network.",
+        "photoHint": "Enter this one-time code in Project photos on your computer within 10 minutes."
       },
       "settings": {
         "title": "Settings",
@@ -983,6 +996,12 @@
         "unknownVendor": "Ukjent leverandør"
       },
       "printers": {
+        "projects": "Prosjekter",
+        "threeMatch": "Mulig treff",
+        "plateNext": "Neste brett",
+        "plateChange": "Platebytte",
+        "queueLoads": "Ruller å sette inn",
+        "queueReview": "Må sjekkes",
         "title": "Printere",
         "subtitle": "Velg en printer og last inn åpne spor.",
         "roster": "Printerliste",
@@ -1037,7 +1056,14 @@
         "jobTotalLayers": "Totalt antall lag",
         "suggestedRolls": "Foreslåtte ruller",
         "otherRolls": "Andre ruller",
-        "plannedFilament": "Planlagt forbruk"
+        "plannedFilament": "Planlagt forbruk",
+        "projectPhotos": "Prosjektbilder",
+        "choosePhoto": "Velg bilde",
+        "photoError": "Kunne ikke lese bildet. Prøv et mindre bilde i JPEG- eller PNG-format.",
+        "takePhoto": "Ta bilde",
+        "sendPhoto": "Send bilde",
+        "photoWarning": "HTTP er ukryptert. Send bare bilder på et nettverk du stoler på.",
+        "photoHint": "Skriv inn engangskoden under Prosjektbilder på datamaskinen innen 10 minutter."
       },
       "settings": {
         "title": "Innstillinger",
@@ -1678,6 +1704,12 @@
         "unknownVendor": "Unbekannter Hersteller"
       },
       "printers": {
+        "projects": "Projekte",
+        "threeMatch": "Möglicher Treffer",
+        "plateNext": "Nächste Platte",
+        "plateChange": "Druckplattenwechsel",
+        "queueLoads": "Rollen zum Einlegen",
+        "queueReview": "Prüfung nötig",
         "title": "Drucker",
         "subtitle": "Drucker auswählen und freie Materialplätze belegen.",
         "roster": "Druckerliste",
@@ -1732,7 +1764,14 @@
         "jobTotalLayers": "Schichten insgesamt",
         "suggestedRolls": "Vorgeschlagene Spulen",
         "otherRolls": "Weitere Spulen",
-        "plannedFilament": "Geplanter Filamentverbrauch"
+        "plannedFilament": "Geplanter Filamentverbrauch",
+        "projectPhotos": "Projektfotos",
+        "choosePhoto": "Foto auswählen",
+        "photoError": "Ein kleineres JPEG oder PNG versuchen.",
+        "takePhoto": "Foto aufnehmen",
+        "sendPhoto": "Foto senden",
+        "photoWarning": "HTTP ist unverschlüsselt. Fotos nur in einem vertrauenswürdigen Netzwerk senden.",
+        "photoHint": "Den Einmalcode innerhalb von 10 Minuten am Computer unter Projektfotos eingeben."
       },
       "settings": {
         "title": "Einstellungen",
@@ -2470,6 +2509,12 @@
         "qrInline": "QR {code}"
       },
       "printers": {
+        "projects": "Projets",
+        "threeMatch": "Correspondance possible",
+        "plateNext": "Plateau suivant",
+        "plateChange": "Changement de plateau",
+        "queueLoads": "Bobines à charger",
+        "queueReview": "À vérifier",
         "title": "Imprimantes",
         "subtitle": "Choisissez une imprimante et chargez les emplacements libres.",
         "roster": "Liste des imprimantes",
@@ -2524,7 +2569,14 @@
         "jobTotalLayers": "Nombre total de couches",
         "suggestedRolls": "Bobines suggérées",
         "otherRolls": "Autres bobines",
-        "plannedFilament": "Filament prévu"
+        "plannedFilament": "Filament prévu",
+        "projectPhotos": "Photos du projet",
+        "choosePhoto": "Choisir une photo",
+        "photoError": "Essayez une image JPEG ou PNG plus petite.",
+        "takePhoto": "Prendre une photo",
+        "sendPhoto": "Envoyer la photo",
+        "photoWarning": "HTTP n’est pas chiffré. Envoyez vos photos uniquement sur un réseau de confiance.",
+        "photoHint": "Saisissez ce code à usage unique dans Photos du projet sur votre ordinateur dans les 10 minutes."
       },
       "settings": {
         "title": "Paramètres",
@@ -3142,6 +3194,12 @@
         "rfidSaveAction": "Guardar RFID"
       },
       "printers": {
+        "projects": "Proyectos",
+        "threeMatch": "Posible coincidencia",
+        "plateNext": "Siguiente placa",
+        "plateChange": "Cambio de placa",
+        "queueLoads": "Bobinas por cargar",
+        "queueReview": "Revisar",
         "title": "Impresoras",
         "subtitle": "Elige una impresora y carga las ranuras disponibles.",
         "roster": "Lista de impresoras",
@@ -3196,7 +3254,14 @@
         "jobTotalLayers": "Total de capas",
         "suggestedRolls": "Bobinas sugeridas",
         "otherRolls": "Otras bobinas",
-        "plannedFilament": "Filamento previsto"
+        "plannedFilament": "Filamento previsto",
+        "projectPhotos": "Fotos del proyecto",
+        "choosePhoto": "Elegir foto",
+        "photoError": "Prueba con un JPEG o PNG más pequeño.",
+        "takePhoto": "Hacer foto",
+        "sendPhoto": "Enviar foto",
+        "photoWarning": "HTTP no está cifrado. Envía fotos solo en una red de confianza.",
+        "photoHint": "Introduce este código de un solo uso en Fotos del proyecto en tu ordenador en un plazo de 10 minutos."
       },
       "settings": {
         "title": "Ajustes",
@@ -3772,6 +3837,12 @@
         "visibleCount": "{count} visíveis"
       },
       "printers": {
+        "projects": "Projetos",
+        "threeMatch": "Possível correspondência",
+        "plateNext": "Próxima mesa",
+        "plateChange": "Troca de mesa",
+        "queueLoads": "Carretéis a carregar",
+        "queueReview": "Verificar",
         "activeSlot": "slot ativo",
         "channel": "Canal",
         "chooseBelow": "Escolha o filamento abaixo.",
@@ -3826,7 +3897,14 @@
         "jobTotalLayers": "Total de camadas",
         "suggestedRolls": "Bobinas sugeridas",
         "otherRolls": "Outras bobinas",
-        "plannedFilament": "Filamento previsto"
+        "plannedFilament": "Filamento previsto",
+        "projectPhotos": "Fotos do projeto",
+        "choosePhoto": "Escolher foto",
+        "photoError": "Tente um arquivo JPEG ou PNG menor.",
+        "takePhoto": "Tirar foto",
+        "sendPhoto": "Enviar foto",
+        "photoWarning": "HTTP não é criptografado. Envie fotos apenas em uma rede confiável.",
+        "photoHint": "Insira este código de uso único em Fotos do projeto no computador em até 10 minutos."
       },
       "rail": {
         "activeLoans": "{count} empréstimos ativos",
@@ -4467,6 +4545,12 @@
         "visibleCount": "{count} visibili"
       },
       "printers": {
+        "projects": "Progetti",
+        "threeMatch": "Possibile corrispondenza",
+        "plateNext": "Prossimo piatto",
+        "plateChange": "Cambio piatto",
+        "queueLoads": "Bobine da caricare",
+        "queueReview": "Da verificare",
         "activeSlot": "Attivo slot",
         "channel": "Canale",
         "chooseBelow": "Scegli il filamento qui sotto.",
@@ -4521,7 +4605,14 @@
         "jobTotalLayers": "Strati totali",
         "suggestedRolls": "Bobine suggerite",
         "otherRolls": "Altre bobine",
-        "plannedFilament": "Filamento previsto"
+        "plannedFilament": "Filamento previsto",
+        "projectPhotos": "Foto del progetto",
+        "choosePhoto": "Scegli foto",
+        "photoError": "Prova un file JPEG o PNG più piccolo.",
+        "takePhoto": "Scatta foto",
+        "sendPhoto": "Invia foto",
+        "photoWarning": "HTTP non è crittografato. Invia foto solo su una rete affidabile.",
+        "photoHint": "Inserisci il codice monouso entro 10 minuti in Foto del progetto sul computer."
       },
       "rail": {
         "activeLoans": "{count} prestiti attivi",
@@ -5162,6 +5253,12 @@
         "visibleCount": "{count} widocznych"
       },
       "printers": {
+        "projects": "Projekty",
+        "threeMatch": "Możliwe dopasowanie",
+        "plateNext": "Następna płyta",
+        "plateChange": "Zmiana płyty",
+        "queueLoads": "Szpule do założenia",
+        "queueReview": "Do sprawdzenia",
         "activeSlot": "Aktywny slot",
         "channel": "Kanał",
         "chooseBelow": "Wybierz filament poniżej.",
@@ -5216,7 +5313,14 @@
         "jobTotalLayers": "Liczba warstw",
         "suggestedRolls": "Sugerowane szpule",
         "otherRolls": "Pozostałe szpule",
-        "plannedFilament": "Planowane zużycie filamentu"
+        "plannedFilament": "Planowane zużycie filamentu",
+        "projectPhotos": "Zdjęcia projektu",
+        "choosePhoto": "Wybierz zdjęcie",
+        "photoError": "Spróbuj użyć mniejszego pliku JPEG lub PNG.",
+        "takePhoto": "Zrób zdjęcie",
+        "sendPhoto": "Wyślij zdjęcie",
+        "photoWarning": "HTTP nie jest szyfrowany. Wysyłaj zdjęcia tylko w zaufanej sieci.",
+        "photoHint": "Wpisz jednorazowy kod w sekcji Zdjęcia projektu na komputerze w ciągu 10 minut."
       },
       "rail": {
         "activeLoans": "{count} aktywne pożyczki",
@@ -5857,6 +5961,12 @@
         "visibleCount": "{count} zichtbaar"
       },
       "printers": {
+        "projects": "Projecten",
+        "threeMatch": "Mogelijke overeenkomst",
+        "plateNext": "Volgende plaat",
+        "plateChange": "Plaatwissel",
+        "queueLoads": "Te plaatsen rollen",
+        "queueReview": "Controleren",
         "activeSlot": "Actieve slot",
         "channel": "Kanaal",
         "chooseBelow": "Kies hieronder filament.",
@@ -5911,7 +6021,14 @@
         "jobTotalLayers": "Totaal aantal lagen",
         "suggestedRolls": "Voorgestelde spoelen",
         "otherRolls": "Overige spoelen",
-        "plannedFilament": "Gepland filamentverbruik"
+        "plannedFilament": "Gepland filamentverbruik",
+        "projectPhotos": "Projectfoto’s",
+        "choosePhoto": "Foto kiezen",
+        "photoError": "Probeer een kleinere JPEG of PNG.",
+        "takePhoto": "Foto maken",
+        "sendPhoto": "Foto versturen",
+        "photoWarning": "HTTP is niet versleuteld. Verstuur alleen foto’s op een vertrouwd netwerk.",
+        "photoHint": "Voer deze eenmalige code binnen 10 minuten op de computer in bij Projectfoto’s."
       },
       "rail": {
         "activeLoans": "{count} actieve leningen",
@@ -6552,6 +6669,12 @@
         "visibleCount": "{count} viditelných"
       },
       "printers": {
+        "projects": "Projekty",
+        "threeMatch": "Možná shoda",
+        "plateNext": "Další podložka",
+        "plateChange": "Výměna podložky",
+        "queueLoads": "Cívky k vložení",
+        "queueReview": "Ke kontrole",
         "activeSlot": "Aktivní slot",
         "channel": "Kanál",
         "chooseBelow": "Níže vyberte filament.",
@@ -6606,7 +6729,14 @@
         "jobTotalLayers": "Celkový počet vrstev",
         "suggestedRolls": "Navrhované cívky",
         "otherRolls": "Ostatní cívky",
-        "plannedFilament": "Plánovaná spotřeba filamentu"
+        "plannedFilament": "Plánovaná spotřeba filamentu",
+        "projectPhotos": "Fotky projektu",
+        "choosePhoto": "Vybrat fotku",
+        "photoError": "Fotku nelze zpracovat. Zkuste menší JPEG nebo PNG.",
+        "takePhoto": "Vyfotit",
+        "sendPhoto": "Odeslat fotku",
+        "photoWarning": "HTTP není šifrované. Fotky posílejte jen v důvěryhodné síti.",
+        "photoHint": "Do 10 minut zadejte jednorázový kód na počítači v části Fotky projektu."
       },
       "rail": {
         "activeLoans": "{count} aktivní půjčky",
@@ -7247,6 +7377,12 @@
         "visibleCount": "显示 {count} 个"
       },
       "printers": {
+        "projects": "项目",
+        "threeMatch": "可能匹配",
+        "plateNext": "下一块板",
+        "plateChange": "更换打印板",
+        "queueLoads": "需装入的料盘",
+        "queueReview": "需要检查",
         "activeSlot": "活跃 slot",
         "channel": "渠道",
         "chooseBelow": "选择下面的耗材。",
@@ -7301,7 +7437,14 @@
         "jobTotalLayers": "总层数",
         "suggestedRolls": "推荐料卷",
         "otherRolls": "其他料卷",
-        "plannedFilament": "预计耗材用量"
+        "plannedFilament": "预计耗材用量",
+        "projectPhotos": "项目照片",
+        "choosePhoto": "选择照片",
+        "photoError": "请尝试较小的 JPEG 或 PNG 图片。",
+        "takePhoto": "拍照",
+        "sendPhoto": "发送照片",
+        "photoWarning": "HTTP 未加密。请仅在可信网络中发送照片。",
+        "photoHint": "请在 10 分钟内在电脑的“项目照片”中输入此一次性代码。"
       },
       "rail": {
         "activeLoans": "{count} 活跃贷款",
@@ -7942,6 +8085,12 @@
         "visibleCount": "表示中 {count} 件"
       },
       "printers": {
+        "projects": "プロジェクト",
+        "threeMatch": "一致の可能性あり",
+        "plateNext": "次のプレート",
+        "plateChange": "プレート交換",
+        "queueLoads": "装填するスプール",
+        "queueReview": "要確認",
         "activeSlot": "使用中のスロット",
         "channel": "チャネル",
         "chooseBelow": "以下のフィラメントを選択してください。",
@@ -7996,7 +8145,14 @@
         "jobTotalLayers": "総レイヤー数",
         "suggestedRolls": "候補のスプール",
         "otherRolls": "その他のスプール",
-        "plannedFilament": "フィラメント予定使用量"
+        "plannedFilament": "フィラメント予定使用量",
+        "projectPhotos": "プロジェクト写真",
+        "choosePhoto": "写真を選択",
+        "photoError": "小さい JPEG または PNG をお試しください。",
+        "takePhoto": "写真を撮る",
+        "sendPhoto": "写真を送信",
+        "photoWarning": "HTTP は暗号化されません。信頼できるネットワークでのみ送信してください。",
+        "photoHint": "10 分以内にパソコンの「プロジェクト写真」にこのワンタイムコードを入力してください。"
       },
       "rail": {
         "activeLoans": "{count} アクティブ ローン",
@@ -8637,6 +8793,12 @@
         "visibleCount": "{count} 표시"
       },
       "printers": {
+        "projects": "프로젝트",
+        "threeMatch": "일치 가능성 있음",
+        "plateNext": "다음 플레이트",
+        "plateChange": "빌드 플레이트 교체",
+        "queueLoads": "장착할 스풀",
+        "queueReview": "확인 필요",
         "activeSlot": "활성 슬롯",
         "channel": "채널",
         "chooseBelow": "아래에서 필라멘트를 선택하세요.",
@@ -8691,7 +8853,14 @@
         "jobTotalLayers": "전체 레이어 수",
         "suggestedRolls": "추천 스풀",
         "otherRolls": "기타 스풀",
-        "plannedFilament": "예상 필라멘트 사용량"
+        "plannedFilament": "예상 필라멘트 사용량",
+        "projectPhotos": "프로젝트 사진",
+        "choosePhoto": "사진 선택",
+        "photoError": "더 작은 JPEG 또는 PNG를 사용하세요.",
+        "takePhoto": "사진 촬영",
+        "sendPhoto": "사진 전송",
+        "photoWarning": "HTTP는 암호화되지 않습니다. 신뢰할 수 있는 네트워크에서만 사진을 보내세요.",
+        "photoHint": "10분 이내에 컴퓨터의 프로젝트 사진에 일회용 코드를 입력하세요."
       },
       "rail": {
         "activeLoans": "{count} 활성 대출",
@@ -9332,6 +9501,12 @@
         "visibleCount": "{count} 可見"
       },
       "printers": {
+        "projects": "專案",
+        "threeMatch": "可能符合",
+        "plateNext": "下一塊板",
+        "plateChange": "更換列印板",
+        "queueLoads": "需裝入的料盤",
+        "queueReview": "需要檢查",
         "activeSlot": "活動插槽",
         "channel": "頻道",
         "chooseBelow": "選擇下面的線材。",
@@ -9386,7 +9561,14 @@
         "jobTotalLayers": "總層數",
         "suggestedRolls": "建議料卷",
         "otherRolls": "其他料卷",
-        "plannedFilament": "預估耗材用量"
+        "plannedFilament": "預估耗材用量",
+        "projectPhotos": "專案相片",
+        "choosePhoto": "選擇相片",
+        "photoError": "請嘗試較小的 JPEG 或 PNG 圖片。",
+        "takePhoto": "拍照",
+        "sendPhoto": "傳送相片",
+        "photoWarning": "HTTP 未加密。請僅在可信任的網路中傳送相片。",
+        "photoHint": "請在 10 分鐘內於電腦的「專案相片」中輸入此一次性代碼。"
       },
       "rail": {
         "activeLoans": "{count} 活躍貸款",
@@ -10027,6 +10209,12 @@
         "visibleCount": "{count} görünür"
       },
       "printers": {
+        "projects": "Projeler",
+        "threeMatch": "Olası eşleşme",
+        "plateNext": "Sonraki tabla",
+        "plateChange": "Tabla değişimi",
+        "queueLoads": "Takılacak makaralar",
+        "queueReview": "Kontrol gerekli",
         "activeSlot": "Aktif yuva",
         "channel": "Kanal",
         "chooseBelow": "Aşağıdan filamanı seçin.",
@@ -10081,7 +10269,14 @@
         "jobTotalLayers": "Toplam katman",
         "suggestedRolls": "Önerilen makaralar",
         "otherRolls": "Diğer makaralar",
-        "plannedFilament": "Planlanan filament tüketimi"
+        "plannedFilament": "Planlanan filament tüketimi",
+        "projectPhotos": "Proje fotoğrafları",
+        "choosePhoto": "Fotoğraf seç",
+        "photoError": "Daha küçük bir JPEG veya PNG deneyin.",
+        "takePhoto": "Fotoğraf çek",
+        "sendPhoto": "Fotoğrafı gönder",
+        "photoWarning": "HTTP şifrelenmez. Fotoğrafları yalnızca güvenilir bir ağda gönderin.",
+        "photoHint": "Tek kullanımlık kodu 10 dakika içinde bilgisayardaki Proje fotoğrafları bölümüne girin."
       },
       "rail": {
         "activeLoans": "{count} aktif krediler",
@@ -10722,6 +10917,12 @@
         "visibleCount": "Видно {count}"
       },
       "printers": {
+        "projects": "Проєкти",
+        "threeMatch": "Можливий збіг",
+        "plateNext": "Наступна пластина",
+        "plateChange": "Заміна пластини",
+        "queueLoads": "Котушки для встановлення",
+        "queueReview": "Потрібна перевірка",
         "activeSlot": "Активний слот",
         "channel": "Канал",
         "chooseBelow": "Виберіть нитку нижче.",
@@ -10776,7 +10977,14 @@
         "jobTotalLayers": "Усього шарів",
         "suggestedRolls": "Рекомендовані котушки",
         "otherRolls": "Інші котушки",
-        "plannedFilament": "Планова витрата філаменту"
+        "plannedFilament": "Планова витрата філаменту",
+        "projectPhotos": "Фото проєкту",
+        "choosePhoto": "Вибрати фото",
+        "photoError": "Спробуйте менший файл JPEG або PNG.",
+        "takePhoto": "Зробити фото",
+        "sendPhoto": "Надіслати фото",
+        "photoWarning": "HTTP не шифрується. Надсилайте фото лише в довіреній мережі.",
+        "photoHint": "Протягом 10 хвилин введіть одноразовий код на комп’ютері в розділі «Фото проєкту»."
       },
       "rail": {
         "activeLoans": "{count} активні позики",
@@ -11353,6 +11561,12 @@
         "title": "Trusted-LAN-компаньон для браузера"
       },
       "printers": {
+        "projects": "Проекты",
+        "threeMatch": "Возможное совпадение",
+        "plateNext": "Следующая пластина",
+        "plateChange": "Смена пластины",
+        "queueLoads": "Установить катушки",
+        "queueReview": "Нужна проверка",
         "title": "Принтеры",
         "loaded": "Загружено",
         "empty": "Пустой",
@@ -11407,7 +11621,14 @@
         "jobTotalLayers": "Всего слоёв",
         "suggestedRolls": "Предлагаемые катушки",
         "otherRolls": "Другие катушки",
-        "plannedFilament": "Плановый расход филамента"
+        "plannedFilament": "Плановый расход филамента",
+        "projectPhotos": "Фото проекта",
+        "choosePhoto": "Выбрать фото",
+        "photoError": "Попробуйте меньший файл JPEG или PNG.",
+        "takePhoto": "Сделать фото",
+        "sendPhoto": "Отправить фото",
+        "photoWarning": "HTTP не шифруется. Отправляйте фото только в доверенной сети.",
+        "photoHint": "В течение 10 минут введите одноразовый код на компьютере в разделе «Фото проекта»."
       },
       "inventory": {
         "rfidButton": "RFID",
@@ -12085,6 +12306,12 @@
         "rfidCaptureUnavailable": "Jelenleg nem érhető el élő felvétel."
       },
       "printers": {
+        "projects": "Projektek",
+        "threeMatch": "Lehetséges egyezés",
+        "plateNext": "Következő tálca",
+        "plateChange": "Tárgyasztallap cseréje",
+        "queueLoads": "Betöltendő tekercsek",
+        "queueReview": "Ellenőrzést igényel",
         "title": "Nyomtatók",
         "loaded": "Töltött",
         "empty": "Üres",
@@ -12139,7 +12366,14 @@
         "jobTotalLayers": "Összes réteg",
         "suggestedRolls": "Javasolt tekercsek",
         "otherRolls": "További tekercsek",
-        "plannedFilament": "Tervezett filamentfelhasználás"
+        "plannedFilament": "Tervezett filamentfelhasználás",
+        "projectPhotos": "Projektfotók",
+        "choosePhoto": "Fotó kiválasztása",
+        "photoError": "Próbáljon kisebb JPEG- vagy PNG-képet.",
+        "takePhoto": "Fotó készítése",
+        "sendPhoto": "Fotó küldése",
+        "photoWarning": "A HTTP nem titkosított. Csak megbízható hálózaton küldjön fotót.",
+        "photoHint": "Adja meg az egyszeri kódot 10 percen belül a számítógépen a Projektfotók résznél."
       },
       "storage": {
         "title": "Készlet",
@@ -12743,6 +12977,12 @@
         "pairingHint": "Skrivbordsinställningar skapar kortlivade, engångskopplingslänkar för mänsklig åtkomst till webbläsare."
       },
       "printers": {
+        "projects": "Projekt",
+        "threeMatch": "Möjlig träff",
+        "plateNext": "Nästa platta",
+        "plateChange": "Plattbyte",
+        "queueLoads": "Rullar att sätta i",
+        "queueReview": "Behöver granskas",
         "title": "Skrivare",
         "loaded": "Lastad",
         "empty": "Tömma",
@@ -12797,7 +13037,14 @@
         "jobTotalLayers": "Totalt antal lager",
         "suggestedRolls": "Föreslagna rullar",
         "otherRolls": "Övriga rullar",
-        "plannedFilament": "Planerad filamentåtgång"
+        "plannedFilament": "Planerad filamentåtgång",
+        "projectPhotos": "Projektbilder",
+        "choosePhoto": "Välj bild",
+        "photoError": "Prova en mindre JPEG- eller PNG-bild.",
+        "takePhoto": "Ta bild",
+        "sendPhoto": "Skicka bild",
+        "photoWarning": "HTTP är okrypterat. Skicka bara bilder i ett betrott nätverk.",
+        "photoHint": "Ange engångskoden under Projektbilder på datorn inom 10 minuter."
       },
       "inventory": {
         "rfidButton": "RFID",
@@ -13438,6 +13685,12 @@
         "pairingHint": "Skrivebordsindstillinger skaber kortvarige, engangsforbindelseslinks for menneskelig adgang til browsere."
       },
       "printers": {
+        "projects": "Projekter",
+        "threeMatch": "Muligt match",
+        "plateNext": "Næste plade",
+        "plateChange": "Pladeskift",
+        "queueLoads": "Ruller der skal sættes i",
+        "queueReview": "Skal tjekkes",
         "title": "Printere",
         "loaded": "Indlæst",
         "empty": "Tom",
@@ -13492,7 +13745,14 @@
         "jobTotalLayers": "Antal lag i alt",
         "suggestedRolls": "Foreslåede ruller",
         "otherRolls": "Andre ruller",
-        "plannedFilament": "Planlagt filamentforbrug"
+        "plannedFilament": "Planlagt filamentforbrug",
+        "projectPhotos": "Projektbilleder",
+        "choosePhoto": "Vælg billede",
+        "photoError": "Prøv et mindre JPEG- eller PNG-billede.",
+        "takePhoto": "Tag billede",
+        "sendPhoto": "Send billede",
+        "photoWarning": "HTTP er ukrypteret. Send kun billeder på et netværk, du har tillid til.",
+        "photoHint": "Indtast engangskoden under Projektbilleder på computeren inden for 10 minutter."
       },
       "inventory": {
         "rfidButton": "RFID",
@@ -14133,6 +14393,12 @@
         "pairingHint": "Työpöytäasetukset luovat lyhytaikaisia, kertaluonteisia yhteyslinkkejä ihmisten pääsyä selaimiin."
       },
       "printers": {
+        "projects": "Projektit",
+        "threeMatch": "Mahdollinen osuma",
+        "plateNext": "Seuraava levy",
+        "plateChange": "Alustan vaihto",
+        "queueLoads": "Ladattavat kelat",
+        "queueReview": "Tarkista",
         "title": "Tulostimet",
         "loaded": "Ladattu",
         "empty": "Tyhjä",
@@ -14187,7 +14453,14 @@
         "jobTotalLayers": "Kerroksia yhteensä",
         "suggestedRolls": "Ehdotetut kelat",
         "otherRolls": "Muut kelat",
-        "plannedFilament": "Suunniteltu filamentin kulutus"
+        "plannedFilament": "Suunniteltu filamentin kulutus",
+        "projectPhotos": "Projektikuvat",
+        "choosePhoto": "Valitse kuva",
+        "photoError": "Kokeile pienempää JPEG- tai PNG-kuvaa.",
+        "takePhoto": "Ota kuva",
+        "sendPhoto": "Lähetä kuva",
+        "photoWarning": "HTTP on salaamaton. Lähetä kuvia vain luotetussa verkossa.",
+        "photoHint": "Syötä kertakoodi tietokoneen Projektikuvat-osioon 10 minuutin kuluessa."
       },
       "inventory": {
         "rfidButton": "RFID",

@@ -3,6 +3,7 @@ mod active_library_gateway;
 mod app_error;
 mod app_services;
 mod app_storage;
+mod automatic_backup;
 mod bambu_live;
 mod bambu_live_authority;
 mod bambu_live_matching;
@@ -62,6 +63,7 @@ mod inventory_read_commands;
 mod inventory_stats_commands;
 mod inventory_update_commands;
 mod inventory_wishlist_commands;
+mod library_overview;
 mod library_revision_commands;
 mod library_sync_blocking_executor;
 mod library_sync_cache_commands;
@@ -116,6 +118,9 @@ mod printer_read_commands;
 mod printer_settings_commands;
 mod printer_slot_write_commands;
 mod printer_usage_commands;
+mod project_library;
+mod project_photo;
+mod project_status;
 mod release_update_commands;
 mod saved_label_exports;
 mod secure_credential_mutation;
@@ -137,14 +142,8 @@ mod trusted_lan_runtime_commands;
 mod trusted_lan_status_commands;
 pub(crate) use app_storage::{with_db, with_inventory, with_stats};
 use filament_manager_core::backend;
-#[cfg(target_os = "macos")]
-use objc2::{AnyThread, MainThreadMarker};
 #[cfg(all(target_os = "macos", debug_assertions))]
 use objc2_app_kit::NSWindow;
-#[cfg(target_os = "macos")]
-use objc2_app_kit::{NSApp, NSImage};
-#[cfg(target_os = "macos")]
-use objc2_foundation::NSData;
 use state::AppState;
 use tauri::Manager;
 
@@ -161,25 +160,6 @@ const VISUAL_QA_THEME_ENV_VAR: &str = "FILAMENT_MANAGER_VISUAL_QA_THEME";
 const VISUAL_QA_WINDOW_SIZE_ENV_VAR: &str = "FILAMENT_MANAGER_VISUAL_QA_WINDOW_SIZE";
 #[cfg(any(test, all(debug_assertions, target_os = "macos")))]
 const VISUAL_QA_WINDOW_EDGE_INSET: f64 = 24.0;
-
-#[tauri::command]
-fn set_dock_icon_theme(app: tauri::AppHandle, theme: String) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        let icon_bytes = if theme.trim().eq_ignore_ascii_case("dark") {
-            include_bytes!("../icons/dock-dark.png").as_slice()
-        } else {
-            include_bytes!("../icons/dock-light.png").as_slice()
-        };
-        apply_macos_dock_icon(&app, icon_bytes)
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (app, theme);
-        Ok(())
-    }
-}
 
 #[cfg(debug_assertions)]
 fn normalize_desktop_visual_qa_readiness_token(value: &str) -> Option<&'static str> {
@@ -222,32 +202,6 @@ fn prepare_desktop_visual_qa_window(app: tauri::AppHandle) -> Result<(), String>
         let _ = app;
         Err("Desktop visual QA window preparation is unavailable in release builds".to_string())
     }
-}
-
-#[cfg(target_os = "macos")]
-fn apply_macos_dock_icon(app: &tauri::AppHandle, icon_bytes: &'static [u8]) -> Result<(), String> {
-    let (sender, receiver) = std::sync::mpsc::channel::<Result<(), String>>();
-    app.run_on_main_thread(move || {
-        let result = (|| {
-            let mtm = MainThreadMarker::new()
-                .ok_or_else(|| "Dock icon update must run on main thread".to_string())?;
-            let app_instance = NSApp(mtm);
-            let icon_data = unsafe {
-                NSData::dataWithBytes_length(icon_bytes.as_ptr().cast(), icon_bytes.len())
-            };
-            let image = NSImage::initWithData(NSImage::alloc(), &icon_data)
-                .ok_or_else(|| "Failed to decode dock icon image".to_string())?;
-            unsafe {
-                app_instance.setApplicationIconImage(Some(&image));
-            }
-            Ok(())
-        })();
-        let _ = sender.send(result);
-    })
-    .map_err(|error| format!("Failed to schedule dock icon update: {error}"))?;
-    receiver
-        .recv()
-        .map_err(|error| format!("Dock icon update did not complete: {error}"))?
 }
 
 fn main() {
@@ -360,8 +314,17 @@ fn main() {
             inventory_filament_standards_commands::apply_filament_price_batch,
             inventory_read_commands::list_wishlist_items,
             printer_media_commands::get_printer_media,
+            printer_media_commands::get_project_capture,
+            printer_media_commands::set_project_capture,
             printer_settings_commands::get_printer_settings,
+            bambu_live::plate_archive::project_preview::inspect_bambu_project,
+            bambu_live::plate_archive::project_preview::download::download_project_model,
             printer_read_commands::list_printer_overview,
+            library_overview::get_app_build_number,
+            library_overview::get_library_overview,
+            project_library::project_library_exchange,
+            project_photo::take_project_photo,
+            project_status::publish_project_status,
             spool_picker_commands::get_printer_picker_page,
             spool_picker_commands::get_loan_picker_page,
             spool_picker_commands::get_stock_purchase_count,
@@ -409,7 +372,7 @@ fn main() {
             printer_bambu_discovery_commands::recover_bambu_live_host,
             printer_danger_zone_commands::delete_printer,
             printer_active_commands::set_active_printer,
-            set_dock_icon_theme,
+            desktop_window_theme::set_dock_icon_theme,
             desktop_window_theme::set_native_window_theme,
             release_update_commands::get_app_version,
             packaged_desktop_e2e::get_packaged_desktop_e2e_configuration,
@@ -522,6 +485,8 @@ fn main() {
             inventory_read_commands::find_spool_by_qr,
             document_commands::export_inventory_csv,
             document_commands::export_inventory_json,
+            document_commands::recover_project,
+            automatic_backup::automatic_backup,
             document_commands::export_validated_backup,
             document_commands::import_full_backup_json,
             document_commands::import_data_file,

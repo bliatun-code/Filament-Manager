@@ -1,0 +1,302 @@
+use super::bambu_print_plate::BambuPrintPlate;
+use super::database_core::FilamentDatabase;
+use super::database_result::InventoryResult;
+use rusqlite::{params, OptionalExtension};
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, Serialize)]
+pub struct ProjectRun {
+    pub id: String,
+    pub name: Option<String>,
+    pub file: Option<String>,
+    pub plate: Option<i64>,
+    pub finished: String,
+    pub grams: Option<f64>,
+    pub success: bool,
+    #[serde(default)]
+    pub estimated: Option<bool>,
+    #[serde(default)]
+    pub seconds: Option<i64>,
+    #[serde(default)]
+    pub cost: Option<std::collections::BTreeMap<String, f64>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filaments: Vec<String>,
+    #[serde(default)]
+    pub archived_plate: bool,
+    pub planned_grams: Option<f64>,
+}
+
+fn basename(value: Option<String>) -> Option<String> {
+    let raw = value?.trim().to_owned();
+    if raw.contains("://") || raw.chars().any(char::is_control) {
+        return None;
+    }
+    let name = raw.split(['?', '#']).next()?.rsplit(['/', '\\']).next()?;
+    (!name.is_empty() && name.len() <= 512).then(|| name.to_owned())
+}
+
+pub struct ArchivedPlate {
+    pub metadata: BambuPrintPlate,
+    pub picture: Option<Vec<u8>>,
+    pub captured_at: String,
+}
+
+impl FilamentDatabase {
+    pub fn project_capture_enabled(&self) -> InventoryResult<Option<bool>> {
+        Ok(self
+            .connection()
+            .query_row(
+                "SELECT enabled FROM project_capture_settings WHERE singleton=1",
+                [],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn set_project_capture(&self, enabled: bool) -> InventoryResult<()> {
+        self.connection().execute(
+            "INSERT INTO project_capture_settings VALUES(1,?1)
+             ON CONFLICT(singleton) DO UPDATE SET enabled=excluded.enabled WHERE enabled<>excluded.enabled",
+            [enabled],
+        )?;
+        Ok(())
+    }
+
+    // The active download may finish before the execution ledger has its plan.
+    // Deduplicate content, never executions. A later read can add a missing image.
+    pub fn archive_project_plate(
+        &self,
+        printer: &str,
+        plate: &BambuPrintPlate,
+        picture: Option<&[u8]>,
+    ) -> InventoryResult<()> {
+        let json = serde_json::to_string(plate)
+            .map_err(|e| super::database_result::InventoryError::Db(e.to_string()))?;
+        self.connection().execute(
+            "INSERT INTO project_plate_archive(printer_id,digest,plate,metadata,picture)
+             SELECT ?1,?2,?3,?4,?5 FROM project_capture_settings WHERE enabled=1
+             ON CONFLICT(printer_id,digest,plate) DO UPDATE SET picture=excluded.picture
+             WHERE picture IS NULL AND excluded.picture IS NOT NULL",
+            params![
+                printer,
+                plate.content_sha256,
+                plate.plate_index,
+                json,
+                picture
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn archived_project_plate(
+        &self,
+        printer: &str,
+        run: &str,
+    ) -> InventoryResult<Option<ArchivedPlate>> {
+        let row = self
+            .connection()
+            .query_row(
+                "SELECT a.metadata,a.picture,a.captured_at FROM printer_live_usage_sessions AS u
+             JOIN project_plate_archive AS a ON a.printer_id=u.printer_id
+             AND a.digest=json_extract(u.plate_evidence_json,'$.plan.sha256')
+             AND a.plate=json_extract(u.plate_evidence_json,'$.plan.plate')
+             WHERE u.id=?1 AND u.printer_id=?2 AND u.status='COMPLETED' AND u.success=1
+             AND julianday(u.finished_at) IS NOT NULL AND json_valid(u.plate_evidence_json)
+             AND NOT coalesce(json_extract(u.plate_evidence_json,'$.conflict'),0)
+             AND coalesce(json_extract(u.plate_evidence_json,'$.execution.plate')=a.plate,1)",
+                params![run, printer],
+                |row| Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?;
+        Ok(row.and_then(|(json, picture, captured_at)| {
+            Some(ArchivedPlate {
+                metadata: serde_json::from_str(&json).ok()?,
+                picture,
+                captured_at,
+            })
+        }))
+    }
+
+    // One execution per session, regardless of the number of spools involved.
+    pub fn recent_project_runs(&self, printer: &str) -> InventoryResult<Vec<ProjectRun>> {
+        // Only use rolls with recorded consumption in this session. The
+        // current AMS slot and the slicer palette can both differ on a reprint.
+        let mut materials = self.connection().prepare(
+            "SELECT DISTINCT CASE WHEN length(m.hex_color) = 7 AND substr(m.hex_color,1,1) = '#'
+                    AND substr(m.hex_color,2) NOT GLOB '*[^A-Fa-f0-9]*' THEN upper(m.hex_color) END AS color,
+                    trim(coalesce(m.vendor,'') || ' ' || coalesce(m.material,'') || ' ' ||
+                         coalesce(m.filament_name,'') || ' ' || coalesce(m.color_name,'')) AS label
+             FROM printer_live_usage_session_spools us
+             JOIN filament_spools s ON s.id = us.spool_id
+             JOIN filament_master_list m ON m.id = s.master_id
+             WHERE us.session_id = ?1 AND (us.used_g > 0 OR us.plate_added_mg > 0)
+             ORDER BY color, label",
+        )?;
+        let mut parts = self.connection().prepare(
+            "SELECT us.used_g, CASE WHEN ?2 THEN us.plate_added_mg END,
+                    s.id, s.initial_weight_g, s.purchase_price, s.purchase_currency
+             FROM printer_live_usage_session_spools us
+             LEFT JOIN filament_spools s ON s.id=us.spool_id WHERE us.session_id=?1",
+        )?;
+        let mut statement = self.connection().prepare(
+            &format!("WITH {} SELECT id, job_name, json_extract(plate_evidence_json,'$.execution.file'),
+                    coalesce(json_extract(plate_evidence_json,'$.execution.plate'),
+                             json_extract(plate_evidence_json,'$.plan.plate')),
+                    strftime('%Y-%m-%dT%H:%M:%fZ',finished_at),
+                    coalesce(file_mg / 1000.0, nullif(total_used_g,0), plate_estimated_mg / 1000.0), success,
+                    json_extract(plate_evidence_json,'$.plan.total_mg') / 1000.0,
+                    unixepoch(finished_at) - unixepoch(started_at),
+                    plate_estimated_mg IS NOT NULL, file_mg IS NOT NULL,
+                    EXISTS(SELECT 1 FROM project_plate_archive a WHERE a.printer_id=?1
+                           AND a.digest=json_extract(plate_evidence_json,'$.plan.sha256')
+                           AND a.plate=json_extract(plate_evidence_json,'$.plan.plate'))
+             FROM live_jobs
+             WHERE printer_id = ?1 AND ((status='COMPLETED' AND success=1) OR (status='FAILED' AND success=0))
+               AND julianday(finished_at) IS NOT NULL
+               AND CASE WHEN plate_evidence_json IS NULL THEN 1 WHEN json_valid(plate_evidence_json)
+                   THEN NOT coalesce(json_extract(plate_evidence_json,'$.conflict'),0)
+                    AND coalesce(json_extract(plate_evidence_json,'$.execution.plate')
+                               = json_extract(plate_evidence_json,'$.plan.plate'),1) ELSE 0 END
+             ORDER BY julianday(finished_at) DESC, id DESC LIMIT 150", super::statistics::LIVE_JOB_MASS),
+        )?;
+        let rows = statement.query_map([printer], |r| {
+            let id: String = r.get(0)?;
+            let grams: Option<f64> = r.get(5)?;
+            let file_mass = r.get(10)?;
+            let cost = match grams {
+                Some(g) if g > 0.0 => super::statistics_value_cost::project_material_cost(
+                    &mut parts, &id, file_mass, g,
+                )?,
+                _ => None,
+            };
+            let mut colors = std::collections::BTreeSet::new();
+            let mut filaments = std::collections::BTreeSet::new();
+            let mut used = materials.query([&id])?;
+            while let Some(row) = used.next()? {
+                if let Some(color) = row.get::<_, Option<String>>(0)? {
+                    colors.insert(color);
+                }
+                let label: String = row.get(1)?;
+                if !label.is_empty() && label.len() <= 512 && !label.chars().any(char::is_control) {
+                    filaments.insert(label);
+                }
+            }
+            Ok(ProjectRun {
+                colors: colors.into_iter().take(16).collect(),
+                filaments: filaments.into_iter().take(64).collect(),
+                id,
+                cost,
+                estimated: r.get(9)?,
+                seconds: r.get::<_, Option<i64>>(8)?.filter(|s| *s > 0),
+                name: basename(r.get(1)?),
+                file: basename(r.get(2)?),
+                plate: r.get(3)?,
+                finished: r.get(4)?,
+                grams,
+                success: r.get(6)?,
+                planned_grams: r.get(7)?,
+                archived_plate: r.get(11)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn archive_survives_restart_and_requires_matching_evidence() {
+        let path = std::env::temp_dir().join(format!("plate-{}.db", rand::random::<u64>()));
+        let db = FilamentDatabase::open(&path).unwrap();
+        db.apply_schema().unwrap();
+        db.upsert_printer_with_ams("p", "P1S", "Test", 1, 4)
+            .unwrap();
+        let mut plate = BambuPrintPlate {
+            file_name: "Snow.3mf".into(),
+            content_sha256: "a".repeat(64),
+            plate_index: 2,
+            prediction_seconds: Some(123),
+            weight_g: 4.1,
+            objects: vec![],
+            filaments: vec![],
+        };
+        db.connection().execute("INSERT INTO printer_live_usage_sessions
+            (id,printer_id,session_key,started_at,last_seen_at,finished_at,status,success,plate_evidence_json)
+            VALUES('job','p','1','','','2026-12-01 10:00:00','COMPLETED',1,
+            json_object('plan',json_object('plate',2,'sha256',?1)))",[&plate.content_sha256]).unwrap();
+        db.archive_project_plate("p", &plate, Some(&[1])).unwrap();
+        assert!(!db.recent_project_runs("p").unwrap()[0].archived_plate);
+        db.set_project_capture(true).unwrap();
+        plate.plate_index = 1;
+        db.archive_project_plate("p", &plate, Some(&[1])).unwrap();
+        assert!(db.archived_project_plate("p", "job").unwrap().is_none());
+        plate.plate_index = 2;
+        db.archive_project_plate("p", &plate, None).unwrap();
+        db.archive_project_plate("p", &plate, Some(&[2])).unwrap();
+        db.set_project_capture(false).unwrap();
+        drop(db);
+        let db = FilamentDatabase::open(&path).unwrap();
+        assert!(db.recent_project_runs("p").unwrap()[0].archived_plate);
+        let saved = db.archived_project_plate("p", "job").unwrap().unwrap();
+        assert_eq!(saved.metadata, plate);
+        assert_eq!(saved.picture, Some(vec![2]));
+        assert!(db.archived_project_plate("other", "job").unwrap().is_none());
+        db.connection().execute("UPDATE printer_live_usage_sessions SET plate_evidence_json=json_set(plate_evidence_json,'$.conflict',1)",[]).unwrap();
+        assert!(db.archived_project_plate("p", "job").unwrap().is_none());
+        drop(db);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn project_runs_exclude_unfinished_and_conflicting_evidence() {
+        let db = FilamentDatabase::open(std::path::Path::new(":memory:")).unwrap();
+        db.apply_schema().unwrap();
+        db.upsert_printer_with_ams("p", "P1S", "Test", 1, 4)
+            .unwrap();
+        db.connection().execute_batch(r#"INSERT INTO printer_live_usage_sessions
+        (id,printer_id,session_key,started_at,last_seen_at,finished_at,status,success,plate_evidence_json,plate_estimated_mg)
+        VALUES ('ok','p','1','2026-12-01 09:15:00','','2026-12-01 10:00:00','COMPLETED',1,'{"execution":{"file":"/private/Test_plate_2.3mf"},"plan":{"plate":2,"total_mg":7680},"file_usage_settled":true}',7680),
+        ('err','p','2','','','2026-12-01 09:00:00','FAILED',0,'{"execution":{"plate":3}}',1600),
+        ('mismatch','p','5','','','2026-12-01 09:00:00','COMPLETED',1,'{"execution":{"plate":3},"plan":{"plate":1}}',NULL),
+        ('bad','p','3','','','2026-12-01 11:00:00','COMPLETED',1,'{"conflict":true}',NULL),
+        ('live','p','4','','',NULL,'ACTIVE',NULL,NULL,NULL)"#).unwrap();
+        db.connection().execute_batch(
+            "INSERT INTO filament_master_list(id,material,filament_name,color_name,vendor,hex_color)
+             VALUES ('pla','PLA','Basic','Red','Generic','#c12e1f');
+             INSERT INTO filament_spools(id,master_id,status,ownership_type,initial_weight_g,remaining_g,purchase_price,purchase_currency)
+             VALUES ('roll','pla','ASSIGNED','OWNED',1000,996,100,'NOK'),
+                    ('roll2','pla','IN_STOCK','OWNED',500,496,50,'EUR');
+             INSERT INTO printer_live_usage_session_spools(id,session_id,spool_id,used_g,plate_added_mg)
+             VALUES ('a','ok','roll',4,4000), ('b','ok','roll2',4,3680);"
+        ).unwrap();
+        assert!(db.recent_project_runs("other").unwrap().is_empty());
+        let runs = db.recent_project_runs("p").unwrap();
+        assert_eq!(runs.len(), 2);
+        assert_eq!(runs[0].file.as_deref(), Some("Test_plate_2.3mf"));
+        assert_eq!(runs[0].colors, ["#C12E1F"]);
+        assert!(runs[1].colors.is_empty());
+        assert_eq!(runs[0].filaments, ["Generic PLA Basic Red"]);
+        assert!(runs[1].filaments.is_empty());
+        assert_eq!(runs[0].plate, Some(2));
+        assert_eq!(runs[0].grams, Some(7.68));
+        assert_eq!(runs[0].planned_grams, Some(7.68));
+        assert_eq!(runs[0].seconds, Some(2700));
+        assert_eq!(runs[0].estimated, Some(true));
+        let cost = runs[0].cost.as_ref().unwrap();
+        assert!((cost["NOK"] - 0.4).abs() < 1e-9 && (cost["EUR"] - 0.368).abs() < 1e-9);
+        assert!(runs[1].seconds.is_none() && runs[1].cost.is_none());
+        db.connection()
+            .execute(
+                "UPDATE filament_spools SET purchase_price=NULL WHERE id='roll2'",
+                [],
+            )
+            .unwrap();
+        assert!(db.recent_project_runs("p").unwrap()[0].cost.is_none());
+        assert_eq!(runs[1].plate, Some(3));
+        assert!(!runs[1].success);
+    }
+}

@@ -116,15 +116,17 @@ export function PurchaseReceiptMetadataFields({
   return (
     <fieldset
       className={className ?? "app-modal-inset rounded-2xl border p-4"}
-      aria-describedby={summaryId}
+      aria-describedby={selectedQuantity > 0 ? summaryId : undefined}
       disabled={disabled}
     >
       <legend className="px-1 text-sm font-semibold text-slate-900 dark:text-slate-50">
         {copy.title}
       </legend>
-      <p id={summaryId} className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
-        {copy.appliesToQuantity(selectedQuantity)}
-      </p>
+      {selectedQuantity > 0 && (
+        <p id={summaryId} className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+          {copy.appliesToQuantity(selectedQuantity)}
+        </p>
+      )}
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <label className="block min-w-0">

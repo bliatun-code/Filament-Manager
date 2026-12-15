@@ -1,7 +1,7 @@
 use crate::app_services::CompanionSpoolDetail;
 use crate::backend::filament_database::{
-    ActiveSpoolLoanRow, FilamentMasterCatalogRow, PrinterOverviewRow, SpoolLoanDetailsRow,
-    SpoolWithMasterRow, WishlistItemRow,
+    ActiveSpoolLoanRow, FilamentMasterCatalogRow, SpoolLoanDetailsRow, SpoolWithMasterRow,
+    WishlistItemRow,
 };
 use crate::companion_error::CompanionApiError;
 use crate::companion_http::maybe_apply_qa_delay;
@@ -51,13 +51,11 @@ pub(super) async fn handle_list_catalog_masters(
 
 pub(super) async fn handle_list_printer_overview(
     State(state): State<CompanionApiState>,
-) -> Result<Json<Vec<PrinterOverviewRow>>, CompanionApiError> {
+) -> Result<Json<Vec<crate::project_status::BrowserPrinter>>, CompanionApiError> {
     let rows = state
         .run_blocking("printer overview", move |state| {
-            state
-                .service
-                .list_printer_overview()
-                .map_err(CompanionApiError::from)
+            let rows = state.service.list_printer_overview()?;
+            crate::project_status::browser_printers(&state, rows)
         })
         .await?;
     Ok(Json(rows))

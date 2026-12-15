@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize, Serialize)]
 pub(crate) struct PrinterSettingsSnapshot {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) project_runs: Option<Vec<crate::backend::database_project_runs::ProjectRun>>,
     active_printer_id: Option<String>,
     printers: Vec<PrinterRow>,
     printer_models: Vec<String>,
@@ -87,16 +89,24 @@ pub(crate) struct BambuLiveIntegrationSettings {
 #[tauri::command]
 pub(crate) fn get_printer_settings(
     state: tauri::State<'_, AppState>,
+    history_printer: Option<String>,
 ) -> Result<PrinterSettingsSnapshot, String> {
-    let bambu_live_integrations = sanitized_bambu_live_integrations(
-        with_db(&state, |db| {
-            db.with_read_transaction(crate::bambu_live_sync::printer_display_integrations)
-        })?,
-        &state.credentials,
-        false,
-    )?;
+    let (entries, project_runs) = with_db(&state, |db| {
+        db.with_read_transaction(|snapshot| {
+            Ok((
+                crate::bambu_live_sync::printer_display_integrations(snapshot)?,
+                history_printer
+                    .as_deref()
+                    .map(|id| snapshot.recent_project_runs(id))
+                    .transpose()?,
+            ))
+        })
+    })?;
+    let bambu_live_integrations =
+        sanitized_bambu_live_integrations(entries, &state.credentials, false)?;
     with_inventory(&state, |engine| {
         Ok(PrinterSettingsSnapshot {
+            project_runs,
             active_printer_id: engine.get_active_printer()?,
             printers: engine.list_printers()?,
             printer_models: supported_printer_models(),

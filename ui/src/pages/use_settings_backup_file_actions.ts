@@ -63,6 +63,7 @@ type UseSettingsBackupFileActionsInput = {
 type BackupFileActionScope = { key: string; active: boolean };
 type BackupImportConfirmation = {
   fileName: string;
+  fileSize: number;
   returnFocusElement: HTMLElement | null;
   scope: BackupFileActionScope;
   resolve: (confirmed: boolean) => void;
@@ -154,7 +155,7 @@ export function useSettingsBackupFileActions({
       if (!isCurrent()) return;
       if (intent === "RESTORE") {
         const confirmed = await new Promise<boolean>((resolve) => {
-          const pending = { fileName: file.name, returnFocusElement, scope, resolve };
+          const pending = { fileName: file.name, fileSize: file.size, returnFocusElement, scope, resolve };
           confirmationRef.current = pending;
           setConfirmation(pending);
         });
@@ -272,6 +273,7 @@ export function useSettingsBackupFileActions({
   return {
     backupImportConfirmation: {
       fileName: confirmation?.scope.key === scopeKey ? confirmation.fileName : null,
+      fileSize: confirmation?.scope.key === scopeKey ? confirmation.fileSize : null,
       returnFocusElement: confirmation?.returnFocusElement ?? null,
       onConfirm: () => resolveConfirmation(true),
       onCancel: () => resolveConfirmation(false),

@@ -486,6 +486,13 @@ const COMPANION_BROWSER_BASE_ASSETS: &[(&str, CompanionBrowserAsset)] = &[
         },
     ),
     (
+        "search_terms.js",
+        CompanionBrowserAsset {
+            content_type: "application/javascript; charset=utf-8",
+            content: include_str!("../companion_browser/search_terms.js"),
+        },
+    ),
+    (
         "formatters.js",
         CompanionBrowserAsset {
             content_type: "application/javascript; charset=utf-8",
@@ -511,6 +518,13 @@ const COMPANION_BROWSER_BASE_ASSETS: &[(&str, CompanionBrowserAsset)] = &[
         CompanionBrowserAsset {
             content_type: "application/javascript; charset=utf-8",
             content: COMPANION_BROWSER_PRINTER_WORKSPACE_JS,
+        },
+    ),
+    (
+        "project_photo.js",
+        CompanionBrowserAsset {
+            content_type: "application/javascript; charset=utf-8",
+            content: include_str!("../companion_browser/project_photo.js"),
         },
     ),
     (

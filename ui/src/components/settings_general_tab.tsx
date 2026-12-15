@@ -1,4 +1,5 @@
-import { Monitor, Sun, Moon, Check } from "lucide-react";
+import { useDesktopBuild } from "../lib/use_desktop_build";
+import { Monitor, Sun, Moon, Check, Palette, Power, RefreshCw, CircleHelp, type LucideIcon } from "lucide-react";
 import { THEME_MODES } from "../lib/theme_mode";
 import { settingsThemeModeLabel } from "../pages/settings_preferences_model";
 import type { Locale } from "../lib/i18n";
@@ -30,9 +31,14 @@ import {
 import type { ReactNode } from "react";
 import { AppUpdateDownloadLink } from "./app_update_download_link";
 
-function GeneralSection({ children, eyebrow, description }: {children: ReactNode; eyebrow?: ReactNode; description?: ReactNode}) {
+function GeneralSection({ children, eyebrow, description, icon: Icon }: {
+  children: ReactNode;
+  eyebrow: ReactNode;
+  description?: ReactNode;
+  icon: LucideIcon;
+}) {
   return <section className="settings-general-section">
-    {eyebrow ? <h3>{eyebrow}</h3> : null}
+    <h3><Icon size={19} aria-hidden="true" />{eyebrow}</h3>
     {description ? <p className="settings-general-hint">{description}</p> : null}
     {children}
   </section>;
@@ -96,6 +102,7 @@ export function SettingsGeneralTab({
   onThemeSelection,
 }: SettingsGeneralTabProps) {
   const updateCheck = useAppUpdateContext();
+  const buildNumber = useDesktopBuild(tauri);
   const displayVersion = appVersion?.trim() || t("common.unknown", "Unknown");
   const sourceUrl = sourceUrlForAppVersion(appVersion);
   const licenseUrl = licenseUrlForAppVersion(appVersion);
@@ -112,6 +119,7 @@ export function SettingsGeneralTab({
     <div className="settings-general-balanced">
       <p className="mb-5 text-sm text-slate-600 dark:text-slate-300">{t("settings.autoSaveHint", "Changes on this page are saved automatically.")}</p>
       <GeneralSection
+        icon={Palette}
         eyebrow={t("settings.appearance", "Appearance")}
         description={t("settings.autoHint", "Auto follows your system light/dark preference.")}
       >
@@ -166,7 +174,8 @@ export function SettingsGeneralTab({
 
       {tauri ? (
         <GeneralSection
-            eyebrow={t("settings.backgroundOperation", "Background operation")}
+          icon={Power}
+          eyebrow={t("settings.backgroundOperation", "Background operation")}
           description={t(
             "settings.backgroundOperationHint",
             "Keep Companion, host access and Bambu usage monitoring available when the main window is closed.",
@@ -326,7 +335,7 @@ export function SettingsGeneralTab({
         </GeneralSection>
       ) : null}
 
-      <GeneralSection eyebrow={t("settings.updates", "Updates")}>
+      <GeneralSection icon={RefreshCw} eyebrow={t("settings.updates", "Updates")}>
         <div
           id="settings-update-check"
           className="settings-update-check"
@@ -354,7 +363,7 @@ export function SettingsGeneralTab({
             {t("settings.automaticUpdateChecks", "Check automatically")}
           </label>
           <div className="settings-version-row">
-            <span className="text-sm text-slate-600 dark:text-slate-300">{t("settings.version", "Version")} <strong className="ml-2 font-medium text-slate-900 dark:text-slate-100">{displayVersion}</strong></span>
+            <span className="text-sm text-slate-600 dark:text-slate-300">{t("settings.version", "Version")} <strong className="ml-2 font-medium text-slate-900 dark:text-slate-100">{displayVersion}</strong>{buildNumber && <> · {t("settings.buildNumber", "Build")} {buildNumber}</>}</span>
             <button
               type="button"
               onClick={() => void updateCheck.checkManually()}
@@ -397,6 +406,7 @@ export function SettingsGeneralTab({
       </GeneralSection>
 
       <GeneralSection
+        icon={CircleHelp}
         eyebrow={t("settings.help", "Help")}
         description={t(
           "settings.helpHint",

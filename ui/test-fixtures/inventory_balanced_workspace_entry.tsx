@@ -9,6 +9,7 @@ import { InventoryControlsPanel, InventoryHeaderActions, InventoryStockFilters }
 import { InventorySpoolCollection } from "../src/components/inventory_spool_collection";
 import { useInventoryFilters } from "../src/lib/use_inventory_filters";
 import { FilamentSpoolVisual } from "../src/components/filament_spool_visual";
+import { localCalendarDate } from "../src/lib/loan_due_state";
 import { LoanHistoryTable } from "../src/components/loan_history_table";
 import { LoanReturnModal } from "../src/components/loan_return_modal";
 import type { InventorySpool } from "../src/lib/inventory_list_model";
@@ -36,7 +37,9 @@ const loans:NormalizedLoanDetailsRow[] = [
  ["219651","PLA Basic","Cyan (10603)","Håkon","#00B1CC","2026-04-06T18:05:00Z"],
  ["255318","PLA Basic","Magenta (10202)","Håkon","#EC008C","2026-04-06T18:00:00Z"],
  ["440436","PLA-Silk","Purple","Håkon","#7938A3","2026-04-06T17:59:00Z"],
-].map(([id,filament_name,color_name,person,hex_color,lent_at])=>({loan:{id:`loan_${id}`,spool_id:`spool_${id}`,borrower_name:person,grams_out:1000,lent_at,loan_status:"ACTIVE",loan_direction:"OUTBOUND"},spool_status:"BORROWED",spool_tare_weight_g:250,material:"PLA",filament_name,color_name,vendor:id==="440436"?"eSUN":"Bambu",hex_color}));
+].map(([id,filament_name,color_name,person,hex_color,lent_at])=>({loan:{id:`loan_${id}`,spool_id:`spool_${id}`,borrower_name:person,grams_out:1000,lent_at,
+ expected_return_at:id==="812496"?"2026-06-01":id==="633469"?localCalendarDate():null,
+ loan_status:"ACTIVE",loan_direction:"OUTBOUND"},spool_status:"BORROWED",spool_tare_weight_g:250,material:"PLA",filament_name,color_name,vendor:id==="440436"?"eSUN":"Bambu",hex_color}));
 
 function Preview({theme}:{theme:ThemeMode}) {
  const {t}=useI18n(); const f=useInventoryFilters(spools,{deterministicPagePreferences:true});
@@ -54,7 +57,7 @@ function Preview({theme}:{theme:ThemeMode}) {
  <div id="inventory-locations-panel" hidden={view!=="LOCATIONS"}/>
  <div id="inventory-purchases-panel" hidden={view!=="PURCHASES"}/>
  {view==="STOCK"?<><InventoryControlsPanel {...f} advancedFiltersOpen={f.advancedFiltersOpen} onAdvancedFiltersOpenChange={f.setAdvancedFiltersOpen} onInventoryViewChange={f.setInventoryView} onLocationFilterClear={f.clearLocationFilter} onMaterialFilterChange={f.setMaterialFilter} onOwnershipFilterChange={f.setOwnershipFilter} onResetFilters={f.resetFilters} onVendorFilterChange={f.setVendorFilter} bulkSelectionActive={bulk} bulkSelectionDisabled={false} onBulkSelectionActiveChange={setBulk} filters={<InventoryStockFilters {...header}/>}/>
- <InventorySpoolCollection addSpoolDisabled={false} bulkSelectionActive={bulk} bulkSelectionDisabled={false} filteredSpools={f.filteredSpools} groupedSpools={f.groupedSpools} inventoryView={f.inventoryView} loading={false} onAddSpool={()=>{}} onBulkSelectionChange={(id,checked)=>setSelected(old=>{const next=new Set(old);if(checked)next.add(id);else next.delete(id);return next;})} onResetFilters={f.resetFilters} onSelectRoll={setRoll} recentlyAddedSpoolId={null} resolvedTheme={theme==="light"?"light":"dark"} selectedSpoolId={roll} selectedBulkSpoolIds={selected} totalSpoolCount={59}/></>:view==="LOANS"?<section style={{marginTop:24}}><div className="inventory-loan-summary"><span>{t("loans.history","Loan history")}</span><span>5</span></div><LoanHistoryTable loans={loans} busy={false} onReturn={setReturnLoan}/></section>:<p>{view}</p>}
+ <InventorySpoolCollection onShowActivity={id => setRoll("activity-"+id)} cardFilters={{vendorFilter:f.vendorFilter,materialFilter:f.materialFilter,onVendorFilterChange:f.setVendorFilter,onMaterialFilterChange:f.setMaterialFilter}} addSpoolDisabled={false} bulkSelectionActive={bulk} bulkSelectionDisabled={false} filteredSpools={f.filteredSpools} groupedSpools={f.groupedSpools} inventoryView={f.inventoryView} loading={false} onAddSpool={()=>{}} onBulkSelectionChange={(id,checked)=>setSelected(old=>{const next=new Set(old);if(checked)next.add(id);else next.delete(id);return next;})} onResetFilters={f.resetFilters} onSelectRoll={setRoll} recentlyAddedSpoolId={null} resolvedTheme={theme==="light"?"light":"dark"} selectedSpoolId={roll} selectedBulkSpoolIds={selected} totalSpoolCount={59}/></>:view==="LOANS"?<section style={{marginTop:24}}><div className="inventory-loan-summary"><span>{t("loans.history","Loan history")}</span><span>5</span></div><LoanHistoryTable loans={loans} busy={false} onReturn={setReturnLoan}/></section>:<p>{view}</p>}
  </>}
  <LoanReturnModal busy={false} error={null} loan={returnLoan} grams={grams} note={note} onClose={()=>setReturnLoan(null)} onConfirm={()=>Object.assign(window,{returnConfirmed:true})} onGramsChange={setGrams} onNoteChange={setNote}/>
  <output className="sr-only" data-product-groups={f.groupedSpools.length} data-selection={selected.size} data-selected-roll={roll}/>

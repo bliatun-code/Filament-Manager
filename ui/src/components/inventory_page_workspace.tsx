@@ -1,3 +1,4 @@
+import { ContentState } from "./feedback_content";
 import { clientPairingActionHint } from "../lib/error_text";
 import { lazy, Suspense, useState, type ComponentProps, type ReactNode } from "react";
 import { AppModal } from "./app_modal";
@@ -192,8 +193,16 @@ export function InventoryPageWorkspace({
 
   return (
     <>
+      <h1 className="sr-only">{t("nav.inventory", "Inventory")}</h1>
+      <InventoryWorkspaceNavigation
+        activeView={activeView}
+        loanCount={totalLoanCount}
+        inventoryCount={totalInventoryCount}
+        locationCount={totalLocationCount}
+        onViewChange={onActiveViewChange}
+        purchaseCount={totalPurchaseCount}
+      />
       <div className="page-header">
-        <h1 className="sr-only">{t("nav.inventory", "Inventory")}</h1>
         <div className="page-subtitle max-w-2xl">
           {activeView === "PURCHASES"
             ? t(
@@ -221,31 +230,12 @@ export function InventoryPageWorkspace({
       {activeView === "STOCK" ? (
         <InventoryControlsPanel
           {...controlsProps}
-          navigation={<InventoryWorkspaceNavigation
-            activeView={activeView}
-            loanCount={totalLoanCount}
-            inventoryCount={totalInventoryCount}
-            locationCount={totalLocationCount}
-            onViewChange={onActiveViewChange}
-            purchaseCount={totalPurchaseCount}
-          />}
           filters={<InventoryStockFilters {...headerActionsProps} />}
           bulkSelectionActive={bulkSelectionTriggerProps.active}
           bulkSelectionDisabled={bulkSelectionTriggerProps.disabled}
           onBulkSelectionActiveChange={bulkSelectionTriggerProps.onActiveChange}
         />
-      ) : (
-        <div>
-          <InventoryWorkspaceNavigation
-            activeView={activeView}
-            loanCount={totalLoanCount}
-            inventoryCount={totalInventoryCount}
-            locationCount={totalLocationCount}
-            onViewChange={onActiveViewChange}
-            purchaseCount={totalPurchaseCount}
-          />
-        </div>
-      )}
+      ) : null}
 
       {activeView !== "LOANS" ? <>
       {error && !addModalActive ? (
@@ -316,21 +306,20 @@ export function InventoryPageWorkspace({
             {bulkActionsProps.active ? (
               <Suspense
                 fallback={
-                  <div className="surface-subtle p-4 text-sm text-slate-600 dark:text-slate-300" role="status">
-                    {t("common.loading", "Loading...")}
-                  </div>
+                  <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>
                 }
               >
                 <InventoryBulkActionsPanelView {...bulkActionsProps} />
               </Suspense>
             ) : null}
             <div className={bulkActionsProps.active ? "mt-4" : undefined}>
-              <Suspense fallback={<div role="status">{t("inventory.loading", "Loading spools...")}</div>}><InventorySpoolCollection
+              <Suspense fallback={<ContentState kind="loading">{t("inventory.loading", "Loading spools...")}</ContentState>}><InventorySpoolCollection
                 {...collectionProps}
+                cardFilters={controlsProps}
                 addSpoolDisabled={headerActionsProps.primaryActionsDisabled}
                 onAddSpool={headerActionsProps.onAddSpool}
                 onResetFilters={controlsProps.onResetFilters}
-                totalSpoolCount={totalInventoryCount ?? 0}
+                totalSpoolCount={loadErrorVisible ? null : totalInventoryCount}
               /></Suspense>
             </div>
             </>
@@ -346,8 +335,10 @@ export function InventoryPageWorkspace({
           hidden={activeView !== "PURCHASES"}
         >
           {activeView === "PURCHASES" ? (
-            <Suspense fallback={<div role="status">{t("wishlist.loading", "Loading wishlist...")}</div>}>
-              <WishlistQueuePanel key={purchaseQueueProps.authorityKey} {...purchaseQueueProps} showAddAction={false} />
+            <Suspense fallback={<ContentState kind="loading">{t("wishlist.loading", "Loading wishlist...")}</ContentState>}>
+              <WishlistQueuePanel key={purchaseQueueProps.authorityKey} {...purchaseQueueProps}
+                resultsAvailable={totalPurchaseCount !== null && !loadErrorVisible}
+                showAddAction={false} />
             </Suspense>
           ) : null}
         </div>

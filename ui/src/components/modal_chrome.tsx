@@ -5,6 +5,7 @@ import type {
   LabelHTMLAttributes,
   ReactNode,
 } from "react";
+import { FeedbackContent } from "./feedback_content";
 import { CloseButton } from "./close_button";
 import { useAppModalTitleId } from "./app_modal_context";
 import { appSoftButtonClassName, joinClassNames } from "./ui_class_names";
@@ -211,6 +212,7 @@ export function ModalNotice({
 }: ModalNoticeProps) {
   return (
     <div
+      role={tone === "danger" ? "alert" : tone === "success" ? "status" : undefined}
       {...divProps}
       className={[
         modalNoticeClassName,
@@ -218,7 +220,9 @@ export function ModalNotice({
         className,
       ].filter(Boolean).join(" ")}
     >
-      {children}
+      {tone !== "neutral" && typeof children === "string"
+        ? <FeedbackContent compact tone={tone}>{children}</FeedbackContent>
+        : children}
     </div>
   );
 }

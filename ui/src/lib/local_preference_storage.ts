@@ -1,3 +1,5 @@
+import { projectPreferences } from "./project_preferences";
+
 export type LocalPreferenceStorage = Pick<Storage, "getItem" | "setItem">;
 
 export const MAX_LOCAL_PREFERENCE_LENGTH = 16_384;
@@ -52,7 +54,7 @@ export function readVersionedLocalPreference<Value>({
   storage,
   version,
 }: ReadVersionedLocalPreferenceInput<Value>): Value {
-  const resolvedStorage = resolveLocalPreferenceStorage(storage);
+  const resolvedStorage = (storage === undefined ? projectPreferences(key) : undefined) ?? resolveLocalPreferenceStorage(storage);
   if (!resolvedStorage) {
     return fallback;
   }
@@ -82,7 +84,7 @@ export function writeVersionedLocalPreference<Value>({
   if (!normalized) {
     return false;
   }
-  const resolvedStorage = resolveLocalPreferenceStorage(storage);
+  const resolvedStorage = (storage === undefined ? projectPreferences(key) : undefined) ?? resolveLocalPreferenceStorage(storage);
   if (!resolvedStorage) {
     return false;
   }

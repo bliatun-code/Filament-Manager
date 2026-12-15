@@ -16,6 +16,7 @@ fn delayed_summary_returns_the_committed_rows_and_rejects_an_old_pairing() {
             dashboard_stock: None,
             captured_at: "2026-12-01 12:00:00".into(),
             app_version: None,
+            build_number: None,
             library_id: "library-test".into(),
             device_name: "Host".into(),
             sync_mode: "HOST".into(),

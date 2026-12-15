@@ -51,31 +51,35 @@ function focusRootFlowControl(documentRef, control) {
   }
 }
 
-function handleRootFlowTabKeydown(event, options) {
-  const key = String(event?.key || "");
-  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(key)) {
-    return false;
-  }
+function handleRootFlowKeydown(event, options) {
+  if (event?.defaultPrevented || event?.altKey || event?.ctrlKey || event?.metaKey || event?.shiftKey) return false;
+  const key = event?.key;
+  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(key)) return false;
 
-  const currentTab = event?.target?.closest?.('[role="tab"][data-action="set-root-flow"]');
-  const tablist = currentTab?.closest?.('[role="tablist"]');
-  const tabs = Array.from(
-    tablist?.querySelectorAll?.('[role="tab"][data-action="set-root-flow"]') || [],
-  ).filter((tab) => !tab.disabled && tab.getAttribute?.("aria-disabled") !== "true");
-  const currentIndex = tabs.indexOf(currentTab);
-  if (currentIndex < 0 || tabs.length === 0) {
-    return false;
-  }
+  const tabSelector = '[role="tab"][data-action="set-root-flow"]';
+  const tab = event.target?.closest?.(tabSelector);
+  const current = tab || event.target?.closest?.('button[data-action="set-root-flow"]');
+  const group = current?.closest?.(tab ? '[role="tablist"]' : ".desktop-rail-nav, .phone-bottom-nav");
+  if (!group) return false;
+  const vertical = group.classList?.contains("desktop-rail-nav");
+  const forward = vertical ? "ArrowDown" : "ArrowRight";
+  const backward = vertical ? "ArrowUp" : "ArrowLeft";
+  if (![forward, backward, "Home", "End"].includes(key)) return false;
 
-  const nextIndex =
-    key === "Home"
-      ? 0
-      : key === "End"
-        ? tabs.length - 1
-        : key === "ArrowRight"
-          ? (currentIndex + 1) % tabs.length
-          : (currentIndex - 1 + tabs.length) % tabs.length;
-  const nextTab = tabs[nextIndex];
+  const buttons = Array.from(group.querySelectorAll(tab ? tabSelector : 'button[data-action="set-root-flow"]'))
+    .filter(button => !button.disabled && button.getAttribute?.("aria-disabled") !== "true");
+  const index = buttons.indexOf(current);
+  if (index < 0) return false;
+  const step = key === forward ? 1 : -1;
+  const nextIndex = key === "Home" ? 0 : key === "End" ? buttons.length - 1
+    : (index + step + buttons.length) % buttons.length;
+  const nextTab = buttons[nextIndex];
+  // Only the tablet tablist changes view on focus. Navigation buttons use native activation.
+  if (!tab) {
+    event.preventDefault?.();
+    nextTab.focus();
+    return true;
+  }
   const nextFlow = String(nextTab?.getAttribute?.("data-root-flow") || "").trim();
   if (!nextFlow) {
     return false;
@@ -87,11 +91,24 @@ function handleRootFlowTabKeydown(event, options) {
   return true;
 }
 
+function resetInventorySearch(options) {
+  options.clearInventorySearch();
+  // Rendering replaces the field, so restore focus on the new input.
+  options.documentRef?.getElementById?.("companion-inventory-search")?.focus();
+}
+
 export function handleCompanionKeydownEvent(event, options) {
   if (options.overlayFocusLifecycle?.handleKeydown?.(event)) {
     return true;
   }
-  if (handleRootFlowTabKeydown(event, options)) {
+  if (event?.key === "Escape" && event.target?.id === "companion-inventory-search" &&
+      !event.isComposing && !event.defaultPrevented && options.state.search &&
+      !options.state.detailOpen && !options.state.activeTaskSheet) {
+    event.preventDefault();
+    resetInventorySearch(options);
+    return true;
+  }
+  if (handleRootFlowKeydown(event, options)) {
     return true;
   }
   if (event?.key === "Escape" && options.state.detailOpen) {
@@ -112,6 +129,21 @@ export function handleCompanionClickEvent(event, options) {
   }
 
   const action = target.getAttribute("data-action");
+  if (action === "clear-catalog-search") {
+    const field = options.documentRef.getElementById("companion-filament-catalog-search");
+    if (!field || field.disabled) return false;
+    field.focus({ preventScroll: true });
+    field.value = "";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
+  if (action === "wishlist-receive-all") {
+    const field = target.form?.elements.namedItem("received-quantity");
+    if (!field || field.disabled || target.disabled) return false;
+    field.value = field.max;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
   if (OVERLAY_OPENING_ACTIONS.has(action)) {
     options.overlayFocusLifecycle?.rememberOpener?.(target);
   }
@@ -148,8 +180,11 @@ export function handleCompanionClickEvent(event, options) {
         });
       }
     },
-    clearInventorySearch: options.clearInventorySearch,
-    showAllLoans: options.showAllLoans,
+    clearInventorySearch: () => resetInventorySearch(options),
+    showAllLoans: () => {
+      options.showAllLoans();
+      options.documentRef?.querySelector?.('[data-loan-status="ALL"]')?.focus({ preventScroll: true });
+    },
     setLoanStatusFilter: options.setLoanStatusFilter,
     setWishlistQueueFilter: options.setWishlistQueueFilter,
     openStorageSpool: (spoolId) => {

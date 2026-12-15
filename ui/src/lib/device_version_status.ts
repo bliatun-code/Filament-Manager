@@ -12,6 +12,10 @@ export function normalizeReportedAppVersion(raw: string | null | undefined): str
     : null;
 }
 
+export function normalizeBuildNumber(raw: unknown): string | null {
+  return typeof raw === "string" && /^[0-9]{1,16}$/.test(raw) ? raw : null;
+}
+
 function compareVersions(left: string, right: string): number {
   const a = left.split(".").map(Number);
   const b = right.split(".").map(Number);
@@ -43,11 +47,13 @@ function relation(version: string | null, latest: string | null): DeviceVersionR
 /** Present only metadata bound to the configured Host, never the health API version. */
 export function buildDeviceVersionStatus({
   appVersion,
+  buildNumber,
   settings,
   validation,
   updateState,
 }: {
   appVersion: string | null;
+  buildNumber?: string | null;
   settings: LibrarySyncSettings | null;
   validation: LibrarySyncHostValidationResult | null;
   updateState: AppUpdateCheckState | null;
@@ -69,16 +75,23 @@ export function buildDeviceVersionStatus({
     validation.pairing_checked && validation.pairing_valid && validation.sync_mode === "HOST");
   // The persisted snapshot is target-scoped by the native generation guard and
   // cleared when that target changes. Avoid unrelated transient page snapshots.
-  const cached = target && settings?.cached_snapshot?.library_id === target.libraryId &&
+  const cached = target && settings?.client_auth_paired && settings.cached_snapshot?.library_id === target.libraryId &&
     settings.cached_snapshot.sync_mode === "HOST" ? settings.cached_snapshot : null;
   const hostVersion = checked
     ? normalizeReportedAppVersion(validation?.app_version)
     : normalizeReportedAppVersion(cached?.app_version);
+  const localBuild = normalizeBuildNumber(buildNumber);
+  const hostBuild = hostVersion ? normalizeBuildNumber(checked ? validation?.build_number : cached?.build_number) : null;
+  const verified = checked && !!localVersion && !!hostVersion && !!hostBuild && !!localBuild;
   const hostSource = checked && hostVersion ? "checked" : !checked && hostVersion ? "cached" : "unknown";
   return {
     latest,
-    local: { version: localVersion, relation: relation(localVersion, latest) },
+    buildsMatch: verified ? localVersion === hostVersion && localBuild === hostBuild : null,
+    local: { build: localBuild, version: localVersion, relation: relation(localVersion, latest) },
     host: {
+      build: hostBuild,
+      overviewSupported: checked && validation?.capabilities?.includes("library-overview-v1") === true,
+      backupSupported: checked && validation?.capabilities?.includes("project-backup-v2") === true,
       name: (checked ? validation?.device_name?.trim() : null) || settings?.host_device_name?.trim() || cached?.device_name?.trim() || null,
       version: hostVersion,
       checked,

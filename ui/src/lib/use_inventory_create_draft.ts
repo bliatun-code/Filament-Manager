@@ -1,3 +1,4 @@
+import { catalogCodeQuery, filterCatalogBySearchTerms } from "../../../src-tauri/companion_browser/search_terms.js";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   buildBambuFilamentCodeBatch,
@@ -33,21 +34,20 @@ export function filterCreateCatalogMasters(
   query: string,
 ): MasterCatalogRow[] {
   const term = query.trim().toLowerCase();
-  const bambuCode = vendorToken === "bambu" ? buildBambuFilamentCodeLookup(masters, query).code : null;
-  return masters
-    .filter((master) => master.vendor.toLowerCase().includes(vendorToken))
+  const bambuCode = vendorToken === "bambu" ? buildBambuFilamentCodeLookup(masters, catalogCodeQuery(query)).code : null;
+  const vendorRows = masters.filter((master) => master.vendor.toLowerCase().includes(vendorToken));
+  // Box scans keep their own matching and explicit-selection rules.
+  const matches = bambuCode
+    ? vendorRows.filter(master => createCatalogSearchText(master).includes(term) ||
+        catalogMasterMatchesBambuFilamentCode(master, bambuCode))
+    : filterCatalogBySearchTerms(vendorRows, query);
+  return matches
     .sort((left, right) => {
       if (left.is_discontinued !== right.is_discontinued) {
         return Number(left.is_discontinued) - Number(right.is_discontinued);
       }
       return createCatalogSortKey(left).localeCompare(createCatalogSortKey(right));
-    })
-    .filter(
-      (master) =>
-        term.length === 0 ||
-        createCatalogSearchText(master).includes(term) ||
-        catalogMasterMatchesBambuFilamentCode(master, bambuCode),
-    );
+    });
 }
 
 export function selectedCreateCatalogMaster(
@@ -90,7 +90,7 @@ export function useInventoryCreateDraft(masters: MasterCatalogRow[]) {
     [deferredBambuCatalogQuery, masters],
   );
   const bambuCodeLookup = useMemo(
-    () => buildBambuFilamentCodeLookup(masters, deferredBambuCatalogQuery),
+    () => buildBambuFilamentCodeLookup(masters, catalogCodeQuery(deferredBambuCatalogQuery)),
     [deferredBambuCatalogQuery, masters],
   );
   const bambuCodeRequiresExplicitSelection =
@@ -244,7 +244,7 @@ export function useInventoryCreateDraft(masters: MasterCatalogRow[]) {
         setBambuCatalogQuery(value);
         if (
           bambuFilamentCodeLookupRequiresExplicitSelection(
-            buildBambuFilamentCodeLookup(masters, value),
+            buildBambuFilamentCodeLookup(masters, catalogCodeQuery(value)),
           )
         ) {
           setNewBambuMasterId("");

@@ -25,7 +25,11 @@ test("balanced library settings keeps pairing, version checks and guided role ac
       const role=page.locator('.settings-library-role-editor');assert.equal(await role.getAttribute('open'),null);
       await role.locator('summary').click();await role.getByRole('button').nth(1).click();assert.equal(await page.evaluate(()=> (window as unknown as {lastLibraryAction:string}).lastLibraryAction),'role:HOST');await role.locator('summary').click();
       const advanced=page.locator('.settings-library-advanced button[aria-expanded]');assert.equal(await advanced.getAttribute('aria-expanded'),'false');await advanced.click();assert.equal(await advanced.getAttribute('aria-expanded'),'true');await advanced.click();
+      const versions=page.locator(".settings-library-versions details");
+      if (await versions.getAttribute("open") == null) await versions.locator("summary").click();
       await page.locator('.settings-library-versions button').first().click();assert.equal(await page.evaluate(()=> (window as unknown as {lastLibraryAction:string}).lastLibraryAction),'refresh');
+      const connection=page.locator('.settings-library-connection');
+      if (await connection.getAttribute("open") == null) await connection.locator("summary").click();
       const input=page.locator('.settings-library-connection input').first();await input.fill('Renamed QA Client');await page.locator('.settings-library-connection').getByRole('button').first().click();assert.equal(await page.evaluate(()=> (window as unknown as {lastLibraryAction:string}).lastLibraryAction),'save-name');await input.fill('QA Client');await page.locator('.settings-library-connection').getByRole('button').first().click();
       const geometry=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,clipped:[...document.querySelectorAll('button')].filter(el=>el.clientWidth>0&&el.scrollWidth>el.clientWidth+2).map(el=>el.textContent)}));assert.ok(geometry.scroll<=width+2,JSON.stringify(geometry));assert.deepEqual(geometry.clipped,[]);
       const a11y=await new AxeBuilder({page}).include('.settings-balanced-layout').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();assert.deepEqual(a11y.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[]);

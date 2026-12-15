@@ -1,5 +1,5 @@
 import { companionOverlayStatus } from "./companion_runtime_state.js";
-import { renderSelectedSpoolDetailBody } from "./detail_content.js";
+import { hasSpoolTimeline, renderSelectedSpoolDetailBody } from "./detail_content.js";
 import { t } from "./companion_i18n.js";
 import {
   isSpoolStatusAssigned,
@@ -30,6 +30,7 @@ import { renderSettingsShell } from "./settings_shell.js";
 import {
   COMPANION_ROOT_FLOW_PANEL_ID,
   companionRootFlowTabId,
+  renderCompanionStateCard,
   renderDesktopRail,
   renderDetailModalShell,
   renderPhoneBottomNav,
@@ -151,11 +152,14 @@ function renderDetailModal(options) {
     Boolean(selectedSpoolId) && Boolean(selectedDetailSpoolId) && selectedDetailSpoolId === selectedSpoolId;
 
   let body = "";
-  if (state.detailBusy && !detailMatchesSelection) {
+  if (state.detailBusy && !detailMatchesSelection && !(state.detailRefreshing && selectedSpool)) {
     const localizedSpoolNoun = t(state.locale || "en", "detail.spoolHeading", "Spool").toLowerCase();
-    body = `<div class="empty-card detail-empty-card">${escapeHtml(
-      openingSpoolLabel(state.selectedSpoolId, { noun: localizedSpoolNoun }),
-    )}</div>`;
+    body = renderCompanionStateCard({
+      className: "detail-empty-card detail-loading",
+      escapeHtml,
+      icon: "refresh",
+      message: openingSpoolLabel(state.selectedSpoolId, { noun: localizedSpoolNoun }),
+    });
   } else if (!selectedSpool) {
     const locale = state.locale || "en";
     body = `
@@ -246,13 +250,22 @@ function renderDetailModal(options) {
     });
   }
 
+  const status = companionOverlayStatus(state);
+  const missingTimeline = selectedSpool && !state.detailBusy &&
+    (!detailMatchesSelection || !hasSpoolTimeline(state.selectedDetail));
   return renderDetailModalShell({
-    status: companionOverlayStatus(state),
+    status: missingTimeline && !status
+      ? { tone: "error", message: t(state.locale || "en", "status.detailLoadFailed", "Failed to load spool detail.") }
+      : status,
+    retryDetail: Boolean(missingTimeline),
+    retryDisabled: state.busy,
     layoutMode: state.layoutMode,
     locale: state.locale,
     selectedSpool,
     detailBusy: state.detailBusy,
-    detailBusyLabel,
+    detailBusyLabel: state.detailRefreshing
+      ? t(state.locale || "en", "shell.refreshing", "Refreshing...")
+      : detailMatchesSelection ? detailBusyLabel : "",
     body,
     escapeHtml,
   });

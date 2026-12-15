@@ -6,6 +6,7 @@ import {
   loadStatisticsData,
   loadStatisticsPageData,
   loadStatisticsValueTrace,
+  loadScopedStatisticsReport,
 } from "./statistics_data_source";
 import type {
   FilamentConsumptionRow,
@@ -1139,5 +1140,28 @@ test("Statistics detail reads stay on the displayed Host, library, generation an
   }), null);
   assert.equal(await loadStatisticsValueTrace(original, reportingPeriod, "inventory", {
     ...deps, fetchHostPeriodReport: async () => response,
+  }), null);
+});
+
+test("comparisons reject stale Host responses and mismatched dates while retaining real zero totals", async () => {
+  const target = syncSettings({ mode: "CLIENT", host_base_url: "http://a", target_generation: 5, client_auth_paired: true });
+  let current = target;
+  const report = periodReport({ total_used_g: 0 });
+  const deps = {
+    loadSyncStatus: async () => current,
+    fetchHostPeriodReport: async (...args: unknown[]) => {
+      assert.deepEqual(args, ["http://a", "library-1", reportingPeriod, "summary", 5]);
+      return report;
+    },
+  };
+  assert.equal(await loadScopedStatisticsReport(target, reportingPeriod, "summary", deps), report);
+  assert.equal(await loadScopedStatisticsReport(target, reportingPeriod, "summary", {
+    ...deps, fetchHostPeriodReport: async () => ({ ...report, period: { ...reportingPeriod, start_at_utc: "2025-01-01T00:00:00Z" } }),
+  }), null);
+  assert.equal(await loadScopedStatisticsReport(target, reportingPeriod, "summary", {
+    ...deps, fetchHostPeriodReport: async () => {
+      current = { ...target, target_generation: 6 };
+      return report;
+    },
   }), null);
 });

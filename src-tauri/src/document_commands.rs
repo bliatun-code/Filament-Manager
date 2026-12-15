@@ -62,6 +62,28 @@ fn with_reviewed_local_export<T>(
 }
 
 #[tauri::command]
+pub(crate) async fn recover_project(
+    state: tauri::State<'_, AppState>,
+    review: LocalLibraryReview,
+    content: String,
+    selected: Option<String>,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let state = state.inner().clone();
+    crate::library_sync_blocking_executor::run_library_sync_blocking(move || {
+        let backup = PreparedFullBackup::from_json(&content)
+            .map_err(document_inventory_error_to_command_string)?;
+        let _gate = lock_secure_credential_mutation()?;
+        require_reviewed_local_library_under_gate(
+            &state,
+            &review.library_id,
+            review.target_generation,
+        )?;
+        with_document_db(&state, |db| backup.recover_project(db, selected.as_deref()))
+    })
+    .await
+}
+
+#[tauri::command]
 pub(crate) async fn export_inventory_csv(
     state: tauri::State<'_, AppState>,
     review: LocalLibraryReview,
@@ -123,12 +145,7 @@ pub(crate) fn export_validated_backup_blocking(
             &input,
             Some(target.target_generation),
         )?;
-        let backup: crate::library_sync_models::LibrarySyncFullBackupResponse =
-            crate::library_sync_host_client::get_library_sync_host_json_authenticated_for_target(
-                state,
-                "/api/v1/backup/full",
-                &guard,
-            )?;
+        let backup = crate::library_sync_host_client::read_full_backup_for_target(state, &guard)?;
         let result = validate_export(backup.content)?;
         save_library_sync_success(state, &guard, "Host full backup exported.", None)?;
         Ok(result)

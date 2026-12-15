@@ -24,7 +24,9 @@ fn media_requests_fit_on_the_windows_dispatch_stack() {
     for (entry, bytes) in [
         (
             "desktop",
-            future_size(|(state, id, kind, target)| get_printer_media(state, id, kind, target)),
+            future_size(|(state, id, kind, target)| {
+                get_printer_media(state, id, kind, target, None)
+            }),
         ),
         (
             "host",
@@ -105,7 +107,7 @@ async fn media_http_requires_session_before_serving_any_image() {
         runtime,
         fixture.credentials,
     ));
-    for kind in ["plate", "camera"] {
+    for kind in ["plate", "camera", "history&run_id=job"] {
         let request = Request::builder()
             .uri(format!(
                 "/api/v1/library/printer-media?kind={kind}&printer_id={PRINTER}&library_id={}",
@@ -129,7 +131,7 @@ async fn media_command_refuses_disabled_media_or_an_earlier_library_target() {
         .db
         .save_bambu_live_integration(PRINTER, &config)
         .unwrap();
-    for kind in [MediaKind::Plate, MediaKind::Camera] {
+    for kind in [MediaKind::Plate, MediaKind::Camera, MediaKind::History] {
         let request = |id: String, generation| {
             fetch(
                 fixture.path.clone(),
@@ -138,6 +140,7 @@ async fn media_command_refuses_disabled_media_or_an_earlier_library_target() {
                 generation,
                 PRINTER.into(),
                 kind,
+                None,
             )
         };
         let id = &observer.authority.library_id;
@@ -186,4 +189,50 @@ fn media_results_require_current_trust_and_opt_in_even_if_a_read_began_earlier()
     let mut changed = observer.entry.config.clone();
     changed.tls_identity.as_mut().unwrap().observed_spki_sha256 = "b".repeat(64);
     assert_hidden(&changed);
+}
+
+#[tokio::test]
+async fn host_history_serves_only_requested_verified_run_without_printer_or_cache() {
+    let fixture = Fixture::new();
+    let mut settings = fixture.db.get_library_sync_settings().unwrap();
+    settings.mode = "HOST".into();
+    fixture.db.save_library_sync_settings(&settings).unwrap();
+    let observer = fixture.observer();
+    let digest = "b".repeat(64);
+    fixture.db.set_project_capture(true).unwrap();
+    let plate = serde_json::from_value(serde_json::json!({
+        "file_name":"Snow.3mf","content_sha256":digest,"plate_index":2,"weight_g":3.5,
+        "objects":[{"name":"/private/Snow.stl"}],"filaments":[]
+    }))
+    .unwrap();
+    fixture
+        .db
+        .archive_project_plate(PRINTER, &plate, Some(&[1, 2, 3]))
+        .unwrap();
+    fixture.db.connection().execute("INSERT INTO printer_live_usage_sessions
+        (id,printer_id,session_key,started_at,last_seen_at,finished_at,status,success,plate_evidence_json)
+        VALUES ('old',?1,'1','','','2026-12-12','COMPLETED',1,json_object('plan',json_object('sha256',?2,'plate',2))),
+               ('new',?1,'2','','','2026-12-13','COMPLETED',1,NULL)",[PRINTER,&digest]).unwrap();
+    let request = |id: &str| {
+        fetch(
+            fixture.path.clone(),
+            fixture.credentials.clone(),
+            observer.authority.library_id.clone(),
+            observer.authority.target_generation,
+            PRINTER.into(),
+            MediaKind::History,
+            Some(id.to_string()),
+        )
+    };
+    let saved = request("old").await.unwrap();
+    assert_eq!(saved.label.as_deref(), Some("old"));
+    assert_eq!(
+        saved.data_url.as_deref(),
+        Some("data:image/png;base64,AQID")
+    );
+    assert_eq!(
+        saved.plate.unwrap().objects[0].name.as_deref(),
+        Some("Snow.stl")
+    );
+    assert_eq!(request("new").await.unwrap().status, "unavailable");
 }

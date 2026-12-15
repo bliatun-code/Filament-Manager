@@ -5,6 +5,7 @@ import {
   applyCustomStatisticsPeriod,
   createStatisticsPeriodPickerState,
   openCustomStatisticsPeriod,
+  previousStatisticsPeriod,
   resolveStatisticsPeriodPreset,
   selectStatisticsPeriodPreset,
   updateCustomStatisticsPeriod,
@@ -114,5 +115,18 @@ test("preset selection applies immediately after an invalid custom draft", () =>
     assert.equal(selected.customEditorOpen, false);
     assert.equal(selected.validationError, null);
     assert.equal(selected.startDate, "2026-05-24");
+  });
+});
+
+test("previous periods count local dates across DST and leap years", () => {
+  withTimezone("Europe/Oslo", () => {
+    const range = previousStatisticsPeriod({ startDate: "2026-03-29", endDate: "2026-03-30" });
+    assert.equal(range?.startDate, "2026-03-27");
+    assert.equal(range?.endDate, "2026-03-28");
+    assert.equal(range?.period.end_at_utc, "2026-03-28T23:00:00Z");
+    const day = previousStatisticsPeriod({ startDate: "2024-03-01", endDate: "2024-03-01" });
+    assert.equal(day?.startDate, "2024-02-29");
+    assert.equal(day?.endDate, "2024-02-29");
+    assert.equal(previousStatisticsPeriod({startDate:"2026-12-31", endDate:"2026-12-01"}), null);
   });
 });

@@ -88,6 +88,10 @@ test("printer picker pages and searches the full library, discarding obsolete qu
     unsupported = true;
     await search.fill("saved");
     await dialog.getByRole("button", { name: /saved-roll/ }).waitFor();
+    await search.fill("RED #d-roll PETG");
+    await dialog.getByRole("button", { name: /saved-roll/ }).waitFor({ state: "detached" });
+    await search.fill("RED #d-roll eSUN");
+    await dialog.getByRole("button", { name: /saved-roll/ }).waitFor();
     assert.equal(fullReads, 1);
     assert.deepEqual(calls.slice(0, 4).map(c => c[2]), [0, 120, 240, 0]);
     await page.getByRole("button", {name: "Change assigned spool"}).click();

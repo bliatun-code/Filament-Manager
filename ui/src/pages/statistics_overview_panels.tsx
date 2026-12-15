@@ -1,3 +1,5 @@
+import { FeedbackBanner } from "../components/feedback_banner";
+import { ContentState } from "../components/feedback_content";
 import { printerBrandSurfaceStyle } from "../lib/printer_branding";
 import {
   formatDisplayInteger,
@@ -195,17 +197,10 @@ export function StatisticsPerPrinterUsagePanel({
         <div className="count-pill">{printerCount}</div>
       </div>
       {loading ? (
-        <div className="mt-4 text-sm text-slate-500">
-          {t("statistics.loadingPrinter", "Loading printer usage...")}
-        </div>
+        <ContentState kind="loading" className="mt-4">{t("statistics.loadingPrinter", "Loading printer usage...")}</ContentState>
       ) : null}
       {!loading && periodUnavailableMessage ? (
-        <div
-          role="status"
-          className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-100"
-        >
-          {periodUnavailableMessage}
-        </div>
+        <FeedbackBanner tone="warning" className="mt-4">{periodUnavailableMessage}</FeedbackBanner>
       ) : null}
       {!loading && !periodUnavailableMessage && printers.length === 0 ? (
         <StatisticsEmptyState>

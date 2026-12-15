@@ -1,4 +1,5 @@
 import {
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -18,7 +19,7 @@ import { buildSettingsGeneralRouteProps } from "./settings_general_route_props";
 import type { SettingsLibraryRouteInput } from "./settings_library_route_bundle";
 import { buildSettingsLibraryRoleModalRouteProps } from "./settings_library_role_modal_route_props";
 import { SettingsPageLayout } from "./settings_page_layout";
-import { SettingsBackupImportConfirmation } from "../components/settings_backup_import_confirmation";
+import { SettingsBackupImportConfirmation } from "./settings_lazy_routes";
 import { buildSettingsRouteMapProps } from "./settings_route_map_props";
 import { useSettingsFeedbackState } from "./use_settings_feedback_state";
 import { useSettingsCatalogSection } from "./use_settings_catalog_section";
@@ -928,7 +929,11 @@ export default function SettingsPage({
         tauri={tauri}
         title={pageChromeLabels.title}
       />
-      <SettingsBackupImportConfirmation {...backupImportConfirmation} t={t} />
+      {backupImportConfirmation.fileName !== null && (
+        <Suspense fallback={<span role="status">{t("common.loading", "Loading...")}</span>}>
+          <SettingsBackupImportConfirmation {...backupImportConfirmation} locale={locale} t={t} />
+        </Suspense>
+      )}
     </>
   );
 }

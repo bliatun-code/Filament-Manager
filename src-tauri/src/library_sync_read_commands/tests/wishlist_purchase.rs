@@ -53,9 +53,14 @@ fn stale_workspace_generation_sends_no_host_read_or_purchase_request() {
     for error in [
         super::super::fetch_library_sync_printer_overview_blocking(&state, input(), generation)
             .expect_err("stale printer overview"),
-        super::super::fetch_library_sync_printer_settings_blocking(&state, input(), generation)
-            .err()
-            .expect("stale printer settings"),
+        super::super::fetch_library_sync_printer_settings_blocking(
+            &state,
+            input(),
+            generation,
+            None,
+        )
+        .err()
+        .expect("stale printer settings"),
         super::super::fetch_library_sync_catalog_masters_blocking(&state, catalog, generation)
             .expect_err("stale catalog"),
         super::super::fetch_library_sync_active_loans_blocking(&state, input(), generation)

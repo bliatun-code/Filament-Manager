@@ -18,9 +18,21 @@ with other devices. **Client** connects another desktop to that Host.
 Choose the role under **Settings → Library & web app**; keep the Host running
 while other devices use its library.
 
+### Check the library and build numbers
+
+Open **Settings → Library & web app → Library status**. On a Client you can compare the app version and build number of both devices. Two builds may share a version number. Select **Refresh** to verify the Host again. A version from a saved snapshot is labelled accordingly. Update the Host first if it is too old to report library status.
+
+Check the device names and the last eight characters of the library ID before making major changes. The overview counts projects outside Trash, project photos, saved 3MF copies, archived plates and printers. It also shows automatic backup status. On the Host you can see the last reported build of each paired desktop Client that has identified itself since startup.
+
 ## Overview
 
 Check available rolls, loaded printers and low-stock reminders. Purchase suggestions stay collapsed until you need them.
+
+### On this day
+
+When you have accepted prints from the same date in earlier years, the **Dashboard** shows a memory card. Use the arrows to browse projects and years. Select **Project album** to open the project in the corresponding month.
+
+The card uses projects in the current library, including archived runs. Counts, filament use and print time cover accepted prints on that day. Printer jobs use the local date they finished and manual prints use the date you recorded them. The project photo may have been taken later.
 
 ### Control room
 
@@ -52,6 +64,8 @@ A paired desktop Client gets images from the Host. If the Host goes offline, new
 [![Spool cards with colours, locations and remaining weights](images/v0.40.0/inventory.png)](images/v0.40.0/inventory.png?raw=true)
 
 Search or filter by material and colour, then open a spool for its location and remaining weight. Loans, storage locations and orders have their own Inventory tabs.
+
+In the desktop app and Companion, you can enter search terms in any order. For example, `blue PETG shelf` finds a Deep Blue PETG roll on Shelf 2. To distinguish similar rolls, add the roll reference, such as `#100003`. This also works when choosing a roll for a printer or a loan. In loan history, you can combine the reference with the borrower's name.
 
 Select the roll count beside a location to see which rolls are there or have it as their home location. Search includes all rolls linked to that location, including those on later pages.
 
@@ -153,11 +167,173 @@ The roll appears under low stock when its weight meets your threshold. Once you 
 
 **Start capture** in MQTT diagnostics records the status snapshots received by the app. The CSV can miss short-lived fields, intermediate values and repeated reports between updates. On a paired Client, each snapshot contains only the information shared by its Host. A field missing from the export may still have been sent by the printer. A snapshot can also include values carried forward from earlier reports. Choose **Export CSV** before leaving Settings or closing the app to keep the capture.
 
+## Projects and production costs
+
+Open **Library** to search and filter. Choose **Import 3MF** for a new model or **AMS Studio** to plan a palette. The sliders button next to import opens **Project settings**. It contains the 3MF copy preference, print history, tags and Trash.
+
+Inside a project, the file update buttons are at the top. Open **…** for **Manage project**, including saved files, archiving and Trash. Changes save automatically to the active library. If the connection drops before the Host confirms a change, check the project again before repeating the action.
+
+Save the 3MF in Bambu Studio after moving or removing parts. Import it in **Projects** and select your printer. Under **Possible match**, check the finish time before linking a print to its plate. Suggestions use up to 150 recent finished jobs with usable evidence from the selected printer.
+
+- **Link as completed** confirms a print. If you already recorded it manually, the link replaces one manual entry. Choose **Add a print** for a separate copy.
+- **Link failed print** includes the attempt in the history and cost report. The plate status and completed count stay unchanged.
+- Open **Plate history** on the plate to undo the last change. Project history stays with the library. Linking a job does not deduct filament from inventory a second time.
+
+Open **Production** to compare the planned time and material for successful copies with all recorded attempts. If a set needs one copy of each plate, printing plate 1 twice and plate 2 once gives you one complete set. Elapsed time runs from the recorded start to finish and may include pauses. Durations are added across jobs.
+
+Material cost uses the purchase price, initial weight and recorded use of each spool at linking time. ≈ marks estimates. A fraction such as 2/3 means that two of three attempts have data for that field. Cost per complete set requires full price coverage and divides the total material cost, including failures and extra copies, by the number of complete sets. Currencies stay separate. **Estimated price per kg** applies to the remaining prints.
+
+### When the printer finishes but the part is wrong
+
+**Review print** can appear when the app finds one matching completed job after a print. Check the plate number and finish time. Usage swatches come from the rolls recorded against that job and appear only when the color is known.
+
+If plate 3 produced red shoes instead of black ones, choose **Misprint** and **Wrong color** for the red job. Use **Other defect** for other problems. In **Plate history** you can also flag a previously recorded copy or reverse the decision with **Count as completed**. The decision applies only to this project. The printer can report both jobs as successful while only the linked black pair counts toward the target. Time, material and cost for both attempts remain in the report when available.
+
+**Print waste** follows the search and filters in Projects. Select **Archived** to review past production runs. Group waste by cause, printer or project. Open a production run to see the breakdown by plate.
+
+Waste includes failed printer jobs and copies you marked as misprints. An accepted reprint counts only toward production totals. Bars show each group’s share of wasted jobs. A value marked (2/3) includes data from two of three jobs. A dash means the value is unknown.
+
+### Make more copies of a model
+
+Choose **New run** in the project and confirm when you want to start over. The model, production target, queue order and timing preferences carry over. The new run starts with zero completed plates. Previously linked jobs are excluded from suggestions. Start the actual print in Bambu Studio.
+
+Under **Archived**, each closed run has its own model card. Open a card to review its history and material costs. Use the button with the latest run number to return to the production plan. **Move to archive** hides the entire model from the default view without starting another run.
+
+### Keep a design and refresh estimates
+
+Save the edited design in Bambu Studio. Open the existing project, select **Update 3MF**, review the preview and confirm. If you have changed parts that were already printed, import a new project to preserve the old production history.
+
+Use **Add G-code estimates** to select the matching `.gcode.3mf` export. A check mark and **Update G-code** indicate that estimates are linked. The grams apply to the entire plate, including all copies. If the layout changes, export the new plate again.
+
+**Automatically save a 3MF copy on import** is on by default. The switch in **Project settings** applies to future imports on this device in the selected library. When updating a model, use the preview to decide whether to replace the saved copy.
+
+For an existing project, choose **… → Save 3MF copy** and select the matching file. Use **… → Download saved 3MF** to retrieve a fresh copy in Downloads. A shared library keeps the copy on the Host. Full backups include it from format v2 onwards.
+
+### Collect prints without planning
+
+On the Host or a standalone computer, open **Projects → Library → Project settings** and enable **Add unplanned prints to Completed automatically**. The app checks the latest 150 finished jobs per trusted printer, including recent jobs from before you enabled the option. Successful jobs without a matching plan appear under **Completed**. Open one to add photos or start a **New run**. The latest job may include its cached plate image when printer media is enabled. The printer log cannot recover an editable 3MF.
+
+Expand **Prints with the same name** to open individual jobs grouped by descriptive name, printer and plate number. A group can contain different revisions. Time and weight totals appear when every job has the corresponding measurement.
+
+When the name contains only slicer settings, the title shows the filament or printer and the finish time. You can still search for the original name. Use the pencil to rename an individual print. Known automatic calibration jobs are excluded from project history.
+
+Turning off collection keeps the projects already added to your library.
+
+### Archive and Trash
+
+- Choose **… → Move to archive** to keep a project and stop tracking it. You can find it under **Archived**.
+- Choose **… → Move to Trash** and confirm to remove a project from the list. All production runs, photos and the saved 3MF copy stay together. Choose **Undo** to bring it back immediately.
+- Later, go to **Projects → Library → Project settings → Trash** and choose **Restore**. Removed AMS projects appear here too. If a new AMS project has the same name, rename the active project first.
+- **Delete permanently** requires a second confirmation. Trash never empties automatically. Changes affect everyone using the library. The printer log, external source files and previous backups remain intact.
+
+### Inspiration and Calendar
+
+Open **Projects → Inspiration** to rediscover prints through your own photos, colors and notes. Suggestions change daily and take favorites and prints from the same month in previous years into account. Choose **Show another** to keep browsing. A new library may show planned models until you have accepted prints.
+
+In **Projects → Calendar**, the numbers show prints per day. Choose a date to see accepted prints, misprints and failed attempts. Open a recorded job to return to its production run. Use the arrow keys to move between dates or pick a month from the menu. Times are local.
+
+Select **Also show recent printer jobs without adding them to Projects** to include available entries from trusted Bambu printers. This temporary view creates no projects and counts each printer job only once. A completed job in the printer log means the printer finished. You still decide whether the result is usable.
+
+### Name a 3MF project
+
+Open the project, select the pencil next to the filename, enter a name and select **Save**. You can search for either the project name or the original filename in the project list and gallery.
+
+The name applies to all runs of this model in the current library. The file and printer job links stay unchanged. Select the pencil and **Restore · 3MF** to use the filename again.
+
+### Recently used
+
+Under **Projects → Library → All**, find shortcuts to the last three projects you opened or saved on this device in the current library. A 3MF shortcut shows the run number and status. If you open an archived run, the shortcut returns to that run. AMS projects open in AMS Studio.
+
+The row hides when you search, select another filter or already see the same projects in a small library. Each project has one shortcut regardless of how many runs it has.
+
+### Project tags
+
+Select the tag icon next to the star on a 3MF or AMS Studio card. Choose an existing tag or enter a new one, such as “🎄 Christmas”. Select **Add** to enter more tags and **Save** when done. Each project can have up to 12 tags. Deselect a tag and save to remove it from just that project.
+
+Select a tag above the project list or in the project gallery to filter. Select it again to clear the filter. In the project list, you can combine the filter with search and favorites. Tags are stored in this library and apply to all runs of the project. To rename, recolor or remove a tag across the library, open **Project settings → Manage tags**. Check how many projects the change affects before saving.
+
+### Favorites
+
+Select the star on a 3MF or AMS Studio card in **Projects**. Choose **Favorites** to browse or search your starred projects. Select the star again to remove it.
+
+Stars are saved in the current library. A 3MF project keeps its star through new runs and archiving. Each project appears once in Favorites. Find earlier runs under **Archived**.
+
+### Project gallery
+
+Open **Projects → Gallery** to browse accepted prints. Choose a year or search by filename. Each project has one card per month with prints, including archived runs. The date shows the latest accepted print that month. **2×** means you accepted two copies of that plate. Misprints remain in the history.
+
+Select **Project album** to browse the monthly photos. Select a flag to jump to the project and month of print 1, 10, 25, 50 or any multiple of 100. Numbering and totals follow the year, tag and search filters. A printer job linked to several projects counts once in the album total.
+
+The album shows material use and time for accepted prints with recorded values. ≈ indicates an estimate and (2/3) means two of three prints have data. Project photos follow the model across months. Dates refer to the prints. Select **Project album** again to return to the full gallery.
+
+Select the image or a plate to enlarge it. Switch between the cover and the plates or open the relevant production run. Default images come from the 3MF file and may differ from the actual print. If the cover is missing, the gallery shows an available plate preview or a placeholder.
+
+### Project memories
+
+Open a current or archived production run and select **Project memories**. Browse your photos, the 3MF cover and previews of plates with recorded attempts. Photos belong to the whole project. Dates, print time, filament use and material cost apply to the selected run.
+
+After recording prints, select **Print waste** to find misprints and failed jobs in the plate history. Totals still include all attempts. **2/3** means two out of three jobs have data for that value. **≈** marks estimates and **—** means no data is available.
+
+Use **Project note** to record settings, color choices and what to change next time. Notes save automatically in the library for the selected run. When you start a new run, expand the previous run’s note below the empty field. You can also edit notes in archived runs.
+
+### Add your own project photos
+
+On your computer, open the project and choose **Project photos → Choose photo**. You can also transfer a photo from a paired phone.
+
+1. In Companion, open **Printers → Project photos**. Try **Take photo**. If the camera does not open, use your camera app first and then **Choose photo**.
+2. Check the preview and tap **Send photo**. Use only a trusted network. HTTP sends the image and code without encryption.
+3. Enter the one-time code under **Project photos** in the correct project on your computer. Select **Get photo** within ten minutes. Retrieving the photo uses up the code.
+4. Select **Save** or **Use as cover**. Select **Restore · 3MF** to return to the original cover.
+
+The album is stored in the active library and applies to all runs of the project. The app saves a resized copy and leaves the 3MF file untouched. Keep your original photo.
+
+Select **Crop photo** on an uploaded image. Move or resize the frame, choose a fixed aspect ratio if needed and select **Save**. To return to the full library image, open the editor again and choose **Restore**.
+
 ## Statistics
 
 [![Filament use by material and colour over 12 months](images/v0.40.0/statistics.png)](images/v0.40.0/statistics.png?raw=true)
 
 Follow consumption, inventory value and printer use. Select a period to see the figures behind your workshop activity.
+
+### My print year
+
+Choose **Statistics → My print year** and select a calendar year. Select a month to see the job count on each active date. The palette ranks known colour codes by recorded filament weight. Other statistics tabs keep your selected reporting period.
+
+**My year in 3D printing** highlights the most used color by recorded weight. Spools with the same color code count together. If several names share that code, the code is displayed. The color strip shows the share of recorded weight for each known color.
+
+Select **Year poster** to create a portrait A4 poster. Enter your own headline or leave it blank for the default title. Choose a light or dark background and one of five palettes. **Full year** shows annual figures and the color strip regardless of the pictures you select.
+
+Select up to five projects from the year’s mosaic. If five are already selected, deselect one before adding another. **Favorites** replaces the selection with up to five of the year’s favorite projects ranked by accepted plates. Select the crown beside a project to make it the main image. With no images selected, the poster displays a graphic.
+
+Turn on **Project photos** to prefer personal photos. If the featured project has photos, choose one or use its 3MF preview when available. **Project name** adds captions. Both options start off. **Restore** resets the poster without changing the projects.
+
+Choose **Selected projects** to calculate monthly job counts, print time, filament use and material cost for the selection in that calendar year. Totals include rejected and failed prints. A printer job linked to multiple projects counts once. Costs stay separate by currency. A dash indicates missing data. “2/3 jobs” means the figure covers two out of three jobs.
+
+Under **Poster templates**, enter a template name and choose **Save**. Select a saved template to reuse its headline, color theme, statistics mode and project order. Templates stay on this device for the current library. When you switch years, only projects in the new year’s mosaic are available. The count beside the template shows how many were found. The app recalculates all figures. Turn personal photos and project names back on if you want to include them. Replacing or removing a template requires confirmation.
+
+Choose **Save PNG to Downloads** to save a local 2480 × 3508 pixel file at 300 dpi. Check the images and names before sharing the file.
+
+The mosaic shows each 3MF project in the library with accepted prints in the selected year once. The project with the most accepted plates appears first. Browse with the arrows and select a picture to open the project album at the last month with an accepted plate for that project that year. Personal project photos may come from a different year.
+
+The calendar counts finished printer jobs on their local finish date and manually logged jobs on their recording date. Each job counts once regardless of how many spools it used. Only jobs with known durations contribute to print time and the longest print. Each spool marked empty counts once per year.
+
+The project card uses projects in the active library, including archived runs. A project counts once in the year its last required accepted plate was printed. The largest project has the most accepted plates that year. The parts estimate uses the 3MF object list. Skipped objects and assemblies may affect the estimate. If older imports lack object counts, the card shows how many plates have data.
+
+### Production
+
+Choose **Statistics → Production** and a reporting period. The view includes jobs recorded in projects in the current library, including archived runs. Choose 12 months to compare months with recorded jobs. Printer jobs use the time they finished and manual entries use the time you recorded them.
+
+In **My print year · Projects**, longer colored segments mean more jobs that month. Select a month to see its projects, print days and waste. The trophy returns you to the busiest month in the displayed year within the reporting period. Ties favor the most recent month.
+
+The wheel follows the reporting period and selected tag. For periods spanning multiple years, switch between years with recorded jobs. Choose January–December from the menu to apply a full calendar year to the entire report.
+
+Under **Project tags**, select a card to filter the details below. Choose **All** to see the entire period again. Current tags also apply to archived runs. A print tagged both “Christmas” and “Gifts” appears on both cards and counts once in the overall total.
+
+A set counts in the period of the last required successful plate in the same run. If you printed three plates in November and the fourth in December, December gets one complete set. Filament use, print time and material cost follow the jobs recorded in each month, including rejected prints. The green part of the bar shows accepted jobs and the orange part shows waste.
+
+**Waste by weight** shows the share of recorded material used by failed jobs and rejected prints. Accepted reprints contribute to total use. The period percentage uses combined weights. A dash means there is insufficient data. For partial coverage, (2/3) means two of three jobs have data. Material costs use recorded purchase prices and keep currencies separate.
+
+The filament list counts each recorded filament once per failed or rejected print, even if several rolls of the same type and colour were used. A multicolour print can appear in several rows. **Unknown** includes jobs without saved filament names, including older links. The ranking shows how often a filament was present when something went wrong. The cause could be a choice of the wrong colour, for example.
 
 ## Settings
 
@@ -193,5 +369,10 @@ Approved browsers renew automatically, with a rolling one-year lifetime.
 A recovery code is valid for five minutes and at most three attempts; approve
 only devices you recognize. The original pairing link/QR route remains available.
 
-Export a full backup under **Settings → Program maintenance** before moving or
-restoring a library. Update the Host and Clients together when a new release arrives.
+Update the Host first, then the Clients. Open **Settings → Program maintenance**. Export a full JSON backup and validate it. Check the project, photo, saved 3MF and archived plate counts. Format v2 also includes project plans, print history, inventory and configured printers. External files, credentials and device pairings stay outside the backup. Only restore a legacy v1 backup into a library without project data. A full backup includes Trash. If the project is still there, use **Restore** in Trash. Use a build that supports Trash when opening backups containing those projects.
+
+**Automatic backup** is optional on the Host or a standalone computer. Create a private folder on another drive or a mounted network share. Enter the absolute folder path and choose **Save**. The app creates an unencrypted copy immediately and then once per UTC day while running. It keeps seven daily copies and up to four older weekly copies. **Off** stops new backups. If you switch folders, manage the old copies separately.
+
+**Restore a missing project** lists model filenames and short IDs for projects absent from this same library. Choose a v2 backup, select a project and press **Restore**. This recovers the project’s own records, photos and any saved 3MF. Inventory and shared printer history stay unchanged.
+
+**Full restore** replaces the library. Export a fresh backup first. Validate the file, import it on the Host or standalone computer and confirm. Check printer connections, Client pairing and automatic backup settings afterwards. The backup folder and schedule do not transfer to a new library.

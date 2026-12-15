@@ -1,3 +1,4 @@
+import { ContentState } from "../components/feedback_content";
 import type { ReactNode } from "react";
 import { formatFilamentDisplayTitle } from "../lib/display_format";
 import { InventorySwatchChip } from "../components/inventory_swatch_chip";
@@ -52,9 +53,7 @@ export function SummaryMetricTile({
 
 export function StatisticsEmptyState({ children }: { children: ReactNode }) {
   return (
-    <div className="surface-subtle mt-4 border-dashed p-4 text-sm text-slate-600 dark:text-slate-300">
-      {children}
-    </div>
+    <ContentState kind="empty" className="mt-4">{children}</ContentState>
   );
 }
 

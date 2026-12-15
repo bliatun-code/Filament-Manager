@@ -265,3 +265,31 @@ test("printers shell localizes the slot summary in Norwegian", () => {
 
   assert.match(html, /1 lastet · 1 åpne/);
 });
+
+test("project photos require explicit send and clear on session reset", async () => {
+  const { resetSessionState } = await import("./session_state.js");
+  const { installProjectPhoto, renderProjectPhoto } = await import("./printers_shell.js");
+  const state = createInitialCompanionState();
+  state.csrfToken = "current";
+  let click;
+  const root = { addEventListener: (_, handler) => { click = handler; } };
+  let sends = 0;
+  installProjectPhoto({ root, state, render() {}, fetchJson: async (url, init) => {
+    assert.equal(url, "/api/v1/project-photos");
+    assert.equal(init.headers["x-csrf-token"], "current");
+    assert.equal(JSON.parse(init.body), "preview");
+    sends++;
+    throw new Error("Interrupted");
+  } });
+  const markup = () => renderProjectPhoto(state, value => value);
+  assert.match(markup(), /data-photo="camera"/);
+  assert.match(markup(), /data-photo="file"/);
+  state.projectPhoto = { image: "preview" };
+  assert.match(markup(), /HTTP/);
+  assert.equal(sends, 0);
+  await click({ target: { closest: () => ({ dataset: { photo: "send" } }) } });
+  assert.equal(sends, 1);
+  assert.match(markup(), /role="alert"/);
+  resetSessionState(state);
+  assert.doesNotMatch(markup(), /base64,preview/);
+});

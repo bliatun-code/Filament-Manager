@@ -149,6 +149,55 @@ test("real registration modal keeps a durable receipt and explicit safe next act
       });
     }
 
+    await scenario("catalog view changes preserve the selected roll and draft weight", async page => {
+      await readyForm(page);
+      const catalog = page.locator(".catalog-products");
+      const selection = page.locator(".catalog-selection");
+      const weight = page.getByRole("spinbutton", { name: "Initial weight (g)" });
+      await page.getByRole("searchbox").fill("blue marine");
+      await selection.getByText(/Marine Blue/).waitFor();
+      await weight.fill("750");
+      for (const [label, cards] of [["List view", "false"], ["Card view", "true"]]) {
+        await page.getByRole("button", { name: label, exact: true }).click();
+        assert.equal(await catalog.getAttribute("data-cards"), cards);
+        assert.match(await catalog.locator('button[aria-pressed="true"]').innerText(), /Marine Blue/);
+        assert.equal(await selection.locator("[data-filament-spool]").count(), 1);
+        assert.equal(await weight.inputValue(), "750");
+      }
+      await page.getByRole("searchbox").fill("unknown filament");
+      await selection.getByText(/Choose a catalog row/).waitFor();
+      assert.equal(await selection.locator("[data-filament-spool]").count(), 0);
+      assert.ok(await page.getByRole("button", {name: "Add spool to inventory"}).isDisabled());
+    });
+
+    await scenario("catalog keyboard search and optional location reuse never submit on their own", async page => {
+      await readyForm(page);
+      const input = page.getByRole("searchbox");
+      assert.ok(await input.evaluate(node => node === node.ownerDocument.activeElement));
+      await input.fill("ASA #174b72");
+      const result = page.locator(".catalog-product");
+      await result.getByText("#174B72").waitFor();
+      await input.press("ArrowDown");
+      assert.ok(await result.evaluate(node => node === node.ownerDocument.activeElement));
+      await result.press("ArrowUp");
+      await page.keyboard.press("Escape");
+      assert.equal(await input.inputValue(), "");
+      await input.fill("No match");
+      await page.getByText(/No catalog entries/).waitFor();
+      await page.locator(".catalog-search-clear").click();
+      assert.ok(await input.evaluate(node => node === node.ownerDocument.activeElement));
+      await result.waitFor();
+      await page.getByLabel("Home location").fill("Shelf B");
+      await page.getByRole("button", { name: "Add spool to inventory", exact: true }).click();
+      await finishCreate(page, 0);
+      const reuse = page.getByRole("checkbox", { name: /Shelf B/ });
+      assert.equal(await reuse.isChecked(), false);
+      await reuse.check();
+      await page.getByRole("button", { name: "Register another roll" }).click();
+      assert.equal(await page.getByLabel("Home location").inputValue(), "Shelf B");
+      assert.equal((await page.evaluate("registrationWorkflow.snapshot()")).writes.length, 1);
+    });
+
     await scenario("deletion confirmation expires when switching libraries and returning to A", async page => {
       const result = await page.evaluate(`(async () => {
         const api = registrationWorkflow;
@@ -313,6 +362,7 @@ test("real registration modal keeps a durable receipt and explicit safe next act
       await page.waitForFunction("registrationWorkflow.readCount() === 1");
       await page.evaluate("registrationWorkflow.completeRead(0)");
       await page.waitForFunction("!registrationWorkflow.snapshot().busy");
+      assert.equal(await page.getByRole("checkbox").count(), 0);
       await page.getByRole("button", { name: "Register another roll", exact: true }).click();
       assert.equal(await page.getByRole("button", { name: "Owned", exact: true }).getAttribute("aria-pressed"), "true");
       assert.equal(await page.getByLabel("Home location").inputValue(), "");

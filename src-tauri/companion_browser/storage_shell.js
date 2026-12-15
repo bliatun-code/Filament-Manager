@@ -1,3 +1,6 @@
+import { catalogCodeQuery, filterCatalogBySearchTerms } from "./search_terms.js";
+import { renderFilamentSpool } from "./companion_visuals.js";
+import { companionIcon } from "./companion_icons.js";
 import { MAX_WISHLIST_RECEIPT_QUANTITY } from "./wishlist_receipt_attempt.js";
 import {
   formatInventoryDisplayTitle,
@@ -46,32 +49,19 @@ function resolveAddSheetState(state, getPendingWishlistReceipt) {
   const catalogStatusFilter = String(draft.catalogStatusFilter || "ACTIVE").trim().toUpperCase();
   const catalogMasters = Array.isArray(state.catalogMasters) ? state.catalogMasters : [];
   const bambuCodeLookup =
-    source === "bambu" ? buildBambuFilamentCodeLookup(catalogMasters, rawCatalogSearch) : null;
+    source === "bambu" ? buildBambuFilamentCodeLookup(catalogMasters, catalogCodeQuery(rawCatalogSearch)) : null;
+  const candidates = catalogMasters.filter((master) => {
+    if (!catalogMatchesSource(master, source)) return false;
+    if (catalogStatusFilter === "DISCONTINUED") return Boolean(master.is_discontinued);
+    if (catalogStatusFilter !== "ACTIVE" || !master.is_discontinued) return true;
+    return bambuCodeLookup?.status === "discontinued_only" &&
+      catalogMasterMatchesBambuFilamentCode(master, bambuCodeLookup.code);
+  });
   const visibleCatalogMasters = sortCatalogMastersAlphabetically(
-    catalogMasters.filter((master) => {
-      if (!catalogMatchesSource(master, source)) {
-        return false;
-      }
-      const codeMatchesMaster =
-        source === "bambu" &&
-        catalogMasterMatchesBambuFilamentCode(master, bambuCodeLookup?.code);
-      const includeDiscontinuedCodeMatch =
-        catalogStatusFilter === "ACTIVE" &&
-        bambuCodeLookup?.status === "discontinued_only" &&
-        codeMatchesMaster;
-      if (catalogStatusFilter === "ACTIVE" && master.is_discontinued && !includeDiscontinuedCodeMatch) {
-        return false;
-      }
-      if (catalogStatusFilter === "DISCONTINUED" && !master.is_discontinued) {
-        return false;
-      }
-      if (!catalogSearch) {
-        return true;
-      }
-      return `${master.material} ${master.filament_name} ${master.color_name} ${master.vendor}`
-        .toLowerCase()
-        .includes(catalogSearch) || codeMatchesMaster;
-    }),
+    bambuCodeLookup?.code
+      ? candidates.filter(master => catalogMasterMatchesBambuFilamentCode(master, bambuCodeLookup.code) ||
+          `${master.material} ${master.filament_name} ${master.color_name} ${master.vendor}`.toLowerCase().includes(catalogSearch))
+      : filterCatalogBySearchTerms(candidates, rawCatalogSearch),
     state.locale,
   );
   const selectedMasterId = String(draft.selectedMasterId || "").trim();
@@ -182,6 +172,7 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
         swatch: itemSwatch,
         body: `
           <div class="add-spool-wishlist-row-head">
+            ${renderFilamentSpool(itemSwatch)}
             <div class="stack add-spool-wishlist-row-copy">
               <div class="list-title">${escapeHtml(
                 formatInventoryDisplayTitle(item.material, item.filament_name, item.color_name, locale),
@@ -190,7 +181,7 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
                 `${t(locale, "storage.quantity", "Qty")} ${item.quantity}`,
               )}</div>
             </div>
-            <span class="pill">${escapeHtml(
+            <span class="pill" data-status="${escapeHtml(item.status)}">${escapeHtml(
               item.status === "ON_ORDER"
                 ? t(locale, "storage.onOrder", "On order")
                 : item.status === "RECEIVED"
@@ -207,6 +198,7 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
                 "data-action": "wishlist-update-status",
                 "data-wishlist-id": item.id,
                 "data-wishlist-status": "WISHLIST",
+                "aria-pressed": String(item.status === "WISHLIST"),
               },
               escapeHtml,
               label: t(locale, "storage.wishlist", "Wishlist"),
@@ -218,6 +210,7 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
                 "data-action": "wishlist-update-status",
                 "data-wishlist-id": item.id,
                 "data-wishlist-status": "ON_ORDER",
+                "aria-pressed": String(item.status === "ON_ORDER"),
               },
               escapeHtml,
               label: t(locale, "storage.onOrder", "On order"),
@@ -251,6 +244,7 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
                           class="weight-input"
                           name="received-quantity"
                           type="number"
+                          required
                           min="1"
                           max="${Math.min(MAX_WISHLIST_RECEIPT_QUANTITY, Math.max(1, Number(item.quantity) || 1))}"
                           step="1"
@@ -259,6 +253,13 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
                           ${busy ? "disabled" : ""}
                         />
                       </label>
+                      ${item.quantity > 1 && item.quantity <= MAX_WISHLIST_RECEIPT_QUANTITY ? renderCompanionActionButton({
+                        attributes: { "data-action": "wishlist-receive-all" },
+                        disabled: busy,
+                        escapeHtml,
+                        variant: "ghost",
+                        label: t(locale, "storage.allCatalog", "All"),
+                      }) : ""}
                       ${renderCompanionActionButton({
                         disabled: busy,
                         swatch: true,
@@ -303,6 +304,53 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
 
   return `
     <div class="stack add-spool-sheet">
+${observedRegistration ? "" : `      <details class="surface-card add-spool-section detail-collapsible" data-collapsible="wishlist-queue">
+        <summary class="detail-collapsible-summary">
+          <span>${escapeHtml(t(locale, "storage.wishlistQueue", "Wishlist / order queue"))}</span>
+          <span class="wishlist-count">${selection.wishlistSummary.all}</span>
+        </summary>
+        <div class="detail-collapsible-body">
+          <span class="detail-history-summary">${escapeHtml(
+            t(locale, "storage.wishlistQueueHelp", "Move items between wishlist, on-order, and received, or stock them directly now."),
+          )}</span>
+          <div class="pill-row add-spool-filter-row">
+            ${[
+              ["ALL", `${t(locale, "storage.allCatalog", "All")} ${selection.wishlistSummary.all}`],
+              ["WISHLIST", `${t(locale, "storage.wishlist", "Wishlist")} ${selection.wishlistSummary.wishlist}`],
+              ["ON_ORDER", `${t(locale, "storage.onOrder", "On order")} ${selection.wishlistSummary.onOrder}`],
+              ["RECEIVED", `${t(locale, "storage.received", "Received")} ${selection.wishlistSummary.received}`],
+            ]
+              .map(
+                ([filter, label]) =>
+                  renderFilterChipButton({
+                    active: selection.wishlistFilter === filter,
+                    attributes: {
+                      "data-action": "set-wishlist-filter",
+                      "data-wishlist-filter": filter,
+                      "aria-pressed": String(selection.wishlistFilter === filter),
+                    },
+                    className: "add-spool-filter-button",
+                    escapeHtml,
+                    label,
+                  }),
+              )
+              .join("")}
+          </div>
+
+          <div class="dense-list add-spool-wishlist-list">
+            ${
+              selection.visibleWishlistItems.length > 0
+                ? wishlistRows
+                : renderCompanionStateCard({
+                    escapeHtml,
+                    message: selection.wishlistSummary.all > 0
+                      ? t(locale, "storage.noWishlistMatch", "No wishlist items match this filter.")
+                      : t(locale, "storage.noWishlistItems", "No wishlist items yet."),
+                  })
+            }
+          </div>
+        </div>
+      </details>`}
       <section class="surface-card add-spool-section">
         <div class="add-spool-source-head">
           ${observedRegistration ? escapeHtml(t(locale, "storage.vendorBambu", "Bambu")) : renderSegmentedControl({
@@ -381,26 +429,38 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
             `
             : `
               <div class="stack add-spool-catalog-block">
-                <label class="search-field" for="companion-filament-catalog-search">
-                  <span class="search-field-label visually-hidden">${escapeHtml(
-                    selection.source === "bambu"
-                      ? t(locale, "storage.catalogSearchBambu", "Search material, color, or filament code")
-                      : t(locale, "storage.catalogSearch", "Search material, filament, color, or vendor"),
-                  )}</span>
-                  <input
-                    id="companion-filament-catalog-search"
-                    class="search-input"
-                    name="filament-catalog-search"
-                    type="search"
-                    value="${escapeHtml(String(draft.catalogSearch || ""))}"
-                    placeholder="${escapeHtml(
+                <div class="inventory-search-control">
+                  <label class="search-field" for="companion-filament-catalog-search">
+                    <span class="search-field-label visually-hidden">${escapeHtml(
                       selection.source === "bambu"
                         ? t(locale, "storage.catalogSearchBambu", "Search material, color, or filament code")
                         : t(locale, "storage.catalogSearch", "Search material, filament, color, or vendor"),
-                    )}"
-                    autocomplete="off"
-                  />
-                </label>
+                    )}</span>
+                    <input
+                      id="companion-filament-catalog-search"
+                      class="search-input"
+                      name="filament-catalog-search"
+                      type="search"
+                      value="${escapeHtml(String(draft.catalogSearch || ""))}"
+                      placeholder="${escapeHtml(
+                        selection.source === "bambu"
+                          ? t(locale, "storage.catalogSearchBambu", "Search material, color, or filament code")
+                          : t(locale, "storage.catalogSearch", "Search material, filament, color, or vendor"),
+                      )}"
+                      autocomplete="off"
+                    />
+                  </label>
+                  ${draft.catalogSearch ? `
+                    <button type="button" data-action="clear-catalog-search"
+                      aria-label="${escapeHtml(t(locale, "storage.clearSearch", "Clear search"))}">
+                      ${companionIcon("close")}
+                    </button>` : ""}
+                </div>
+                ${selection.bambuCodeLookup?.code && catalogSelectionMissing && selection.visibleCatalogMasters.length ? `
+                  <div class="catalog-code-review" role="status">
+                    <strong>${escapeHtml(selection.bambuCodeLookup.code)}</strong>
+                    ${escapeHtml(selectionBadge)} (${selection.visibleCatalogMasters.length})
+                  </div>` : ""}
                 <div class="dense-list add-spool-catalog-list">
                   ${
                     selection.visibleCatalogMasters.length > 0
@@ -416,9 +476,10 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
                             return renderSwatchListRow({
                               action: "select-master",
                               active: selected,
-                              attributes: { "data-master-id": master.id },
+                              attributes: { "data-master-id": master.id, "aria-pressed": String(selected) },
                               badges,
                               className: "add-spool-catalog-row",
+                              meta: [master.hex_color, master.default_weight ? `${master.default_weight} g` : ""],
                               escapeHtml,
                               swatch: master.hex_color,
                               title: formatInventoryDisplayTitle(
@@ -432,6 +493,7 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
                           .join("")
                       : renderCompanionStateCard({
                           escapeHtml,
+                          icon: "emptySearch",
                           message: t(locale, "storage.noCatalogMatches", "No catalog entries match this vendor filter."),
                         })
                   }
@@ -442,6 +504,7 @@ export function renderAddFilamentTaskSheetBody(state, busy, escapeHtml, getPendi
       </section>
 
       ${renderSwatchSelectionCard({
+        showSpool: !catalogSelectionMissing,
         badges: [selectionBadge],
         body: `
         <form class="stack add-spool-action-form" data-action="add-spool-form">
@@ -618,52 +681,6 @@ ${observedRegistration ? "" : `        <div class="add-spool-action-divider"></d
         title: previewTitle,
       })}
 
-${observedRegistration ? "" : `      <details class="surface-card add-spool-section detail-collapsible" data-collapsible="wishlist-queue">
-        <summary class="detail-collapsible-summary">
-          <span>${escapeHtml(t(locale, "storage.wishlistQueue", "Wishlist / order queue"))}</span>
-          <span class="detail-history-summary">${escapeHtml(
-            t(locale, "storage.wishlistQueueHelp", "Move items between wishlist, on-order, and received, or stock them directly now."),
-          )}</span>
-        </summary>
-
-        <div class="detail-collapsible-body">
-          <div class="pill-row add-spool-filter-row">
-            ${[
-              ["ALL", `${t(locale, "storage.allCatalog", "All")} ${selection.wishlistSummary.all}`],
-              ["WISHLIST", `${t(locale, "storage.wishlist", "Wishlist")} ${selection.wishlistSummary.wishlist}`],
-              ["ON_ORDER", `${t(locale, "storage.onOrder", "On order")} ${selection.wishlistSummary.onOrder}`],
-              ["RECEIVED", `${t(locale, "storage.received", "Received")} ${selection.wishlistSummary.received}`],
-            ]
-              .map(
-                ([filter, label]) =>
-                  renderFilterChipButton({
-                    active: selection.wishlistFilter === filter,
-                    attributes: {
-                      "data-action": "set-wishlist-filter",
-                      "data-wishlist-filter": filter,
-                    },
-                    className: "add-spool-filter-button",
-                    escapeHtml,
-                    label,
-                  }),
-              )
-              .join("")}
-          </div>
-
-          <div class="dense-list add-spool-wishlist-list">
-            ${
-              selection.visibleWishlistItems.length > 0
-                ? wishlistRows
-                : renderCompanionStateCard({
-                    escapeHtml,
-                    message: selection.wishlistSummary.all > 0
-                      ? t(locale, "storage.noWishlistMatch", "No wishlist items match this filter.")
-                      : t(locale, "storage.noWishlistItems", "No wishlist items yet."),
-                  })
-            }
-          </div>
-        </div>
-      </details>`}
     </div>
   `;
 }
@@ -697,13 +714,6 @@ function renderSelectedSpoolHiddenBanner(
   ].filter(Boolean);
   return renderSelectionBanner({
     actions: `
-      ${renderCompanionActionButton({
-        variant: "secondary",
-        swatch: true,
-        attributes: { "data-action": "clear-inventory-search" },
-        escapeHtml,
-        label: t(locale, "storage.clearSearch", "Clear search"),
-      })}
       ${
         hasLoanHistory
           ? renderCompanionActionButton({
@@ -744,9 +754,13 @@ function renderSpoolRows(options) {
   const locale = state.locale || "en";
 
   if (spools.length <= 0) {
+    const searching = Boolean(state.search.trim());
     return renderCompanionStateCard({
       escapeHtml,
-      message: t(locale, "storage.noMatch", "No local spools matched the current search."),
+      icon: searching ? "emptySearch" : "storage",
+      message: searching
+        ? t(locale, "storage.noMatch", "No local spools matched the current search.")
+        : t(locale, "nav.spoolCount", "{count, plural, one {# spool} other {# spools}}", { count: 0 }),
     });
   }
 
@@ -806,8 +820,7 @@ function renderSpoolRows(options) {
         swatch,
         title: displayTitle,
         weight: formatGrams(row.spool.remaining_g),
-        remainingRatio: Number(row.spool.initial_weight_g || row.master.default_weight) > 0
-          ? Number(row.spool.remaining_g) / Number(row.spool.initial_weight_g || row.master.default_weight) : null,
+        weightRow: row,
       });
     })
     .join("");
@@ -850,23 +863,33 @@ export function renderStorageShell(options) {
         <div class="workflow-header">
           <div class="workflow-header-copy">
             <h1${state.layoutMode === "phone" ? "" : ' class="sr-only"'}>${escapeHtml(t(locale, "storage.title", "Inventory"))}</h1>
-            <div class="workflow-header-summary">
-              ${escapeHtml(t(locale, "nav.visibleCount", "{count} visible", { count: spools.length }))}
+            <div class="workflow-header-summary" role="status">
+              ${escapeHtml(state.search.trim()
+                ? t(locale, "nav.spoolCount", "{count, plural, one {# spool} other {# spools}}", { count: spools.length })
+                : t(locale, "nav.visibleCount", "{count} visible", { count: spools.length }))}
             </div>
           </div>
         </div>
-        <label class="search-field toolbar-search" for="companion-inventory-search">
-          <span class="search-field-label visually-hidden">${escapeHtml(t(locale, "storage.searchPlaceholder", "Search filament, color, owner, or placement"))}</span>
-          <input
-            id="companion-inventory-search"
-            class="search-input"
-            name="inventory-search"
-            type="search"
-            value="${escapeHtml(state.search)}"
-            placeholder="${escapeHtml(t(locale, "storage.searchShortPlaceholder", "Search inventory"))}"
-            autocomplete="off"
-          />
-        </label>
+        <div class="inventory-search-control">
+          <label class="search-field toolbar-search" for="companion-inventory-search">
+            ${companionIcon("search")}
+            <span class="search-field-label visually-hidden">${escapeHtml(t(locale, "storage.searchPlaceholder", "Search filament, color, owner, or placement"))}</span>
+            <input
+              id="companion-inventory-search"
+              class="search-input"
+              name="inventory-search"
+              type="search"
+              value="${escapeHtml(state.search)}"
+              placeholder="${escapeHtml(t(locale, "storage.searchShortPlaceholder", "Search inventory"))}"
+              autocomplete="off"
+            />
+          </label>
+          ${state.search ? `
+            <button type="button" data-action="clear-inventory-search"
+              aria-label="${escapeHtml(t(locale, "storage.clearSearch", "Clear search"))}">
+              ${companionIcon("close")}
+            </button>` : ""}
+        </div>
         <div class="toolbar-actions">
           ${renderCompanionActionButton({
             disabled: state.busy,

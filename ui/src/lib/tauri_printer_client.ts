@@ -183,7 +183,25 @@ export type BambuLiveIntegrationEntry = {
   config: BambuLiveIntegrationSettings;
 };
 
+export type ProjectRun = {
+  filaments?: string[];
+  colors?: string[];
+  seconds?: number | null;
+  estimated?: boolean | null;
+  cost?: Record<string, number> | null;
+  id: string;
+  name: string | null;
+  file: string | null;
+  plate: number | null;
+  finished: string;
+  archived_plate?: boolean;
+  planned_grams?: number | null;
+  grams: number | null;
+  success: boolean;
+};
+
 export type PrinterSettingsSnapshot = {
+  project_runs?: ProjectRun[];
   active_printer_id?: string | null;
   printers: PrinterRow[];
   printer_models: string[];
@@ -275,8 +293,8 @@ export type AcceptBambuLiveWeightEstimateInput = {
   expected_current_grams: number | null;
 };
 
-export async function getPrinterSettings() {
-  return invoke<PrinterSettingsSnapshot>("get_printer_settings");
+export async function getPrinterSettings(historyPrinter?: string) {
+  return invoke<PrinterSettingsSnapshot>("get_printer_settings", historyPrinter ? { historyPrinter } : undefined);
 }
 
 export type PrinterPickerPage = {

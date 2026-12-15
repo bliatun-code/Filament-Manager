@@ -76,6 +76,8 @@ pub struct LibrarySyncCachedSnapshotRow {
     pub captured_at: String,
     #[serde(default)]
     pub app_version: Option<String>,
+    #[serde(default)]
+    pub build_number: Option<String>,
     pub library_id: String,
     pub device_name: String,
     pub sync_mode: String,

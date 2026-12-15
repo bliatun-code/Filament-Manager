@@ -242,6 +242,20 @@ pub(crate) fn find_active_session(
     }
 }
 
+pub(crate) fn require_paired_desktop(
+    sessions: &CompanionSessionStore,
+    db_path: &str,
+    headers: &HeaderMap,
+) -> Result<(), CompanionApiError> {
+    let denied = || CompanionApiError::Forbidden("Paired desktop required".into());
+    let session = find_active_session(sessions, db_path, headers)?.ok_or_else(denied)?;
+    let device = find_active_trusted_lan_browser(db_path, headers)?.ok_or_else(denied)?;
+    if session.paired_browser_id.as_deref() != Some(&device.id) {
+        return Err(denied());
+    }
+    Ok(())
+}
+
 pub(crate) fn find_active_trusted_lan_browser(
     db_path: &str,
     headers: &HeaderMap,

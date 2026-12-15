@@ -23,6 +23,7 @@ type SettingsTabNavProps = {
 
 export function SettingsTabNav({ label, onTabChange, tabs }: SettingsTabNavProps) {
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const nextIndex = resolveSettingsTabNavigationIndex(currentIndex, tabs.length, event.key);
     if (nextIndex === null) {
       return;
@@ -53,7 +54,7 @@ export function SettingsTabNav({ label, onTabChange, tabs }: SettingsTabNavProps
             tabIndex={tab.active ? 0 : -1}
             onClick={() => onTabChange(tab.id)}
             onKeyDown={(event) => handleTabKeyDown(event, index)}
-            className={`settings-balanced-tab ${tab.active ? "app-selected-control" : "app-soft-control"}`}
+            className={`settings-balanced-tab app-view-tab app-control-focus ${tab.active ? "app-selected-control" : ""}`}
           >
             {(() => { const Icon = icons[tab.id]; return <Icon size={19} strokeWidth={1.7} aria-hidden="true" />; })()}
             <span>{tab.label}</span>

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { paletteStorageKey } from "../lib/inventory_palette_library";
 import type { I18nContextValue } from "../lib/i18n";
 import { usePageRefreshState } from "../lib/page_refresh_state";
-import { loadStatisticsPageData, loadStatisticsValueTrace } from "../lib/statistics_data_source";
-import type { ResolvedStatisticsPeriod } from "../lib/statistics_period_model";
+import { loadScopedStatisticsReport, loadStatisticsPageData, loadStatisticsValueTrace } from "../lib/statistics_data_source";
+import { previousStatisticsPeriod, type ResolvedStatisticsPeriod } from "../lib/statistics_period_model";
 import type {
   FilamentConsumptionRow,
   InventoryOverview,
@@ -140,9 +141,22 @@ export function useStatisticsPageData({
     return periodResult.requestId === loadRequestRef.current ? detail : null;
   }, [periodResult]);
 
+  const loadComparison = useCallback(async () => {
+    if (!periodResult?.report || periodResult.requestId !== loadRequestRef.current) return null;
+    const range = previousStatisticsPeriod(periodResult.range);
+    if (!range) return null;
+    const report = await loadScopedStatisticsReport(periodResult.target, range.period, "summary");
+    return report && periodResult.requestId === loadRequestRef.current ? { range, report } : null;
+  }, [periodResult]);
+
   const currentPeriod = periodResult?.requestId === activeRequest &&
     periodResult.range.startDate === startDate && periodResult.range.endDate === endDate;
   return {
+    restockTarget: currentPeriod && periodResult.report ? periodResult.target : null,
+    loadComparison: currentPeriod ? loadComparison : undefined,
+    yearTarget: currentPeriod ? periodResult.target : null,
+    projectScope: currentPeriod ? paletteStorageKey(clientLibraryId, clientReadOnly, clientHostBaseUrl,
+      periodResult.target.target_generation ?? null) : null,
     traceScope: currentPeriod ? activeRequest : null,
     loadTrace: currentPeriod ? loadTrace : undefined,
     clientHostBaseUrl,

@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-pub const FULL_BACKUP_TABLES: [&str; 25] = [
+pub const FULL_BACKUP_TABLES: [&str; 28] = [
     "filament_master_list",
     "filament_spools",
     "spool_history_events",
@@ -10,6 +10,9 @@ pub const FULL_BACKUP_TABLES: [&str; 25] = [
     "ams_units",
     "ams_slots",
     "bambu_live_slot_feeders",
+    "project_library",
+    "project_capture_settings",
+    "project_plate_archive",
     "print_jobs",
     "printer_live_events",
     "printer_live_usage_sessions",
@@ -49,7 +52,7 @@ pub(crate) fn is_required_full_backup_table(table: &str, schema_version: Option<
     }
 }
 
-pub const RESET_APP_STATE_TABLES: [&str; 28] = [
+pub const RESET_APP_STATE_TABLES: [&str; 31] = [
     "catalog_refresh_jobs",
     "printer_trust_versions",
     "catalog_spool_batches",
@@ -61,6 +64,9 @@ pub const RESET_APP_STATE_TABLES: [&str; 28] = [
     "scan_events",
     "spool_history_events",
     "spool_loans",
+    "project_library",
+    "project_capture_settings",
+    "project_plate_archive",
     "print_jobs",
     "printer_live_events",
     "printer_live_usage_session_spools",

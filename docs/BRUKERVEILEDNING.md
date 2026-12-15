@@ -18,9 +18,21 @@ med andre enheter. **Klient** kobler en annen datamaskin til verten.
 Velg rollen under **Innstillinger → Bibliotek og webapp**, og la verten være på
 mens andre enheter bruker biblioteket.
 
+### Kontroller bibliotek og byggnummer
+
+Åpne **Innstillinger → Bibliotek og webapp → Bibliotekstatus**. På klienten ser du både vertens og klientens versjon og byggnummer. De kan ha samme versjon og likevel være ulike bygg. Velg **Oppdater** for å sjekke på nytt. En tidligere lagret versjon er merket som sådan. Hvis verten er eldre og mangler støtte for bibliotekstatus, oppdaterer du verten først.
+
+Kontroller enhetsnavn og de siste åtte tegnene i bibliotek-ID-en før du gjør store endringer. Oversikten viser prosjekter utenom papirkurven, prosjektbilder, lagrede 3MF-kopier, arkiverte brett, printere og status for automatisk sikkerhetskopiering. På verten ser du også sist rapporterte byggnummer for tilkoblede skrivebordsklienter som har meldt det inn siden oppstart.
+
 ## Oversikt
 
 Se tilgjengelige ruller, lastede printere og lav beholdning samlet. Kjøpsforslagene er kollapset til du trenger dem.
+
+### På denne dagen
+
+Når du har godkjente utskrifter fra samme dato i tidligere år, viser **Oversikt** et minnekort. Bruk pilene for å bla mellom prosjekter og år. **Prosjektalbum** åpner prosjektet i den aktuelle måneden.
+
+Kortet henter historikken fra prosjekter i det aktive biblioteket, også arkiverte runder. Antall, filament og utskriftstid gjelder godkjente utskrifter den dagen. Skriverjobber følger lokal sluttdato og manuelle utskrifter følger registreringsdatoen. Bildet tilhører prosjektet og kan være tatt senere.
 
 ### Kontrollrom
 
@@ -52,6 +64,8 @@ En paret skrivebordsklient henter bildene fra verten. Hvis forbindelsen brytes, 
 [![Rullkort med farger, plassering og gjenværende vekt](images/v0.40.0/nb/inventory.png)](images/v0.40.0/nb/inventory.png?raw=true)
 
 Søk eller filtrer etter materiale og farge, og åpne en rull for å se plassering og gjenværende vekt. Utlån, lokasjoner og bestillinger har egne faner i Lager.
+
+I skrivebordsappen og Companion kan du skrive søkeordene i valgfri rekkefølge. Med `blue PETG hylle` finner du for eksempel en PETG-rull i fargen «Deep Blue» på «Hylle 2». Har du flere like ruller, kan du legge til rullreferansen, for eksempel `#100003`. Det fungerer også når du velger rull til en printer eller et utlån. I utlånshistorikken kan du kombinere referansen med navnet på låntakeren.
 
 Klikk på antallet ruller ved en lokasjon for å se hva som står der eller har lokasjonen som hjemmeplassering. Du kan søke i alle rullene som er knyttet til lokasjonen, også dem som ligger på neste side.
 
@@ -151,11 +165,173 @@ Rullen vises under lav beholdning når vekten er innenfor den valgte grensen. N�
 
 «Start innsamling» under MQTT-diagnostikk samler statusbildene som når appen. CSV-eksporten kan mangle kortvarige felt, mellomverdier og gjentakelser mellom to oppdateringer. På en paret klient inneholder statusbildet bare opplysningene som verten deler. Et felt som mangler i eksporten, kan ha vært sendt av skriveren. Et statusbilde kan også inneholde felt fra tidligere meldinger. Velg **Eksporter CSV** før du går ut av Innstillinger eller lukker appen for å ta vare på opptaket.
 
+## Prosjekter og produksjonskostnad
+
+Åpne **Bibliotek** for å søke og filtrere. Velg **Importer 3MF** for en ny modell eller **AMS-studio** for å lage en fargeplan. Knappen med skyvebryterne ved siden av importknappen åpner **Prosjektinnstillinger**. Her finner du automatisk lagring av 3MF, utskriftshistorikk, etiketter og papirkurv.
+
+Når du åpner et prosjekt, finner du filoppdateringene øverst. **…** åpner **Administrer prosjekt** med filkopier, arkivering og papirkurv. Endringene lagres automatisk i det aktive biblioteket. Hvis klienten mister forbindelsen før verten bekrefter lagringen, sjekker du prosjektet på nytt før du gjentar handlingen.
+
+Lagre 3MF-filen i Bambu Studio etter at du har flyttet eller fjernet deler. Importer den i **Prosjekter** og velg skriveren. Under **Mulig treff** kan du sjekke tidspunktet og koble riktig utskrift til brettet. Forslagene bygger på de siste 150 avsluttede jobbene med brukbare data fra den valgte skriveren.
+
+- **Koble til som fullført** bekrefter en utskrift. Har du allerede registrert den manuelt, erstatter koblingen én manuell registrering. Velg **Registrer én til** hvis det er et nytt eksemplar.
+- **Knytt til mislykket utskrift** tar med forsøket i historikken og regnskapet. Brettets status og antall ferdige eksemplarer forblir uendret.
+- Åpne **Bretthistorikk** på brettet for å angre siste endring. Prosjekthistorikken følger biblioteket. Koblingen trekker ikke filament fra lageret på nytt.
+
+Åpne **Produksjon** for å sammenligne planlagt tid og forbruk for de vellykkede eksemplarene med alle registrerte forsøk. To utskrifter av brett 1 gir fortsatt bare ett komplett sett hvis du har skrevet ut brett 2 én gang og trenger ett av hvert. Forløpt tid regnes fra registrert start til slutt og kan inkludere pauser. Tid fra flere jobber legges sammen.
+
+Materialkostnaden bygger på spolenes innkjøpspris, startvekt og registrert forbruk ved kobling. ≈ markerer anslag. En brøk som 2/3 betyr at to av tre forsøk har data for feltet. Kostnad per ferdig sett krever prisdekning for alle forsøk og deler samlet materialkostnad, inkludert mislykkede forsøk og ekstra eksemplarer, på antall komplette sett. Hver valuta vises separat. **Anslått pris per kg** brukes til å planlegge gjenstående utskrifter.
+
+### Når utskriften er ferdig, men delen er feil
+
+Etter en utskrift kan **Vurder utskrift** vises når appen finner én passende fullført jobb. Sjekk brettnummer og sluttid. Fargeprøvene for forbruk kommer fra rullene som er registrert på jobben, og vises bare når fargen er kjent.
+
+Hvis skoene på brett 3 ble røde i stedet for svarte, velger du **Feil print** og **Feil farge** på den røde jobben. Bruk **Annen feil** for andre mangler. I **Bretthistorikk** kan du også merke en allerede registrert kopi eller omgjøre valget med **Tell som fullført**. Merkingen gjelder bare prosjektet. Skriveren kan ha fullført begge jobbene, mens bare det svarte paret teller mot målet når du kobler det til. Tid, forbruk og materialkostnad for begge forsøkene blir med i rapporten når dataene finnes.
+
+**Svinn** i prosjektlisten følger søket og filtrene dine. Velg **Arkivert** for å se tidligere produksjonsrunder. Du kan fordele svinnet på feilårsak, skriver eller prosjekt og se hvilke brett det gjelder inne i en produksjonsrunde.
+
+Svinn omfatter mislykkede skriverjobber og kopier du har merket som feilprint. Et godkjent omtrykk inngår bare i produksjonstotalen. Søylene viser andelen av feiljobbene. En verdi med (2/3) bygger på data fra to av tre jobber. En strek betyr at verdien er ukjent.
+
+### Lag flere av samme modell
+
+Velg **Ny runde** i prosjektet og bekreft når du vil begynne på nytt. Appen beholder modellen, produksjonsmålet, rekkefølgen og tidsinnstillingene. Den nye runden begynner med null ferdige brett. Tidligere koblede jobber foreslås ikke igjen. Du starter selve utskriften i Bambu Studio.
+
+Under **Arkivert** får hver avsluttet runde sitt eget modellkort. Åpne kortet for å se historikk og materialkostnader. Bruk knappen med nummeret til den nyeste runden for å gå tilbake til produksjonsplanen. **Flytt til arkiv** skjuler hele modellen fra den vanlige oversikten uten å starte en ny runde.
+
+### Ta vare på modellen og oppdater estimatene
+
+Lagre endringene i Bambu Studio. Åpne prosjektet, velg **Oppdater 3MF**, sjekk forhåndsvisningen og bekreft. Hvis du har endret deler som allerede er skrevet ut, kan du importere et nytt prosjekt for å bevare den gamle historikken.
+
+Velg **Hent estimater fra G-kode** og åpne den tilhørende `.gcode.3mf`-fila. Et hakemerke og **Oppdater G-kode** viser at estimatene er koblet til. Gramforbruket gjelder hele brettet med alle kopiene. Eksporter på nytt hvis du endrer oppsettet.
+
+**Lagre en kopi av 3MF-fila automatisk ved import** er på som standard. Valget ligger i **Prosjektinnstillinger** og gjelder framtidige importer på denne enheten i det valgte biblioteket. Når du oppdaterer en modell, velger du i forhåndsvisningen om kopien skal erstattes.
+
+For et eksisterende prosjekt kan du velge **… → Lagre 3MF-kopi** og finne den samme filen. Velg **… → Last ned lagret 3MF** for å hente en ny kopi til Nedlastinger. I et delt bibliotek ligger kopien på verten. Den følger med i full sikkerhetskopi fra og med format v2.
+
+### Samle utskrifter uten å planlegge
+
+Slå på **Legg uplanlagte utskrifter under Fullført automatisk** i **Prosjekter → Bibliotek → Prosjektinnstillinger** på verten eller den frittstående maskinen. Appen sjekker de siste 150 avsluttede jobbene per godkjent skriver, også jobber fra før du slo på valget. Vellykkede utskrifter uten en tilhørende plan vises under **Fullført**. Åpne en utskrift for å legge til bilder eller velge **Ny runde**. Den siste jobben kan få med et lagret brettbilde når medier fra skriveren er aktivert. Skriverloggen kan ikke gjenopprette en redigerbar 3MF-fil.
+
+Under **Utskrifter med samme navn** kan du åpne en gruppe og velge hver enkelt jobb. Appen grupperer utskrifter med samme beskrivende navn, skriver og brettnummer. En gruppe kan inneholde ulike versjoner av modellen. Tid og gram vises for gruppen når alle jobbene har tall for dem.
+
+Hvis navnet bare inneholder skiveinnstillinger, bruker appen filament eller skrivernavn sammen med sluttidspunktet. Du kan fortsatt søke på det opprinnelige navnet. Bruk blyanten for å gi én utskrift et eget navn. Kjente automatiske kalibreringsjobber vises ikke som prosjekter.
+
+Når du slår av innsamlingen, beholder du prosjektene som allerede er lagt til.
+
+### Arkiv og papirkurv
+
+- Velg **… → Flytt til arkiv** for å ta vare på prosjektet og stoppe oppfølgingen. Du finner det igjen under **Arkivert**.
+- Velg **… → Flytt til papirkurven** og bekreft for å fjerne et prosjekt fra oversikten. Alle produksjonsrundene, bildene og en eventuell 3MF-kopi følger med. Trykk **Angre** for å hente det tilbake med én gang.
+- Senere kan du åpne **Prosjekter → Bibliotek → Prosjektinnstillinger → Papirkurv** og velge **Gjenopprett**. Her finner du også fjernede AMS-prosjekter. Hvis et nytt AMS-prosjekt bruker samme navn, gi det et annet navn først.
+- **Slett permanent** krever en ekstra bekreftelse. Papirkurven tømmes aldri automatisk. Endringene gjelder alle som bruker biblioteket. Skriverloggen, eksterne originalfiler og tidligere sikkerhetskopier blir liggende.
+
+### Inspirasjon og kalender
+
+Åpne **Prosjekter → Inspirasjon** for å finne igjen noe du har skrevet ut. Du kan se egne bilder, farger og notater. Forslagene varierer fra dag til dag og tar hensyn til favoritter og utskrifter fra samme måned i tidligere år. **Vis et annet** blar videre. I et nytt bibliotek kan du se planlagte modeller fram til du har godkjente utskrifter.
+
+I **Prosjekter → Kalender** viser tallene antall utskrifter på hver dato. Velg en dag for å se godkjente utskrifter, feilprint og mislykkede forsøk. Åpne en registrert jobb for å gå til riktig produksjonsrunde. Bruk piltastene til å gå mellom dagene, eller velg en måned i nedtrekkslisten. Tidspunktene vises i lokal tid.
+
+Velg **Vis også nylige skriverjobber uten å legge dem til i Prosjekter** for å hente tilgjengelige jobber fra godkjente Bambu-printere. Dette er en midlertidig visning. Den oppretter ingen prosjekter, og samme skriverjobb telles bare én gang. En fullført jobb i skriverloggen betyr at skriveren ble ferdig. Du må selv vurdere resultatet.
+
+### Gi et 3MF-prosjekt et eget navn
+
+Åpne prosjektet, velg blyanten ved filnavnet og skriv for eksempel «Julenissen». Velg **Lagre**. Du kan søke etter både prosjektnavnet og originalfilnavnet i prosjektlisten og galleriet.
+
+Navnet gjelder alle produksjonsrunder for denne modellen i det aktive biblioteket. Filen og koblingene til skriverjobbene er uendret. Velg blyanten og **Gjenopprett · 3MF** for å bruke filnavnet igjen.
+
+### Sist brukt
+
+Under **Prosjekter → Bibliotek → Alle** finner du snarveier til de tre siste prosjektene du åpnet eller lagret på denne enheten i det aktive biblioteket. En 3MF-snarvei viser produksjonsrunde og status. Hvis du åpner en arkivert runde, går snarveien tilbake til den runden. AMS-prosjekter åpnes i AMS-studio.
+
+Raden skjules når du søker, velger et annet filter eller de samme prosjektene allerede er synlige i et lite bibliotek. Hvert prosjekt har én snarvei, uansett hvor mange runder det har.
+
+### Prosjektetiketter
+
+Velg etikettikonet ved siden av stjernen på et 3MF- eller AMS Studio-kort. Velg en eksisterende etikett eller skriv en ny, for eksempel «🎄 Jul». Velg **Legg til** for å legge inn flere og **Lagre** når du er ferdig. Du kan ha opptil 12 etiketter per prosjekt. Trykk på en merket etikett og lagre for å fjerne den fra bare dette prosjektet.
+
+Velg en etikett over prosjektlisten eller i prosjektgalleriet for å filtrere. Trykk på den igjen for å vise alle etikettene. Du kan kombinere filteret med søk og favoritter i prosjektlisten. Etikettene lagres i biblioteket og gjelder alle rundene i prosjektet. For å endre navn eller farge eller fjerne en etikett i hele biblioteket, åpne **Prosjektinnstillinger → Administrer etiketter**. Kontroller antallet berørte prosjekter før du lagrer.
+
+### Favoritter
+
+Trykk på stjernen på et 3MF- eller AMS Studio-kort under **Prosjekter**. Velg **Favoritter** for å se de merkede prosjektene og søke i dem. Trykk på stjernen igjen for å fjerne merket.
+
+Stjernen lagres i det aktive biblioteket. Den følger 3MF-prosjektet gjennom nye runder og arkivering. Hvert prosjekt vises én gang i favorittlisten. Du finner tidligere runder under **Arkivert**.
+
+### Prosjektgalleri
+
+Åpne **Prosjekter → Galleri** for å bla gjennom godkjente utskrifter. Velg år eller søk etter filnavn. Hvert prosjekt har ett kort per måned med utskrifter, også fra arkiverte runder. Datoen viser siste godkjente utskrift den måneden. **2×** betyr at du har godkjent to eksemplarer av det brettet. Feilprint blir liggende i historikken.
+
+Velg **Prosjektalbum** for å bla gjennom månedene med bilder. Velg et flagg for å gå til prosjektet og måneden for utskrift nummer 1, 10, 25, 50 eller hvert hundretall. Nummereringen og totalene følger år, etikett og søk. En skriverjobb knyttet til flere prosjekter teller én gang i albumets total.
+
+Albumet viser forbruk og tid for godkjente utskrifter med registrerte verdier. ≈ betyr anslag, og (2/3) betyr at to av tre utskrifter har data. Prosjektbilder følger modellen på tvers av måneder. Datoene gjelder utskriftene. Velg **Prosjektalbum** igjen for å vise hele galleriet.
+
+Velg bildet eller et brett for å se det større. Du kan bytte mellom forsiden og brettene og åpne den aktuelle produksjonsrunden. Standardbildene kommer fra 3MF-filen og kan avvike fra den faktiske utskriften. Hvis forsiden mangler, viser galleriet et tilgjengelig brettbilde eller et symbol.
+
+### Prosjektminne
+
+Åpne en aktiv eller arkivert produksjonsrunde og velg **Prosjektminne**. Bla mellom egne bilder, 3MF-forsiden og brettene du har registrert utskrifter for. Bildene er felles for prosjektet. Datoer, printtid, filament og materialkostnad gjelder den valgte runden.
+
+Når du har registrert utskrifter, kan du velge **Svinn** for å finne feilprint og mislykkede jobber i bretthistorikken. Totaltallene inkluderer fortsatt alle forsøk. Et tall som **2/3** betyr at to av tre jobber har data for den verdien. **≈** markerer anslag og **—** betyr at data mangler.
+
+I **Prosjektnotat** kan du skrive ned innstillinger, fargevalg og hva du vil endre neste gang. Notatet lagres automatisk i biblioteket for den valgte runden. Når du starter en ny runde, kan du åpne forrige rundes notat under det tomme feltet. Du kan også redigere notater i arkiverte runder.
+
+### Legg til egne prosjektbilder
+
+Åpne prosjektet på datamaskinen og velg **Prosjektbilder → Velg bilde**. Du kan også overføre et bilde fra en tilkoblet mobil.
+
+1. Åpne **Printere → Prosjektbilder** i Companion. Prøv **Ta bilde**. Hvis kameraet ikke åpnes, tar du bildet i kameraappen og bruker **Velg bilde**.
+2. Sjekk forhåndsvisningen og trykk **Send bilde**. Bruk bare et nettverk du stoler på. HTTP sender bildet og koden ukryptert.
+3. Skriv inn engangskoden under **Prosjektbilder** i riktig prosjekt på datamaskinen. Velg **Hent bilde** innen ti minutter. Koden brukes opp når du henter bildet.
+4. Velg **Lagre** eller **Bruk som forside**. Du kan gå tilbake til den opprinnelige forsiden med **Gjenopprett · 3MF**.
+
+Albumet lagres i det aktive biblioteket og gjelder alle rundene i prosjektet. Appen lagrer en nedskalert kopi og lar 3MF-filen være urørt. Behold originalbildet selv.
+
+Velg **Beskjær bilde** på et bilde du har lagt inn. Flytt rammen og juster størrelsen, velg eventuelt et fast format og trykk **Lagre**. Du kan åpne beskjæringen på nytt og velge **Gjenopprett** for å gå tilbake til hele bibliotekbildet.
+
 ## Statistikk
 
 [![Filamentforbruk fordelt på materiale og farge de siste 12 månedene](images/v0.40.0/nb/statistics.png)](images/v0.40.0/nb/statistics.png?raw=true)
 
 Følg forbruk, lagerverdi og printerbruk. Velg en periode for å se tallene bak aktiviteten i verkstedet.
+
+### Mitt printår
+
+Velg **Statistikk → Mitt printår** og et kalenderår. Velg en måned for å se antall jobber på hver aktive dato. Fargene i paletten er sortert etter registrert vekt for ruller med kjent fargekode. De andre statistikkfanene beholder perioden du valgte der.
+
+**Året mitt i 3D-print** viser årets mest brukte farge etter registrert vekt. Ruller med samme fargekode teller sammen. Hvis fargen har flere navn, vises fargekoden. Fargestripen viser fordelingen etter vekt blant kjente farger.
+
+Velg **Årsplakat** for å lage en stående A4-plakat. Skriv din egen overskrift eller la feltet stå tomt for å bruke standardteksten. Velg lys eller mørk bakgrunn og en av fem paletter. **Hele året** viser årets statistikk og fargestripe uansett hvilke bilder du velger.
+
+Velg opptil fem prosjekter fra årets mosaikk. Hvis du allerede har valgt fem, fjern ett fra utvalget før du legger til et nytt. **Favoritter** erstatter utvalget med opptil fem av årets favoritter med flest godkjente brett. Velg kronen ved et prosjekt for å bruke det som hovedbilde. Uten bilder får du et grafisk motiv.
+
+Slå på **Prosjektbilder** for å prioritere egne bilder. Har hovedprosjektet flere bilder, kan du velge mellom dem og et eventuelt 3MF-bilde. **Prosjektnavn** viser navn under bildene. Begge valgene er av når du åpner plakaten. **Gjenopprett** tilbakestiller plakaten uten å endre prosjektene.
+
+Velg **Valgte prosjekter** for å beregne månedsdiagram, utskriftstid, forbruk og materialkostnad for utvalget i kalenderåret. Feilprint og mislykkede jobber inngår. Samme skriverjobb telles én gang, også når den er koblet til flere prosjekter. Prisene vises per valuta. En strek betyr at data mangler. «2/3 jobber» betyr at tallet bygger på to av tre jobber.
+
+Under **Plakatmaler** skriver du inn et malnavn og velger **Lagre**. Velg en lagret mal for å hente fram overskrift, fargetema, statistikkvalg og prosjektrekkefølge. Malene er lokale for biblioteket på denne enheten. Ved bytte av år brukes bare prosjekter som finnes i årets mosaikk. Tallet ved malen viser hvor mange som er tilgjengelige. Tallene beregnes på nytt. Egne bilder og prosjektnavn må aktiveres på nytt. Du blir bedt om å bekrefte før du erstatter eller fjerner en mal.
+
+Velg **Lagre PNG i Nedlastinger** for å lagre plakaten lokalt i 2480 × 3508 piksler med 300 dpi. Se gjennom bilder og navn før du deler filen.
+
+I mosaikken får hvert 3MF-prosjekt i biblioteket med godkjente utskrifter i året én plass. Prosjektet med flest godkjente brett vises først. Bla med pilene og velg et bilde for å åpne prosjektalbumet i den siste måneden du godkjente et brett for prosjektet det året. Egne prosjektbilder kan være tatt et annet år.
+
+Kalenderen teller avsluttede skriverjobber på lokal sluttdato og manuelt loggede jobber på registreringsdato. Hver jobb telles én gang uansett antall ruller. Bare jobber med kjent varighet bidrar til utskriftstid og lengste utskrift. Hver rull som ble merket tom, telles én gang per år.
+
+Prosjektkortet bruker prosjekter i det aktive biblioteket, også arkiverte runder. Et prosjekt teller én gang i året det siste nødvendige brettet ble godkjent, basert på brettets utskriftsdato. Største prosjekt har flest godkjente brett i året. Antall deler er et anslag fra objektlisten i 3MF-filen. Utelatte objekter og sammensatte modeller kan gi avvik. Hvis eldre importer mangler objektantall, viser kortet hvor mange brett som har data.
+
+### Produksjon
+
+Velg **Statistikk → Produksjon** og en periode. Fanen samler jobber du har registrert i prosjekter i det aktive biblioteket, også fra arkiverte runder. Velg 12 måneder for å sammenligne måneder med registrerte jobber. Skriverjobber følger sluttidspunktet og manuelle jobber følger tidspunktet du registrerte dem.
+
+I **Mitt printår · Prosjekter** viser lengden på hvert fargefelt hvor mange jobber som ble registrert den måneden. Velg en måned for å se prosjektene, antall printdager og svinn. Pokalen tar deg tilbake til måneden med flest jobber i det viste året innenfor perioden. Ved likt antall velges den nyeste måneden.
+
+Årshjulet følger rapporteringsperioden og valgt etikett. Hvis perioden går over nyttår, kan du veksle mellom årene med jobbregistreringer. Velg januar–desember i menyen for å bruke et helt kalenderår i hele rapporten.
+
+Under **Prosjektetiketter** kan du velge et kort for å filtrere detaljene nedenfor. Velg **Alle** for å se hele perioden igjen. Dagens etiketter gjelder også for arkiverte runder. En utskrift merket både «Jul» og «Gaver» vises på begge kortene og telles én gang i totalen.
+
+Et komplett sett teller i perioden der det siste nødvendige brettet i samme runde ble registrert som vellykket. Hvis du printet tre brett i november og det fjerde i desember, får desember ett sett. Forbruk, utskriftstid og materialkostnad følger de registrerte jobbene i hver måned, inkludert feilprint. Den grønne delen av stolpen viser godkjente jobber og den oransje viser svinn.
+
+**Svinn i vektprosent** viser hvor stor del av det registrerte forbruket som gikk til mislykkede jobber og feilprint. Et godkjent omtrykk inngår i totalforbruket. Periodens prosent beregnes av samlet vekt. En strek betyr at grunnlaget mangler. Ved delvis dekning viser for eksempel (2/3) at to av tre jobber har data. Materialkostnaden bygger på registrerte innkjøpspriser og vises per valuta.
+
+Filamentlisten teller hvert registrerte filament én gang per feiljobb, også når flere ruller av samme type og farge ble brukt. En flerfarget jobb kan derfor stå på flere rader. **Ukjent** omfatter jobber uten lagrede filamentnavn, blant annet eldre koblinger. Listen viser hvor ofte filamentet var i bruk da noe gikk galt. Årsaken kan for eksempel være feil fargevalg.
 
 ## Innstillinger
 
@@ -191,5 +367,10 @@ Godkjente nettlesere fornyes automatisk med en løpende gyldighet på ett år.
 En reaktiveringskode gjelder i fem minutter og gir maksimalt tre forsøk.
 Godta bare enheter du kjenner. Parringslenke og QR-kode kan fortsatt brukes.
 
-Eksporter full sikkerhetskopi under **Innstillinger → Programvedlikehold** før du
-flytter eller gjenoppretter et bibliotek. Oppdater vert og klienter sammen.
+Oppdater verten først og deretter klientene. Velg **Innstillinger → Programvedlikehold**. Eksporter en full JSON-kopi og valider den. Se etter antall prosjekter, bilder, lagrede 3MF-filer og arkiverte brett. Format v2 omfatter også prosjektplaner, utskriftshistorikk, lager og skriveroppsett. Eksterne filer, passord og enhetskoblinger følger ikke med. En eldre v1-kopi kan bare brukes i et bibliotek uten prosjektdata. En full kopi inkluderer også papirkurven. Bruk **Gjenopprett** i papirkurven hvis prosjektet fortsatt ligger der. Du trenger en versjon som støtter papirkurven for å lese en kopi med slike prosjekter.
+
+**Automatisk sikkerhetskopiering** er valgfritt på verten eller en frittstående maskin. Opprett en privat mappe på en annen disk eller en tilkoblet nettverksressurs. Lim inn hele mappestien og velg **Lagre**. Appen lager en ukryptert kopi straks og deretter én per UTC-døgn mens den kjører. Den beholder sju dagskopier og inntil fire eldre ukekopier. **Av** stopper nye kopier. Ved mappebytte må du selv ta vare på kopiene i den gamle mappen.
+
+**Gjenopprett et manglende prosjekt** viser modellfilnavn og kort ID for prosjekter som mangler i det samme biblioteket. Velg en v2-kopi, et prosjekt og **Gjenopprett**. Prosjektets egne data, bilder og eventuell lagret 3MF hentes tilbake uten å endre lageret eller felles skriverhistorikk.
+
+**Full gjenoppretting** erstatter biblioteket. Ta en fersk kopi først. Valider fila, velg import på verten eller den frittstående maskinen og bekreft. Kontroller skriverforbindelser, klientkoblinger og automatisk sikkerhetskopiering etterpå. Mappestien og tidsplanen følger ikke med til et nytt bibliotek.

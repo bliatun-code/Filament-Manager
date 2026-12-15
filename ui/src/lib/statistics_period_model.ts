@@ -85,6 +85,19 @@ function resolveLocalDateRange(startDate: string, endDate: string): CustomPeriod
   };
 }
 
+export function previousStatisticsPeriod({ startDate, endDate }: Pick<ResolvedStatisticsPeriod, "startDate" | "endDate">) {
+  const start = parseLocalDate(startDate);
+  const end = parseLocalDate(endDate);
+  if (!start || !end || end < start) return null;
+  // Count calendar dates, independent of daylight saving changes at either boundary.
+  const days = (Date.parse(endDate) - Date.parse(startDate)) / 86_400_000 + 1;
+  const before = (offset: number) => formatLocalDate(new Date(
+    start.getFullYear(), start.getMonth(), start.getDate() - offset,
+  ));
+  const previous = resolveLocalDateRange(before(days), before(1));
+  return previous.valid ? previous.value : null;
+}
+
 export function resolveStatisticsPeriodPreset(
   preset: Exclude<StatisticsPeriodPreset, "CUSTOM">,
   now = new Date(),

@@ -4,6 +4,7 @@ import { SettingsTrustedLanBrowsersPanel } from "../components/settings_trusted_
 import { SettingsTrustedLanPairingPanel } from "../components/settings_trusted_lan_pairing_panel";
 import { SettingsTrustedLanServerPanel } from "../components/settings_trusted_lan_server_panel";
 import { SettingsSurfaceCard } from "../components/settings_ui";
+import { SettingsLibraryOverview } from "../components/settings_library_overview";
 import { SettingsLibraryClientPanel, SettingsLibraryClientAdvanced } from "./settings_library_client_panel";
 import { SettingsLibraryRolePanel } from "./settings_library_role_panel";
 import { SettingsLibraryWebappControl } from "./settings_library_webapp_control";
@@ -41,6 +42,15 @@ export function SettingsLibraryTab({
   return (
     <SettingsSurfaceCard className="settings-library-balanced space-y-0">
       <span className="sr-only">{title}</span>
+      {clientPanel.tauri && clientPanel.librarySyncSettings && <SettingsLibraryOverview
+        appVersion={clientPanel.appVersion ?? null}
+        settings={clientPanel.librarySyncSettings}
+        validation={clientPanel.librarySyncValidation}
+        busy={clientPanel.librarySyncBusy || clientPanel.librarySyncValidationBusy || clientPanel.librarySyncSnapshotBusy}
+        onRefreshHost={clientPanel.onFetchSnapshot}
+        locale={clientPanel.locale}
+        t={clientPanel.t}
+      />}
       {showClientPanel ? <SettingsLibraryClientPanel {...clientPanel} hideAdvanced /> : null}
       <section className="settings-library-section settings-library-role">
         <SettingsLibraryRolePanel {...libraryRolePanel} />

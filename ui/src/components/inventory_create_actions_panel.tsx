@@ -4,6 +4,7 @@ import { INVENTORY_LOCATION_DATALIST_ID } from "./inventory_location_datalist";
 import { ModalActionButton } from "./modal_action_button";
 import { ModalFactCard, ModalFormField } from "./modal_chrome";
 import { SegmentedChoiceRow } from "./segmented_choice_row";
+import { FilamentSpoolVisual } from "./filament_spool_visual";
 import { SwatchSelectionPreviewHeader } from "./swatch_selection_preview";
 import { useI18n } from "../lib/i18n";
 import { isBorrowedInOwnership } from "../lib/inventory_domain";
@@ -64,12 +65,15 @@ export function InventoryCreateActionsPanel({
   const initialWeightInvalid = parsePositiveWeight(initialWeight) === null;
 
   return (
-    <div
-      className="rounded-2xl border border-slate-200 bg-white/85 p-4 transition dark:border-slate-700 dark:bg-slate-950/70"
-      style={panelStyle}
-    >
-      <div className="border-b border-slate-200/80 pb-4 dark:border-slate-700/80">
+    <div className="catalog-registration">
+      <div className="catalog-selection">
+        {selectionSummary?.hexColor && (
+          <div className="catalog-spool" style={panelStyle}>
+            <FilamentSpoolVisual color={selectionSummary.hexColor} className="h-full w-full" />
+          </div>
+        )}
         <SwatchSelectionPreviewHeader
+          className="min-w-0 flex-1"
           eyebrow={t("inventory.selectionPreview", "Selection preview")}
           swatchColor={selectionSummary?.hexColor}
         >

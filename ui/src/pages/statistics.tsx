@@ -1,4 +1,5 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import type { AlbumLink } from "../lib/project_gallery";
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { FeedbackBanner } from "../components/feedback_banner";
 import { PageDataFallbackBanner } from "../components/page_data_fallback_banner";
 import { PageLoadErrorBanner } from "../components/page_load_error_banner";
@@ -64,10 +65,6 @@ import {
   StatisticsPerPrinterUsagePanel,
 } from "./statistics_ui";
 import {
-  StatisticsBorrowerUsageModal,
-  StatisticsConsumptionModal,
-} from "./statistics_usage_modals";
-import {
   StatisticsAnalysisNavigation,
   StatisticsAnalysisPanel,
 } from "./statistics_analysis_navigation";
@@ -80,15 +77,24 @@ import type { StatisticsFilamentDefaultsTarget } from "../lib/statistics_value_c
 import { useStatisticsPageData } from "./use_statistics_page_data";
 import { shouldShowClientSnapshotWarning } from "../lib/page_refresh_state";
 
+const PrintYearPanel = lazy(() => import("./statistics_print_year"));
+const StatisticsProductionPanel = lazy(() => import("./statistics_production_panel"));
+const RestockPlanner = lazy(() => import("./restock_planner"));
+const StatisticsConsumptionModal = lazy(() => import("./statistics_usage_modals")
+  .then(module => ({ default: module.StatisticsConsumptionModal })));
+const StatisticsBorrowerUsageModal = lazy(() => import("./statistics_usage_modals")
+  .then(module => ({ default: module.StatisticsBorrowerUsageModal })));
+
 function loanPartyName(row: NormalizedLoanDetailsRow): string {
   return (row.loan.counterparty_name ?? "").trim() || row.loan.borrower_name;
 }
 
 type StatisticsPageProps = {
+  onOpenAlbum?: (link: AlbumLink) => void;
   onOpenFilamentDefaults: (target: StatisticsFilamentDefaultsTarget) => void;
 };
 
-export default function StatisticsPage({ onOpenFilamentDefaults }: StatisticsPageProps) {
+export default function StatisticsPage({ onOpenFilamentDefaults, onOpenAlbum }: StatisticsPageProps) {
   const { t, locale } = useI18n();
   const resolvedTheme = useResolvedTheme();
   const tauri = isTauri();
@@ -105,7 +111,11 @@ export default function StatisticsPage({ onOpenFilamentDefaults }: StatisticsPag
     loading,
     loanDetails,
     loanUsage,
+    restockTarget,
+    loadComparison,
     loadTrace,
+    yearTarget,
+    projectScope,
     traceScope,
     overview,
     periodReport,
@@ -115,6 +125,7 @@ export default function StatisticsPage({ onOpenFilamentDefaults }: StatisticsPag
     reloadData,
     renderedPeriodRange,
   } = useStatisticsPageData({ range: periodPickerState, tauri, t });
+  const [plannerOpen, setPlannerOpen] = useState(false);
   const [showConsumptionModal, setShowConsumptionModal] = useState(false);
   const [consumptionModalTitle, setConsumptionModalTitle] = useState("");
   const [consumptionRows, setConsumptionRows] = useState<FilamentConsumptionRow[]>([]);
@@ -419,11 +430,17 @@ export default function StatisticsPage({ onOpenFilamentDefaults }: StatisticsPag
   return (
     <div className="page-shell">
       <h1 className="sr-only">{t("nav.statistics", "Statistics")}</h1>
-      <p className="page-subtitle">
+      <p className="sr-only">
         {t("statistics.subtitle", "Understand recorded use and plan your stock.")}
       </p>
 
-      <StatisticsPeriodPicker
+      <StatisticsAnalysisNavigation
+        onViewChange={setAnalysisView}
+        t={t}
+        view={analysisView}
+      />
+
+      {analysisView !== "YEAR" && <StatisticsPeriodPicker
         locale={locale}
         onApplyCustom={() => {
           setShowConsumptionModal(false);
@@ -447,7 +464,7 @@ export default function StatisticsPage({ onOpenFilamentDefaults }: StatisticsPag
         }}
         state={periodPickerState}
         t={t}
-      />
+      />}
 
       {!tauri ? (
         <FeedbackBanner tone="warning" className="mt-4">
@@ -507,14 +524,10 @@ export default function StatisticsPage({ onOpenFilamentDefaults }: StatisticsPag
         </FeedbackBanner>
       ) : null}
 
-      <StatisticsAnalysisNavigation
-        onViewChange={setAnalysisView}
-        t={t}
-        view={analysisView}
-      />
-
       <StatisticsAnalysisPanel activeView={analysisView} view="CONSUMPTION">
         <StatisticsConsumptionPanel
+          loadComparison={loadComparison}
+          comparisonScope={traceScope}
           activeSlots={currentTotals.activeSlots}
           loading={loading}
           locale={locale}
@@ -529,6 +542,17 @@ export default function StatisticsPage({ onOpenFilamentDefaults }: StatisticsPag
             "Selected-period totals and filament or printer details are unavailable from this host snapshot. Update or reconnect the host.",
           )}
         />
+        <details className="content-section border-t border-[var(--app-theme-subtle-border)] pt-4"
+          onToggle={event => setPlannerOpen(event.currentTarget.open)}>
+          <summary className="app-control-focus cursor-pointer rounded text-sm font-semibold">
+            {t("statistics.restockPlanner", "Restock planner")}
+          </summary>
+          {plannerOpen && (
+            <Suspense fallback={<div role="status">{t("common.loading", "Loading...")}</div>}>
+              <RestockPlanner key={traceScope} target={restockTarget} pending={loading || refreshing} />
+            </Suspense>
+          )}
+        </details>
         <details className="content-section border-t border-slate-200/80 pt-4 dark:border-slate-700">
           <summary className="app-control-focus cursor-pointer rounded text-sm font-semibold text-slate-800 outline-none dark:text-slate-200">
             {t("statistics.showForecast", "Show consumption forecast · last 30 days")}
@@ -606,6 +630,25 @@ export default function StatisticsPage({ onOpenFilamentDefaults }: StatisticsPag
         />
       </StatisticsAnalysisPanel>
 
+      <StatisticsAnalysisPanel activeView={analysisView} view="PRODUCTION">
+        {analysisView === "PRODUCTION" && (projectScope ?
+          <Suspense fallback={t("common.loading", "Loading...")}>
+            <StatisticsProductionPanel key={projectScope} scope={projectScope} period={periodPickerState.period}
+              onYear={year => setPeriodPickerState(current => applyCustomStatisticsPeriod({
+                ...current, customStartDate: year + "-01-01", customEndDate: year + "-12-31",
+              }))} />
+          </Suspense> : loading || refreshing ? t("common.loading", "Loading...") :
+            t("inventory.projectReadError", "Could not open the project library."))}
+      </StatisticsAnalysisPanel>
+
+      <StatisticsAnalysisPanel activeView={analysisView} view="YEAR">
+        {analysisView === "YEAR" && (yearTarget && projectScope ?
+          <Suspense fallback={t("common.loading", "Loading...")}>
+            <PrintYearPanel onOpenAlbum={onOpenAlbum} key={projectScope} scope={projectScope} target={yearTarget} />
+          </Suspense> : loading || refreshing ? t("common.loading", "Loading...") :
+            t("inventory.projectReadError", "Could not open the project library."))}
+      </StatisticsAnalysisPanel>
+
       <StatisticsAnalysisPanel activeView={analysisView} view="PRINTERS">
         <StatisticsPerPrinterUsagePanel
           loading={loading}
@@ -630,36 +673,40 @@ export default function StatisticsPage({ onOpenFilamentDefaults }: StatisticsPag
       </StatisticsAnalysisPanel>
 
       {showConsumptionModal ? (
-        <StatisticsConsumptionModal
-          consumptionError={consumptionError}
-          consumptionLoading={consumptionLoading}
-          consumptionMaterialOptions={consumptionMaterialOptions}
-          consumptionModalTitle={consumptionModalTitle}
-          consumptionPrefs={consumptionPrefs}
-          consumptionRows={consumptionRows}
-          consumptionVendorOptions={consumptionVendorOptions}
-          filteredConsumptionRows={filteredConsumptionRows}
-          locale={locale}
-          onClose={() => setShowConsumptionModal(false)}
-          setConsumptionPrefs={setConsumptionPrefs}
-          t={t}
-        />
+        <Suspense fallback={<div role="status">{t("common.loading", "Loading...")}</div>}>
+          <StatisticsConsumptionModal
+            consumptionError={consumptionError}
+            consumptionLoading={consumptionLoading}
+            consumptionMaterialOptions={consumptionMaterialOptions}
+            consumptionModalTitle={consumptionModalTitle}
+            consumptionPrefs={consumptionPrefs}
+            consumptionRows={consumptionRows}
+            consumptionVendorOptions={consumptionVendorOptions}
+            filteredConsumptionRows={filteredConsumptionRows}
+            locale={locale}
+            onClose={() => setShowConsumptionModal(false)}
+            setConsumptionPrefs={setConsumptionPrefs}
+            t={t}
+          />
+        </Suspense>
       ) : null}
 
       {showBorrowerModal ? (
-        <StatisticsBorrowerUsageModal
-          borrowerError={borrowerError}
-          borrowerLoading={borrowerLoading}
-          borrowerModalDirection={borrowerModalDirection}
-          borrowerModalTitle={borrowerModalTitle}
-          borrowerPrefs={borrowerPrefs}
-          borrowerRows={borrowerRows}
-          filteredBorrowerRows={filteredBorrowerRows}
-          locale={locale}
-          onClose={() => setShowBorrowerModal(false)}
-          setBorrowerPrefs={setBorrowerPrefs}
-          t={t}
-        />
+        <Suspense fallback={<div role="status">{t("common.loading", "Loading...")}</div>}>
+          <StatisticsBorrowerUsageModal
+            borrowerError={borrowerError}
+            borrowerLoading={borrowerLoading}
+            borrowerModalDirection={borrowerModalDirection}
+            borrowerModalTitle={borrowerModalTitle}
+            borrowerPrefs={borrowerPrefs}
+            borrowerRows={borrowerRows}
+            filteredBorrowerRows={filteredBorrowerRows}
+            locale={locale}
+            onClose={() => setShowBorrowerModal(false)}
+            setBorrowerPrefs={setBorrowerPrefs}
+            t={t}
+          />
+        </Suspense>
       ) : null}
 
       {metricModalKind ? (

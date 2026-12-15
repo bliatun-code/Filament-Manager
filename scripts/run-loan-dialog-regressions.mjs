@@ -533,12 +533,15 @@ async function checkStockCards({page, state, fixture, calls, fallback, openWorks
         "fetch_library_sync_spool_snapshot"].includes(c.command)));
       await cachedMenu.getByRole("button", {name: "Show more", exact: true}).press("Enter");
       const chosen = cachedMenu.getByRole("button", {name: /Open roll/}).nth(100);
-      const reference = (await chosen.innerText()).split("#").at(-1);
+      // Each menu entry also displays weight and placement after its reference.
+      const reference = (await chosen.innerText()).match(/#(\d{6})(?!\d)/)?.[1];
+      assert.ok(reference, "The selected cached roll must show its six-digit reference");
+      const readsBeforeSelection = calls.length;
       await chosen.press("Enter");
       const dialog = page.getByRole("dialog", {name: /Selected roll:.*Hidden search match/});
       await dialog.waitFor();
       await dialog.getByRole("button", {name:"Close", exact:true}).first().click();
-      assert.ok(calls.some(c => c.command === "fetch_library_sync_spool_detail" &&
+      assert.ok(calls.slice(readsBeforeSelection).some(c => c.command === "fetch_library_sync_spool_detail" &&
         c.payload.input.spool_id === `cached-${reference}`));
     }
   }
@@ -961,9 +964,9 @@ async function checkWorkspaceWrites({ page, state, fixture, calls, fallback, ope
 
   await page.getByRole("button", {name: "All", exact: true}).last().click();
   const row = page.getByRole("row").filter({hasText: "Badge test"});
-  await row.locator("summary").click();
+  await row.getByRole("button", {name: /^Loan history ·/}).click();
   fixture.trustedLanStatus = {...fixture.trustedLanStatus, local_name_running: true, shell_url: "http://fixture.local:4278/companion"};
-  await row.getByRole("button", {name: "Open roll"}).click();
+  await page.getByRole("dialog").getByRole("button", {name: "Open roll"}).click();
   await page.getByRole("dialog", {name: /Selected roll:.*Dialog b/}).waitFor();
   assert.equal(await page.locator("#inventory-stock-tab").getAttribute("aria-pressed"), "true");
   assert.ok(calls.some(call => call.command === "list_spools"));

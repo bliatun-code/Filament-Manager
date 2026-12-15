@@ -90,7 +90,6 @@ function renderPanel(options: {
         onRetryCatalog: () => {},
         onSelectCatalogMaster: () => {},
         onUseManualFromCatalog: () => {},
-        resolvedTheme: "light",
         selectedCatalogMasterId: selectedMasterId ?? null,
         tauriAvailable: true,
       }),

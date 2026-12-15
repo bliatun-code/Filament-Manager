@@ -356,7 +356,11 @@ export function useInventoryCreateActions({
       }
 
       scope.completed = true;
-      const receipt: InventoryCreateSuccess = Object.freeze({ spoolId: createdSpoolId, message });
+      const receipt: InventoryCreateSuccess = Object.freeze({
+        spoolId: createdSpoolId,
+        message,
+        reusableLocation: !newSpoolBorrowedIn && newLocation.trim() ? newLocation.trim() : undefined,
+      });
       setSelectedSpoolId(createdSpoolId);
       setRecentlyAddedSpoolId(createdSpoolId);
       setInfoMessage(message);

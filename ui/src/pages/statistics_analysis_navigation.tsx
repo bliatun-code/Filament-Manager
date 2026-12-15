@@ -1,6 +1,6 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import type { TranslateFn } from "../lib/statistics_model";
-import { tabButtonClass } from "../lib/settings_ui_classes";
+import { ChartColumn, Wallet, Layers, CalendarDays, Printer } from "lucide-react";
 import {
   nextStatisticsAnalysisView,
   STATISTICS_ANALYSIS_VIEWS,
@@ -8,6 +8,8 @@ import {
   statisticsAnalysisTabId,
   type StatisticsAnalysisView,
 } from "./statistics_analysis_model";
+
+const viewIcons = { CONSUMPTION: ChartColumn, VALUE: Wallet, PRODUCTION: Layers, YEAR: CalendarDays, PRINTERS: Printer };
 
 export function StatisticsAnalysisNavigation({
   onViewChange,
@@ -21,12 +23,15 @@ export function StatisticsAnalysisNavigation({
   const labels: Record<StatisticsAnalysisView, string> = {
     CONSUMPTION: t("statistics.viewConsumption", "Consumption"),
     VALUE: t("statistics.viewValue", "Inventory value"),
+    PRODUCTION: t("inventory.production", "Production"),
+    YEAR: t("inventory.printYear", "My print year"),
     PRINTERS: t("nav.printers", "Printers"),
   };
   const handleKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
     current: StatisticsAnalysisView,
   ) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const next = nextStatisticsAnalysisView(current, event.key);
     if (!next) return;
     event.preventDefault();
@@ -38,24 +43,28 @@ export function StatisticsAnalysisNavigation({
       role="tablist"
       aria-label={t("statistics.analysisViews", "Statistics views")}
       aria-orientation="horizontal"
-      className="mt-5 grid grid-cols-3 gap-1.5 rounded-xl border border-slate-300/50 bg-white/44 p-1.5 dark:border-slate-700/70 dark:bg-slate-950/24"
+      className="workspace-views grid grid-cols-2 gap-2 sm:grid-cols-5"
     >
-      {STATISTICS_ANALYSIS_VIEWS.map((item) => (
-        <button
-          key={item}
-          type="button"
-          role="tab"
-          id={statisticsAnalysisTabId(item)}
-          aria-controls={statisticsAnalysisPanelId(item)}
-          aria-selected={item === view}
-          tabIndex={item === view ? 0 : -1}
-          className={`${tabButtonClass(item === view)} min-w-0`}
-          onClick={() => onViewChange(item)}
-          onKeyDown={(event) => handleKeyDown(event, item)}
-        >
-          {labels[item]}
-        </button>
-      ))}
+      {STATISTICS_ANALYSIS_VIEWS.map((item) => {
+        const Icon = viewIcons[item];
+        return (
+          <button
+            key={item}
+            type="button"
+            role="tab"
+            id={statisticsAnalysisTabId(item)}
+            aria-controls={statisticsAnalysisPanelId(item)}
+            aria-selected={item === view}
+            tabIndex={item === view ? 0 : -1}
+            className={`app-view-tab app-control-focus flex min-w-0 flex-col items-center justify-center gap-2 px-1 py-2 lg:flex-row ${item === view ? "app-selected-control" : ""}`}
+            onClick={() => onViewChange(item)}
+            onKeyDown={(event) => handleKeyDown(event, item)}
+          >
+            <Icon size={18} aria-hidden="true" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{labels[item]}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

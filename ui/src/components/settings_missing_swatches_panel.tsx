@@ -1,3 +1,4 @@
+import { ContentState } from "./feedback_content";
 import {
   normalizeSwatchValue,
   suggestHexFromColor,
@@ -8,9 +9,9 @@ import { inlineStatusSignalClass } from "../lib/chip_styles";
 import type { MasterCatalogRow } from "../lib/tauri_client";
 import {
   SettingsNotice,
+  SettingsSectionEmptyState,
   SettingsSectionBody,
   SettingsSectionControls,
-  SettingsSectionEmptyState,
   SettingsSectionHeader,
   SettingsSectionPanel,
 } from "./settings_ui";
@@ -191,13 +192,15 @@ export function SettingsMissingSwatchesPanel({
         </SettingsSectionControls>
 
         {!catalogRowsAvailable ? (
-          <SettingsSectionEmptyState>
-            {catalogRowsUnavailable
-              ? t("errors.unavailable", "The service is temporarily unavailable.")
-              : t("common.loading", "Loading...")}
-          </SettingsSectionEmptyState>
+          catalogRowsUnavailable ? (
+            <SettingsNotice className="mt-4" tone="warning">
+              {t("errors.unavailable", "The service is temporarily unavailable.")}
+            </SettingsNotice>
+          ) : (
+            <ContentState className="mt-4" kind="loading">{t("common.loading", "Loading...")}</ContentState>
+          )
         ) : visibleMissingSwatchMasters.length === 0 ? (
-          <SettingsSectionEmptyState>
+          <SettingsSectionEmptyState filtered={Boolean(swatchSearch.trim())}>
             {swatchSearch.trim() ? t("settings.noMatchingSwatches", "No missing color samples match this search.") : t("settings.noMissingSwatches", "No missing swatches to fill.")}
           </SettingsSectionEmptyState>
         ) : (

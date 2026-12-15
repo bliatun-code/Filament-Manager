@@ -56,7 +56,7 @@ function renderPanel(
 test("label builder exposes an accessible deterministic custom-size form", () => {
   const html = renderPanel(true);
 
-  assert.match(html, /aria-pressed="true"[^>]*><span[^>]*>Custom/);
+  assert.match(html, /aria-pressed="true"[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg><span[^>]*>Custom/);
   assert.match(html, /role="group" aria-label="Label size"/);
   assert.match(html, /role="group" aria-label="Custom"/);
   assert.match(html, />Width<\/span><span[^>]*> mm/);
@@ -70,13 +70,13 @@ test("label builder exposes an accessible deterministic custom-size form", () =>
 test("normal label builder starts from the existing P-Touch preset", () => {
   const html = renderPanel(false);
 
-  assert.match(html, /aria-pressed="true"[^>]*><span[^>]*>P-Touch 24 mm/);
+  assert.match(html, /aria-pressed="true"[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg><span[^>]*>P-Touch 24 mm/);
   assert.doesNotMatch(html, /role="group" aria-label="Custom"/);
 });
 
 test("an image without its original QR target cannot start a thermal label", () => {
   const html = renderPanel(false, null);
 
-  assert.match(html, /<button[^>]*disabled=""[^>]*>Create QR label<\/button>/);
+  assert.match(html, /<button[^>]*disabled=""[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg>Create QR label<\/button>/);
   assert.match(html, /alt="QR code"/);
 });

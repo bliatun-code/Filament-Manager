@@ -1,3 +1,9 @@
+import { ProjectStorageNotice } from "./components/project_storage_notice";
+import type { AlbumLink } from "./lib/project_gallery";
+import type { RunReview } from "./lib/project_completion";
+import { QuickActions } from "./components/quick_actions";
+import { focusGroupButton } from "./lib/button_group_navigation";
+import { LayoutDashboard, Package, Printer, FolderKanban, ChartColumn, Settings } from "lucide-react";
 import {
   Suspense,
   lazy,
@@ -42,7 +48,6 @@ import {
   signalDesktopVisualQaTheme,
 } from "./lib/tauri_visual_qa_client";
 import type { SettingsTabKey } from "./pages/settings_page_model";
-import { CompanionAccessRequestBanner } from "./components/companion_access_request_banner";
 import { CompanionAccessRequestsContext, useCompanionAccessRequestState } from "./lib/companion_access_requests";
 import type { SettingsFilamentDefaultsFocusTarget } from "./components/settings_filament_defaults_tab";
 import type { FilamentPriceBatchReceipt } from "./lib/settings_filament_defaults_model";
@@ -51,9 +56,24 @@ import { isCatalogRefreshOperationActive } from "./lib/catalog_refresh_operation
 import brandIconDark from "./assets/logo_variants/logo-v3-10-dark-static.svg";
 import brandIconLight from "./assets/logo_variants/logo-v3-10-light-static.svg";
 
+const PlateReminderBanner = lazy(() => import("./components/plate_reminder_banner"));
+const CompanionAccessRequestBanner = lazy(async () => ({
+  default: (await import("./components/companion_access_request_banner")).CompanionAccessRequestBanner,
+}));
+
+const pageIcons = {
+  dashboard: LayoutDashboard,
+  inventory: Package,
+  printers: Printer,
+  projects: FolderKanban,
+  statistics: ChartColumn,
+  settings: Settings,
+};
+
 const AppUpdateBanner = lazy(() => import("./components/app_update_banner").then(module => ({ default: module.AppUpdateBanner })));
 const DashboardPage = lazy(() => import("./pages/dashboard"));
 const InventoryPage = lazy(() => import("./pages/inventory"));
+const ProjectsPage = lazy(() => import("./pages/projects"));
 const PrintersPage = lazy(() => import("./pages/printers"));
 const SettingsPage = lazy(() => import("./pages/settings"));
 const StatisticsPage = lazy(() => import("./pages/statistics"));
@@ -76,6 +96,7 @@ export default function App() {
   const companionAccess = useCompanionAccessRequestState();
   const { locale, t } = useI18n();
   const appUpdate = useAppUpdateContext();
+  const [projectLink, setProjectLink] = useState<RunReview | AlbumLink>();
   const [activePage, setActivePage] = useState<PageKey>(() => initialPageFromUrl());
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() =>
     typeof document !== "undefined" && document.documentElement.classList.contains("dark")
@@ -223,6 +244,7 @@ export default function App() {
     () =>
       APP_PAGE_ORDER.filter(key => key !== "loans").map((key) => ({
         key,
+        Icon: pageIcons[key],
         label: t(`nav.${key}`, APP_PAGE_LABEL_FALLBACKS[key]),
       })),
     [t],
@@ -249,10 +271,11 @@ export default function App() {
       ? appUpdate.state.result
       : null;
 
-  const navigateToPage = (page: PageKey, nextInventoryIntent: InventoryNavigationIntent = null) => {
+  const navigateToPage = (page: PageKey, nextInventoryIntent: InventoryNavigationIntent = null, nextProject?: RunReview | AlbumLink) => {
     const { page: targetPage, inventoryIntent: targetIntent } = resolveAppNavigationDestination(page, nextInventoryIntent);
     const completeNavigation = () => {
       startTransition(() => {
+        setProjectLink(nextProject);
         setInventoryNavigationIntent(targetIntent);
         if (page !== "settings") {
           setSettingsInitialTab(null);
@@ -263,7 +286,7 @@ export default function App() {
       });
     };
     if (
-      page !== activePage &&
+      (page !== activePage || targetIntent !== null) &&
       inventoryNavigationGuardRef.current &&
       !inventoryNavigationGuardRef.current(completeNavigation)
     ) {
@@ -302,6 +325,7 @@ export default function App() {
       case "dashboard":
         return (
           <DashboardPage
+            onOpenAlbum={link => navigateToPage("projects", null, link)}
             onNavigate={(page) => navigateToPage(page)}
             onAddFirstSpool={() => {
               navigateToPage("inventory", {
@@ -345,11 +369,16 @@ export default function App() {
       case "loans":
         return <InventoryPage initialWorkspaceView="LOANS" onOpenPrinters={() => navigateToPage("printers")}
           onNavigationGuardChange={handleInventoryNavigationGuardChange} />;
+      case "projects":
+        return <ProjectsPage review={projectLink && "run" in projectLink ? projectLink : undefined}
+          albumLink={projectLink && "card" in projectLink ? projectLink : undefined} onOpenSpool={(spoolId, target) =>
+          navigateToPage("inventory", { kind: "SPOOL_DETAIL", spoolId, target, seq: Date.now() })} />;
       case "printers":
         return <PrintersPage onOpenInventory={() => navigateToPage("inventory")} />;
       case "statistics":
         return (
           <StatisticsPage
+            onOpenAlbum={link => navigateToPage("projects", null, link)}
             onOpenFilamentDefaults={(target) =>
               openSettingsTab("FILAMENT_DEFAULTS", target)
             }
@@ -406,7 +435,7 @@ export default function App() {
               {t("app.title", "Filament Manager")}
             </span>
           </div>
-          <div className="app-nav-list">
+          <div className="app-nav-list" onKeyDown={focusGroupButton}>
             {pages.map((page) => (
               <button
                 key={page.key}
@@ -420,10 +449,12 @@ export default function App() {
                   (activePage === "loans" ? "inventory" : activePage) === page.key ? "app-nav-button-active" : "app-nav-button-idle"
                 }`}
               >
-                {page.label}
+                <page.Icon size={17} strokeWidth={1.8} aria-hidden="true" />
+                <span>{page.label}</span>
               </button>
             ))}
           </div>
+          <QuickActions pages={pages} navigate={navigateToPage} />
         </div>
       </nav>
       {availableUpdate ? (
@@ -438,11 +469,17 @@ export default function App() {
           />
         </Suspense>
       ) : null}
-      <CompanionAccessRequestBanner onOpen={() => {
-        const open = () => { companionAccess.setReviewRequested(true); openSettingsTab("LIBRARY"); };
-        if (inventoryNavigationGuardRef.current && !inventoryNavigationGuardRef.current(open)) return;
-        open();
-      }} />
+      <Suspense fallback={null}>
+        <CompanionAccessRequestBanner onOpen={() => {
+          const open = () => { companionAccess.setReviewRequested(true); openSettingsTab("LIBRARY"); };
+          if (inventoryNavigationGuardRef.current && !inventoryNavigationGuardRef.current(open)) return;
+          open();
+        }} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <PlateReminderBanner onReview={activePage === "projects" ? undefined : item => navigateToPage("projects", null, item)} />
+      </Suspense>
+      <ProjectStorageNotice />
       <main id="app-main-content" tabIndex={-1}>
         <Suspense
           fallback={

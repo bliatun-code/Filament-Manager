@@ -299,7 +299,7 @@ export function useSettingsLibrarySyncActions({
       setLibrarySyncValidation(result);
       setLibrarySyncSettings(refreshed);
       setLibrarySyncSnapshot(refreshed.cached_snapshot ?? null);
-      if (result.ok && result.matches_library_id) {
+      if (result.ok && result.matches_library_id && !librarySyncSettings.client_auth_paired) {
         if (result.pairing_checked && !result.pairing_valid) {
           return;
         }
@@ -309,6 +309,7 @@ export function useSettingsLibrarySyncActions({
       }
     } catch (validationError) {
       if (!operation.current()) return;
+      setLibrarySyncValidation(null);
       console.error(validationError);
       setError(
         toErrorMessage(
@@ -539,6 +540,7 @@ export function useSettingsLibrarySyncActions({
       setInfo(buildLibrarySyncActionMessage("snapshotRefreshed", librarySyncActionMessageLabels()));
     } catch (snapshotError) {
       if (!operation.current()) return;
+      setLibrarySyncValidation(null);
       console.error(snapshotError);
       setError(
         toErrorMessage(

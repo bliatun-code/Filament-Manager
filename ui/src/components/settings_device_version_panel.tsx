@@ -1,3 +1,4 @@
+import { useDesktopBuild } from "../lib/use_desktop_build";
 import { useContext } from "react";
 import { AppUpdateContext } from "../lib/app_update_context";
 import { appUpdateCheckMessage } from "../lib/app_update_check";
@@ -27,7 +28,8 @@ export function SettingsDeviceVersionPanel({
   validation: LibrarySyncHostValidationResult | null;
 }) {
   const updates = useContext(AppUpdateContext);
-  const versions = buildDeviceVersionStatus({ appVersion, settings, validation, updateState: updates?.state ?? null });
+  const buildNumber = useDesktopBuild(tauri);
+  const versions = buildDeviceVersionStatus({ appVersion, buildNumber, settings, validation, updateState: updates?.state ?? null });
   const checking = updates?.state.status === "CHECKING";
   const updateFeedback = updates ? appUpdateCheckMessage(updates.state, t) : null;
   const relationLabel = (status: DeviceVersionRelation) => {
@@ -41,18 +43,24 @@ export function SettingsDeviceVersionPanel({
   };
   const needsRelease = versions.local.relation === "update" || versions.host.relation === "update";
   return (
-    <section className={settingsSurfacePanelClass} aria-labelledby="settings-device-versions-title">
-      <h3 id="settings-device-versions-title" className="font-semibold text-slate-900 dark:text-slate-100">
+    <details className={settingsSurfacePanelClass} open={needsRelease}>
+      <summary className="app-control-focus cursor-pointer rounded-lg py-1 font-semibold text-slate-900 dark:text-slate-100">
         {t("settings.deviceVersionsTitle", "App versions")}
-      </h3>
+        <span className="ml-3 text-xs font-normal">{needsRelease
+          ? t("settings.deviceUpdateAvailable", "Update available")
+          : t("settings.checkForUpdates", "Check for updates")}</span>
+      </summary>
       <div className="settings-device-version-list mt-3 grid gap-3 sm:grid-cols-2">
         {[
-          { id: "local", label: t("settings.thisDevice", "This device"), version: versions.local.version, status: versions.local.relation },
-          { id: "host", label: versions.host.name || t("settings.librarySyncCurrentHost", "Current host"), version: versions.host.version, status: versions.host.relation },
+          { id: "local", label: t("settings.thisDevice", "This device"), version: versions.local.version, build: versions.local.build, status: versions.local.relation },
+          { id: "host", label: versions.host.name || t("settings.librarySyncCurrentHost", "Current host"), version: versions.host.version, build: versions.host.build, status: versions.host.relation },
         ].map((device) => (
           <div key={device.id} className={`settings-device-version-row ${settingsCompactInfoPanelClass}`} data-device-version={device.id}>
             <div className="break-words text-xs text-slate-600 dark:text-slate-300">{device.label}</div>
-            <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">{device.version ? `v${device.version}` : "—"}</p>
+            <div className="min-w-0 tabular-nums">
+              <strong className="text-sm">{device.version ? `v${device.version}` : "—"}</strong>
+              <div className="text-xs [overflow-wrap:anywhere]">{t("settings.buildNumber", "Build")} {device.build ?? "—"}</div>
+            </div>
             <p className={`mt-1 text-xs ${device.status === "update" ? "font-semibold text-amber-800 dark:text-amber-200" : "text-slate-500 dark:text-slate-400"}`}>{relationLabel(device.status)}</p>
             {device.id === "host" && versions.host.source !== "unknown" ? (
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{versions.host.source === "checked"
@@ -86,6 +94,6 @@ export function SettingsDeviceVersionPanel({
         </button> : null}
       </div>
       {updateFeedback && (updates?.state.status === "ERROR" || !versions.latest) ? <p role="status" className="mt-3 text-xs text-slate-600 dark:text-slate-300">{updateFeedback}</p> : null}
-    </section>
+    </details>
   );
 }

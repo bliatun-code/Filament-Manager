@@ -1,4 +1,4 @@
-//! Native, dispensable image cache. No image read changes the library or posts job usage.
+//! Live preview cache and optional durable capture of verified active plates.
 use super::{
     database_work, plate_archive::valid_file_name, plate_ftps::fetch_archive,
     tls_identity::sha256_hex, PrinterObserver,
@@ -313,10 +313,20 @@ impl Cache {
 pub(super) async fn cache_active_plate(
     observer: PrinterObserver,
     plate: BambuPrintPlate,
-    png: Vec<u8>,
+    png: Option<Vec<u8>>,
 ) -> Result<(), String> {
     database_work(move || {
         observer.with_media_binding(|db, _| {
+            // Independent of cache eviction and of any connected desktop clients.
+            if db
+                .archive_project_plate(&observer.entry.printer_id, &plate, png.as_deref())
+                .is_err()
+            {
+                eprintln!("Could not archive printer plate in the project library");
+            }
+            let Some(png) = png else {
+                return Ok(());
+            };
             let last = db
                 .latest_completed_print_preview(&observer.entry.printer_id)
                 .map_err(|e| e.to_string())?;
@@ -393,6 +403,36 @@ fn target_for(
                     .is_none_or(|p| t.index == Some(p))
         })
     }))
+}
+
+// A history entry may retain only the exact completed execution's cached
+// thumbnail. Never substitute the current screen or fetch another archive.
+pub(crate) fn completed_picture(
+    observer: &PrinterObserver,
+) -> Result<Option<PlatePreview>, String> {
+    observer
+        .with_media_binding(|db, _| {
+            let Some(last) = db
+                .latest_completed_print_preview(&observer.entry.printer_id)
+                .map_err(|e| e.to_string())?
+            else {
+                return Ok(None);
+            };
+            let (Some(sha), Some(index)) = (last.sha256, last.plate) else {
+                return Ok(None);
+            };
+            let cache = Cache::open(observer, db)?;
+            cache
+                .conn
+                .query_row(
+                    "SELECT png,created FROM pictures WHERE scope=?1 AND sha=?2 AND plate=?3",
+                    params![cache.scope, sha, index],
+                    |r| Ok((r.get(0)?, r.get(1)?, last.id)),
+                )
+                .optional()
+                .map_err(cache_error)
+        })
+        .map(Option::flatten)
 }
 
 pub(crate) async fn get_plate_preview(

@@ -1,3 +1,4 @@
+import type { LibraryReadTarget } from "./tauri_library_sync_client";
 import type { WishlistPurchaseTarget } from "./tauri_wishlist_client";
 import { desktopVisualQaInitialPage } from "./desktop_visual_qa_scenario";
 
@@ -6,6 +7,7 @@ export const APP_PAGE_ORDER = [
   "inventory",
   "loans",
   "printers",
+  "projects",
   "statistics",
   "settings",
 ] as const;
@@ -17,12 +19,15 @@ export const APP_PAGE_LABEL_FALLBACKS = {
   inventory: "Inventory",
   loans: "Loans",
   printers: "Printers",
+  projects: "Projects",
   statistics: "Statistics",
   settings: "Settings",
 } satisfies Record<PageKey, string>;
 
 export type InventoryNavigationIntent =
   | { kind: "LOANS"; seq: number }
+  | { kind: "STOCK" | "LOCATIONS"; seq: number }
+  | { kind: "SEARCH"; query: string; seq: number }
   | {
       kind: "LOW_STOCK";
       seq: number;
@@ -41,6 +46,7 @@ export type InventoryNavigationIntent =
     }
   | {
       kind: "SPOOL_DETAIL";
+      target?: LibraryReadTarget;
       seq: number;
       spoolId: string;
     }

@@ -90,3 +90,21 @@ test("filterCreateCatalogMasters keeps discontinued-only Bambu code matches sele
     "archived-red",
   );
 });
+
+test("catalog search combines material, series and color in any order within one vendor row", () => {
+  const masters = [
+    master("basic", { color_name: "Deep Blue" }),
+    master("matte", { filament_name: "PLA Matte", color_name: "Deep Blue" }),
+    master("other", { vendor: "eSUN", filament_name: "PLA Matte", color_name: "Deep Blue" }),
+  ];
+  assert.deepEqual(filterCreateCatalogMasters(masters, "bambu", " BLUE   matte pla "), [masters[1]]);
+  assert.deepEqual(filterCreateCatalogMasters(masters, "esun", "deep pla"), [masters[2]]);
+  assert.deepEqual(filterCreateCatalogMasters(masters, "bambu", "basic matte"), []);
+});
+
+test("a hex swatch containing five digits is not a box scan", () => {
+  const swatch = master("blue", {hex_color: "#12345A"});
+  const box = master("other", {color_name: "White (12345)"});
+  assert.deepEqual(filterCreateCatalogMasters([box, swatch], "bambu", "pla #12345a"), [swatch]);
+  assert.deepEqual(filterCreateCatalogMasters([box, swatch], "bambu", "12345"), [box]);
+});

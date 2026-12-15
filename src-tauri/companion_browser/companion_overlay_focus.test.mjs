@@ -46,6 +46,8 @@ function createHarness() {
   function createOverlay(focusables, initialFocus = focusables[0] || null, body = null) {
     return {
       tagName: "SECTION",
+      attributes: new Map(),
+      setAttribute(name, value) { this.attributes.set(name, value); },
       focusCalls: [],
       contains(element) {
         return focusables.includes(element);
@@ -123,6 +125,7 @@ test("overlay lifecycle focuses initially, preserves focus on rerender, and rest
   harness.documentRef.activeElement = null;
   assert.equal(lifecycle.restoreAfterRender("task:printer-picker"), true);
   assert.equal(harness.documentRef.activeElement, closeOne);
+  assert.equal(harness.documentRef.overlay.attributes.has("data-overlay-enter"), true);
 
   summaryOne.focus();
   lifecycle.prepareForRender("task:printer-picker");
@@ -133,6 +136,7 @@ test("overlay lifecycle focuses initially, preserves focus on rerender, and rest
   harness.documentRef.activeElement = null;
   lifecycle.restoreAfterRender("task:printer-picker");
   assert.equal(harness.documentRef.activeElement, summaryTwo);
+  assert.equal(harness.documentRef.overlay.attributes.has("data-overlay-enter"), false);
 
   lifecycle.prepareForRender("task:printer-weight");
   const transitionClose = harness.createElement("button", { "data-action": "close-task-sheet" });
@@ -141,6 +145,7 @@ test("overlay lifecycle focuses initially, preserves focus on rerender, and rest
   harness.documentRef.activeElement = null;
   lifecycle.restoreAfterRender("task:printer-weight");
   assert.equal(harness.documentRef.activeElement, transitionClose);
+  assert.equal(harness.documentRef.overlay.attributes.has("data-overlay-enter"), true);
 
   lifecycle.prepareForRender("");
   const restoredOpener = harness.createElement("button", {

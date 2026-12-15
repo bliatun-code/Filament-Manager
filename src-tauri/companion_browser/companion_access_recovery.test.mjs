@@ -34,3 +34,41 @@ test('cancel wins over an in-flight status response and a missing request expire
  const missing=createAccessRecoveryController({state:second,render:()=>{},onAuthenticated:async()=>{},setTimer:()=>1,clearTimer:()=>{},fetchImpl:async()=>({ok:false,status:401,json:async()=>({})})});
  await missing.restore();assert.equal(second.accessRecovery.status,'expired');
 });
+
+test('code feedback is adjacent to the input and distinguishes an invalid code from a connection issue', () => {
+  const render = errorKind => renderAccessRecovery({
+    recovery: { status: 'approved', error: 'Try again', errorKind },
+    escapeHtml: String,
+  });
+  const invalid = render('code');
+  assert.match(invalid, /aria-invalid="true" aria-describedby="access-hint access-feedback"/);
+  assert.equal((invalid.match(/id="access-feedback"/g) || []).length, 1);
+  assert.ok(invalid.indexOf('id="access-feedback"') < invalid.indexOf('type="submit"'));
+  assert.match(render('network'), /aria-invalid="false"/);
+  assert.match(invalid, /data-collapsible="access-fallback"/);
+});
+
+test('a failed connection displays localized feedback without exposing the browser error', async () => {
+  const state = { locale: 'nb', apiReady: false };
+  const controller = createAccessRecoveryController({
+    state, render() {}, onAuthenticated() {}, setTimer: () => 1,
+    fetchImpl: async () => { throw new TypeError('Failed to fetch'); },
+  });
+  await controller.submit('request', 'Phone');
+  assert.equal(state.accessRecovery.errorKind, 'network');
+  assert.ok(state.accessRecovery.error);
+  assert.doesNotMatch(state.accessRecovery.error, /Failed to fetch/);
+});
+
+test('expiry clears the old code and its remaining-attempts message', async () => {
+  const recovery = { status: 'approved', code: '000000', errorKind: 'code', error: 'Incorrect code' };
+  const controller = createAccessRecoveryController({
+    state: { locale: 'en', apiReady: false, accessRecovery: recovery },
+    render() {}, onAuthenticated() {},
+    fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({}) }),
+  });
+  await controller.restore();
+  assert.equal(recovery.status, 'expired');
+  assert.equal(recovery.code, '');
+  assert.equal(recovery.error, '');
+});

@@ -121,6 +121,13 @@ test("balanced printers show all slots, rank manual candidates and change assign
     },{locale,theme});
     await page.locator(".printer-slot-row").first().waitFor();
     assert.equal(await page.locator(".printer-slot-row").count(),11);
+    const references = page.locator(".printer-roll-reference");
+    assert.ok(await references.count() > 0);
+    assert.ok(await references.evaluateAll(nodes => nodes.every(node => {
+      const cell = node.parentElement!.getBoundingClientRect();
+      const reference = node.getBoundingClientRect();
+      return reference.right <= cell.right + 1 && reference.left >= cell.left - 1;
+    })), "roll references fit next to their remaining weights");
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
     const axe=await new AxeBuilder({page}).include("main").withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze();assert.deepEqual(axe.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>[n.target,n.failureSummary])})),[]);
     await page.screenshot({path:resolve(out,`${locale}-${width}-${theme}.png`),fullPage:true});

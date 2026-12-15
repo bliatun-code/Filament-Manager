@@ -1,4 +1,5 @@
-import { normalizeDisplayToken } from "./display_format";
+import { filterBySearchTerms } from "../../../src-tauri/companion_browser/search_terms.js";
+import { formatSpoolReference } from "./display_format";
 import {
   isLoanDirection,
   normalizeLoanDirection,
@@ -103,14 +104,7 @@ export function compactLoanTimestamp(raw?: string | null): string {
   return `${day}.${month} ${hour}:${minute}`;
 }
 
-export function formatLoanReference(spoolIdRaw?: string | null): string {
-  const spoolId = normalizeDisplayToken(spoolIdRaw);
-  if (!spoolId) {
-    return "—";
-  }
-  const normalizedId = spoolId.replace(/^spool_/, "");
-  return `#${normalizedId.slice(-6)}`;
-}
+export { formatSpoolReference as formatLoanReference };
 
 export function filterLoans(
   loans: LoanDisplayRow[],
@@ -118,30 +112,23 @@ export function filterLoans(
   filter: LoanFilter,
   search: string,
 ): LoanDisplayRow[] {
-  const directionScopedLoans = loans.filter((loan) =>
-    directionFilter === "ALL"
-      ? true
-      : isLoanDirection(loan.loan.loan_direction, directionFilter),
-  );
-
-  const term = search.trim().toLowerCase();
-  return directionScopedLoans.filter((loan) => {
-    const statusMatch =
-      filter === "ALL"
-        ? true
-        : filter === "ACTIVE"
-          ? isLoanCurrentlyActive(loan)
-          : isLoanReturned(loan);
-    const searchMatch =
-      term.length === 0
-        ? true
-        : `${loan.loan.borrower_name} ${loan.loan.counterparty_name ?? ""} ${
-            loan.loan.counterparty_contact ?? ""
-          } ${loan.material ?? ""} ${loan.filament_name ?? ""} ${loan.color_name ?? ""} ${
-            loan.loan.spool_id
-          }`
-            .toLowerCase()
-            .includes(term);
-    return statusMatch && searchMatch;
+  const rows = loans.filter((row) => {
+    if (directionFilter !== "ALL" && !isLoanDirection(row.loan.loan_direction, directionFilter)) {
+      return false;
+    }
+    return filter === "ALL" || (filter === "ACTIVE" ? isLoanCurrentlyActive(row) : isLoanReturned(row));
   });
+  return filterBySearchTerms(rows, search, (row) => [
+    row.loan.borrower_name,
+    row.loan.counterparty_name,
+    row.loan.counterparty_contact,
+    row.material,
+    row.filament_name,
+    row.color_name,
+    row.vendor,
+    row.loan.spool_id,
+    formatSpoolReference(row.loan.spool_id),
+    row.loan.lent_note,
+    row.loan.return_note,
+  ]);
 }

@@ -158,6 +158,40 @@ test("filteredSpools searches human location names from Host DTOs", () => {
   ]);
 });
 
+test("inventory matches terms in any order on one visible roll, including the printed reference", () => {
+  const target = createSpoolRow("spool_demo_100002", {
+    home_location_name: "Hylle Øst",
+    spool: { qr_code: "demo:blue-2" },
+  });
+  const { state, logic } = createLogic({
+    spools: [
+      target,
+      createSpoolRow("spool_demo_100003", { location_name: "Hylle Vest" }),
+      createSpoolRow("spool_demo_100004", { spool: { status: "EMPTY" } }),
+    ],
+  });
+  for (const query of ["  ØST  white\tPLA  ", "#100002 Bambu", "demo:blue-2"]) {
+    state.search = query;
+    assert.deepEqual(logic.filteredSpools(), [target]);
+  }
+  for (const query of ["#100003 øst", "#100004", "PLA %_"]) {
+    state.search = query;
+    assert.deepEqual(logic.filteredSpools(), []);
+  }
+});
+
+test("loan history matches words across a reference, borrower and note without bypassing status", () => {
+  const target = createLoanRow("spool_demo_100002", { loan: { lent_note: "Weekend" } });
+  const { state, logic } = createLogic({
+    loanStatusFilter: "ACTIVE",
+    loanHistory: [target, createLoanRow("spool_demo_100003")],
+    loanSearch: "  #100002   WEEKEND alex PLA ",
+  });
+  assert.deepEqual(logic.filteredLoanRows(), [target]);
+  state.loanStatusFilter = "RETURNED";
+  assert.deepEqual(logic.filteredLoanRows(), []);
+});
+
 test("printer load guard excludes inactive spool statuses", () => {
   const { logic } = createLogic();
 

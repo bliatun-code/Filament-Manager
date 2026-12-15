@@ -1,3 +1,4 @@
+import { ArrowLeftRight, ChartLine, Printer, Tag } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { inventoryDetailCompactActionButtonClassName } from "./inventory_detail_panel_class";
 
@@ -9,6 +10,7 @@ type InventorySpoolDetailContextActionsProps = {
   loanDisabled: boolean;
   onLoadInPrinter: () => void;
   onLoanOut: () => void;
+  onShowActivity: () => void;
   onPrintLabel: () => void;
   printDisabled: boolean;
 };
@@ -21,6 +23,7 @@ export function InventorySpoolDetailContextActions({
   loanDisabled,
   onLoadInPrinter,
   onLoanOut,
+  onShowActivity,
   onPrintLabel,
   printDisabled,
 }: InventorySpoolDetailContextActionsProps) {
@@ -38,6 +41,7 @@ export function InventorySpoolDetailContextActions({
           disabled={loanDisabled}
           onClick={onLoanOut}
         >
+          <ArrowLeftRight size={16} aria-hidden="true" />
           {t("inventory.loanOutAction", "Loan out")}
         </button>
         <button
@@ -46,6 +50,7 @@ export function InventorySpoolDetailContextActions({
           disabled={assigned && onOpenPrinters ? openPrintersDisabled : loadDisabled}
           onClick={assigned && onOpenPrinters ? onOpenPrinters : onLoadInPrinter}
         >
+          <Printer size={16} aria-hidden="true" />
           {assigned && onOpenPrinters ? t("inventory.detailOpenPrinters", "Open printers") : t("inventory.loadInPrinter", "Load in printer")}
         </button>
         <button
@@ -54,7 +59,13 @@ export function InventorySpoolDetailContextActions({
           disabled={printDisabled}
           onClick={onPrintLabel}
         >
+          <Tag size={16} aria-hidden="true" />
           {t("inventory.printLabelAction", "Print label")}
+        </button>
+        <button type="button" className={inventoryDetailCompactActionButtonClassName}
+          onClick={onShowActivity} aria-controls="inventory-detail-activity">
+          <ChartLine size={16} aria-hidden="true" />
+          {t("inventory.detailUsageHistory", "Usage and history")}
         </button>
       </div>
     </div>

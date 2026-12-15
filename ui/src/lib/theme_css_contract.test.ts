@@ -264,6 +264,14 @@ test("every desktop theme defines semantic modal chrome and actions", () => {
     for (const variable of modalVariables) {
       assert.match(block, new RegExp(`--${variable}:`), `${selector} is missing --${variable}`);
     }
+    assert.match(block, /--app-theme-modal-control-border: var\(--app-theme-control-border\);/);
+    const edge = cssRgbVariable(block, "app-theme-control-border");
+    const hint = cssRgbVariable(block, "app-theme-control-placeholder");
+    for (const surface of ["control-background", "control-hover-background", "modal-control-background", "data-card-base"]) {
+      const fill = cssRgbVariable(block, "app-theme-" + surface);
+      assert.ok(contrastRatio(edge, fill) >= 3, `${selector} control edge on ${surface}`);
+      assert.ok(contrastRatio(hint, fill) >= 4.5, `${selector} hint on ${surface}`);
+    }
     const action = cssRgbVariable(block, "app-theme-modal-action-background");
     const actionHover = cssRgbVariable(
       block,

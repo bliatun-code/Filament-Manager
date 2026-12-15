@@ -1,10 +1,12 @@
 import { normalizeSwatchValue } from "../lib/color_utils";
 import type { FilamentConsumptionRow } from "../lib/tauri_client";
 
-export type StatisticsAnalysisView = "CONSUMPTION" | "VALUE" | "PRINTERS";
+export type StatisticsAnalysisView = "CONSUMPTION" | "VALUE" | "PRODUCTION" | "YEAR" | "PRINTERS";
 export const STATISTICS_ANALYSIS_VIEWS: readonly StatisticsAnalysisView[] = [
   "CONSUMPTION",
   "VALUE",
+  "PRODUCTION",
+  "YEAR",
   "PRINTERS",
 ];
 
@@ -34,30 +36,46 @@ export function nextStatisticsAnalysisView(
   return null;
 }
 
-export type StatisticsMaterialBreakdownRow = {
-  material: string;
+export type UsageDimension = "material" | "color_name" | "vendor";
+type UsageGroup = {
+  label: string;
   usedGrams: number;
+  previousGrams: number;
   colors: { color: string | null; usedGrams: number }[];
 };
 
-/** A material split of real period rows, never a synthesized time series or job count. */
-export function buildStatisticsMaterialBreakdown(
+/** Each period row contributes its weight once, regardless of printer or ownership. */
+export function groupPeriodUsage(
   rows: readonly FilamentConsumptionRow[],
-): StatisticsMaterialBreakdownRow[] {
-  const materials = new Map<string, { usedGrams: number; colors: Map<string | null, number> }>();
-  for (const row of rows) {
-    if (!Number.isFinite(row.used_grams) || row.used_grams <= 0) continue;
-    const material = row.material.trim();
-    const current = materials.get(material) ?? { usedGrams: 0, colors: new Map() };
+  dimension: UsageDimension,
+  previous: readonly FilamentConsumptionRow[] = [],
+): UsageGroup[] {
+  const groups = new Map<string, {
+    usedGrams: number;
+    previousGrams: number;
+    colors: Map<string | null, number>;
+  }>();
+  function add(row: FilamentConsumptionRow, prior: boolean) {
+    const grams = row.used_grams;
+    if (!Number.isFinite(grams) || grams <= 0) return;
     const color = normalizeSwatchValue(row.hex_color, { uppercase: true });
-    current.usedGrams += row.used_grams;
-    current.colors.set(color, (current.colors.get(color) ?? 0) + row.used_grams);
-    materials.set(material, current);
+    const label = row[dimension].trim() || (dimension === "color_name" ? color : null) || "";
+    const group = groups.get(label) ?? { usedGrams: 0, previousGrams: 0, colors: new Map() };
+    if (prior) {
+      group.previousGrams += grams;
+    } else {
+      group.usedGrams += grams;
+      group.colors.set(color, (group.colors.get(color) ?? 0) + grams);
+    }
+    groups.set(label, group);
   }
-  return Array.from(materials, ([material, row]) => ({
-    material,
-    usedGrams: row.usedGrams,
-    colors: Array.from(row.colors, ([color, usedGrams]) => ({ color, usedGrams }))
-      .sort((left, right) => right.usedGrams - left.usedGrams),
-  })).sort((left, right) => right.usedGrams - left.usedGrams || left.material.localeCompare(right.material));
+  for (const row of rows) add(row, false);
+  for (const row of previous) add(row, true);
+  return Array.from(groups, ([label, group]) => ({
+    label,
+    usedGrams: group.usedGrams,
+    previousGrams: group.previousGrams,
+    colors: Array.from(group.colors, ([color, usedGrams]) => ({ color, usedGrams }))
+      .sort((a, b) => b.usedGrams - a.usedGrams),
+  })).sort((a, b) => b.usedGrams - a.usedGrams || b.previousGrams - a.previousGrams || a.label.localeCompare(b.label));
 }

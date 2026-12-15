@@ -85,3 +85,12 @@ test("loan search includes optional contact information", () => {
   assert.deepEqual(filterLoans([row], "ALL", "ALL", "example.test"), [row]);
   assert.deepEqual(filterLoans([row], "ALL", "ALL", "not-present"), []);
 });
+
+test("loan search combines the displayed reference with borrower and filament within the active filters", () => {
+  const row = loanRow();
+  const query = "  #431270  RED\tada bambu  ";
+  assert.deepEqual(filterLoans([row], "OUTBOUND", "ACTIVE", query), [row]);
+  assert.deepEqual(filterLoans([row], "INBOUND", "ALL", query), []);
+  assert.deepEqual(filterLoans([row], "ALL", "RETURNED", query), []);
+  assert.deepEqual(filterLoans([row], "ALL", "ALL", "Ada #431271"), []);
+});

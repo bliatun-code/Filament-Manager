@@ -1,3 +1,5 @@
+import { focusGroupButton } from "../lib/button_group_navigation";
+import { CalendarDays } from "lucide-react";
 import { useId } from "react";
 import type { I18nContextValue } from "../lib/i18n";
 import { formatDisplayInteger, type NumberDisplayLocale } from "../lib/number_display";
@@ -61,8 +63,9 @@ export function StatisticsPeriodPicker({
         <div>
           <div
             id={titleId}
-            className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400"
+            className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300"
           >
+            <CalendarDays size={16} aria-hidden="true" />
             {t("statistics.periodTitle", "Reporting period")}
           </div>
           <div
@@ -73,8 +76,8 @@ export function StatisticsPeriodPicker({
           </div>
         </div>
         <div
-          className="grid grid-cols-2 gap-2 sm:grid-cols-4"
-          role="group"
+          className="statistics-period-options grid grid-cols-2 gap-2 sm:grid-cols-4"
+          role="group" onKeyDown={focusGroupButton}
           aria-label={t("statistics.periodTitle", "Reporting period")}
         >
           <button
