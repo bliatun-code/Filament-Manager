@@ -83,7 +83,7 @@ jobs:
         run: node ./scripts/read-rust-toolchain.mjs --github-output
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ steps.rust-toolchain.outputs.toolchain }}
 
@@ -94,7 +94,7 @@ jobs:
         run: cargo audit
 
       - name: Install pinned cargo-deny
-        run: cargo install --locked cargo-deny --version 0.20.2
+        run: cargo install --locked cargo-deny --version 0.22.3
 
       - name: Enforce Cargo dependency license policy
         run: cargo deny --all-features check licenses

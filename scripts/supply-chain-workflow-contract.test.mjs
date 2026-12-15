@@ -211,8 +211,13 @@ test("Dependabot surfaces majors except for explicit UI compatibility holds", ()
   assert.equal(uiPackageManifest.engines.node, ">=26 <27");
   assert.match(uiPackageManifest.devDependencies["@types/node"], /^\^26\./);
   assert.match(uiPackageManifest.devDependencies.typescript, /^npm:@typescript\/typescript6@~6\.0\./);
-  assert.match(uiPackageManifest.devDependencies["@typescript/native"], /^npm:typescript@~7\.0\./);
-  assert.match(uiPackageManifest.scripts.build, /node_modules\/@typescript\/native\/bin\/tsc -b/);
+  assert.match(uiPackageManifest.devDependencies.typescript7, /^npm:typescript@~7\.0\./);
+  assert.match(uiPackageManifest.scripts.build, /node_modules\/typescript7\/bin\/tsc -b/);
+  assert.equal(
+    uiPackageManifest.devDependencies["@typescript/native"],
+    undefined,
+    "the build compiler must not occupy typescript-eslint's optional native peer",
+  );
 });
 
 test("Dependabot ignore policy parser accepts either YAML quote style", () => {
@@ -257,7 +262,7 @@ test("Cargo audit and license tools are exact, locked and fail closed", () => {
   assert.doesNotMatch(workflow, /cargo audit[^\n]*(?:--ignore|--stale)/);
   assert.match(
     workflow,
-    /cargo install --locked cargo-deny --version 0\.20\.2/,
+    /cargo install --locked cargo-deny --version 0\.22\.3/,
   );
   assert.match(workflow, /cargo deny --all-features check licenses/);
   assert.match(cargoDenyPolicy, /^include-dev = true$/m);
