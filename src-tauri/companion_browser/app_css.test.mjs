@@ -281,6 +281,14 @@ test("topbar status messages render as compact tonal banners", () => {
   assert.match(css, /\.detail-feedback-success\s*\{[\s\S]*background: var\(--success-soft\);/);
 });
 
+test("spool detail cards put spacing inside the clickable summary and expanded body", () => {
+  const css = readCssBundle();
+
+  assert.match(css, /\.detail-section-card\.detail-collapsible\s*\{[^}]*padding: 0;[^}]*gap: 0;/);
+  assert.match(css, /\.detail-collapsible-summary\s*\{[^}]*padding-block: [^;]+rem;/);
+  assert.match(css, /\.detail-collapsible-body\s*\{[^}]*padding: [^;]+rem/);
+});
+
 test("tablet and desktop compact overlays size to content while wide add-spool and phone stay viewport-bound", () => {
   const css = readCssBundle();
 

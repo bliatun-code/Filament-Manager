@@ -1232,6 +1232,12 @@
   overflow: hidden;
 }
 
+/* The summary and expanded body already provide their own padding. */
+.detail-section-card.detail-collapsible {
+  padding: 0;
+  gap: 0;
+}
+
 .detail-collapsible[open] {
   background: var(--surface-strong);
 }
