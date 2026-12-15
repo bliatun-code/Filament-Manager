@@ -167,6 +167,8 @@ Rullen vises under lav beholdning når vekten er innenfor den valgte grensen. N�
 
 ## Prosjekter og produksjonskostnad
 
+[![Prosjektbibliotek med etiketter, modellbilder og estimater for tre planlagte utskrifter](images/v0.50.0/nb/projects.png)](images/v0.50.0/nb/projects.png?raw=true)
+
 Åpne **Bibliotek** for å søke og filtrere. Velg **Importer 3MF** for en ny modell eller **AMS-studio** for å lage en fargeplan. Knappen med skyvebryterne ved siden av importknappen åpner **Prosjektinnstillinger**. Her finner du automatisk lagring av 3MF, utskriftshistorikk, etiketter og papirkurv.
 
 Når du åpner et prosjekt, finner du filoppdateringene øverst. **…** åpner **Administrer prosjekt** med filkopier, arkivering og papirkurv. Endringene lagres automatisk i det aktive biblioteket. Hvis klienten mister forbindelsen før verten bekrefter lagringen, sjekker du prosjektet på nytt før du gjentar handlingen.
@@ -300,6 +302,8 @@ Velg **Statistikk → Mitt printår** og et kalenderår. Velg en måned for å s
 **Året mitt i 3D-print** viser årets mest brukte farge etter registrert vekt. Ruller med samme fargekode teller sammen. Hvis fargen har flere navn, vises fargekoden. Fargestripen viser fordelingen etter vekt blant kjente farger.
 
 Velg **Årsplakat** for å lage en stående A4-plakat. Skriv din egen overskrift eller la feltet stå tomt for å bruke standardteksten. Velg lys eller mørk bakgrunn og en av fem paletter. **Hele året** viser årets statistikk og fargestripe uansett hvilke bilder du velger.
+
+[![Forhåndsvisning av årsplakat med utskriftstall, felt for overskrift og fargepaletter](images/v0.50.0/nb/poster.png)](images/v0.50.0/nb/poster.png?raw=true)
 
 Velg opptil fem prosjekter fra årets mosaikk. Hvis du allerede har valgt fem, fjern ett fra utvalget før du legger til et nytt. **Favoritter** erstatter utvalget med opptil fem av årets favoritter med flest godkjente brett. Velg kronen ved et prosjekt for å bruke det som hovedbilde. Uten bilder får du et grafisk motiv.
 

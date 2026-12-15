@@ -60,6 +60,8 @@ languages. Keep the original pixels and avoid cutting through rows or charts.
 | [Control room, camera](../images/v0.39.0/overview-camera.png) | 2400 × 1599 |
 | [Inventory](../images/v0.40.0/inventory.png) | 2400 × 1523 |
 | [Printers](../images/v0.40.0/printers.png) | 2400 × 1548 |
+| [Project library](../images/v0.50.0/projects.png) | 2400 × 1382 |
+| [Year poster](../images/v0.50.0/poster.png) | 2400 × 1550 |
 | [Statistics](../images/v0.40.0/statistics.png) | 3420 × 2146 |
 | [Settings](../images/v0.40.0/settings.png) | 2400 × 1379 |
 | [Companion in a desktop browser](../images/v0.39.0/companion-desktop.png) | 1440 × 1000 |

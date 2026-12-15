@@ -13,6 +13,14 @@ scan labels and add project photos from your phone.
 
 <table>
 <tr>
+<td width="50%" valign="top"><strong>Projects</strong><br>
+<a href="docs/images/v0.50.0/projects.png?raw=true"><img src="docs/images/v0.50.0/projects.png" alt="Project library with tags, model previews and estimates for three planned prints" width="480"></a><br>
+Find a model by name or tag and see how much time and filament it needs.</td>
+<td width="50%" valign="top"><strong>My print year</strong><br>
+<a href="docs/images/v0.50.0/poster.png?raw=true"><img src="docs/images/v0.50.0/poster.png" alt="Year poster preview with print statistics, a custom headline field and colour palettes" width="480"></a><br>
+Turn a year of printing into a personal A4 poster.</td>
+</tr>
+<tr>
 <td width="50%" valign="top"><strong>Control room</strong><br>
 <a href="docs/images/v0.39.0/overview.png?raw=true"><img src="docs/images/v0.39.0/overview.png" alt="Benchy on Brutus with print progress and a year of filament use" width="480"></a><br>
 Follow the current print and see which spool is feeding it.

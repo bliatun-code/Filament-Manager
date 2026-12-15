@@ -17,19 +17,19 @@
       "surface": "desktop",
       "key": "inventory.projectLibraryNav",
       "meaning": "Projects tab listing 3MF and AMS plans.",
-      "screenshot": "docs/images/v0.40.0/inventory.png"
+      "screenshot": "docs/images/v0.50.0/projects.png"
     },
     {
       "surface": "desktop",
       "key": "inventory.projectGalleryNav",
       "meaning": "Short navigation label for the project gallery.",
-      "screenshot": "docs/images/v0.40.0/inventory.png"
+      "screenshot": "docs/images/v0.50.0/projects.png"
     },
     {
       "surface": "desktop",
       "key": "inventory.projectSettings",
       "meaning": "Settings and management for the project library.",
-      "screenshot": "docs/images/v0.40.0/inventory.png"
+      "screenshot": "docs/images/v0.50.0/projects.png"
     },
     {
       "surface": "desktop",
@@ -1916,7 +1916,7 @@
       "surface": "desktop",
       "key": "nav.projects",
       "meaning": "Main navigation item for the project library.",
-      "screenshot": "docs/images/v0.40.0/inventory.png"
+      "screenshot": "docs/images/v0.50.0/projects.png"
     },
     {
       "surface": "desktop",
@@ -2150,7 +2150,7 @@
       "surface": "desktop",
       "key": "inventory.yearPoster",
       "meaning": "Button and preview title for an exportable annual 3D printing poster.",
-      "screenshot": "docs/images/v0.40.0/statistics.png"
+      "screenshot": "docs/images/v0.50.0/poster.png"
     },
     {
       "surface": "desktop",
@@ -2162,7 +2162,7 @@
       "surface": "desktop",
       "key": "inventory.posterHeadline",
       "meaning": "Editable title on the annual printing poster.",
-      "screenshot": "docs/images/v0.40.0/statistics.png"
+      "screenshot": "docs/images/v0.50.0/poster.png"
     },
     {
       "surface": "desktop",
@@ -2174,7 +2174,7 @@
       "surface": "desktop",
       "key": "inventory.posterTemplates",
       "meaning": "Named local templates for annual posters.",
-      "screenshot": "docs/images/v0.40.0/statistics.png"
+      "screenshot": "docs/images/v0.50.0/poster.png"
     },
     {
       "surface": "desktop",
@@ -2204,7 +2204,7 @@
       "surface": "desktop",
       "key": "inventory.printYear",
       "meaning": "Personal calendar year of printing.",
-      "screenshot": "docs/images/v0.40.0/statistics.png"
+      "screenshot": "docs/images/v0.50.0/poster.png"
     },
     {
       "surface": "desktop",
@@ -2354,13 +2354,13 @@
       "surface": "desktop",
       "key": "inventory.projectTags",
       "meaning": "User-defined categories for organizing 3MF and AMS Studio projects.",
-      "screenshot": "docs/images/v0.40.0/inventory.png"
+      "screenshot": "docs/images/v0.50.0/projects.png"
     },
     {
       "surface": "desktop",
       "key": "inventory.projectFavorites",
       "meaning": "Filter the project library to starred 3MF and AMS Studio projects.",
-      "screenshot": "docs/images/v0.40.0/inventory.png"
+      "screenshot": "docs/images/v0.50.0/projects.png"
     },
     {
       "surface": "desktop",

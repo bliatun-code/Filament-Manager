@@ -169,6 +169,8 @@ The roll appears under low stock when its weight meets your threshold. Once you 
 
 ## Projects and production costs
 
+[![Project library with tags, model previews and estimates for three planned prints](images/v0.50.0/projects.png)](images/v0.50.0/projects.png?raw=true)
+
 Open **Library** to search and filter. Choose **Import 3MF** for a new model or **AMS Studio** to plan a palette. The sliders button next to import opens **Project settings**. It contains the 3MF copy preference, print history, tags and Trash.
 
 Inside a project, the file update buttons are at the top. Open **…** for **Manage project**, including saved files, archiving and Trash. Changes save automatically to the active library. If the connection drops before the Host confirms a change, check the project again before repeating the action.
@@ -302,6 +304,8 @@ Choose **Statistics → My print year** and select a calendar year. Select a mon
 **My year in 3D printing** highlights the most used color by recorded weight. Spools with the same color code count together. If several names share that code, the code is displayed. The color strip shows the share of recorded weight for each known color.
 
 Select **Year poster** to create a portrait A4 poster. Enter your own headline or leave it blank for the default title. Choose a light or dark background and one of five palettes. **Full year** shows annual figures and the color strip regardless of the pictures you select.
+
+[![Year poster preview with print statistics, a custom headline field and colour palettes](images/v0.50.0/poster.png)](images/v0.50.0/poster.png?raw=true)
 
 Select up to five projects from the year’s mosaic. If five are already selected, deselect one before adding another. **Favorites** replaces the selection with up to five of the year’s favorite projects ranked by accepted plates. Select the crown beside a project to make it the main image. With no images selected, the poster displays a graphic.
 
