@@ -1764,6 +1764,7 @@ export const fiFIDictionary: DictionaryNode = {
     "hostVersionCachedHint": "Tämä tallennettu versio on voinut muuttua. Varmista se päivittämällä isäntäkoneen tila.",
     "importFileEmpty": "Tiedosto on tyhjä. Valitse tietoja sisältävä vientitiedosto.",
     "importJsonInvalid": "JSON-tiedosto on vioittunut tai puutteellinen. Vie tai lataa se uudelleen ja yritä sitten uudestaan.",
+    "importLegacyProjectConflict": "Tämä v1-varmuuskopio ei sisällä projektitietoja. Palauta se uuteen, tyhjään kirjastoon ennen kuin otat automaattisen tulostushistorian käyttöön.",
     "importBackupUnsupported": "Tätä varmuuskopion versiota ei tueta. Päivitä Filament Manager tai valitse tällä versiolla viety varmuuskopio.",
     "importBackupInvalid": "Tämä ei ole täydellinen Filament Manager -varmuuskopio. Valitse ohjelman ylläpidosta viety täydellinen JSON-varmuuskopio.",
     "importInventoryInvalid": "Virheelliset varastotiedot. Käytä vietyä varaston CSV- tai JSON-tiedostoa. Jokainen rivi tarvitsee kentät spool_id, material, filament_name ja color_name; painojen on oltava ei-negatiivisia kokonaislukuja grammoina.",

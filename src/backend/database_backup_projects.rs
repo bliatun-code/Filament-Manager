@@ -227,6 +227,52 @@ mod tests {
         db
     }
 
+    fn assert_legacy_conflict(db: &FilamentDatabase, backup: &str) {
+        let before = checksum(db.connection()).unwrap();
+        assert!(matches!(
+            db.import_full_backup_json(backup),
+            Err(InventoryError::InvalidOperation {
+                code: "document.legacy_backup_project_conflict",
+                ..
+            })
+        ));
+        assert_eq!(checksum(db.connection()).unwrap(), before);
+    }
+
+    #[test]
+    fn valid_v1_restore_checks_history_and_trash_even_with_no_visible_projects() {
+        let db = library();
+        let mut legacy: Value =
+            serde_json::from_str(&db.export_full_backup_json().unwrap()).unwrap();
+        for table in PROJECT_TABLES {
+            legacy["tables"].as_object_mut().unwrap().remove(table);
+        }
+        legacy["format"] = json!("filament-manager-backup-v1");
+        legacy.as_object_mut().unwrap().remove("project_sha256");
+        let backup = legacy.to_string();
+        db.import_full_backup_json(&backup).unwrap();
+
+        db.set_project_capture(true).unwrap();
+        assert_eq!(db.library_counts().unwrap().projects, 0);
+        assert_legacy_conflict(&db, &backup);
+        db.set_project_capture(false).unwrap();
+        db.import_full_backup_json(&backup).unwrap();
+
+        let id = "a".repeat(64);
+        let model = json!({
+            "project": {"digest": id, "plates": [], "filename": "Snow.3mf"},
+            "saved": 1, "archived": false, "trashedAt": 2
+        });
+        db.connection()
+            .execute(
+                "INSERT INTO project_library (id,revision,model,deleted) VALUES(?1,1,?2,1)",
+                rusqlite::params![id, model.to_string()],
+            )
+            .unwrap();
+        assert_eq!(db.library_counts().unwrap().projects, 0);
+        assert_legacy_conflict(&db, &backup);
+    }
+
     #[test]
     fn full_backup_round_trip_preserves_project_snapshot_and_rejects_loss() {
         let source = library();
@@ -324,7 +370,7 @@ mod tests {
         library()
             .import_full_backup_json(&backup.to_string())
             .unwrap();
-        assert!(dest.import_full_backup_json(&backup.to_string()).is_err());
+        assert_legacy_conflict(&dest, &backup.to_string());
         assert_eq!(checksum(dest.connection()).unwrap(), hash);
     }
 }

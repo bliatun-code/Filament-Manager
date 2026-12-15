@@ -7,6 +7,7 @@ test("file validation errors explain recovery without exposing parser or SQL det
   for (const [code, expected] of [
     ["document.file_empty", /file is empty/],
     ["document.json_invalid", /damaged or incomplete/],
+    ["document.legacy_backup_project_conflict", /v1 backup.*new, empty library.*before turning on automatic print history/],
     ["document.backup_unsupported", /Update Filament Manager/],
     ["document.backup_invalid", /full backup JSON/],
     ["document.inventory_invalid", /spool_id.*non-negative whole grams/],

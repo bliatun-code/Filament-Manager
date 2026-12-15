@@ -1,16 +1,25 @@
 # Filament Manager
 
-[**Download latest release · v0.40.0**](https://github.com/bliatun-code/Filament-Manager/releases/latest) · [English guide](docs/USER_GUIDE.md) · [Norsk veiledning](docs/BRUKERVEILEDNING.md)
+[**Download latest release**](https://github.com/bliatun-code/Filament-Manager/releases/latest) · Guides for v0.50.0 · [English](docs/USER_GUIDE.md) · [Norsk](docs/BRUKERVEILEDNING.md)
 
-Know what filament you have, where it is and what is loaded in your printers.
-Keep track of remaining weight, usage and loans, and find the right spool for
-your next print.
+See what filament you have, where it is and which spools are loaded. Import a
+3MF project, check what each plate needs and keep track of the copies you
+still have to print. Save the model and photos together so you can find them
+when you want to print it again.
 
-Use Filament Manager on one computer, share a library from a Host, or connect
-another desktop as a Client. Companion brings that library to phones, tablets
-and browsers on your local network. Available for macOS and Windows.
+Use Filament Manager on one Mac or Windows PC, or share a library between
+desktops through a Host. Open Companion on your local network to check stock,
+scan labels and add project photos from your phone.
 
 <table>
+<tr>
+<td width="50%" valign="top"><strong>Projects</strong><br>
+<a href="docs/images/v0.50.0/projects.png?raw=true"><img src="docs/images/v0.50.0/projects.png" alt="Project library with tags, model previews and estimates for three planned prints" width="480"></a><br>
+Find a model by name or tag and see how much time and filament it needs.</td>
+<td width="50%" valign="top"><strong>My print year</strong><br>
+<a href="docs/images/v0.50.0/poster.png?raw=true"><img src="docs/images/v0.50.0/poster.png" alt="Year poster preview with print statistics, a custom headline field and colour palettes" width="480"></a><br>
+Turn a year of printing into a personal A4 poster.</td>
+</tr>
 <tr>
 <td width="50%" valign="top"><strong>Control room</strong><br>
 <a href="docs/images/v0.39.0/overview.png?raw=true"><img src="docs/images/v0.39.0/overview.png" alt="Benchy on Brutus with print progress and a year of filament use" width="480"></a><br>

@@ -101,10 +101,10 @@ test("checked-in database migration manifest is complete and current", () => {
   assert.equal(manifest.policy, "append-only");
   assert.equal(manifest.baselineSchemaVersion, 1);
   assert.equal(manifest.currentSchemaVersion, 15);
-  assert.equal(manifest.publishedThroughSequence, 9);
+  assert.equal(manifest.publishedThroughSequence, 14);
   assert.deepEqual(manifest.publishedReference, {
-    ref: "v0.36.3",
-    commit: "3ca6ac19326f10e0269048f0da978e50d81f2fcd",
+    ref: "v0.40.0",
+    commit: "6ed9b4718d0633f1ef701fbc073795f18613935c",
   });
   assert.deepEqual(
     manifest.migrations.map(({ file }) => file),
@@ -243,7 +243,7 @@ test("a contiguous unpublished migration can be appended", () => {
 
     const validated = checkFixture({ ...fixture, currentSchemaVersion: 16 });
     assert.equal(validated.migrations.at(-1).file, filename);
-    assert.equal(validated.publishedThroughSequence, 9);
+    assert.equal(validated.publishedThroughSequence, 14);
   } finally {
     rmSync(fixture.root, { force: true, recursive: true });
   }

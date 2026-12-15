@@ -167,6 +167,8 @@ Rullen vises under lav beholdning når vekten er innenfor den valgte grensen. N�
 
 ## Prosjekter og produksjonskostnad
 
+[![Prosjektbibliotek med etiketter, modellbilder og estimater for tre planlagte utskrifter](images/v0.50.0/nb/projects.png)](images/v0.50.0/nb/projects.png?raw=true)
+
 Åpne **Bibliotek** for å søke og filtrere. Velg **Importer 3MF** for en ny modell eller **AMS-studio** for å lage en fargeplan. Knappen med skyvebryterne ved siden av importknappen åpner **Prosjektinnstillinger**. Her finner du automatisk lagring av 3MF, utskriftshistorikk, etiketter og papirkurv.
 
 Når du åpner et prosjekt, finner du filoppdateringene øverst. **…** åpner **Administrer prosjekt** med filkopier, arkivering og papirkurv. Endringene lagres automatisk i det aktive biblioteket. Hvis klienten mister forbindelsen før verten bekrefter lagringen, sjekker du prosjektet på nytt før du gjentar handlingen.
@@ -301,6 +303,8 @@ Velg **Statistikk → Mitt printår** og et kalenderår. Velg en måned for å s
 
 Velg **Årsplakat** for å lage en stående A4-plakat. Skriv din egen overskrift eller la feltet stå tomt for å bruke standardteksten. Velg lys eller mørk bakgrunn og en av fem paletter. **Hele året** viser årets statistikk og fargestripe uansett hvilke bilder du velger.
 
+[![Forhåndsvisning av årsplakat med utskriftstall, felt for overskrift og fargepaletter](images/v0.50.0/nb/poster.png)](images/v0.50.0/nb/poster.png?raw=true)
+
 Velg opptil fem prosjekter fra årets mosaikk. Hvis du allerede har valgt fem, fjern ett fra utvalget før du legger til et nytt. **Favoritter** erstatter utvalget med opptil fem av årets favoritter med flest godkjente brett. Velg kronen ved et prosjekt for å bruke det som hovedbilde. Uten bilder får du et grafisk motiv.
 
 Slå på **Prosjektbilder** for å prioritere egne bilder. Har hovedprosjektet flere bilder, kan du velge mellom dem og et eventuelt 3MF-bilde. **Prosjektnavn** viser navn under bildene. Begge valgene er av når du åpner plakaten. **Gjenopprett** tilbakestiller plakaten uten å endre prosjektene.
@@ -367,7 +371,11 @@ Godkjente nettlesere fornyes automatisk med en løpende gyldighet på ett år.
 En reaktiveringskode gjelder i fem minutter og gir maksimalt tre forsøk.
 Godta bare enheter du kjenner. Parringslenke og QR-kode kan fortsatt brukes.
 
-Oppdater verten først og deretter klientene. Velg **Innstillinger → Programvedlikehold**. Eksporter en full JSON-kopi og valider den. Se etter antall prosjekter, bilder, lagrede 3MF-filer og arkiverte brett. Format v2 omfatter også prosjektplaner, utskriftshistorikk, lager og skriveroppsett. Eksterne filer, passord og enhetskoblinger følger ikke med. En eldre v1-kopi kan bare brukes i et bibliotek uten prosjektdata. En full kopi inkluderer også papirkurven. Bruk **Gjenopprett** i papirkurven hvis prosjektet fortsatt ligger der. Du trenger en versjon som støtter papirkurven for å lese en kopi med slike prosjekter.
+Før du oppdaterer, går du til **Innstillinger → Programvedlikehold** og velger **Eksporter full sikkerhetskopi (JSON)**. Når du gjør dette fra en paret klient, lager verten kopien og klienten laster den ned. Velg **Valider sikkerhetskopi** og åpne den nedlastede fila for å kontrollere den. Oppbevar kopien på et privat sted.
+
+Oppdater verten først og deretter klientene. Lag en ny v2-kopi og kontroller antall prosjekter, bilder, lagrede 3MF-filer og arkiverte brett. Format v2 omfatter også prosjektplaner, utskriftshistorikk, lager, skriveroppsett og papirkurven. Eksterne filer, passord og enhetskoblinger følger ikke med.
+
+En eldre v1-kopi mangler prosjektdata. Gjenopprett den i et nytt, tomt bibliotek før du slår på automatisk utskriftshistorikk. Selv om prosjektlisten er tom, kan aktiv historikk, arkiverte brett eller prosjekter i papirkurven hindre gjenoppretting. Bruk **Gjenopprett** i papirkurven hvis prosjektet fortsatt ligger der. Du trenger en versjon som støtter papirkurven for å lese en kopi med slike prosjekter.
 
 **Automatisk sikkerhetskopiering** er valgfritt på verten eller en frittstående maskin. Opprett en privat mappe på en annen disk eller en tilkoblet nettverksressurs. Lim inn hele mappestien og velg **Lagre**. Appen lager en ukryptert kopi straks og deretter én per UTC-døgn mens den kjører. Den beholder sju dagskopier og inntil fire eldre ukekopier. **Av** stopper nye kopier. Ved mappebytte må du selv ta vare på kopiene i den gamle mappen.
 

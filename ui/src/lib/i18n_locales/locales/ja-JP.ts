@@ -1764,6 +1764,7 @@ export const jaJPDictionary: DictionaryNode = {
     "hostVersionCachedHint": "保存されたこのバージョンは変わっている可能性があります。ホストの状態を更新して確認してください。",
     "importFileEmpty": "このファイルは空です。データを含むエクスポートを選択してください。",
     "importJsonInvalid": "JSON ファイルが破損しているか不完全です。再度エクスポートまたはダウンロードしてからやり直してください。",
+    "importLegacyProjectConflict": "この v1 バックアップにはプロジェクトデータが含まれていません。自動印刷履歴を有効にする前に、新しい空のライブラリに復元してください。",
     "importBackupUnsupported": "このバックアップのバージョンはサポートされていません。Filament Manager を更新するか、現在のバージョンでエクスポートしたバックアップを選択してください。",
     "importBackupInvalid": "これは完全な Filament Manager バックアップではありません。プログラムのメンテナンスからエクスポートした完全な JSON バックアップを選択してください。",
     "importInventoryInvalid": "在庫データが無効です。エクスポートした在庫 CSV または JSON を使用してください。各行には spool_id、material、filament_name、color_name が必要です。重量はゼロ以上の整数グラムで指定してください。",

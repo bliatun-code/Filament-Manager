@@ -2028,6 +2028,7 @@ export const frDictionary: DictionaryNode = {
     "hostVersionCachedHint": "Cette version enregistrée peut avoir changé. Actualisez l’état de l’hôte pour la vérifier.",
     importFileEmpty: "Ce fichier est vide. Choisissez un export contenant des données.",
     importJsonInvalid: "Le fichier JSON est endommagé ou incomplet. Exportez-le ou téléchargez-le à nouveau, puis réessayez.",
+    importLegacyProjectConflict: "Cette sauvegarde v1 ne contient aucune donnée de projet. Restaurez-la dans une nouvelle bibliothèque vide avant d’activer l’historique automatique des impressions.",
     importBackupUnsupported: "Cette version de sauvegarde n’est pas prise en charge. Mettez Filament Manager à jour ou choisissez une sauvegarde exportée par cette version.",
     importBackupInvalid: "Ce fichier n’est pas une sauvegarde complète de Filament Manager. Choisissez une sauvegarde JSON complète exportée depuis la maintenance du programme.",
     importInventoryInvalid: "Données de stock invalides. Utilisez un export CSV ou JSON du stock. Chaque ligne doit contenir spool_id, material, filament_name et color_name ; les poids doivent être des grammes entiers positifs ou nuls.",

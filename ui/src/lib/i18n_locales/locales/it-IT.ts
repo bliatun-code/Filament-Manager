@@ -1789,6 +1789,7 @@ export const itITDictionary: DictionaryNode = {
     "hostVersionCachedHint": "Questa versione salvata potrebbe essere cambiata. Aggiorna lo stato dell’Host per verificarla.",
     importFileEmpty: "Il file è vuoto. Scegli un’esportazione contenente dati.",
     importJsonInvalid: "Il file JSON è danneggiato o incompleto. Esportalo o scaricalo di nuovo, poi riprova.",
+    importLegacyProjectConflict: "Questo backup v1 non contiene dati dei progetti. Ripristinalo in una nuova libreria vuota prima di attivare la cronologia automatica delle stampe.",
     importBackupUnsupported: "Questa versione del backup non è supportata. Aggiorna Filament Manager o scegli un backup esportato da questa versione.",
     importBackupInvalid: "Questo non è un backup completo di Filament Manager. Scegli un backup JSON completo esportato dalla manutenzione del programma.",
     importInventoryInvalid: "Dati di inventario non validi. Usa un CSV o JSON esportato dall’inventario. Ogni riga richiede spool_id, material, filament_name e color_name; i pesi devono essere grammi interi non negativi.",

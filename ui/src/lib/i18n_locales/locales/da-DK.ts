@@ -1764,6 +1764,7 @@ export const daDKDictionary: DictionaryNode = {
     "hostVersionCachedHint": "Denne gemte version kan have ændret sig. Opdater værtsstatussen for at kontrollere den.",
     "importFileEmpty": "Filen er tom. Vælg en eksport, der indeholder data.",
     "importJsonInvalid": "JSON-filen er beskadiget eller ufuldstændig. Eksportér eller hent den igen, og prøv på ny.",
+    "importLegacyProjectConflict": "Denne v1-sikkerhedskopi indeholder ingen projektdata. Gendan den i et nyt, tomt bibliotek, før du slår automatisk udskriftshistorik til.",
     "importBackupUnsupported": "Denne backupversion understøttes ikke. Opdatér Filament Manager, eller vælg en backup eksporteret med denne version.",
     "importBackupInvalid": "Dette er ikke en fuldstændig Filament Manager-backup. Vælg en fuld JSON-backup eksporteret fra programvedligeholdelse.",
     "importInventoryInvalid": "Ugyldige lagerdata. Brug en eksporteret lagerfil i CSV- eller JSON-format. Hver række kræver spool_id, material, filament_name og color_name; vægte skal være hele gram fra nul og opefter.",

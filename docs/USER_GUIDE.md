@@ -169,6 +169,8 @@ The roll appears under low stock when its weight meets your threshold. Once you 
 
 ## Projects and production costs
 
+[![Project library with tags, model previews and estimates for three planned prints](images/v0.50.0/projects.png)](images/v0.50.0/projects.png?raw=true)
+
 Open **Library** to search and filter. Choose **Import 3MF** for a new model or **AMS Studio** to plan a palette. The sliders button next to import opens **Project settings**. It contains the 3MF copy preference, print history, tags and Trash.
 
 Inside a project, the file update buttons are at the top. Open **…** for **Manage project**, including saved files, archiving and Trash. Changes save automatically to the active library. If the connection drops before the Host confirms a change, check the project again before repeating the action.
@@ -303,6 +305,8 @@ Choose **Statistics → My print year** and select a calendar year. Select a mon
 
 Select **Year poster** to create a portrait A4 poster. Enter your own headline or leave it blank for the default title. Choose a light or dark background and one of five palettes. **Full year** shows annual figures and the color strip regardless of the pictures you select.
 
+[![Year poster preview with print statistics, a custom headline field and colour palettes](images/v0.50.0/poster.png)](images/v0.50.0/poster.png?raw=true)
+
 Select up to five projects from the year’s mosaic. If five are already selected, deselect one before adding another. **Favorites** replaces the selection with up to five of the year’s favorite projects ranked by accepted plates. Select the crown beside a project to make it the main image. With no images selected, the poster displays a graphic.
 
 Turn on **Project photos** to prefer personal photos. If the featured project has photos, choose one or use its 3MF preview when available. **Project name** adds captions. Both options start off. **Restore** resets the poster without changing the projects.
@@ -369,7 +373,11 @@ Approved browsers renew automatically, with a rolling one-year lifetime.
 A recovery code is valid for five minutes and at most three attempts; approve
 only devices you recognize. The original pairing link/QR route remains available.
 
-Update the Host first, then the Clients. Open **Settings → Program maintenance**. Export a full JSON backup and validate it. Check the project, photo, saved 3MF and archived plate counts. Format v2 also includes project plans, print history, inventory and configured printers. External files, credentials and device pairings stay outside the backup. Only restore a legacy v1 backup into a library without project data. A full backup includes Trash. If the project is still there, use **Restore** in Trash. Use a build that supports Trash when opening backups containing those projects.
+Before updating, open **Settings → Program maintenance** and choose **Export full backup (JSON)**. On a paired Client, the Host creates the backup and the Client downloads it. Choose **Validate backup file** and open the downloaded file to check the saved copy. Keep it in a private location.
+
+Update the Host first, then the Clients. Make a new v2 backup and check the project, photo, saved 3MF and archived plate counts. Format v2 also includes project plans, print history, inventory, configured printers and Trash. External files, credentials and device pairings stay outside the backup.
+
+A v1 backup contains no project data. Restore it in a new, empty library before enabling automatic print history. Even when the project list is empty, enabled history, archived plates or projects in Trash can block a restore. If the project is still in Trash, use **Restore** there. Use a build that supports Trash when opening backups containing those projects.
 
 **Automatic backup** is optional on the Host or a standalone computer. Create a private folder on another drive or a mounted network share. Enter the absolute folder path and choose **Save**. The app creates an unencrypted copy immediately and then once per UTC day while running. It keeps seven daily copies and up to four older weekly copies. **Off** stops new backups. If you switch folders, manage the old copies separately.
 

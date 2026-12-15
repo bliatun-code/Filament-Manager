@@ -2013,6 +2013,7 @@ export const nbDictionary: DictionaryNode = {
       "hostVersionCachedHint": "Denne lagrede versjonen kan ha endret seg. Oppdater vertsstatusen for å kontrollere den.",
     importFileEmpty: "Filen er tom. Velg en eksport som inneholder data.",
     importJsonInvalid: "JSON-filen er skadet eller ufullstendig. Eksporter eller last den ned på nytt, og prøv igjen.",
+    importLegacyProjectConflict: "Denne v1-kopien inneholder ingen prosjektdata. Gjenopprett den i et nytt, tomt bibliotek før du slår på automatisk utskriftshistorikk.",
     importBackupUnsupported: "Denne backupversjonen støttes ikke. Oppdater Filament Manager eller velg en backup eksportert med denne versjonen.",
     importBackupInvalid: "Dette er ikke en fullstendig Filament Manager-backup. Velg en full backup i JSON-format eksportert fra Programvedlikehold.",
     importInventoryInvalid: "Ugyldige lagerdata. Bruk en eksportert lagerfil i CSV- eller JSON-format. Hver rad må ha spool_id, material, filament_name og color_name. Vekt må være hele gram, minst null.",

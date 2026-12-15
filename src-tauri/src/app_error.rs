@@ -145,6 +145,7 @@ mod tests {
             "document.json_invalid",
             "document.backup_invalid",
             "document.backup_unsupported",
+            "document.legacy_backup_project_conflict",
             "document.inventory_invalid",
         ] {
             let encoded =

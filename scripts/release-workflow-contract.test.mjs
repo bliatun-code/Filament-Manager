@@ -93,6 +93,12 @@ test("artifact actions use consistent immutable revisions within reviewed major 
   }
 });
 
+test("macOS and Windows inherit the same release run ID without job overrides", () => {
+  const header = releaseWorkflow.split(/^jobs:/m)[0];
+  assert.match(header, /^env:\r?\n(?:  #[^\n]*\n)*  FILAMENT_MANAGER_BUILD_NUMBER: \$\{\{ github\.run_id \}\}\s*$/m);
+  assert.equal(countOccurrences(releaseWorkflow, "FILAMENT_MANAGER_BUILD_NUMBER"), 1);
+});
+
 test("release workflow gates tag and manual installer builds", () => {
   const validationJob = readSection(
     releaseWorkflow,
@@ -1531,10 +1537,10 @@ test("packaged releases preserve pinned v0.28 data on DMG and NSIS", () => {
     /PREVIOUS_RELEASE_COMMIT =\s*\n\s*"76cba513eadd5137d6703f9abd1c0452531ef788"/,
   );
   // The published SQL boundary advances independently of the historical fixture.
-  assert.equal(databaseMigrationManifest.publishedThroughSequence, 9);
+  assert.equal(databaseMigrationManifest.publishedThroughSequence, 14);
   assert.deepEqual(databaseMigrationManifest.publishedReference, {
-    ref: "v0.36.3",
-    commit: "3ca6ac19326f10e0269048f0da978e50d81f2fcd",
+    ref: "v0.40.0",
+    commit: "6ed9b4718d0633f1ef701fbc073795f18613935c",
   });
   assert.match(
     previousReleaseFixturePreparer,

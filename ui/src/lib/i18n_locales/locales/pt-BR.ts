@@ -1828,6 +1828,7 @@ export const ptBRDictionary: DictionaryNode = {
     "hostVersionCachedHint": "Esta versão salva pode ter mudado. Atualize o status do Host para verificá-la.",
     importFileEmpty: "Este arquivo está vazio. Escolha uma exportação com dados.",
     importJsonInvalid: "O arquivo JSON está danificado ou incompleto. Exporte ou baixe novamente e tente outra vez.",
+    importLegacyProjectConflict: "Este backup v1 não contém dados de projetos. Restaure-o em uma biblioteca nova e vazia antes de ativar o histórico automático de impressões.",
     importBackupUnsupported: "Esta versão de backup não é compatível. Atualize o Filament Manager ou escolha um backup exportado por esta versão.",
     importBackupInvalid: "Este não é um backup completo do Filament Manager. Escolha um backup JSON completo exportado pela manutenção do programa.",
     importInventoryInvalid: "Dados de estoque inválidos. Use um CSV ou JSON exportado do estoque. Cada linha precisa de spool_id, material, filament_name e color_name; os pesos devem ser gramas inteiros não negativos.",

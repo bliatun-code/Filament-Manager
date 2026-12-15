@@ -162,8 +162,8 @@ fn replace_portable_library(
     // An old export cannot replace or silently mix an unrelated project library.
     if parsed.project_sha256.is_none() && projects::has_data(&tx)? {
         return Err(InventoryError::InvalidOperation {
-            code: "document.backup_unsupported",
-            message: "Legacy backup cannot replace a library containing projects".into(),
+            code: "document.legacy_backup_project_conflict",
+            message: "Legacy backup cannot replace project data or enabled print history".into(),
         });
     }
     delete_all_rows(&tx, &FULL_BACKUP_TABLES)?;
