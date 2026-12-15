@@ -1,19 +1,43 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createAccessRecoveryController,renderAccessRecovery,suggestedDeviceName} from './companion_access_recovery.js';
+import { escapeHtml } from './formatters.js';
 
 test('device hints are editable suggestions, not browser identity or a user-assigned phone name',()=>{
  assert.equal(suggestedDeviceName('Mozilla iPhone Safari/1'),'Safari iPhone');
  assert.equal(suggestedDeviceName('Mozilla Macintosh Chrome/1 Safari/1'),'Chrome Mac');
 });
-test('recovery states escape device names and keep the code confined to the approved step',()=>{
- const escapeHtml=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
- const idle=renderAccessRecovery({recovery:{deviceName:'"><script>bad</script>'},escapeHtml});
- assert.doesNotMatch(idle,/<script>/);assert.match(idle,/data-access-form="request"/);assert.doesNotMatch(idle,/autocomplete="one-time-code"/);
- const pending=renderAccessRecovery({recovery:{status:'pending'},escapeHtml});assert.match(pending,/Request sent/);assert.doesNotMatch(pending,/<form/);
- const approved=renderAccessRecovery({recovery:{status:'approved'},escapeHtml});assert.match(approved,/inputmode="numeric"/);assert.match(approved,/maxlength="6"/);
- const locked=renderAccessRecovery({recovery:{status:'locked'},escapeHtml});assert.match(locked,/Three incorrect attempts/);assert.doesNotMatch(locked,/one-time-code/);
+
+test('recovery renders device names as escaped input values regardless of tag casing', () => {
+  for (const tag of ['script', 'SCRIPT', 'ScRiPt']) {
+    const deviceName = `A&B's "><${tag}>bad</${tag}>`;
+    const expected = `A&amp;B&#39;s &quot;&gt;&lt;${tag}&gt;bad&lt;/${tag}&gt;`;
+    const html = renderAccessRecovery({ recovery: { deviceName }, escapeHtml });
+    assert.ok(html.includes(`value="${expected}"`), `escaped device name for ${tag}`);
+    assert.equal(html.includes(`<${tag}>`), false);
+  }
 });
+
+test('recovery keeps the one-time code confined to the approved step', () => {
+  const render = status => renderAccessRecovery({ recovery: { status }, escapeHtml });
+  const idle = render('idle');
+  assert.match(idle, /data-access-form="request"/);
+  assert.doesNotMatch(idle, /autocomplete="one-time-code"/);
+
+  const pending = render('pending');
+  assert.match(pending, /Request sent/);
+  assert.doesNotMatch(pending, /<form/);
+
+  const approved = render('approved');
+  assert.match(approved, /autocomplete="one-time-code"/);
+  assert.match(approved, /inputmode="numeric"/);
+  assert.match(approved, /maxlength="6"/);
+
+  const locked = render('locked');
+  assert.match(locked, /Three incorrect attempts/);
+  assert.doesNotMatch(locked, /one-time-code/);
+});
+
 test('the controller polls using same-origin cookies, handles wrong codes and resumes after confirmation',async()=>{
  const calls=[];const state={locale:'en',apiReady:false};let authenticated=0;let renders=0;
  const replies=[{status:'pending'},{status:'approved',attempts_remaining:3},{status:'approved',attempts_remaining:2},{status:'approved',attempts_remaining:2},{ok:true,csrf_token:'new'}];
