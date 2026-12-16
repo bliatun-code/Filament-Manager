@@ -9,7 +9,7 @@ import { buildDashboardPrinterPresentation } from "../lib/dashboard_printer_over
 import { dashboardSyncTimeLocale } from "../lib/dashboard_sync_time";
 import { parseDateTime } from "../lib/date_time";
 import type { DashboardSyncSource } from "../lib/dashboard_data_source";
-import { hasConfiguredMultiMaterial } from "../lib/printer_profiles";
+import { bambuMediaOptions, hasConfiguredMultiMaterial, integratedAmsForModel } from "../lib/printer_profiles";
 import type { BambuLiveIntegrationEntry, PrinterOverviewRow } from "../lib/tauri_client";
 import type { WishlistPurchaseTarget } from "../lib/tauri_wishlist_client";
 import { formatGrams } from "../lib/weight_display";
@@ -78,6 +78,9 @@ function ControlRoom({
     }
   }
   const media = brand === "bambu" && trusted && liveConfig?.enabled && liveConfig.media_available === true && libraryTarget;
+  const { camera } = bambuMediaOptions(printer.model);
+  const mediaLabel = camera ? t("settings.bambuLiveMediaEnabled", "Model and camera")
+    : t("settings.bambuLiveModelImage", "Model image");
   const lastPrint = parseDateTime(usage.last_job_at);
   const metrics = ([
     [Thermometer, t("printers.liveTelemetryNozzle", "Nozzle"), telemetry?.nozzleTempLabel],
@@ -119,8 +122,9 @@ function ControlRoom({
           </div>
         </header>
         <div className={media ? "fm-job-area fm-job-with-media" : "fm-job-area"}>
-          {media && <Suspense fallback={<p className="fm-monitor p-3 text-xs" role="status" aria-label={t("settings.bambuLiveMediaEnabled", "Model and camera")}>{t("dashboard.waitingForModelImage", "Waiting for the model image …")}</p>}>
-            <DashboardPrinterMedia key={JSON.stringify([id, syncSource, liveConfig.media_identity?.connection])}
+          {media && <Suspense fallback={<p className="fm-monitor p-3 text-xs" role="status" aria-label={mediaLabel}>{t("dashboard.waitingForModelImage", "Waiting for the model image …")}</p>}>
+            <DashboardPrinterMedia key={JSON.stringify([id, syncSource, liveConfig.media_identity?.connection, camera])}
+              cameraSupported={camera} mediaLabel={mediaLabel}
               printerId={id} syncSource={syncSource} target={media} config={liveConfig} lastJob={lastPrint?.toISOString() ?? null} />
           </Suspense>}
           <div className="fm-print-readings">
@@ -159,7 +163,8 @@ function ControlRoom({
         </div>
         <section className="fm-filament-slots">
           <h4 className="fm-control-label">{observations.size ? t("printers.loadedSlots", "Loaded slots") : t("dashboard.printerAssignedFilament", "Assigned filament")}</h4>
-          {assignedSlots.length > 0 ? <PrinterSlotSummaryStrip detailed activeSlotIds={activeSlotIds} model={printer.model} slots={slots} observations={observations} findSpoolById={() => null} /> :
+          {assignedSlots.length > 0 || (integratedAmsForModel(printer.model) && hasConfiguredMultiMaterial(slots)) ?
+            <PrinterSlotSummaryStrip detailed activeSlotIds={activeSlotIds} model={printer.model} slots={slots} observations={observations} findSpoolById={() => null} /> :
             <p className={`text-xs ${dashboardOverviewStyles.subtle}`}>{t("dashboard.printerNoAssignedFilament", "No rolls assigned")}</p>}
         </section>
       </article>

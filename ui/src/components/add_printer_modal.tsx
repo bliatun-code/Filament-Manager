@@ -4,6 +4,7 @@ import type { PrinterFormCapacity } from "../lib/printer_form_model";
 import type { BambuTlsTrustAction } from "../lib/tauri_client";
 import {
   describePrinterCapability,
+  integratedAmsForModel,
   multiMaterialSlotsInputLabel,
   multiMaterialUnitsInputLabel,
   type PrinterModelProfile,
@@ -17,7 +18,9 @@ import { ModalActionButton } from "./modal_action_button";
 import { ModalFormField, ModalHeader } from "./modal_chrome";
 import { modalPanelClassName } from "./modal_panel_class";
 import { PrinterModelPreview } from "./printer_model_preview";
+import { IntegratedAmsPreview } from "./integrated_ams_rack";
 import { SettingsBambuLiveSecurityControls } from "./settings_bambu_live_security_controls";
+import { SettingsBambuLiveMedia } from "./settings_bambu_live_media";
 
 type AddPrinterModalProps = {
   busy: boolean;
@@ -91,6 +94,7 @@ export function AddPrinterModal({
   onAddPrinter,
 }: AddPrinterModalProps) {
   const { t } = useI18n();
+  const rack = newPrinterCapacity.hasMultiMaterial && integratedAmsForModel(newPrinterModel);
   const [step, setStep] = useState<"PRINTER" | "LIVE">(initialStep);
   useEffect(() => {
     if (!bambuLiveAvailable) {
@@ -106,9 +110,9 @@ export function AddPrinterModal({
     <AppModal
       closeOnBackdrop
       onBackdropClose={onClose}
-      panelClassName={modalPanelClassName("lg", "p-0")}
+      panelClassName={modalPanelClassName("lg", "flex flex-col p-0")}
     >
-      <div>
+      <div key={step} className="min-h-0 overflow-y-auto overscroll-contain">
         <ModalHeader
           eyebrow={t("nav.printers", "Printers")}
           title={t("settings.addPrinter", "Add printer")}
@@ -119,10 +123,10 @@ export function AddPrinterModal({
           onClose={onClose}
           closeLabel={t("common.close", "Close")}
           disabled={busy}
-          className="px-6 py-5"
+          className="px-6 py-3"
         />
 
-        <div className="space-y-4 px-6 py-6">
+        <div className="space-y-3 px-6 py-3">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
             <span aria-current={step === "PRINTER" ? "step" : undefined}>
               1. {t("nav.printers", "Printer")}
@@ -137,7 +141,7 @@ export function AddPrinterModal({
             ) : null}
           </div>
           {step === "PRINTER" ? (
-            <div className="surface-card space-y-4">
+            <div className="surface-card space-y-3">
               <div className="space-y-1">
                 <div className="text-xs font-medium text-slate-600 dark:text-slate-300">{t("settings.selectPrinterModel", "Select printer model")}</div>
                 <PrinterModelPicker value={newPrinterModel} onChange={onSelectPrinterModel}
@@ -198,7 +202,7 @@ export function AddPrinterModal({
               </div>
 
               <div
-                className="surface-subtle flex items-center gap-3 p-3"
+                className="surface-subtle flex items-center gap-3 p-2"
                 style={printerBrandSurfaceStyle(
                   newPrinterModel || null,
                   "compact",
@@ -210,18 +214,18 @@ export function AddPrinterModal({
                   hasMultiMaterial={newPrinterCapacity.hasMultiMaterial}
                   compact
                 />
-                <div className="text-xs text-slate-600 dark:text-slate-300">
-                  {describePrinterCapability(
-                    t,
-                    newPrinterModel || "",
-                    newPrinterCapacity.hasMultiMaterial,
-                  )}
-                </div>
+                {rack ? (
+                  <IntegratedAmsPreview rack={rack} count={newPrinterCapacity.slotsPerUnit} />
+                ) : (
+                  <div className="text-xs text-slate-600 dark:text-slate-300">
+                    {describePrinterCapability(t, newPrinterModel || "", newPrinterCapacity.hasMultiMaterial)}
+                  </div>
+                )}
               </div>
             </div>
           ) : (
             <div
-              className="surface-card space-y-4"
+              className="surface-card space-y-3"
               data-testid="add-printer-bambu-live-step"
             >
               <div>
@@ -259,11 +263,8 @@ export function AddPrinterModal({
               </label>
               {newBambuLiveEnabled ? (
                 <>
-                  <label className="flex items-center gap-2 text-sm font-medium">
-                    <input type="checkbox" checked={newBambuLiveMediaEnabled} disabled={busy}
-                      onChange={(event) => onBambuLiveMediaEnabledChange(event.target.checked)} />
-                    {t("settings.bambuLiveMediaEnabled", "Model and camera")}
-                  </label>
+                  <SettingsBambuLiveMedia model={newPrinterModel} checked={newBambuLiveMediaEnabled}
+                    disabled={busy} onChange={onBambuLiveMediaEnabledChange} />
                   <div className="grid gap-3 min-[720px]:grid-cols-2">
                     <ModalFormField
                       label={t("settings.bambuLiveHost", "Printer host / IP")}
@@ -339,47 +340,46 @@ export function AddPrinterModal({
               ) : null}
             </div>
           )}
-
-          <div className="flex justify-end gap-2">
-            <ModalActionButton
-              type="button"
-              onClick={step === "LIVE" ? () => setStep("PRINTER") : onClose}
-              disabled={busy}
-            >
-              {step === "LIVE"
-                ? t("common.back", "Back")
-                : t("common.close", "Close")}
-            </ModalActionButton>
-            <ModalActionButton
-              type="button"
-              variant="solid"
-              onClick={
-                step === "PRINTER" && bambuLiveAvailable
-                  ? () => setStep("LIVE")
-                  : onAddPrinter
-              }
-              disabled={
-                !tauri ||
-                busy ||
-                !newPrinterModel ||
-                !newPrinterName.trim() ||
-                (step === "LIVE" &&
-                  newBambuLiveEnabled &&
-                  (!newBambuLiveHost.trim() ||
-                    !newBambuLiveAccessCode.trim() ||
-                    !newBambuLivePrinterSerial.trim() ||
-                    !liveIdentityReady ||
-                    newBambuLiveTlsTrustAction !== "TRUST_CURRENT"))
-              }
-            >
-              {step === "PRINTER" && bambuLiveAvailable
-                ? t("common.continue", "Continue")
-                : newBambuLiveEnabled
-                  ? t("settings.addPrinterWithLive", "Add printer with Live")
-                  : t("settings.addPrinter", "Add printer")}
-            </ModalActionButton>
-          </div>
         </div>
+      </div>
+      <div className="app-modal-footer-surface flex shrink-0 flex-wrap justify-end gap-2 border-t px-6 py-3">
+        <ModalActionButton
+          type="button"
+          onClick={step === "LIVE" ? () => setStep("PRINTER") : onClose}
+          disabled={busy}
+        >
+          {step === "LIVE"
+            ? t("common.back", "Back")
+            : t("common.close", "Close")}
+        </ModalActionButton>
+        <ModalActionButton
+          type="button"
+          variant="solid"
+          onClick={
+            step === "PRINTER" && bambuLiveAvailable
+              ? () => setStep("LIVE")
+              : onAddPrinter
+          }
+          disabled={
+            !tauri ||
+            busy ||
+            !newPrinterModel ||
+            !newPrinterName.trim() ||
+            (step === "LIVE" &&
+              newBambuLiveEnabled &&
+              (!newBambuLiveHost.trim() ||
+                !newBambuLiveAccessCode.trim() ||
+                !newBambuLivePrinterSerial.trim() ||
+                !liveIdentityReady ||
+                newBambuLiveTlsTrustAction !== "TRUST_CURRENT"))
+          }
+        >
+          {step === "PRINTER" && bambuLiveAvailable
+            ? t("common.continue", "Continue")
+            : newBambuLiveEnabled
+              ? t("settings.addPrinterWithLive", "Add printer with Live")
+              : t("settings.addPrinter", "Add printer")}
+        </ModalActionButton>
       </div>
     </AppModal>
   );

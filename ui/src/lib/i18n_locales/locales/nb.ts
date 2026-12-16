@@ -2595,6 +2595,10 @@ export const nbDictionary: DictionaryNode = {
       bambuLiveAddHint:
         "Koble til nå for å se skriverstatus, AMS-plasser, temperaturer og utskriftsforbruk. Du kan også hoppe over dette og konfigurere det senere.",
       bambuLiveMediaEnabled: "Modell og kamera",
+      bambuLiveModelImage: "Modellbilde",
+      bambuLiveCameraUnavailable: "Filament Manager kan foreløpig ikke vise kamerabildet fra denne skriveren.",
+      bambuLiveLocalVideo: "For lokal video i Home Assistant slår du på «{liveview}» på skriverens skjerm. Du kan beholde skytilkoblingen.",
+      bambuLiveModelStorage: "Mangler modellbildet? Sett inn et SD-kort eller en USB-enhet som skriveren støtter, og slå på «{storage}» hvis valget finnes.",
       bambuLiveEnable: "Aktiver Bambu Live",
       bambuLiveLocalOnly: "Kobler direkte til skriveren på lokalnettet.",
       addPrinterWithLive: "Legg til skriver med Live",

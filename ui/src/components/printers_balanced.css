@@ -82,16 +82,32 @@
 .dark .printers-balanced-page .printer-weight-review { color:#fecdd3; border-color:#b95d72; background:color-mix(in srgb, #e11d48 15%, var(--printer-surface)); }
 .dark .printers-balanced-page .printer-weight-review:hover { background:color-mix(in srgb, #e11d48 25%, var(--printer-surface)); }
 
+.ams-map {
+  --rack-line: var(--app-theme-subtle-border);
+  --rack-accent: var(--app-theme-accent);
+  --rack-surface: var(--app-theme-data-card-base);
+}
+.ams-map.ams-map-preview { max-width: 19rem; margin-inline: 0; }
+.ams-map-preview li {
+  background: color-mix(in srgb, var(--rack-accent) 8%, var(--rack-surface));
+  border: 1px solid var(--rack-line);
+  border-radius: .5rem;
+  text-align: center;
+  font-size: .8rem;
+  font-weight: 600;
+  line-height: 1.75rem;
+}
 .printer-slot-racks { container-type:inline-size; display:grid; flex:1 1 30rem; min-width:0; gap:.5rem; }
 .printer-slot-racks ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr)); gap:.4rem; align-items:stretch; }
-.printer-slot-racks li {
+.printer-slot-racks > ul > li {
   position:relative;
   padding:.5rem;
   background:var(--app-theme-data-card-base);
   border:1px solid var(--app-theme-subtle-border);
   border-radius:.65rem;
 }
-.printer-slot-racks li[data-feeding] { border-color:var(--app-theme-accent); box-shadow:inset 0 -3px var(--app-theme-accent); }
+.printer-slot-racks > ul > li[data-feeding] { border-color:var(--app-theme-accent); box-shadow:inset 0 -3px var(--app-theme-accent); }
+.printer-slot-row[data-slot-id]:focus { outline: 2px solid var(--app-theme-accent); outline-offset: -2px; }
 .printer-rack-spool,.printer-rack-vacancy { width:2.85rem; height:3.1rem; flex:none; color:var(--app-theme-control-placeholder); }
 .printer-rack-vacancy { padding:.65rem; }
 .printer-slot-racks .printer-rack-swatch { position:absolute; inset-inline-start:.45rem; bottom:.35rem; width:.8rem; height:.8rem; border-radius:50%; }

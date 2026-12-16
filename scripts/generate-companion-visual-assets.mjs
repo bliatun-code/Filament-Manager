@@ -28,6 +28,23 @@ function svgElement(tag, props, ...children) {
 const renderSource=ts.transpileModule(jsxSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022,jsx:ts.JsxEmit.React,jsxFactory:'svgElement'}}).outputText;
 outputs.set('filament_spool_visual.js',header+jsxRuntime+renderSource);
 const imageCatalog=JSON.parse(readFileSync(resolve(root,'ui/src/lib/printer_image_catalog.json'),'utf8'));
+const printerModels=JSON.parse(readFileSync(resolve(root,'src/data/supported_printer_models.json'),'utf8'));
+const amsModels=printerModels.filter(row=>row.integrated_ams).map(row=>[row.model.toLowerCase(),row.integrated_ams]);
+outputs.set('printer_ams_catalog.js',header+`const racks = new Map(${JSON.stringify(amsModels,null,2)});
+
+export function integratedAmsForModel(model) {
+  return racks.get(String(model ?? "").trim().toLowerCase()) ?? null;
+}
+
+export function integratedAmsForUnit(unitId) {
+  return Array.from(racks.values()).find(rack => rack.unit_id === unitId) ?? null;
+}
+
+export function isIntegratedAmsUnit(rack, amsId) {
+  const unit = /_ams_(\\d+)$/i.exec(amsId)?.[1];
+  return Boolean(rack && unit && Number(unit) === rack.unit_id + 1);
+}
+`);
 outputs.set('printer_image_catalog.js',header+'export const printerImageCatalog = '+JSON.stringify(imageCatalog,null,2)+';\n');
 const presentation=JSON.parse(readFileSync(resolve(root,'ui/src/lib/printer_image_presentation.json'),'utf8'));
 outputs.set('printer_image_presentation.js',header+'export const printerImagePresentation = '+JSON.stringify(presentation,null,2)+';\n');

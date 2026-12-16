@@ -114,6 +114,7 @@ pub mod database_wishlist_queue;
 pub mod filament_database;
 pub mod filament_master_models;
 pub mod filament_standards;
+pub mod integrated_ams;
 pub mod inventory_domain;
 pub mod inventory_engine;
 mod inventory_printer_slot_live;

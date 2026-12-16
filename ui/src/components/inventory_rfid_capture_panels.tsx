@@ -1,4 +1,6 @@
 import { CheckCircle2, Printer, Tag } from "lucide-react";
+import { groupIntegratedAmsSlots } from "../lib/integrated_ams_slots";
+import { IntegratedAmsRack } from "./integrated_ams_rack";
 import { CloseButton } from "./close_button";
 import {
   inventoryDetailSectionLabelClassName,
@@ -150,14 +152,38 @@ export function InventoryRfidCaptureSlotPicker({
   spool,
 }: InventoryRfidCaptureSlotPickerProps) {
   const { locale, t } = useI18n();
+  const { racks, other } = groupIntegratedAmsSlots(slots);
+  const details = racks.length
+    ? slots.filter(slot => slot.slotId === selectedSlotId || other.includes(slot))
+    : slots;
 
   return (
     <ModalFactCard compact className="sm:col-span-2 min-[900px]:col-span-4">
       <div className={inventoryDetailSectionLabelClassName}>
         {t("inventory.rfidSourceSlot", "RFID source slot")}
       </div>
+      {racks.map(({ rack, amsId, printerName, items }) => (
+        <div className="mt-3" key={amsId}>
+          <IntegratedAmsRack rack={rack} printerName={printerName} selectedId={selectedSlotId}
+            onSelect={onSelectSlot} slots={items.map(slot => {
+              const summary = slotSummaries[slot.slotId] ?? {};
+              const live = buildRfidCaptureSlotLiveStatus(slot, locale, t);
+              const match = rfidCaptureMatchMeta(assessRfidCaptureMatch(spool, summary), t);
+              const label = formatPrinterSlotLabelForModel(t, slot.printerModel, {
+                ams_id: slot.amsId, slot_index: slot.slotIndex,
+              });
+              const empty = !(slot.liveLoaded ?? summary.trayPresentInAms ?? Boolean(summary.colorHex || summary.trayUuid || summary.material));
+              return {
+                id: slot.slotId, index: slot.slotIndex, empty, color: summary.colorHex,
+                material: empty ? live.stateLabel ?? "—" : summary.material ?? summary.filamentName ?? "—",
+                detail: match?.label ?? live.stateLabel ?? undefined,
+                title: [printerName, label, summary.material, match?.label, live.stateLabel, live.observedText].filter(Boolean).join(" · "),
+              };
+            })} />
+        </div>
+      ))}
       <div className="capture-slots">
-        {slots.map((slot) => {
+        {details.map((slot) => {
           const active = selectedSlotId === slot.slotId;
           const label = formatPrinterSlotLabelForModel(t, slot.printerModel, {
             ams_id: slot.amsId,

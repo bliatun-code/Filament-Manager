@@ -914,6 +914,109 @@ fn tray(state: &BambuLiveObservedStateRow, unit: i64, slot: i64) -> &BambuLiveOb
 }
 
 #[test]
+fn integrated_ams_packed_and_local_masks_keep_the_last_tray_and_its_rfid() {
+    for (unit, last, base) in [(32, 8, 28), (33, 6, 37)] {
+        let mask = format!("{:x}", 1u64 << (base + last));
+        let local = format!("{:x}", 1u64 << last);
+        let mut state = poll();
+        receive(
+            &mut state,
+            None,
+            FIRST,
+            json!({
+                "gcode_state":"RUNNING", "subtask_id": "job",
+                "mapping": [(unit << 8) | last, (unit << 8) | (last+1)],
+                "ams": { "tray_exist_bits":mask, "tray_now":last, "tray_reading_bits":mask,
+                "ams":[{"id":unit.to_string(), "tray":[{"id":0}, {"id":last.to_string(),"tray_type":"PLA","tray_uuid":"AAAABBBB","tray_color":"ABCDEF00"}, {"id":last+1}]}] }
+            }),
+        );
+        assert_eq!(state.trays.len(), 2);
+        assert_eq!(
+            (state.active_ams_index, state.active_tray_index),
+            (Some(unit), Some(last))
+        );
+        let mapped = serde_json::to_value(
+            state
+                .job_details
+                .as_ref()
+                .unwrap()
+                .tray_mapping
+                .as_ref()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(mapped["slots"][0]["ams_index"], unit);
+        assert_eq!(mapped["slots"][0]["tray_index"], last);
+        assert_eq!(mapped["slots"][1]["kind"], "unknown");
+        assert!(!tray(&state, unit, 0).loaded);
+        let source = tray(&state, unit, last);
+        assert!(source.loaded);
+        assert_eq!(last_reported_tray_presence(&state, source), Some(true));
+        assert!(reading_physical_rfid(&state, source));
+        let busy = state
+            .raw_payload_json
+            .as_ref()
+            .unwrap()
+            .pointer("/_bfm_observed_fields/rfid_read_busy")
+            .unwrap();
+        assert_eq!(busy.as_object().unwrap().len(), 1);
+        assert_eq!(busy[unit.to_string()], 1 << last);
+        assert_eq!(source.tray_uuid.as_deref(), Some("AAAABBBB"));
+        let mut delta = poll();
+        receive(
+            &mut delta,
+            Some(&state),
+            EMPTY,
+            json!({"ams":{
+                "ams":[{"id":unit,"tray_exist_bits":local,"tray_reading_bits":"0"}], "tray_now":base+last
+            }}),
+        );
+        let current = tray(&delta, unit, last);
+        assert!(!reading_physical_rfid(&delta, current));
+        assert_eq!(last_reported_tray_presence(&delta, current), Some(true));
+        assert_eq!(current.tray_uuid.as_deref(), Some("AAAABBBB"));
+        assert_eq!(delta.active_tray_index, Some(last));
+        let mut cleared = poll();
+        receive(
+            &mut cleared,
+            Some(&delta),
+            LATER,
+            json!({"ams":{
+                "tray_exist_bits":"1", "tray_now":255
+            }}),
+        );
+        let absent = tray(&cleared, unit, last);
+        assert_eq!(last_reported_tray_presence(&cleared, absent), Some(false));
+        assert!(!absent.loaded && absent.tray_uuid.is_none());
+        assert_eq!(cleared.active_ams_index, None);
+    }
+}
+
+#[test]
+fn integrated_ams_flat_job_mapping_and_ambiguous_active_slot() {
+    let mut state = poll();
+    receive(
+        &mut state,
+        None,
+        FIRST,
+        json!({
+            "gcode_state":"RUNNING", "subtask_id":"mixed", "ams_mapping":[28,36,37,43,44],
+            "ams":{"tray_now":"0","ams":[{"id":"0"},{"id":"33"}]}
+        }),
+    );
+    assert_eq!(
+        (state.active_ams_index, state.active_tray_index),
+        (None, None)
+    );
+    let mapping = serde_json::to_value(state.job_details.unwrap().tray_mapping.unwrap()).unwrap();
+    for (i, unit, tray) in [(0, 32, 0), (1, 32, 8), (2, 33, 0), (3, 33, 6)] {
+        assert_eq!(mapping["slots"][i]["ams_index"], unit);
+        assert_eq!(mapping["slots"][i]["tray_index"], tray);
+    }
+    assert_eq!(mapping["slots"][4]["kind"], "unknown");
+}
+
+#[test]
 fn global_mask_only_clears_the_source_and_preserves_other_rfids_and_timestamps() {
     let previous = initial_trays();
     let mut next = poll();
@@ -1272,4 +1375,107 @@ fn hms_auto_refill_requires_a_new_slot_specific_notification_in_the_same_job() {
         json!({"hms":[switched]}),
     );
     assert_eq!(observed_auto_refill_at(&reconnected, 1), None);
+}
+
+#[test]
+fn integrated_ams_uses_the_reported_extruder_before_a_legacy_tray_hint() {
+    let mut state = poll();
+    receive(
+        &mut state,
+        None,
+        FIRST,
+        json!({
+            "ams":{"tray_now":"0","ams":[{"id":"33","tray":[
+              {"id":"6","tray_type":"PLA","tray_uuid":"RACK7","tray_weight":"1000","remain":70,"remain_g":698.3}
+            ]}]},
+            "device":{"extruder":{"state":1,"info":[
+                {"id":1,"snow":8448,"info":2},{"id":0,"snow":8454,"info":2}
+            ]}}
+        }),
+    );
+    assert_eq!(
+        (state.active_ams_index, state.active_tray_index),
+        (Some(33), Some(6))
+    );
+    let last = tray(&state, 33, 6);
+    assert_eq!(last.remaining_grams, Some(698));
+    assert_eq!(last.last_weight_seen_at.as_deref(), Some(FIRST));
+    let mut thermal = poll();
+    receive(&mut thermal, Some(&state), FIRST, json!({"bed_temper":55}));
+    let state = merge_idle_observation(Some(&state), thermal);
+    assert_eq!(
+        (state.active_ams_index, state.active_tray_index),
+        (Some(33), Some(6))
+    );
+    let mut switching = poll();
+    receive(
+        &mut switching,
+        Some(&state),
+        EMPTY,
+        json!({"device":{"extruder":{"state":241}}}),
+    );
+    let next = merge_idle_observation(Some(&state), switching);
+    assert_eq!(
+        (next.active_ams_index, next.active_tray_index),
+        (None, None)
+    );
+    let mut unloaded = poll();
+    receive(
+        &mut unloaded,
+        Some(&next),
+        LATER,
+        json!({
+            "device":{"extruder":{"state":1,"info":[{"id":0,"snow":8454,"info":0}]}}
+        }),
+    );
+    assert_eq!(
+        (unloaded.active_ams_index, unloaded.active_tray_index),
+        (None, Some(255))
+    );
+    assert_eq!(
+        unloaded.raw_payload_json.unwrap()["_bfm_observed_fields"]["active_tray_index_at"],
+        LATER
+    );
+}
+
+#[test]
+fn integrated_ams_does_not_reassign_a_tray_to_another_roll_from_a_weight_delta() {
+    let mut state = poll();
+    receive(
+        &mut state,
+        None,
+        FIRST,
+        json!({
+            "ams":{"ams":[{"id":32,"tray":[{"id":"8","tray_uuid":"AABBCCDD","tray_weight":"1000","remain":70,"remain_g":-1}]}]}
+        }),
+    );
+    assert_eq!(tray(&state, 32, 8).remaining_grams, Some(700));
+    let mut delta = poll();
+    receive(
+        &mut delta,
+        Some(&state),
+        EMPTY,
+        json!({
+            "ams":{"ams":[{"id":32,"tray":[{"id":"8","remain_g":"693"}]}]}
+        }),
+    );
+    let last = tray(&delta, 32, 8);
+    assert_eq!(last.remaining_grams, Some(693));
+    assert_eq!(last.last_weight_seen_at.as_deref(), Some(EMPTY));
+    assert_eq!(last.tray_uuid.as_deref(), Some("AABBCCDD"));
+    assert_eq!(last.last_identity_seen_at.as_deref(), Some(FIRST));
+    for sample in [0, -1, 23456] {
+        let mut invalid = poll();
+        receive(
+            &mut invalid,
+            Some(&delta),
+            LATER,
+            json!({"ams":{"ams":[{"id":32,"tray":[{"id":"8","remain_g":sample}]}]}}),
+        );
+        assert_eq!(tray(&invalid, 32, 8).remaining_grams, Some(693));
+        assert_eq!(
+            tray(&invalid, 32, 8).last_weight_seen_at.as_deref(),
+            Some(EMPTY)
+        );
+    }
 }

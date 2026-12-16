@@ -91,6 +91,8 @@ test("parsePlacementLocation separates freeform and printer slot locations", () 
 
 test("formatPrinterSlotTokenLabel humanizes persisted printer slot ids", () => {
   assert.equal(formatPrinterSlotTokenLabel("printer_177_ams_2_slot_4"), "AMS 2 · Slot 4");
+  assert.equal(formatPrinterSlotTokenLabel("printer_177_ams_34_slot_7"), "AMS 3P · Slot 7");
+  assert.equal(formatPrinterSlotTokenLabel("printer_177_ams_33_slot_9"), "AMS 3H · Slot 9");
   assert.equal(formatPrinterSlotTokenLabel("printer_177_ext_slot_1"), "EXT Slot 1");
   assert.equal(formatPrinterSlotTokenLabel("printer_177_external"), "EXT Slot");
   assert.equal(formatPrinterSlotTokenLabel("printer_177_mmu3_channel_5"), "MMU3 · Channel 5");

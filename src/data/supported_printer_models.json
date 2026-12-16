@@ -70,6 +70,18 @@
     "bambu_studio_code": "X2D"
   },
   {
+    "model": "Bambu Lab H3C",
+    "profile": "bambu_multi",
+    "bambu_studio_code": "H3C",
+    "integrated_ams": { "name": "AMS 3H", "slots": 9, "unit_id": 32, "tray_base": 28 }
+  },
+  {
+    "model": "Bambu Lab P3C",
+    "profile": "bambu_multi",
+    "bambu_studio_code": "P3C",
+    "integrated_ams": { "name": "AMS 3P", "slots": 7, "unit_id": 33, "tray_base": 37 }
+  },
+  {
     "model": "Prusa CORE One",
     "profile": "prusa_mmu"
   },

@@ -34,7 +34,7 @@ export function buildRfidCaptureRefreshFieldsBySlot(
   const rawPayload = observedState?.raw_payload_json;
   return slots.map((slot) => {
     const rawFields = rawPayload
-      ? extractRfidCaptureFields(rawPayload, slot.slotIndex).map((field) =>
+      ? extractRfidCaptureFields(rawPayload, slot.slotIndex, slot.amsId).map((field) =>
           toCaptureField(field, observedAt),
         )
       : [];

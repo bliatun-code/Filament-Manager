@@ -4,6 +4,7 @@ import { useI18n } from "../lib/i18n";
 import type { Project } from "../lib/inventory_ams_projects";
 import type { printQueue, queueUnits } from "../lib/inventory_print_queue";
 import { formatDisplayGrams } from "../lib/number_display";
+import { IntegratedAmsRack } from "./integrated_ams_rack";
 import { PaletteArtwork } from "./inventory_palette_preview";
 import { InventorySwatchChip } from "./inventory_swatch_chip";
 
@@ -40,11 +41,23 @@ export function InventoryPrintQueue({ plan, units, unit, onSelect, onLoad }: {
             <span className="inline-flex items-center gap-1"><Replace size={15} aria-hidden="true" />{loads} · {queue.reduce((sum, job) => sum + job.loads.length, 0)}</span>
           </div>
         </div>
+        {unit?.rack && (
+          <div className="mt-3">
+            <IntegratedAmsRack rack={unit.rack} slots={unit.group.map(slot => {
+              const material = slot.spoolMaterial || t("printers.emptySlot", "Empty slot");
+              return {
+                id: slot.slotId, index: slot.slotIndex, color: slot.spoolHexColor, empty: !slot.spoolId,
+                material, detail: slot.spoolColorName ?? undefined,
+                title: [unit.label, `A${slot.slotIndex}`, material, slot.spoolColorName].filter(Boolean).join(" · "),
+              };
+            })} />
+          </div>
+        )}
         <p className="mt-2 leading-5">{t("inventory.queueHint", "Ready projects come first. The suggested order favors rolls already in place. Nothing is sent to the printer.")}</p>
       </div>
       <div className="max-h-[58dvh] space-y-3 overflow-y-auto p-1">
         <ol className="space-y-3">
-          {queue.map(({ project, loads: changes }, i) => (
+          {queue.map(({ project, loads: changes, rackSlots }, i) => (
             <li key={project.name}>
               <button type="button" onClick={() => onLoad(project)}
                 className="app-control-focus group flex w-full items-center gap-3 rounded-2xl border border-[var(--app-theme-subtle-border)] p-3 text-left hover:bg-[var(--app-theme-subtle-background)]">
@@ -55,7 +68,7 @@ export function InventoryPrintQueue({ plan, units, unit, onSelect, onLoad }: {
                   <span className="mt-0.5 block">{project.stage === "ready" ? t("inventory.projectReady", "Ready to print") : t("inventory.projectPlanned", "Planned")}
                     {project.minutes > 0 && " · " + time(project.minutes)}</span>
                   <span className="mt-2 flex flex-wrap gap-1">
-                    {project.plan.slots.map((key, index) => key && (
+                    {(rackSlots ?? project.plan.slots).map((key, index) => key && (
                       <span key={key} title={formatSpoolReference(project.plan.rolls[key])}
                         className={`inline-flex items-center gap-1 rounded-lg border px-1.5 py-1 ${changes.includes(index) ? "border-amber-500/70" : "border-emerald-500/60"}`}>
                         <InventorySwatchChip swatchColor={key} className="size-4 rounded-full" />

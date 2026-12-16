@@ -113,6 +113,26 @@ test("dashboard live cards expire without data reloads and retain their navigati
         }
       } finally { await page.close(); }
     });
+    await context.test("switching from a JPEG camera to a P3C or H3C with the same ID shows only the plate", async () => {
+      const page = await browser.newPage({ viewport: { width: 1200, height: 720 } });
+      page.setDefaultTimeout(6000);
+      try {
+        await page.setContent(html);
+        await page.evaluate("cardsUI.room()");
+        await page.getByRole("button", { name: "Open camera" }).click();
+        await page.waitForFunction("cardsUI.cameraCalls().at(-1)?.kind === 'camera'");
+        for (const model of ["P3C", "H3C"]) {
+          await page.evaluate(`cardsUI.room({printers:[{printer:{id:"printer",name:"Atlas",model:"Bambu Lab ${model}"},usage:{},slots:[]}]})`);
+          await page.waitForFunction("cardsUI.cameraCalls().at(-1)?.kind === 'plate'");
+          await page.getByRole("region", { name: "Model image" }).waitFor();
+          assert.equal(await page.getByRole("button", { name: /camera/i }).count(), 0);
+          assert.equal(await page.getByLabel("Refresh interval").count(), 0);
+        }
+        await page.evaluate("cardsUI.finishFrame()");
+        assert.equal(await page.getByAltText("Target camera frame").count(), 0);
+        assert.equal(await page.evaluate("cardsUI.cameraCalls().filter(call=>call.kind==='camera').length"), 1);
+      } finally { await page.close(); }
+    });
     await context.test("selection survives reload per authority and only the visible selected camera requests frames", async () => {
       const page = await browser.newPage({ viewport: { width: 1200, height: 720 } });
       try {

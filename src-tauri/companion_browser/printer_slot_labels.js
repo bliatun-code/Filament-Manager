@@ -1,4 +1,5 @@
 import { t } from "./companion_i18n.js";
+import { integratedAmsForModel, integratedAmsForUnit } from "./printer_ams_catalog.js";
 
 function normalizeModel(model) {
   return String(model || "").trim().toLowerCase();
@@ -17,7 +18,7 @@ function parsePrinterUnitIndex(amsId) {
     return null;
   }
   const value = Number.parseInt(match[1], 10);
-  return Number.isFinite(value) && value >= 1 && value <= 8 ? value : null;
+  return Number.isFinite(value) && value >= 1 && (value <= 8 || integratedAmsForUnit(value - 1)) ? value : null;
 }
 
 function resolvePrinterSystemKind(model) {
@@ -55,7 +56,8 @@ export function formatPrinterSlotLabelForModel(slot, locale = "en", printerModel
     return `MMU3 · ${t(locale, "printers.channel", "Channel")} ${slotIndex}`;
   }
   if ((systemKind === "AMS" || systemKind === "GENERIC") && unitIndex && slotIndex) {
-    return `AMS ${unitIndex} · ${t(locale, "printers.slot", "Slot")} ${slotIndex}`;
+    const rack = integratedAmsForModel(printerModel);
+    return `${rack && unitIndex === rack.unit_id + 1 ? rack.name : `AMS ${unitIndex}`} · ${t(locale, "printers.slot", "Slot")} ${slotIndex}`;
   }
   if (slotIndex) {
     return `${t(locale, "printers.slot", "Slot")} ${slotIndex}`;

@@ -242,3 +242,56 @@ test("balanced printers show all slots, rank manual candidates and change assign
   }finally{await review.close();}
  }finally{await browser.close();}
 });
+
+test("integrated AMS cards keep physical positions and reach every slot without a printer write", async () => {
+  const { script, css } = await buildPrintersPreview();
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.route("http://printers-preview.local/**", route => route.fulfill({
+      contentType: "text/html", body: '<html lang="en"><body><div id="root"></div></body></html>',
+    }));
+    await page.goto("http://printers-preview.local/");
+    await page.addStyleTag({ content: css });
+    await page.addScriptTag({ content: script.code });
+    await page.evaluate(() => (window as unknown as { PrintersPreview: {
+      mountPrintersWorkspace: (locale: string, theme: string, mode: string, client: boolean) => Promise<void>;
+    } }).PrintersPreview.mountPrintersWorkspace("en", "dark", "integrated", true));
+    await page.locator(".ams-map").first().waitFor();
+    assert.equal(await page.locator(".ams-map").count(), 2);
+    const writes = () => page.evaluate(() => (window as unknown as { printerWrites: unknown[] }).printerWrites.length);
+    const before = await writes();
+    for (const [model, count, type] of [["P3C", 7, "AMS 3P"], ["H3C", 9, "AMS 3H"]] as const) {
+      const map = page.locator('.ams-map[data-capacity="' + count + '"]');
+      const card = page.locator(".printer-balanced-card").filter({ has: map });
+      assert.ok((await map.innerText()).includes(type));
+      assert.equal(await map.locator('[data-ams-slot="2"][data-empty]').count(), 1);
+      assert.equal(await map.locator("li").count(), count);
+      for (const width of [390, 1200]) {
+        await page.setViewportSize({ width, height: 840 });
+        const boxes = await map.locator("li").evaluateAll(nodes => nodes.map(node => {
+          const rect = node.getBoundingClientRect();
+          return { n: Number(node.dataset.amsSlot), x: rect.x, y: rect.y, right: rect.right, width: rect.width };
+        }).sort((a, b) => a.n - b.n));
+        for (const [i, box] of boxes.entries()) {
+          assert.ok(box.x >= 0 && box.right <= width && box.width > 32);
+          assert.equal(box.y, boxes[i % 2].y);
+          if (i) assert.ok(box.x > boxes[i - 1].x);
+          if (i >= 2) assert.ok(box.x >= boxes[i - 2].right);
+        }
+        assert.ok(boxes[0].y > boxes[1].y);
+      }
+      await card.getByRole("button", { name: "Hide slots" }).click();
+      assert.equal(await card.locator("table").count(), 0);
+      for (const position of [count, 2, 1]) {
+        await map.locator('[data-ams-slot="' + position + '"] button').click();
+        await page.waitForFunction(id => document.activeElement?.getAttribute("data-slot-id") === id,
+          model + "-slot-" + position, { timeout: 2500 });
+      }
+      assert.equal(await card.locator("tbody .printer-slot-row").count(), count + 1);
+    }
+    assert.equal(await writes(), before);
+  } finally {
+    await browser.close();
+  }
+});

@@ -143,7 +143,7 @@ export function InventoryProduction({ scope, assigned, schedule, settings, stock
                   <span className="flex items-center gap-2"><PrintNumber index={index} /><strong className="text-base">{job.project.name}</strong></span>
                   <span className="flex flex-wrap items-center gap-1 font-semibold">{stamp(start)} – {stamp(end)}
                     {overnight && <Moon size={14} aria-label={night} />}</span>
-                  <span className="flex flex-wrap gap-1">{job.project.plan.slots.map((key, i) => key &&
+                  <span className="flex flex-wrap gap-1">{(job.rackSlots ?? job.project.plan.slots).map((key, i) => key &&
                     <span key={key} className="inline-flex items-center gap-1 rounded-lg bg-slate-500/10 px-1.5 py-1">
                       <InventorySwatchChip swatchColor={key} className="size-4 rounded-full" />{`A${i + 1}`}
                     </span>)}</span>
@@ -161,7 +161,7 @@ export function InventoryProduction({ scope, assigned, schedule, settings, stock
                     {(time.getHours() < 6 || time.getHours() >= 22) && <Moon size={14} aria-label={night} />} · {plate ? plateChange : loads} · {job.project.name}
                   </strong>
                   <div className="flex flex-wrap gap-2">{job.loads.map(i => {
-                    const key = job.project.plan.slots[i];
+                    const key = (job.rackSlots ?? job.project.plan.slots)[i];
                     return key && <span key={i} className="flex items-center gap-1 rounded-lg border border-amber-500/60 px-2 py-1">
                       <InventorySwatchChip swatchColor={key} className="size-4 rounded-full" />
                       {`A${i + 1}`} · {formatSpoolReference(job.project.plan.rolls[key])}

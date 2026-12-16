@@ -106,8 +106,8 @@ impl FilamentDatabase {
             id,
             &printer.model,
             &printer.name,
-            printer.ams_units.unwrap_or(0),
-            printer.slots_per_ams.unwrap_or(4),
+            printer.ams_units,
+            printer.slots_per_ams,
         )?;
         if let Some(config) = live {
             save_bambu_live_integration_row(&tx, id, config)?;

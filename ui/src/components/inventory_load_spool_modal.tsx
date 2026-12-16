@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useI18n } from "../lib/i18n";
 import type { InventorySpool } from "../lib/inventory_list_model";
 import type { InventoryPrinterSlotOption } from "../lib/use_inventory_printer_slots";
+import { IntegratedAmsRack } from "./integrated_ams_rack";
+import { groupIntegratedAmsSlots } from "../lib/integrated_ams_slots";
 import { AppModal } from "./app_modal";
 import { inventoryDetailSaveButtonClassName } from "./inventory_detail_panel_class";
 import { inventoryModalOverlayClassName } from "./inventory_modal_chrome";
@@ -16,6 +18,7 @@ type InventoryLoadSpoolModalProps = {
   open: boolean;
   slotLabelById: ReadonlyMap<string, string>;
   slots: InventoryPrinterSlotOption[];
+  allSlots?: InventoryPrinterSlotOption[];
   spool: InventorySpool | null;
 };
 
@@ -31,11 +34,14 @@ function InventoryLoadSpoolSession({
   onConfirm,
   slotLabelById,
   slots,
+  allSlots = slots,
   spool,
 }: InventoryLoadSpoolModalProps) {
   const { t } = useI18n();
   const [selectedSlotId, setSelectedSlotId] = useState(() => slots[0]?.slotId ?? "");
-  const selectedSlotAvailable = slots.some((slot) => slot.slotId === selectedSlotId);
+  const available = new Set(slots.map(slot => slot.slotId));
+  const selectedSlotAvailable = available.has(selectedSlotId);
+  const { racks, other } = groupIntegratedAmsSlots(allSlots);
 
   useEffect(() => {
     if (selectedSlotId && !selectedSlotAvailable) {
@@ -80,7 +86,22 @@ function InventoryLoadSpoolSession({
             <legend className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
               {t("inventory.slotAssignment", "Slot assignment")}
             </legend>
-            {slots.map((slot) => {
+            {racks.map(({ rack, amsId, printerName, items }) =>
+              items.some(slot => available.has(slot.slotId)) &&
+              <IntegratedAmsRack key={amsId} rack={rack} printerName={printerName}
+                onSelect={setSelectedSlotId} selectedId={selectedSlotId}
+                slots={items.map(slot => {
+                  const empty = !slot.spoolId;
+                  const material = empty ? t("printers.emptySlot", "Empty slot") : slot.spoolMaterial ?? "—";
+                  return {
+                    id: slot.slotId, index: slot.slotIndex, empty, material,
+                    title: [slotLabelById.get(slot.slotId), material, slot.spoolColorName].filter(Boolean).join(" · "),
+                    color: slot.spoolHexColor, detail: slot.spoolColorName ?? undefined,
+                    disabled: busy || !available.has(slot.slotId),
+                  };
+                })}
+              />)}
+            {other.filter(slot => available.has(slot.slotId)).map((slot) => {
               const selected = selectedSlotId === slot.slotId;
               return (
                 <label

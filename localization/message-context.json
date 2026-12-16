@@ -381,6 +381,30 @@
     },
     {
       "surface": "desktop",
+      "key": "settings.bambuLiveModelImage",
+      "meaning": "Per-printer option to show the printed object's plate preview from the print file on the Dashboard when the camera protocol is unsupported.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.bambuLiveCameraUnavailable",
+      "meaning": "This version of Filament Manager cannot display the printer's video format. The printer itself can still have a working camera.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.bambuLiveLocalVideo",
+      "meaning": "Optional video in Home Assistant. The printer setting {liveview} does not enable camera support in Filament Manager or require turning off cloud access.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.bambuLiveModelStorage",
+      "meaning": "The printer menu path {storage} is for making sent print files accessible for model previews. It is separate from the video setting.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
       "key": "settings.bambuLiveMediaEnabled",
       "meaning": "Per-printer Live option for showing the print model preview and camera on the Dashboard. Model means the printed object, not the printer model.",
       "screenshot": "docs/images/v0.40.0/printers.png"

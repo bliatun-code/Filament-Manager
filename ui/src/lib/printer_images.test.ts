@@ -11,6 +11,8 @@ const { printerImageFilename } = await import("./printer_images");
 
 test("printer artwork follows exact models and MMU configurations without guessing unknown models", () => {
   assert.equal(printerImageFilename(" Bambu Lab P1S ", true), "bambu-p1s.png");
+  assert.equal(printerImageFilename("Bambu Lab P3C", true), "bambu-p3c.png");
+  assert.equal(printerImageFilename("Bambu Lab H3C", true), "bambu-h3c.png");
   assert.equal(printerImageFilename("prusa mk4s", false), "prusa-mk4s.png");
   assert.equal(printerImageFilename("Prusa MK4S", true), "prusa-mk4smmu3.png");
   assert.equal(printerImageFilename("Prusa XL (Dual Toolhead)", true), "prusa-xl2.png");
@@ -21,7 +23,7 @@ test("printer artwork follows exact models and MMU configurations without guessi
 test("every bundled printer image keeps its upstream source, license and original bytes", () => {
   const base = new URL("../assets/printers/", import.meta.url);
   const sources = JSON.parse(readFileSync(new URL("sources.json", base), "utf8")) as Array<{ file: string; source: string; license: string; sha256: string }>;
-  assert.equal(sources.length, 31);
+  assert.equal(sources.length, 33);
   for (const source of sources) {
     assert.match(source.source, /^https:\/\/github.com\/(bambulab\/BambuStudio|prusa3d\/PrusaSlicer)\/blob\//);
     assert.equal(source.license, "AGPL-3.0");

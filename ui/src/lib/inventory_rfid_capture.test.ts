@@ -514,4 +514,63 @@ test("decodeTrayExistBitsSlotPresence reads Bambu hex slot masks", () => {
   assert.equal(decodeTrayExistBitsSlotPresence("0x3", 3), false);
   assert.equal(decodeTrayExistBitsSlotPresence("not-hex", 1), null);
   assert.equal(decodeTrayExistBitsSlotPresence(null, 1), null);
+  assert.equal(decodeTrayExistBitsSlotPresence("1", 0), null);
+  assert.equal(decodeTrayExistBitsSlotPresence("1", 129), null);
+  assert.equal(decodeTrayExistBitsSlotPresence("f".repeat(33), 1), null);
+});
+
+test("a current unit mask overrides packed bits until the next global report", () => {
+  const entry = createSlot({ amsId: "demo_ams_34", slotIndex: 7 });
+  const integration = liveIntegration({
+    observed_state: {
+      online: true, mqtt_connected: true, trays: [],
+      raw_payload_json: { ams: { tray_exist_bits: "0", ams: [{ id: "33", tray_exist_bits: "40" }] } },
+    },
+  });
+  const [delta] = buildRfidCaptureRefreshFieldsBySlot([entry], integration, "2026-12-16T10:00:00Z");
+  const summary = () => buildRfidCaptureSlotSummaries([entry], {
+    clientReadOnly: false, liveIntegrations: {}, fieldsBySlotId: { [entry.slotId]: delta.captured },
+  })[entry.slotId];
+  assert.equal(summary().trayPresentInAms, true);
+  const packed = delta.captured.find(f => f.path === "ams.tray_exist_bits");
+  assert.ok(packed);
+  packed.lastSeenAt = "2026-12-16T10:00:01Z";
+  assert.equal(summary().trayPresentInAms, false);
+});
+
+test("RFID uses unit and tray IDs in sparse deltas and the same mask bits on a Client", () => {
+  for (const [unit, slot, bit] of [[33, 7, 43], [32, 9, 36], [1, 4, 7]] as const) {
+    const tag = "TAG-" + unit;
+    const mask = (1n << BigInt(bit)).toString(16);
+    const entry = createSlot({
+      amsId: "demo_ams_" + (unit + 1), slotIndex: slot,
+      liveTrayUuid: tag, liveChipId: "CHIP", liveAmsExistBits: mask,
+    });
+    const integration = liveIntegration({
+      observed_state: {
+        online: true, mqtt_connected: true, ams_exist_bits: mask,
+        trays: [{ ams_index: unit, tray_index: slot - 1, loaded: true, tray_uuid: tag, chip_id: "CHIP" }],
+        raw_payload_json: { ams: { tray_exist_bits: mask, ams: [
+          { id: "0", chip_id: "OTHER", tray: [{ id: slot - 1, tray_uuid: "WRONG" }] },
+          { id: String(unit), chip_id: "CHIP", tray: [{ id: String(slot - 1), tray_uuid: tag }] },
+        ] } },
+      },
+    });
+    const [delta] = buildRfidCaptureRefreshFieldsBySlot([entry], integration);
+    assert.ok(delta.captured.some(f => f.valueText === tag));
+    assert.ok(!delta.captured.some(f => f.valueText === "WRONG" || f.valueText === "OTHER"));
+    for (const clientReadOnly of [true, false]) {
+      const context = { clientReadOnly, liveIntegrations: { "printer-a": integration } };
+      const summary = buildRfidCaptureSlotSummaries([entry], { ...context, fieldsBySlotId: {} })[entry.slotId];
+      assert.equal(summary.rfidTag, tag);
+      assert.equal(summary.chipId, "CHIP");
+      assert.equal(summary.trayPresentInAms, true);
+      const first = { ...entry, slotIndex: 1, slotId: "other", liveTrayUuid: null };
+      const [other] = buildRfidCaptureRefreshFieldsBySlot([first], integration);
+      assert.ok(!other.captured.some(f => f.label === "tray_uuid"));
+      assert.equal(buildRfidCaptureSlotSummaries([first], {
+        ...context, fieldsBySlotId: { other: other.captured },
+      }).other.trayPresentInAms, false);
+    }
+  }
 });

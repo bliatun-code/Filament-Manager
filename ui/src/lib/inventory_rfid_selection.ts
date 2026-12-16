@@ -123,7 +123,7 @@ export function buildRfidCaptureSlotSummaries<T extends RfidCapturePrinterSlotLi
         );
     const cachedFields = options.fieldsBySlotId[slot.slotId] ?? [];
     const mergedFields = mergeRfidCaptureFields(snapshot?.fields ?? [], cachedFields);
-    summaries[slot.slotId] = summarizeRfidCapture(mergedFields, slot.slotIndex);
+    summaries[slot.slotId] = summarizeRfidCapture(mergedFields, slot.slotIndex, slot.amsId);
   }
   return summaries;
 }

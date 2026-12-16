@@ -1519,6 +1519,7 @@ export default function InventoryPage({
         open={showLoadSpoolModal}
         slotLabelById={slotLabelById}
         slots={availableLoadSlots}
+        allSlots={printerSlotOptions}
         spool={selectedSpool}
       />
       </Suspense> : null}

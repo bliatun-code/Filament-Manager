@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { useI18n } from "../lib/i18n";
-import { describePrinterCapability, listSupportedPrinterModels, resolvePrinterModelProfile } from "../lib/printer_profiles";
+import { describePrinterCapability, integratedAmsForModel, listSupportedPrinterModels, resolvePrinterModelProfile } from "../lib/printer_profiles";
 import { PrinterModelPreview } from "./printer_model_preview";
 
 type Props = {
@@ -22,6 +22,12 @@ export function PrinterModelPicker({ value, onChange, models = listSupportedPrin
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState("all");
   const [open, setOpen] = useState(false);
+  function capability(model: string) {
+    const rack = integratedAmsForModel(model);
+    if (!rack) return describePrinterCapability(t, model, resolvePrinterModelProfile(model).defaultUnits > 0);
+    const capacity = t("printers.slotCount", "{count, plural, one {# slot} other {# slots}}", { count: rack.slots });
+    return `${rack.name} · ${capacity}`;
+  }
   const resultsId = `${instanceId}-results`;
   useEffect(() => { if (open) searchRef.current?.focus(); }, [open]);
   const label = t("settings.selectPrinterModel", "Select printer model");
@@ -52,7 +58,7 @@ export function PrinterModelPicker({ value, onChange, models = listSupportedPrin
         {filtered.map((model) => <button key={model} type="button" aria-pressed={model === value} disabled={disabled}
           className="printer-model-option app-control-focus" onClick={() => { onChange(model); setOpen(false); triggerRef.current?.focus(); }}>
           <PrinterModelPreview model={model} hasMultiMaterial={false} compact />
-          <span><strong>{model}</strong><small>{describePrinterCapability(t, model, resolvePrinterModelProfile(model).defaultUnits > 0)}</small></span>
+          <span><strong>{model}</strong><small>{capability(model)}</small></span>
           {model === value ? <Check size={17} aria-hidden="true" /> : null}
         </button>)}
       </div>

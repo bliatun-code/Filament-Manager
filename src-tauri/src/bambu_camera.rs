@@ -113,7 +113,13 @@ mod tests {
         for model in ["Bambu Lab P1S", "P1P", "Bambu Lab A1 mini"] {
             assert!(supports_jpeg_camera(model));
         }
-        for model in ["Bambu Lab X1 Carbon", "P2S", "P1Something"] {
+        for model in [
+            "Bambu Lab X1 Carbon",
+            "P2S",
+            "Bambu Lab P3C",
+            "Bambu Lab H3C",
+            "P1Something",
+        ] {
             assert!(!supports_jpeg_camera(model));
         }
         let packet = login_packet(b"12345678").unwrap();

@@ -1,4 +1,5 @@
 use crate::backend::filament_database::{BambuLiveObservedStateRow, BambuLiveObservedTrayRow};
+use crate::backend::integrated_ams;
 use crate::backend::printer_slot_live_mapping::decode_bambu_tray_coordinate;
 use crate::bambu_thermal::{is_below_extrusion_temp, is_print_capable_temp};
 use serde_json::{json, Map, Value};
@@ -12,6 +13,8 @@ pub(crate) use blank_profile::{
 };
 #[path = "bambu_live_job_details.rs"]
 mod job_details;
+#[path = "bambu_live_rack.rs"]
+mod rack;
 #[path = "bambu_live_rfid_read.rs"]
 mod rfid_read;
 pub(crate) use rfid_read::{reading_physical_rfid, tray_weight_read, TrayWeightRead};
@@ -134,7 +137,16 @@ pub(crate) fn merge_idle_observation(
     if !new_execution {
         next.subtask_id = next.subtask_id.or_else(|| previous.subtask_id.clone());
         next.subtask_name = next.subtask_name.or_else(|| previous.subtask_name.clone());
-        if next.active_tray_index.is_none() {
+        // A tool change can explicitly clear the feeder. Only the current batch's
+        // raw fields can distinguish that from a delta that omitted it. Previous
+        // observation times are carried forward and can match this packet's time.
+        if next.active_tray_index.is_none()
+            && next
+                .raw_payload_json
+                .as_ref()
+                .and_then(|raw| rack::active_position(raw, Some(&next)))
+                .is_none()
+        {
             next.active_ams_index = previous.active_ams_index;
             next.active_tray_index = previous.active_tray_index;
         }
@@ -743,7 +755,16 @@ pub(crate) fn merge_poll_payload(
         });
     let new_execution = anonymous_restart
         || job_details::confirms_different_execution(baseline, phase, details.as_ref());
-    let has_printer_status = print.get("ams").is_some()
+    let active_position = rack::active_position(
+        print,
+        if state.trays.is_empty() {
+            previous
+        } else {
+            Some(&*state)
+        },
+    );
+    let has_printer_status = active_position.is_some()
+        || print.get("ams").is_some()
         || print.get("hms").is_some_and(Value::is_array)
         || print.get("mc_percent").is_some()
         || print.get("mc_remaining_time").is_some()
@@ -816,7 +837,7 @@ pub(crate) fn merge_poll_payload(
     detail_clocks.apply(state);
     if !has_supported_live_fields {
         // Keep these diagnostics independent of legacy identity fallbacks and all weight evidence.
-        merge_raw_payload_snapshot(state, print, message, false);
+        merge_raw_payload_snapshot(state, print, message, false, false);
         return true;
     }
     let prior_job_id = state
@@ -846,8 +867,7 @@ pub(crate) fn merge_poll_payload(
     state.subtask_name =
         first_value_string([print.get("subtask_name"), message.get("subtask_name")])
             .or_else(|| state.subtask_name.clone());
-    if let Some(raw_tray_now) = as_i64(print.pointer("/ams/tray_now")) {
-        let (active_ams_index, active_tray_index) = decode_bambu_tray_coordinate(raw_tray_now);
+    if let Some((active_ams_index, active_tray_index)) = active_position {
         state.active_ams_index = active_ams_index;
         state.active_tray_index = active_tray_index;
     }
@@ -877,7 +897,7 @@ pub(crate) fn merge_poll_payload(
         }
     }
 
-    merge_raw_payload_snapshot(state, print, message, true);
+    merge_raw_payload_snapshot(state, print, message, true, active_position.is_some());
     let changed_job = new_execution
         || substantive_value_changed(state.subtask_id.as_deref(), prior_job_id.as_deref())
         || substantive_value_changed(state.subtask_name.as_deref(), prior_job_name.as_deref())
@@ -1048,6 +1068,15 @@ pub(crate) fn observed_feeder_handover(
     ))
 }
 
+// Older full reports sometimes omit the ID. Never interpret a malformed
+// explicit ID as the array position in a sparse update.
+fn reported_unit_id(unit: &Value, position: usize) -> Option<i64> {
+    match unit.get("id") {
+        None => Some(position as i64),
+        id => as_i64(id).filter(|id| (0..=255).contains(id)),
+    }
+}
+
 fn merge_ams_trays(
     state: &mut BambuLiveObservedStateRow,
     ams: &Value,
@@ -1065,7 +1094,9 @@ fn merge_ams_trays(
         .flatten()
         .enumerate()
     {
-        let unit_index = as_i64(unit.get("id")).unwrap_or(position as i64);
+        let Some(unit_index) = reported_unit_id(unit, position) else {
+            continue;
+        };
         if let Some(read) = parse_ams_mask(unit.get("tray_reading_bits").and_then(Value::as_str)) {
             unit_reads.insert(unit_index, read);
         }
@@ -1078,7 +1109,10 @@ fn merge_ams_trays(
             .into_iter()
             .flatten()
         {
-            if let Some(tray_index) = as_i64(tray.get("id")) {
+            if let Some(tray_index) = as_i64(tray.get("id"))
+                && integrated_ams::for_unit(unit_index)
+                    .is_none_or(|rack| (0..rack.slots).contains(&tray_index))
+            {
                 reports.insert((unit_index, tray_index), Some(tray));
             }
         }
@@ -1121,12 +1155,16 @@ fn merge_ams_trays(
             if global_mask.is_some() {
                 // A newer packed mask supersedes local masks only for units it can address.
                 masks.retain(|unit, _| {
-                    unit.parse::<i64>()
-                        .is_ok_and(|id| id >= i64::from(u128::BITS / 4))
+                    unit.parse::<i64>().is_ok_and(|id| {
+                        id >= i64::from(u128::BITS / 4) && integrated_ams::for_unit(id).is_none()
+                    })
                 });
             }
             for (unit, mask) in &unit_masks {
-                masks.insert(unit.to_string(), json!((mask & 0xf) as u8));
+                masks.insert(
+                    unit.to_string(),
+                    json!(integrated_ams::local_mask(*unit, *mask)),
+                );
             }
         }
     }
@@ -1275,13 +1313,10 @@ fn tray_presence(
     unit_mask: Option<u128>,
     global_mask: Option<u128>,
 ) -> Option<bool> {
-    if !(0..4).contains(&slot) || unit < 0 {
-        return None;
-    }
+    let global_slot = integrated_ams::packed_slot(unit, slot)?;
     if let Some(mask) = unit_mask {
         return mask_slot_present(mask, slot);
     }
-    let global_slot = unit.checked_mul(4)?.checked_add(slot)?;
     mask_slot_present(global_mask?, global_slot)
 }
 
@@ -1394,7 +1429,7 @@ pub(crate) fn current_untagged_preset_at<'a>(
     }
     let units = raw.pointer("/ams/ams")?.as_array()?;
     let (_, unit) = units.iter().enumerate().find(|(position, unit)| {
-        as_i64(unit.get("id")).unwrap_or(*position as i64) == tray.ams_index.unwrap_or(0)
+        reported_unit_id(unit, *position) == Some(tray.ams_index.unwrap_or(0))
     })?;
     let row = unit
         .get("tray")?
@@ -1520,6 +1555,7 @@ fn merge_raw_payload_snapshot(
     print: &Value,
     message: &Value,
     record_live_fields: bool,
+    feeder_reported: bool,
 ) {
     let job_state_signal = first_value_ref([
         print.pointer("/job/job_state"),
@@ -1643,9 +1679,7 @@ fn merge_raw_payload_snapshot(
             record_observed_field_time(
                 fields,
                 "active_tray_index_at",
-                print
-                    .pointer("/ams/tray_now")
-                    .filter(|value| as_i64(Some(value)).is_some()),
+                feeder_reported.then_some(print),
                 state.last_seen_at.as_deref(),
             );
             record_observed_field_time(
@@ -1853,9 +1887,23 @@ pub(crate) fn merge_tray_payload(
     let prior_tray_weight_g = (!should_reset_weight)
         .then(|| previous.and_then(|value| value.tray_weight_g))
         .flatten();
-    let fresh_remaining_grams = remaining_percent
-        .zip(tray_weight_g.or(prior_tray_weight_g))
-        .and_then(|(percent, tray_weight_g)| percent_to_grams(percent, tray_weight_g));
+    // AMS 3P/3H may report grams directly. Prefer that sample to a rounded
+    // percentage. Firmware can send zero when the direct estimate is unknown.
+    let rack_grams = ams_index
+        .and_then(integrated_ams::for_unit)
+        .and_then(|_| as_f64(tray.get("remain_g")))
+        .filter(|grams| (0.5..=100_000.0).contains(grams))
+        .map(|grams| grams.round() as i64)
+        .filter(|grams| {
+            tray_weight_g
+                .or(prior_tray_weight_g)
+                .is_none_or(|basis| *grams <= basis)
+        });
+    let fresh_remaining_grams = rack_grams.or_else(|| {
+        remaining_percent
+            .zip(tray_weight_g.or(prior_tray_weight_g))
+            .and_then(|(percent, tray_weight_g)| percent_to_grams(percent, tray_weight_g))
+    });
 
     let previous_loaded = previous.map(|value| value.loaded).unwrap_or(false);
     let loaded = if empty_observation {

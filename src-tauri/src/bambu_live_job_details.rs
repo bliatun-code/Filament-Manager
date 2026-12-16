@@ -96,6 +96,7 @@ fn mapping(
 }
 
 fn decode_slot(source: BambuLiveJobMappingSource, raw: Option<i64>) -> BambuLiveJobTray {
+    use crate::backend::integrated_ams;
     use BambuLiveJobMappingSource::{AmsMapping, Mapping};
     use BambuLiveJobTrayKind::{Ams, External, Unknown, Unused};
     // ams_mapping uses flat slots. Some touchscreen jobs encode AMS HT as unit * 4.
@@ -104,10 +105,20 @@ fn decode_slot(source: BambuLiveJobMappingSource, raw: Option<i64>) -> BambuLive
         (AmsMapping, Some(value @ 0..=15)) => (Ams, Some((value / 4, value % 4))),
         (AmsMapping, Some(value @ 16..=23)) => (Ams, Some((128 + value - 16, 0))),
         (AmsMapping, Some(value @ 512..=540)) if value % 4 == 0 => (Ams, Some((value / 4, 0))),
+        (AmsMapping, Some(value)) => integrated_ams::racks()
+            .find(|rack| (rack.tray_base..rack.tray_base + rack.slots).contains(&value))
+            .map_or((Unknown, None), |rack| {
+                (Ams, Some((rack.unit_id, value - rack.tray_base)))
+            }),
         (Mapping, Some(0xffff)) => (Unused, None),
         (Mapping, Some(value @ 0..=0xffff)) => match (value >> 8, value & 255) {
             (unit @ 0..=3, tray @ 0..=3) => (Ams, Some((unit, tray))),
             (unit @ 128..=135, 0) => (Ams, Some((unit, 0))),
+            (unit, tray)
+                if integrated_ams::for_unit(unit).is_some_and(|rack| tray < rack.slots) =>
+            {
+                (Ams, Some((unit, tray)))
+            }
             (unit @ 254..=255, 0) => (External, Some((unit, 0))),
             _ => (Unknown, None),
         },

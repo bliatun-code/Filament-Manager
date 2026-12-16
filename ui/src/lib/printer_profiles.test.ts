@@ -4,10 +4,13 @@ import fs from "node:fs";
 
 import {
   formatBambuStudioPrinterProfileCode,
+  formatPrinterSlotLabelForModel,
+  integratedAmsForModel,
   listSupportedPrinterModels,
   resolvePrinterModelProfile,
   summarizeEffectivePrinterSlots,
 } from "./printer_profiles";
+import { buildCreatePrinterInput, defaultPrinterFormCapacityForModel } from "./printer_form_model";
 
 type SupportedPrinterModelFixture = {
   model: string;
@@ -68,6 +71,31 @@ test("resolvePrinterModelProfile maps current Bambu Studio models conservatively
   assert.equal(resolvePrinterModelProfile("Bambu Lab H2D Pro").maxUnits, 4);
   assert.equal(resolvePrinterModelProfile("Bambu Lab P2S").maxSlotsPerUnit, 4);
   assert.equal(resolvePrinterModelProfile("Bambu Lab X2D").defaultSlotsPerUnit, 4);
+});
+
+test("integrated AMS capacities follow the model, not the number of installed tools", () => {
+  const t = (_key: string, fallback = "") => fallback;
+  for (const [code, rack, slots] of [["P3C", "AMS 3P", 7], ["H3C", "AMS 3H", 9]] as const) {
+    const model = `Bambu Lab ${code}`;
+    assert.ok(listSupportedPrinterModels().includes(model));
+    assert.equal(formatBambuStudioPrinterProfileCode(code.toLowerCase()), code);
+    const unit = code === "P3C" ? 33 : 32;
+    assert.deepEqual(integratedAmsForModel(` ${model.toLowerCase()} `), {
+      name: rack, slots, unit_id: unit, tray_base: code === "P3C" ? 37 : 28,
+    });
+    assert.deepEqual(defaultPrinterFormCapacityForModel(model), { amsUnits: "1", slotsPerUnit: String(slots) });
+    assert.deepEqual(buildCreatePrinterInput("new", model, "Demo", "4", "18"), {
+      id: "new", model, name: "Demo", ams_units: 1, slots_per_ams: slots,
+    });
+    assert.equal(formatPrinterSlotLabelForModel(t, model, { ams_id: `a_ams_${unit + 1}`, slot_index: slots }), `${rack} · Slot ${slots}`);
+    assert.equal(formatPrinterSlotLabelForModel(t, model, { ams_id: "a_ams_1", slot_index: 1 }), "AMS 1 · Slot 1");
+    assert.equal(formatPrinterSlotLabelForModel(t, model, { ams_id: "a_ext", slot_index: 1 }), "EXT Slot");
+    assert.equal(buildCreatePrinterInput("new", model, "Demo", "0", "").ams_units, 0);
+  }
+  for (const model of ["Bambu Lab P1S", "Bambu Lab H2C", "Bambu Lab P3C custom"]) {
+    assert.equal(integratedAmsForModel(model), null);
+    assert.equal(resolvePrinterModelProfile(model).defaultSlotsPerUnit, 4);
+  }
 });
 
 test("formatBambuStudioPrinterProfileCode uses the shared printer catalog codes", () => {

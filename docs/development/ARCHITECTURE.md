@@ -622,6 +622,18 @@ Studio adds `Generic` before each preset name below. MQTT reports the ID in
 | PPS | PPS (`GFT97`), PPS-CF (`GFT98`) |
 | TPU | TPU (`GFU99`), TPU for AMS (`GFU98`), TPU(2.85mm) (`GFU97`) |
 
+### Integrated AMS positions
+
+The printer catalog supplies capacity, unit ID and bit offset for the
+[AMS 3P](https://csm.bblcdn.com/hub/92ef8bbb7bfa4119bd6f5281ca499388.pdf#page=5)
+and [AMS 3H](https://csm.bblcdn.com/hub/42623ece806342b5b69093606c61dbcb.pdf#page=6).
+The Host stores one-based unit and slot numbers. Live unit 33, tray 6
+therefore maps to `_ams_34_slot_7` on the P3C. The H3C reports unit 32.
+Use [Bambu Studio’s tray offsets](https://github.com/bambulab/BambuStudio/blob/e80c5de18619d4a242c687fe2684c53fe4501ed9/src/slic3r/GUI/DeviceCore/DevFilaSystem.cpp#L625-L636)
+for global bit masks and local slot numbers for per-unit masks. The front
+row contains odd positions. An empty slot or a missing update never shifts
+the remaining spools.
+
 ### Printer setup for camera and plate previews
 
 **Model and camera** is a per-printer option under Bambu Live. The Host or
@@ -631,9 +643,10 @@ saved access code. MQTT, camera and print-file availability are independent.
 
 | Feature | Printer-side setup |
 | --- | --- |
-| Local camera | The desktop reader fetches one JPEG frame over pinned TLS on port 6000 from a P1P, P1S, A1 or A1 mini. The X1, P2S, P3C, X2D, H2 and H3 families use a separate RTSP stream exposed by **LAN Only Liveview**. They require an RTSPS decoder and the current camera view reports them as unsupported. |
+| Local camera | The desktop reader fetches one JPEG frame over pinned TLS on port 6000 from a P1P, P1S, A1 or A1 mini. The X1, P2S, P3C, X2D, H2 and H3 families (including the H3C) expose local video via **LAN Only Liveview**. Filament Manager has no RTSPS decoder and returns `unsupported` without opening the JPEG connection on these models. |
 | Plate preview, planned filament weight and bed type from the print file | On affected firmware, including H2D 01.03.00.00, H2S 01.02.00.00 and P2S, insert the model's supported USB drive or SD card and enable **Store Sent Files on External Storage** under **Print Options**. The printer may expose only the externally stored copy over FTPS. |
 
+Bambu Studio [checks the advertised camera protocol](https://github.com/bambulab/BambuStudio/blob/e80c5de18619d4a242c687fe2684c53fe4501ed9/src/slic3r/GUI/DeviceManager.cpp#L3694-L3711) separately from file access. Enabling **LAN Only Liveview** does not require switching the entire printer to LAN Only mode.
 Firmware-specific storage and LAN live view settings are documented in the
 [printer setup reference](https://github.com/greghesp/ha-bambulab/blob/main/docs/setup.mdx#printer-requirements).
 

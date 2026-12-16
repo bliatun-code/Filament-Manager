@@ -2,6 +2,7 @@
 //! A persistent read-done bit alone provides no evidence of a new physical scan.
 use super::parse_flexible_timestamp;
 use crate::backend::filament_database::{BambuLiveObservedStateRow, BambuLiveObservedTrayRow};
+use crate::backend::integrated_ams;
 use crate::bambu_live_matching::live_tray_identity_text;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -30,6 +31,16 @@ pub(super) fn update_busy(
             unit.parse::<i64>()
                 .is_ok_and(|id| id >= i64::from(u128::BITS / 4))
         });
+        for rack in integrated_ams::racks() {
+            let local = integrated_ams::local_mask(rack.unit_id, mask >> rack.tray_base);
+            // Each packed bit can only represent one physical position.
+            mask &= !(u128::from(local) << rack.tray_base);
+            if local == 0 {
+                busy.remove(&rack.unit_id.to_string());
+            } else {
+                busy.insert(rack.unit_id.to_string(), json!(local));
+            }
+        }
         let mut unit = 0;
         while mask != 0 {
             if mask & 15 != 0 {
@@ -40,10 +51,11 @@ pub(super) fn update_busy(
         }
     }
     for (unit, mask) in units {
-        if mask & 15 == 0 {
+        let mask = integrated_ams::local_mask(*unit, *mask);
+        if mask == 0 {
             busy.remove(&unit.to_string());
         } else {
-            busy.insert(unit.to_string(), json!((mask & 15) as u8));
+            busy.insert(unit.to_string(), json!(mask));
         }
     }
     fields.insert("rfid_read_busy".into(), Value::Object(busy));
@@ -51,7 +63,7 @@ pub(super) fn update_busy(
 }
 
 pub(super) fn busy(masks: &Value, unit: i64, slot: i64) -> bool {
-    (0..4).contains(&slot)
+    (0..integrated_ams::slot_count(unit)).contains(&slot)
         && masks
             .get(unit.to_string())
             .and_then(Value::as_u64)
@@ -206,11 +218,7 @@ pub(crate) fn reading_physical_rfid(
     {
         return busy(busy_slots, tray.ams_index.unwrap_or(0), tray.tray_index);
     }
-    let index = tray
-        .ams_index
-        .unwrap_or(0)
-        .checked_mul(4)
-        .and_then(|base| base.checked_add(tray.tray_index));
+    let index = integrated_ams::packed_slot(tray.ams_index.unwrap_or(0), tray.tray_index);
     match (state.ams_reading_bits.as_deref(), index) {
         (Some(bits), Some(index)) if !bits.trim().is_empty() => {
             super::tray_exist_bits_slot_present(Some(bits), index).unwrap_or(true)

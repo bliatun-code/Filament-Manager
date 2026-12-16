@@ -41,6 +41,12 @@
     "height": 180,
     "viewBox": "30 28 118.1 123.1"
   },
+  "bambu-h3c.png": {
+    "file": "bambu-h3c.png",
+    "width": 180,
+    "height": 180,
+    "viewBox": "42.4 18.4 94.2 141.2"
+  },
   "bambu-p1p.png": {
     "file": "bambu-p1p-cutout.png",
     "width": 1254,
@@ -58,6 +64,12 @@
     "width": 354,
     "height": 354,
     "viewBox": "52.6 48.6 248.8 256.8"
+  },
+  "bambu-p3c.png": {
+    "file": "bambu-p3c.png",
+    "width": 180,
+    "height": 180,
+    "viewBox": "47.7 22.7 79.6 131.6"
   },
   "bambu-x1-carbon.png": {
     "file": "bambu-x1-carbon-cutout.png",

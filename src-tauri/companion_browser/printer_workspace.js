@@ -26,6 +26,7 @@ import {
   unknownSlotObservation,
 } from "./companion_live_rfid_candidates.js";
 import { formatPrinterSlotLabelForModel } from "./printer_slot_labels.js";
+import { integratedAmsForModel, isIntegratedAmsUnit } from "./printer_ams_catalog.js";
 import {
   renderCompanionActionButton,
   renderCompanionStateCard,
@@ -639,6 +640,29 @@ function observedCatalogColorName(slot, masters) {
   return labels.size === 1 ? [...labels.values()][0] : "";
 }
 
+function renderAmsMap(rack, cells, escapeHtml) {
+  if (!rack || !cells.length) return "";
+  const ordered = cells.sort((a, b) => (a.index % 2) - (b.index % 2) || a.index - b.index);
+  return `<div class="ams-map" data-capacity="${rack.slots}">
+    <div class="ams-map-heading"><strong>${escapeHtml(rack.name)}</strong>
+      <span>${ordered.filter(s => s.loaded).length} / ${ordered.length}</span></div>
+    <ol aria-label="${escapeHtml(rack.name)}">
+      ${ordered.map(({index, title, color, material, detail, loaded, feeding}) => `
+        <li data-ams-slot="${index}" ${loaded ? "" : "data-empty"} ${feeding ? "data-feeding" : ""}
+            style="grid-column:${index} / span 2; grid-row:${index % 2 + 1}">
+          <button type="button" class="ams-map-cell" data-action="focus-printer-slot"
+              data-slot-index="${index}" aria-label="${escapeHtml(title)}" title="${escapeHtml(title)}">
+            <span class="ams-map-number">${index}</span>
+            ${loaded ? renderFilamentSpool(color) : '<span class="ams-map-vacancy" aria-hidden="true"></span>'}
+            <span class="ams-map-copy"><strong>${escapeHtml(material || "—")}</strong>
+              ${detail ? `<span>${escapeHtml(detail)}</span>` : ""}
+            </span>
+          </button>
+        </li>`).join("")}
+    </ol>
+  </div>`;
+}
+
 function renderSlotCards(options) {
   const { activePrinter, state, printerSpoolOptions = [], escapeHtml, formatGrams } = options;
   const locale = state.locale || "en";
@@ -651,7 +675,9 @@ function renderSlotCards(options) {
     });
   }
 
-  return slots
+  const rack = integratedAmsForModel(activePrinter.printer.model);
+  const cells = [];
+  const cards = slots
     .map((slot) => {
       const slotLabel = formatPrinterSlotLabel(slot, locale, activePrinter?.printer?.model || "");
       const materialBits = formatInventoryDisplayTitle(
@@ -738,6 +764,17 @@ function renderSlotCards(options) {
           ? t(locale, "printers.liveBadge", "Live")
           : t(locale, "printers.empty", "Empty");
       const slotStateTone = slot.spool_id || slotHasLiveLoaded ? "info" : "neutral";
+      const index = Number(slot.slot_index);
+      const mapped = rack && isIntegratedAmsUnit(rack, slot.ams_id) && Number.isInteger(index) && index >= 1 && index <= rack.slots;
+      if (mapped) {
+        cells.push({
+          index,
+          title: [slotLabel, slotContentTitle, slotMeta].filter(Boolean).join(" · "),
+          loaded, feeding: Boolean(activeSlotLabel), color: slotSwatch,
+          material: loaded ? (showAssigned ? slot.spool_material : slot.live_filament_type) : slotStateLabel,
+          detail: activeSlotLabel || (loaded && showAssigned ? slot.spool_color_name : ""),
+        });
+      }
 
       return renderSwatchSurface({
         tag: "article",
@@ -747,6 +784,8 @@ function renderSlotCards(options) {
           "data-slot-selected": "false",
           "data-slot-targeted": slotIsPendingTarget ? "true" : "false",
           "data-slot-loaded": loaded ? "true" : "false",
+          "data-ams-target": mapped ? String(index) : null,
+          tabindex: mapped ? "-1" : null,
         },
         escapeHtml,
         swatch: slotUsesSwatchSurface ? slotSwatch : "",
@@ -838,6 +877,7 @@ function renderSlotCards(options) {
       });
     })
     .join("");
+  return renderAmsMap(rack, cells, escapeHtml) + cards;
 }
 
 export function renderPrinterBoard(options) {
@@ -858,8 +898,11 @@ export function renderPrinterBoard(options) {
   }
 
   const activePrinterSlots = Array.isArray(activePrinter?.slots) ? activePrinter.slots : [];
-  const loadedSlots = activePrinterSlots.filter((slot) => observedTrayLoaded(slot) ?? Boolean(slot.spool_id)).length;
-  const openSlots = activePrinterSlots.filter((slot) => !slot.spool_id && !observedTrayLoaded(slot)).length;
+  const rack = integratedAmsForModel(activePrinter.printer.model);
+  const rackSlots = activePrinterSlots.filter(slot => isIntegratedAmsUnit(rack, slot.ams_id));
+  const summarySlots = rackSlots.length ? rackSlots : activePrinterSlots;
+  const loadedSlots = summarySlots.filter((slot) => observedTrayLoaded(slot) ?? Boolean(slot.spool_id)).length;
+  const openSlots = summarySlots.filter((slot) => !slot.spool_id && !observedTrayLoaded(slot)).length;
   const printerHasLiveSignal = activePrinterSlots.some(hasLivePrinterSignal);
   const liveTelemetry = buildPrinterLiveTelemetry(activePrinter, locale);
 

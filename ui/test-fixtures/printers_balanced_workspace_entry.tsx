@@ -45,8 +45,16 @@ function Workspace({theme,mode,client}:{theme:ThemeMode;mode:string;client:boole
        remaining_g: usedUp ? 0 : 930, rfid_tag: usedUp ? "QA-WHITE-2" : "QA-WHITE-3" } };
    });
  });
+ function rack(model: string, count: number, unit: number) {
+   const slots = Array.from({ length: count }, (_, i) => ({
+     ...slot(model, i + 1, i === 1 ? undefined : spools[i % spools.length]),
+     ams_id: `${model}_ams_${unit}`,
+   }));
+   return printer(model, model, "Bambu Lab " + model, [...slots.reverse(), slot(model, 0)], 0, 0, 0);
+ }
  const [printers,setPrinters]=useState(()=>[
    printer("brutus","Brutus","Bambu Lab P1S",[slot("brutus",1,mode==="replace"?spools[7]:undefined),slot("brutus",2,spools[2]),slot("brutus",3,spools[3]),slot("brutus",4,spools[4]),slot("brutus",0)],77,66,6042),
+   ...(mode === "integrated" ? [rack("P3C", 7, 34), rack("H3C", 9, 33)] : []),
    printer("prusan","Prusan","Prusa MK4S",[slot("prusan",1,spools[5]),...Array.from({length:4},(_,i)=>slot("prusan",i+2)),slot("prusan",0)],1,1,4),
  ]);
  const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[info,setInfo]=useState<string|null>(null);

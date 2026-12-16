@@ -1,3 +1,4 @@
+import { integratedAmsForUnit } from "../../../src-tauri/companion_browser/printer_ams_catalog.js";
 import {
   diagnosticTraySnapshotKey,
   type DiagnosticTraySnapshot,
@@ -444,7 +445,8 @@ export function formatSettingsBambuLiveSummaryTrayIndexLabel(
       : t("common.unknown", "Unknown");
   }
   if (typeof amsIndex === "number") {
-    return `${t("settings.bambuLiveAmsLabel", "AMS")} ${amsIndex + 1} · ${formatSettingsBambuLiveSlotIndexLabel(
+    const name = integratedAmsForUnit(amsIndex)?.name ?? `${t("settings.bambuLiveAmsLabel", "AMS")} ${amsIndex + 1}`;
+    return `${name} · ${formatSettingsBambuLiveSlotIndexLabel(
       trayIndex,
       t,
     )}`;
@@ -470,10 +472,7 @@ export function buildSettingsBambuLiveTrayLabels({
       : null,
     slotLabel:
       typeof tray.ams_index === "number"
-        ? `${t("settings.bambuLiveAmsLabel", "AMS")} ${tray.ams_index + 1} · ${formatSettingsBambuLiveSlotIndexLabel(
-            tray.tray_index,
-            t,
-          )}`
+        ? formatSettingsBambuLiveSummaryTrayIndexLabel(tray.tray_index, t, tray.ams_index)
         : formatSettingsBambuLiveSlotIndexLabel(tray.tray_index, t),
   };
 }

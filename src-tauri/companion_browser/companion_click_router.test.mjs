@@ -341,3 +341,18 @@ test('observed roll catalog action keeps printer and slot context', () => {
  assert.equal(routeCompanionClickAction('add-live-catalog-spool',createTarget({'data-printer-id':'p','data-slot-id':'s'}),{openLiveCatalogSpool:(...args)=>calls.push(args)}),true);
  assert.deepEqual(calls,[['p','s']]);
 });
+
+test("an integrated AMS position focuses the numbered slot card without loading or clearing a spool", () => {
+  const calls = [];
+  const target = { ...createTarget({ "data-slot-index": "7" }),
+    closest(selector) {
+      assert.equal(selector, ".compact-slot-grid");
+      return { querySelector(key) {
+        assert.equal(key, '[data-ams-target="7"]');
+        return { focus: () => calls.push("focus"), scrollIntoView: () => calls.push("scroll") };
+      } };
+    },
+  };
+  assert.equal(routeCompanionClickAction("focus-printer-slot", target, {}), true);
+  assert.deepEqual(calls, ["focus", "scroll"]);
+});

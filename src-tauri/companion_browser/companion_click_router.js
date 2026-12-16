@@ -33,6 +33,16 @@ export function routeCompanionClickAction(action, target, handlers) {
     return true;
   }
 
+  if (action === "focus-printer-slot") {
+    const index = readAttr(target, "data-slot-index");
+    if (/^[1-9]$/.test(index)) {
+      const card = target.closest(".compact-slot-grid")?.querySelector(`[data-ams-target="${index}"]`);
+      card?.focus({ preventScroll: true });
+      card?.scrollIntoView({ block: "center" });
+    }
+    return true;
+  }
+
   if (action === "start-printer-slot-assignment") {
     handlers.startPrinterSlotAssignment(
       readAttr(target, "data-printer-id"),

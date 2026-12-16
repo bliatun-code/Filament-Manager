@@ -2,7 +2,8 @@ import { materialFamily } from "../lib/inventory_match";
 import { useI18n } from "../lib/i18n";
 import { CircleDashed } from "lucide-react";
 import { FilamentSpoolVisual } from "./filament_spool_visual";
-import { formatPrinterSlotLabelForModel, isExternalSlotId, sortPrinterSlotsExtLast } from "../lib/printer_profiles";
+import { formatPrinterSlotLabelForModel, integratedAmsForModel, isExternalSlotId, isIntegratedAmsUnit, sortPrinterSlotsExtLast } from "../lib/printer_profiles";
+import { IntegratedAmsRack } from "./integrated_ams_rack";
 import { formatDateTime } from "../lib/printer_live_display";
 import type { observedPrinterSlots } from "../lib/printer_slot_display";
 import type { PrinterAmsSlotRow, SpoolWithMasterRow } from "../lib/tauri_client";
@@ -14,6 +15,7 @@ type PrinterSlotSummaryStripProps = {
   observations?: ReturnType<typeof observedPrinterSlots>;
   detailed?: boolean;
   activeSlotIds?: ReadonlySet<string>;
+  onSelectSlot?: (slotId: string) => void;
   findSpoolById: (spoolId?: string | null) => SpoolWithMasterRow | null;
 };
 
@@ -39,6 +41,7 @@ function SlotGroup({
   observations,
   detailed = false,
   activeSlotIds,
+  onSelectSlot,
   findSpoolById,
 }: PrinterSlotSummaryStripProps) {
   const { t, locale } = useI18n();
@@ -73,6 +76,22 @@ function SlotGroup({
 
   if (visibleSlots.length === 0) {
     return null;
+  }
+
+  const rack = detailed && integratedAmsForModel(model);
+  if (rack && isIntegratedAmsUnit(rack, slots[0].ams_id) && slots.every(slot => slot.slot_index >= 1 && slot.slot_index <= rack.slots)) {
+    return <IntegratedAmsRack rack={rack} onSelect={onSelectSlot}
+      slots={visibleSlots.map(({ slot, title, material, colorName, swatchColor, stale }) => {
+        const feeding = activeSlotIds?.has(slot.slot_id);
+        const detail = feeding ? t("inventory.statusInUse", "In use")
+          : stale ? t("printers.lastKnownLive", "Last live update") : colorName;
+        return {
+          id: slot.slot_id, index: slot.slot_index, color: swatchColor, material, detail, feeding, stale,
+          title: feeding ? `${title} · ${detail}` : title,
+          empty: !slot.spool_id && !observations?.has(slot.slot_id),
+        };
+      })}
+    />;
   }
 
   return (

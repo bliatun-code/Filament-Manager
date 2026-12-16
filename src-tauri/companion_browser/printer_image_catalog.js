@@ -42,6 +42,12 @@ export const printerImageCatalog = {
   "Bambu Lab X2D": {
     "single": "bambu-x2d.png"
   },
+  "Bambu Lab H3C": {
+    "single": "bambu-h3c.png"
+  },
+  "Bambu Lab P3C": {
+    "single": "bambu-p3c.png"
+  },
   "Prusa CORE One": {
     "single": "prusa-coreone.png",
     "multi": "prusa-coreonemmu3.png"

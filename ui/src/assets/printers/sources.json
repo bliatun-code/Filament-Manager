@@ -42,6 +42,12 @@
     "license": "AGPL-3.0"
   },
   {
+    "file": "bambu-h3c.png",
+    "source": "https://github.com/bambulab/BambuStudio/blob/e80c5de18619d4a242c687fe2684c53fe4501ed9/resources/profiles/BBL/Bambu%20Lab%20H3C_cover.png",
+    "sha256": "8e49fac1b0754396007f9203b8cd233f7c7922e66d7440d90dd9a47334731a1a",
+    "license": "AGPL-3.0"
+  },
+  {
     "file": "bambu-p1p.png",
     "source": "https://github.com/bambulab/BambuStudio/blob/79df7ae309be398ed30c9f397c13c9911c2edc57/resources/profiles/BBL/Bambu%20Lab%20P1P_cover.png",
     "sha256": "0e8818ff422376285f5b39893e104e89db3c1a5a20e5aa53b879532783108964",
@@ -57,6 +63,12 @@
     "file": "bambu-p2s.png",
     "source": "https://github.com/bambulab/BambuStudio/blob/79df7ae309be398ed30c9f397c13c9911c2edc57/resources/profiles/BBL/Bambu%20Lab%20P2S_cover.png",
     "sha256": "6807188e742cbb89f44e4e12b6260df2c3a3c7b381713ddea16cb3ab2c97cc3c",
+    "license": "AGPL-3.0"
+  },
+  {
+    "file": "bambu-p3c.png",
+    "source": "https://github.com/bambulab/BambuStudio/blob/e80c5de18619d4a242c687fe2684c53fe4501ed9/resources/profiles/BBL/Bambu%20Lab%20P3C_cover.png",
+    "sha256": "44ffcbd82f331b7f1698e913ce89a4c294c9d9f27e46f6db418cb7a45750f956",
     "license": "AGPL-3.0"
   },
   {

@@ -1,0 +1,104 @@
+/* The same front-facing rack on desktop and Companion. Each slot spans two half-spool columns. */
+.ams-map {
+  container: ams-map / inline-size;
+  width: 100%;
+  max-width: 62rem;
+  min-width: 0;
+  margin-inline: auto;
+  font-variant-numeric: tabular-nums;
+}
+.ams-map-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .4rem;
+  font-size: .78rem;
+  line-height: 1.35;
+}
+.ams-map ol {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: clamp(.25rem, 1cqi, .6rem);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.ams-map[data-capacity="9"] ol { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+.ams-map ol > li { min-width: 0; }
+.ams-map .ams-map-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 3.65rem;
+  padding: .4rem .5rem;
+  border-radius: .7rem;
+  border: 1px solid var(--rack-line);
+  background: var(--rack-surface);
+  color: inherit;
+  font: inherit;
+  line-height: 1.2;
+  text-align: start;
+}
+.ams-map-number {
+  flex: none;
+  min-width: 1.3rem;
+  height: 1.3rem;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font-size: .8rem;
+  font-weight: 700;
+}
+.ams-map .ams-map-spool, .ams-map .companion-spool-visual, .ams-map-vacancy {
+  flex: none;
+  width: 2.55rem;
+  height: 2.8rem;
+  margin: 0;
+  float: none;
+}
+.ams-map-vacancy { display: grid; place-items: center; }
+.ams-map-vacancy::before {
+  content: "";
+  width: 72%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px dashed color-mix(in srgb, currentColor 45%, transparent);
+}
+.ams-map [data-empty] .ams-map-cell { background: transparent; border-style: dashed; }
+.ams-map-copy { display: grid; min-width: 0; flex: 1; gap: .16rem; font-size: .78rem; }
+.ams-map-copy > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ams-map-copy > span { font-size: .74rem; }
+.ams-map [data-stale] .ams-map-cell { border-style: dashed; }
+.ams-map [data-feeding] .ams-map-cell,
+.ams-map .ams-map-cell[aria-pressed="true"] {
+  border-color: var(--rack-accent);
+  box-shadow: inset 0 -3px var(--rack-accent);
+  background: color-mix(in srgb, var(--rack-accent) 10%, var(--rack-surface));
+}
+.ams-map-heading strong { overflow-wrap: anywhere; }
+.ams-map-heading > span { flex: none; }
+.ams-map button.ams-map-cell:disabled { opacity: .66; cursor: default; }
+.ams-map button.ams-map-cell:enabled { cursor: pointer; }
+.ams-map button.ams-map-cell:enabled:hover { border-color: var(--rack-accent); }
+.ams-map button.ams-map-cell:focus-visible { outline: 2px solid var(--rack-accent); outline-offset: 1px; }
+@container ams-map (max-width: 51rem) {
+  .ams-map-cell { flex-direction: column; }
+  .ams-map .ams-map-cell { padding: .36rem .2rem; gap: .12rem; text-align: center; }
+  .ams-map-number { position: absolute; inset: .25rem auto auto .25rem; }
+  .ams-map-copy { width: 100%; flex: none; gap: .08rem; }
+  .ams-map .ams-map-spool, .ams-map .companion-spool-visual, .ams-map-vacancy { width: 2.4rem; height: 2.65rem; }
+}
+@container ams-map (max-width: 31rem) {
+  .ams-map .ams-map-cell { padding: .25rem .06rem; min-height: 3.5rem; gap: .1rem; }
+  .ams-map-number { position: static; background: transparent; height: 1.05rem; }
+  .ams-map .ams-map-spool, .ams-map .companion-spool-visual, .ams-map-vacancy { width: 2rem; height: 2.2rem; }
+  .ams-map-copy > span { display: none; }
+  .ams-map-copy { font-size: .7rem; }
+}

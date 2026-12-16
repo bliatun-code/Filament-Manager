@@ -30,6 +30,8 @@ function useVisibleDocument() {
 }
 
 type MediaProps = {
+  cameraSupported: boolean;
+  mediaLabel: string;
   printerId: string;
   syncSource: DashboardSyncSource;
   target: WishlistPurchaseTarget;
@@ -38,7 +40,7 @@ type MediaProps = {
 };
 type ModelSample = { jobKey: string; result: MediaResult | null; retrying: boolean };
 
-export function DashboardPrinterMedia({ printerId, syncSource, target, config, lastJob }: MediaProps) {
+export function DashboardPrinterMedia({ cameraSupported, mediaLabel, printerId, syncSource, target, config, lastJob }: MediaProps) {
   const { t, locale } = useI18n();
   const [previousIdentity, setPreviousIdentity] = useState(() => dashboardPlateIdentity(null, config, lastJob));
   const identity = dashboardPlateIdentity(previousIdentity, config, lastJob);
@@ -46,7 +48,7 @@ export function DashboardPrinterMedia({ printerId, syncSource, target, config, l
   const jobKey = String(identity.jobKey);
   const refreshKey = String(identity.refreshKey);
   const { mode, library_id, host_base_url, target_generation } = target;
-  const viewKey = JSON.stringify([mode, host_base_url, library_id, target_generation, printerId, config.media_identity?.connection]);
+  const viewKey = JSON.stringify([mode, host_base_url, library_id, target_generation, printerId, config.media_identity?.connection, cameraSupported]);
   const [view, setView] = useState<MediaView>(() => mediaViews.get(viewKey) ?? { kind: "plate", intervalMs: 0 });
   const { kind, intervalMs } = view;
   function updateView(change: Partial<MediaView>) {
@@ -130,12 +132,12 @@ export function DashboardPrinterMedia({ printerId, syncSource, target, config, l
   );
 
   return (
-    <section className="fm-monitor" aria-label={t("settings.bambuLiveMediaEnabled", "Model and camera")}>
+    <section className="fm-monitor" aria-label={mediaLabel}>
       <div className="fm-monitor-toolbar">
-        <div className="fm-view-switch">
+        {cameraSupported ? <div className="fm-view-switch">
           <button type="button" aria-pressed={plate} onClick={() => { updateView({ kind: "plate" }); setCamera(null); }}><Box size={14} aria-hidden="true" />{t("dashboard.modelView", "Model")}</button>
           <button type="button" aria-pressed={!plate} onClick={() => updateView({ kind: "camera" })}><Camera size={14} aria-hidden="true" />{t("dashboard.cameraView", "Camera")}</button>
-        </div>
+        </div> : <span className="inline-flex items-center gap-1 text-xs font-medium"><Box size={14} aria-hidden="true" />{mediaLabel}</span>}
         <button type="button" className="fm-enlarge" aria-haspopup="dialog"
           aria-label={expandLabel} title={expandLabel} disabled={!image} onClick={() => setExpanded(true)}>
           <Maximize2 size={16} aria-hidden="true" />
@@ -143,9 +145,13 @@ export function DashboardPrinterMedia({ printerId, syncSource, target, config, l
         <button type="button" className="fm-refresh" aria-label={t("common.refresh", "Refresh")} title={t("common.refresh", "Refresh")} disabled={busy || !visible}
           onClick={() => setRequest(value => value + 1)}><RefreshCw size={15} aria-hidden="true" /></button>
       </div>
-      {plate ? (
+      {plate && cameraSupported ? (
         <button type="button" className="fm-monitor-stage" aria-label={openCamera} onClick={() => updateView({ kind: "camera" })}>
           {imageContent}<span className="fm-open-camera"><Camera size={14} aria-hidden="true" />{openCamera}</span>
+        </button>
+      ) : plate && image ? (
+        <button type="button" className="fm-monitor-stage" aria-label={expandLabel} aria-haspopup="dialog" onClick={() => setExpanded(true)}>
+          {imageContent}
         </button>
       ) : <div className="fm-monitor-stage">{imageContent}</div>}
       <div className="fm-monitor-caption">
