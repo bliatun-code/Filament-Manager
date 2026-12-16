@@ -130,6 +130,8 @@ mod tests {
             "Bambu Lab H2C",
             "Bambu Lab P2S",
             "Bambu Lab X2D",
+            "Bambu Lab H3C",
+            "Bambu Lab P3C",
         ] {
             assert!(models.iter().any(|model| model == expected), "{expected}");
         }

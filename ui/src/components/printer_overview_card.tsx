@@ -8,7 +8,7 @@ import {
   findLiveTrayForSlot,
   resolveLiveConnectionIndicator,
 } from "../lib/printer_live_display";
-import { hasConfiguredMultiMaterial } from "../lib/printer_profiles";
+import { hasConfiguredMultiMaterial, integratedAmsForModel, isExternalSlotId } from "../lib/printer_profiles";
 import { type SlotSwapDraft } from "../lib/printer_slot_model";
 import type { PrinterSnapshotSource } from "../lib/printer_data_source";
 import type { ResolvedTheme } from "../lib/theme_mode";
@@ -127,11 +127,12 @@ export function PrinterOverviewCard({
     }),
   );
   const hasMultiMaterial = hasConfiguredMultiMaterial(printer.slots);
+  const rack = hasMultiMaterial && integratedAmsForModel(printer.printer.model);
   const hasOpenDropdown = printer.slots.some((slot) => slot.slot_id === openDropdownSlotId);
   const showSlots = slotVisibility === "expanded" || hasOpenDropdown;
   const printerLiveConfig = bambuLiveIntegrations[printer.printer.id] ?? null;
   const activeSlotIds = new Set<string>();
-  if (!showSlots && clientPrinterSource === "LIVE") {
+  if ((!showSlots || rack) && clientPrinterSource === "LIVE") {
     for (const slot of printer.slots) {
       const { liveConfig, tray } = findLiveTrayForSlot(
         printer.printer.id, slot, bambuLiveIntegrations, clientReadOnly, clientPrinterSource,
@@ -148,6 +149,24 @@ export function PrinterOverviewCard({
     printer.slots,
     t,
   );
+  function focusSlot(slotId: string) {
+    if (hasOpenDropdown) setOpenDropdownSlotId(null);
+    setSlotVisibility("expanded");
+    requestAnimationFrame(() => {
+      const rows = document.getElementById(slotGridId)?.querySelectorAll<HTMLElement>("[data-slot-id]");
+      const row = Array.from(rows ?? []).find(item => item.dataset.slotId === slotId);
+      row?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: "center" });
+    });
+  }
+  const summary = (!showSlots || rack) && <PrinterSlotSummaryStrip detailed
+    activeSlotIds={activeSlotIds}
+    model={printer.printer.model}
+    slots={printer.slots}
+    observations={observedPrinterSlots(printer, bambuLiveIntegrations, clientReadOnly, clientPrinterSource)}
+    findSpoolById={findSpoolById}
+    onSelectSlot={focusSlot}
+  />;
   return (
     <section
       className={`surface-card printer-balanced-card relative ${hasOpenDropdown ? "z-40" : "z-0"}`}
@@ -164,18 +183,11 @@ export function PrinterOverviewCard({
           {t(
             "printers.slotCount",
             "{count, plural, one {# slot} other {# slots}}",
-            { count: printer.slots.length },
+            { count: rack ? printer.slots.filter(slot => !isExternalSlotId(slot.ams_id)).length : printer.slots.length },
           )}
+          {rack && printer.slots.some(slot => isExternalSlotId(slot.ams_id)) && " + EXT"}
         </span>
-        {!showSlots ? (
-          <PrinterSlotSummaryStrip detailed
-            activeSlotIds={activeSlotIds}
-            model={printer.printer.model}
-            slots={printer.slots}
-            observations={observedPrinterSlots(printer, bambuLiveIntegrations, clientReadOnly, clientPrinterSource)}
-            findSpoolById={findSpoolById}
-          />
-        ) : null}
+        {!rack && summary}
         {printer.slots.length > 0 ? (
           <button
             type="button"
@@ -197,6 +209,7 @@ export function PrinterOverviewCard({
           </button>
         ) : null}
       </div>
+      {rack && summary}
       {showSlots ? (
         <div id={slotGridId} className="printer-slot-table-wrap">
           <table className="printer-slot-table" aria-label={printer.printer.name}>

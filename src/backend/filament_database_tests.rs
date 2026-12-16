@@ -1293,6 +1293,87 @@ fn apply_schema_backfills_official_bambu_composite_swatches_safely() {
 }
 
 #[test]
+fn integrated_ams_keeps_the_last_spool_after_rename_and_reopen() {
+    use crate::backend::inventory_engine::CreatePrinterInput;
+
+    let path = temp_db_path("integrated-ams");
+    let models = [
+        ("p3", "Bambu Lab P3C", 7, 34),
+        ("h3", "Bambu Lab H3C", 9, 33),
+    ];
+    {
+        let db = FilamentDatabase::open(&path).unwrap();
+        db.apply_schema().unwrap();
+        db.conn
+            .execute_batch(
+                "INSERT INTO filament_master_list(id,vendor,material,filament_name,color_name)
+             VALUES('test-ams','Bambu Lab','PLA','PLA','Blue');
+             INSERT INTO filament_spools(id,master_id,status,remaining_g,current_weight_g)
+             VALUES('p3','test-ams','IN_STOCK',620,620),('h3','test-ams','IN_STOCK',410,410);",
+            )
+            .unwrap();
+        for (id, model, capacity, unit) in models {
+            db.upsert_printer_with_ams(id, model, id, 1, capacity)
+                .unwrap();
+            let slot_id = format!("{id}_ams_{unit}_slot_{capacity}");
+            db.assign_spool_to_ams_slot(id, &slot_id, Some(id), None, None, false)
+                .unwrap();
+            db.update_existing_printer_settings(
+                &CreatePrinterInput {
+                    id: id.into(),
+                    name: format!("Renamed {id}"),
+                    model: model.into(),
+                    ams_units: None,
+                    slots_per_ams: None,
+                },
+                None,
+            )
+            .unwrap();
+        }
+    }
+    {
+        let db = FilamentDatabase::open(&path).unwrap();
+        db.apply_schema().unwrap();
+        for (id, _, capacity, unit) in models {
+            let printer = db.get_printer_overview(id).unwrap().unwrap();
+            assert_eq!(printer.slots.len(), capacity as usize + 1);
+            assert_eq!(
+                printer
+                    .slots
+                    .iter()
+                    .filter(|s| s.ams_id.ends_with("_ext"))
+                    .count(),
+                1
+            );
+            let last = printer
+                .slots
+                .iter()
+                .find(|s| s.slot_index == capacity)
+                .unwrap();
+            assert_eq!(last.spool_id.as_deref(), Some(id));
+            assert_eq!(last.ams_id, format!("{id}_ams_{unit}"));
+            assert!(
+                crate::backend::printer_slot_live_mapping::bambu_live_slot_matches_tray(
+                    &last.ams_id,
+                    last.slot_index,
+                    Some(unit - 1),
+                    capacity - 1,
+                )
+            );
+            assert!(
+                !crate::backend::printer_slot_live_mapping::bambu_live_slot_matches_tray(
+                    &last.ams_id,
+                    last.slot_index,
+                    Some(0),
+                    capacity - 1,
+                )
+            );
+        }
+    }
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
 fn upsert_printer_with_ams_reconfigures_existing_printer() {
     let db_path = temp_db_path("upsert-printer-reconfigure");
 
@@ -2060,6 +2141,24 @@ fn printer_picker_searches_all_eligible_rows_and_returns_one_stable_page() {
         db.printer_picker_page(&query).unwrap().rows[0].spool.id,
         "roll-10000"
     );
+    for (unit, slot, term) in [(34, 7, "ams 3p · spor 7"), (33, 9, "ams 3h · spor 9")] {
+        let location = db
+            .ensure_location(&format!(
+                "Printer:Workshop:printer_1_ams_{unit}_slot_{slot}"
+            ))
+            .unwrap();
+        db.conn
+            .execute(
+                "UPDATE filament_spools SET location_id = ?1 WHERE id = 'roll-10000'",
+                [location],
+            )
+            .unwrap();
+        query.search = term.into();
+        assert_eq!(
+            db.printer_picker_page(&query).unwrap().rows[0].spool.id,
+            "roll-10000"
+        );
+    }
     for (color, id) in [("Zinn", "order-z"), ("Åker", "order-a")] {
         let master = db
             .upsert_manual_master(ManualMasterInput {

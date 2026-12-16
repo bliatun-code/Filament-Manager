@@ -185,6 +185,20 @@ const COMPANION_BROWSER_BASE_ASSETS: &[(&str, CompanionBrowserAsset)] = &[
         },
     ),
     (
+        "ams_rack.css",
+        CompanionBrowserAsset {
+            content_type: "text/css; charset=utf-8",
+            content: include_str!("../companion_browser/ams_rack.css"),
+        },
+    ),
+    (
+        "printer_ams_catalog.js",
+        CompanionBrowserAsset {
+            content_type: "application/javascript; charset=utf-8",
+            content: include_str!("../companion_browser/printer_ams_catalog.js"),
+        },
+    ),
+    (
         "printer_image_catalog.js",
         CompanionBrowserAsset {
             content_type: "application/javascript; charset=utf-8",
@@ -707,6 +721,13 @@ fn build_cached_companion_assets() -> HashMap<&'static str, CachedCompanionAsset
             },
         ),
         (
+            "bambu-h3c.png",
+            CompanionBinaryAsset {
+                content_type: "image/png",
+                content: include_bytes!("../../ui/src/assets/printers/bambu-h3c.png"),
+            },
+        ),
+        (
             "bambu-p1p.png",
             CompanionBinaryAsset {
                 content_type: "image/png",
@@ -734,6 +755,13 @@ fn build_cached_companion_assets() -> HashMap<&'static str, CachedCompanionAsset
             CompanionBinaryAsset {
                 content_type: "image/png",
                 content: include_bytes!("../../ui/src/assets/printers/bambu-p2s.png"),
+            },
+        ),
+        (
+            "bambu-p3c.png",
+            CompanionBinaryAsset {
+                content_type: "image/png",
+                content: include_bytes!("../../ui/src/assets/printers/bambu-p3c.png"),
             },
         ),
         (

@@ -114,3 +114,28 @@ test("night mode accounts for clearing a plate without reloading any filament", 
   assert.equal(result.best.nightPlates, 0);
   assert.equal(localMinute(result.best.start), "2026-12-14T05:20");
 });
+
+test("a four-colour plan reuses the last physical positions without changing the saved palette", () => {
+  for (const [model, rack, unit, size] of [["P3C", "AMS 3P", 34, 7], ["H3C", "AMS 3H", 33, 9]] as const) {
+    const initial: (string | null)[] = Array.from({ length: size }, (_, i) => "other-" + i);
+    initial[size - 1] = red;
+    initial[size - 2] = blue;
+    initial[4] = null;
+    const rows = initial.map((spoolId, i) => ({
+      slotIndex: i + 1, slotId: String(i), spoolId, printerId: "P", printerName: "Studio",
+      printerModel: "Bambu Lab " + model, amsId: "P_ams_" + unit,
+    }));
+    const [choice] = queueUnits([...rows].reverse());
+    assert.equal(choice.label, "Studio · " + rack);
+    assert.deepEqual(choice.group.map(s => s.spoolId), initial);
+    assert.equal(queueUnits(rows.slice(0, 4)).length, 0);
+    const jobs = [job("first", [red, gold], "ready"), job("later", [blue, red, gold])];
+    const stored = structuredClone(jobs);
+    const { queue } = printQueue(jobs, stock, initial);
+    assert.deepEqual(queue.map(step => step.loads), [[4], []]);
+    assert.equal(queue[0].rackSlots?.[size - 1], red);
+    assert.equal(queue[0].rackSlots?.[4], gold);
+    assert.equal(queue[1].rackSlots?.[size - 2], blue);
+    assert.deepEqual(jobs, stored);
+  }
+});

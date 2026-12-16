@@ -198,6 +198,57 @@ test("buildDiagnosticCaptureSession augments partial raw payload with observed t
   assert.equal(snapshot?.remainingGrams, 440);
 });
 
+test("sparse AMS 3P captures keep the Host's feeder, slot, masks and CSV label together", () => {
+  const session = buildDiagnosticCaptureSession({
+    last_seen_at: "2026-12-16T10:00:00Z",
+    active_ams_index: 33,
+    active_tray_index: 6,
+    raw_payload_json: {
+      ams: {
+        tray_now: "0",
+        tray_exist_bits: (1n << 43n).toString(16),
+        tray_read_done_bits: "0",
+        ams: [{
+          id: "33",
+          tray_read_done_bits: "40",
+          tray: [{ id: "6", tray_uuid: "RACK-7", remain_g: 698.3, remain: 70, tray_weight: 1000 }],
+        }],
+      },
+    },
+    trays: [{ ams_index: 33, tray_index: 6, loaded: true, filament_type: "PLA" }],
+  } as never);
+  const trays = extractDiagnosticTraySnapshots(session.fields);
+  assert.equal(trays.length, 1);
+  assert.equal(trays[0]?.trayUuid, "RACK-7");
+  assert.equal(trays[0]?.filamentType, "PLA");
+  assert.equal(trays[0]?.remainingGrams, 698);
+  assert.equal(trays[0]?.trayPresentInAms, true);
+  assert.equal(trays[0]?.trayReadDone, true);
+  const summary = buildDiagnosticFallbackSummary(session.fields);
+  assert.equal(summary.activeAmsIndex, 33);
+  assert.equal(summary.activeTrayIndex, 6);
+  assert.match(exportDiagnosticCaptureSessionCsv(session), /AMS 3P tray 7/);
+});
+
+test("raw AMS 3H captures accept local and packed tray numbers and unknown grams", () => {
+  for (const raw of [8, 36]) {
+    const session = buildDiagnosticCaptureSession({
+      last_seen_at: "2026-12-16T10:00:00Z",
+      raw_payload_json: {
+        ams: {
+          tray_now: raw,
+          ams: [{ id: 32, tray: [{ id: 8, remain_g: 0, remain: 30, tray_weight: 1000 }] }],
+        },
+      },
+    } as never);
+    const summary = buildDiagnosticFallbackSummary(session.fields);
+    assert.equal(summary.activeAmsIndex, 32);
+    assert.equal(summary.activeTrayIndex, 8);
+    assert.equal(extractDiagnosticTraySnapshots(session.fields)[0]?.remainingGrams, 300);
+    assert.match(exportDiagnosticCaptureSessionCsv(session), /AMS 3H tray 9/);
+  }
+});
+
 test("diagnostic tray snapshots use Bambu tray id as the logical slot coordinate", () => {
   const session = buildDiagnosticCaptureSession({
     last_seen_at: "2026-05-15T10:00:00Z",

@@ -457,3 +457,12 @@ body { background:linear-gradient(165deg,var(--bg-top),var(--bg-bottom)); }
 .project-photo strong { font: bold 1.25rem monospace; letter-spacing: .1em; user-select: all; }
 .photo-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .photo-actions button { min-height: 44px; white-space: normal; }
+
+.compact-slot-grid > .ams-map {
+  --rack-line: var(--border);
+  --rack-accent: var(--accent);
+  --rack-surface: var(--surface-strong);
+  grid-column: 1 / -1;
+  margin-bottom: .45rem;
+}
+.compact-slot-grid [data-ams-target]:focus { outline: 2px solid var(--accent); outline-offset: 2px; }

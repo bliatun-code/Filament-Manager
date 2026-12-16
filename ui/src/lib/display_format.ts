@@ -1,3 +1,5 @@
+import { integratedAmsForUnit } from "../../../src-tauri/companion_browser/printer_ams_catalog.js";
+
 type TranslateFn = (key: string, fallback?: string) => string;
 
 export type PlacementLocation =
@@ -165,7 +167,8 @@ export function formatPrinterSlotTokenLabel(
 
   const amsMatch = slotId.match(/(?:^|_)ams[_-](\d+)[_-]slot[_-](\d+)$/i);
   if (amsMatch) {
-    return `AMS ${amsMatch[1]} · ${t("printers.slot", "Slot")} ${amsMatch[2]}`;
+    const name = integratedAmsForUnit(Number(amsMatch[1]) - 1)?.name ?? `AMS ${amsMatch[1]}`;
+    return `${name} · ${t("printers.slot", "Slot")} ${amsMatch[2]}`;
   }
 
   const mmuMatch = slotId.match(/(?:^|_)mmu3?[_-](?:channel|slot)[_-](\d+)$/i);

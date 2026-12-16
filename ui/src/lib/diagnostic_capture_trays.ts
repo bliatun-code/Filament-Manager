@@ -1,4 +1,5 @@
 import type { BambuLiveObservedTray } from "./tauri_client";
+import { integratedAmsForUnit } from "../../../src-tauri/companion_browser/printer_ams_catalog.js";
 import type { DiagnosticCaptureField, DiagnosticTraySnapshot } from "./diagnostic_capture";
 import { formatBambuSettingsProfileSignal } from "./bambu_settings_profiles";
 import {
@@ -9,7 +10,7 @@ import {
   saneAmsSpoolWeight,
 } from "./ams_weight_estimate";
 import { saneNozzleSettingTemp } from "./bambu_nozzle_settings";
-import { decodeTrayExistBitsSlotPresence } from "./inventory_rfid_payload";
+import { readTrayMask } from "./inventory_rfid_payload";
 import type { NumberDisplayLocale } from "./number_display";
 
 export function normalizeDiagnosticHexColor(value: string | null): string | null {
@@ -139,21 +140,12 @@ export function extractDiagnosticTraySnapshots(
     });
 
   return trayCoordinates.map(({ amsIndex, prefixes, trayIndex }) => {
+    const rack = amsIndex == null ? null : integratedAmsForUnit(amsIndex);
     const fieldFor = (name: string) =>
       prefixes
         .map((prefix) => fields.find((field) => field.path === `${prefix}.${name}`))
         .find(Boolean) ?? null;
-    const bitFieldFor = (name: string) => {
-      const candidates =
-        amsIndex == null
-          ? [`ams.${name}`, `_bfm_ams_bits.${name}`]
-          : [
-              `ams.ams[${amsIndex}].${name}`,
-              ...(amsIndex === 0 ? [`ams.${name}`] : []),
-              ...(amsIndex === 0 ? [`_bfm_ams_bits.${name}`] : []),
-            ];
-      return candidates.map((path) => fields.find((field) => field.path === path)).find(Boolean) ?? null;
-    };
+    const bitFieldFor = (name: string) => readTrayMask(fields, amsIndex, trayIndex + 1, name);
     const filamentType = fieldFor("tray_type")?.valueText ?? null;
     const filamentName = fieldFor("tray_sub_brands")?.valueText ?? null;
     const colorRaw = fieldFor("tray_color")?.valueText ?? null;
@@ -169,19 +161,20 @@ export function extractDiagnosticTraySnapshots(
     const explicitRemainingGrams = saneAmsRemainingGrams(
       parseDiagnosticNumber(fieldFor("remaining_grams")?.valueText ?? null),
     );
+    const direct = rack ? Number(fieldFor("remain_g")?.valueText) : NaN;
+    const rackGrams = direct >= 0.5 && direct <= 100_000 && Math.round(direct) <= (trayWeightG ?? Infinity)
+      ? Math.round(direct)
+      : null;
     const remainingGrams =
       explicitRemainingGrams ??
+      rackGrams ??
       deriveAmsRemainingGrams(remainingPercent, trayWeightG);
     const tagUid = trimDiagnosticFieldValue(fieldFor("tag_uid"));
     const trayUuid = trimDiagnosticFieldValue(fieldFor("tray_uuid"));
     const hasIdentity = [trayUuid, tagUid].some(value => value && !/^0+$/.test(value));
-    const trayExistBits = trimDiagnosticFieldValue(bitFieldFor("tray_exist_bits"));
-    const trayReadDoneBits = trimDiagnosticFieldValue(bitFieldFor("tray_read_done_bits"));
-    const trayIsBambuBits = trimDiagnosticFieldValue(bitFieldFor("tray_is_bbl_bits"));
-    const slotIndex = trayIndex + 1;
-    const trayPresentInAms = decodeTrayExistBitsSlotPresence(trayExistBits, slotIndex);
-    const trayReadDone = decodeTrayExistBitsSlotPresence(trayReadDoneBits, slotIndex);
-    const trayIsBambu = decodeTrayExistBitsSlotPresence(trayIsBambuBits, slotIndex);
+    const presence = bitFieldFor("tray_exist_bits");
+    const readDone = bitFieldFor("tray_read_done_bits");
+    const bambu = bitFieldFor("tray_is_bbl_bits");
     const lastSeenAt =
       [
         fieldFor("tray_type")?.lastSeenAt,
@@ -189,11 +182,12 @@ export function extractDiagnosticTraySnapshots(
         fieldFor("tray_color")?.lastSeenAt,
         fieldFor("tray_weight")?.lastSeenAt,
         fieldFor("remain")?.lastSeenAt,
+        fieldFor("remain_g")?.lastSeenAt,
         fieldFor("remaining_grams")?.lastSeenAt,
         fieldFor("tray_uuid")?.lastSeenAt,
-        bitFieldFor("tray_exist_bits")?.lastSeenAt,
-        bitFieldFor("tray_read_done_bits")?.lastSeenAt,
-        bitFieldFor("tray_is_bbl_bits")?.lastSeenAt,
+        presence.lastSeenAt,
+        readDone.lastSeenAt,
+        bambu.lastSeenAt,
       ]
         .filter((value): value is string => Boolean(value))
         .sort((left, right) => Date.parse(right) - Date.parse(left))[0] ?? null;
@@ -201,7 +195,7 @@ export function extractDiagnosticTraySnapshots(
     return {
       amsIndex,
       trayIndex,
-      loaded: trayPresentInAms ?? Boolean(
+      loaded: presence.set ?? Boolean(
         (filamentType && filamentType.trim()) ||
           (filamentName && filamentName.trim()) ||
           hasIdentity,
@@ -212,12 +206,12 @@ export function extractDiagnosticTraySnapshots(
       trayWeightG,
       remainingPercent,
       remainingGrams,
-      trayPresentInAms,
-      trayReadDone,
-      trayIsBambu,
-      trayExistBits,
-      trayReadDoneBits,
-      trayIsBambuBits,
+      trayPresentInAms: presence.set,
+      trayReadDone: readDone.set,
+      trayIsBambu: bambu.set,
+      trayExistBits: presence.bits,
+      trayReadDoneBits: readDone.bits,
+      trayIsBambuBits: bambu.bits,
       tagUid,
       trayUuid,
       trayInfoIdx: fieldFor("tray_info_idx")?.valueText ?? null,

@@ -2,7 +2,7 @@ import type { Project } from "./inventory_ams_projects";
 import type { StockShade } from "./inventory_color_map";
 import { paletteSize } from "./inventory_palette_library";
 import { projectDemand } from "./inventory_project_demand";
-import { isExternalSlotId, parseMultiMaterialUnitIndex, resolvePrinterModelProfile } from "./printer_profiles";
+import { integratedAmsForModel, isExternalSlotId, isIntegratedAmsUnit, parseMultiMaterialUnitIndex, resolvePrinterModelProfile } from "./printer_profiles";
 import type { InventoryPrinterSlotOption } from "./use_inventory_printer_slots";
 
 export function queueUnits(slots: InventoryPrinterSlotOption[]) {
@@ -16,24 +16,52 @@ export function queueUnits(slots: InventoryPrinterSlotOption[]) {
   }
   return Array.from(units, ([key, group]) => {
     group.sort((a, b) => a.slotIndex - b.slotIndex);
-    const { printerName, amsId } = group[0];
-    return { key, group, label: `${printerName} · AMS ${parseMultiMaterialUnitIndex(amsId) ?? 1}` };
-  }).filter(({ group }) => group.length === paletteSize && group.every((slot, i) => slot.slotIndex === i + 1));
+    const { printerName, printerModel, amsId } = group[0];
+    const rack = integratedAmsForModel(printerModel);
+    const name = rack?.name ?? `AMS ${parseMultiMaterialUnitIndex(amsId) ?? 1}`;
+    return { key, group, rack, label: `${printerName} · ${name}` };
+  }).filter(({ group, rack }) => group.length === (rack?.slots ?? paletteSize)
+    && (!rack || isIntegratedAmsUnit(rack, group[0].amsId))
+    && group.every((slot, i) => slot.slotIndex === i + 1));
 }
 
 type Issue = { key: string; reason: "select" | "missing" | "amount" | "weight" | "short"; shortage?: number };
-type Job = { project: Project; loads: number[]; issues: Issue[] };
+type Job = { project: Project; loads: number[]; issues: Issue[]; rackSlots?: Setup };
 
 type Setup = (string | null)[];
 
-function afterJob(current: Setup, project: Project) {
-  const next = project.plan.slots.map(key => key ? project.plan.rolls[key] : null);
+function afterJob(current: Setup, { project, rackSlots }: Job) {
+  const next = (rackSlots ?? project.plan.slots).map(key => key ? project.plan.rolls[key] : null);
   // A roll moved to a new slot cannot remain in its previous slot.
   return next.map((id, i) => id ?? (next.includes(current[i]) ? null : current[i]));
 }
 
-function loadIndices(current: Setup, project: Project) {
-  return project.plan.slots.flatMap((key, i) => key && project.plan.rolls[key] !== current[i] ? [i] : []);
+// A saved illustration has up to four colours. For a larger rack, pin matching
+// spool IDs to their actual positions and prefer empty slots for new loads.
+// This is a suggestion for the queue only, never a change to the saved plan.
+function rackPlacement(current: Setup, project: Project): Setup {
+  const placed = current.map((): string | null => null);
+  const missing: number[] = [];
+  project.plan.slots.forEach((key, index) => {
+    if (!key) return;
+    const resident = current.indexOf(project.plan.rolls[key]);
+    if (resident >= 0 && !placed[resident]) placed[resident] = key;
+    else missing.push(index);
+  });
+  for (const index of missing) {
+    const empty = current.findIndex((id, i) => !id && !placed[i]);
+    const target = !placed[index] && !current[index] ? index
+      : empty >= 0 ? empty : !placed[index] ? index : placed.indexOf(null);
+    placed[target] = project.plan.slots[index];
+  }
+  return placed;
+}
+
+function prepareJob(current: Setup, project: Project, issues: Issue[]): Job {
+  const rackSlots = current.length > paletteSize ? rackPlacement(current, project) : undefined;
+  const loads = (rackSlots ?? project.plan.slots).flatMap((key, i) =>
+    key && project.plan.rolls[key] !== current[i] ? [i] : []);
+  return { project, issues, loads, ...(rackSlots && { rackSlots }) };
 }
 
 // Each candidate uses the same feasible jobs and priority groups. Recompute
@@ -49,10 +77,10 @@ export function visitQueueOrders(jobs: Job[], initial: Setup, accept: (order: Jo
       let current = initial;
       let count = 0;
       const candidate = order.map(job => {
-        const loads = loadIndices(current, job.project);
-        count += loads.length;
-        current = afterJob(current, job.project);
-        return { ...job, loads };
+        const next = prepareJob(current, job.project, job.issues);
+        count += next.loads.length;
+        current = afterJob(current, next);
+        return next;
       });
       accept(candidate, count);
     }
@@ -66,9 +94,9 @@ export function visitQueueOrders(jobs: Job[], initial: Setup, accept: (order: Jo
     }
     for (const job of pending) {
       if ((job.project.stage === "ready") !== (pending[0].project.stage === "ready")) break;
-      const loads = loadIndices(current, job.project);
-      visit([...path, { ...job, loads }], pending.filter(item => item !== job),
-        afterJob(current, job.project), count + loads.length);
+      const next = prepareJob(current, job.project, job.issues);
+      visit([...path, next], pending.filter(item => item !== job),
+        afterJob(current, next), count + next.loads.length);
     }
   }
   visit([], jobs, initial, 0);
@@ -100,7 +128,6 @@ export function printQueue(projects: Project[], stock: ReadonlyMap<string, Stock
       let best: Job | undefined;
       for (const project of pending.slice()) {
         const issues: Issue[] = [];
-        const loads = loadIndices(current, project);
         project.plan.slots.forEach(key => {
           if (!key) return;
           const id = project.plan.rolls[key];
@@ -119,15 +146,16 @@ export function printQueue(projects: Project[], stock: ReadonlyMap<string, Stock
         if (issues.length) {
           review.push({ project, loads: [], issues });
           pending.splice(pending.indexOf(project), 1);
-        } else if (!best || loads.length < best.loads.length) {
-          best = { project, loads, issues };
+        } else {
+          const candidate = prepareJob(current, project, issues);
+          if (!best || candidate.loads.length < best.loads.length) best = candidate;
         }
       }
       if (!best) break;
       const { project } = best;
       queue.push(best);
       pending.splice(pending.indexOf(project), 1);
-      current = afterJob(current, project);
+      current = afterJob(current, best);
       for (const key of project.colors) {
         const id = project.plan.rolls[key];
         used.set(id, (used.get(id) ?? 0) + Math.round(Number(project.plan.grams[key].replace(",", ".")) * 100));

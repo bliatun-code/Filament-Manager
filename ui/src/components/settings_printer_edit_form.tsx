@@ -1,4 +1,6 @@
 import { PrinterModelPicker } from "./printer_model_picker";
+import { IntegratedAmsPreview } from "./integrated_ams_rack";
+import { derivePrinterFormCapacity } from "../lib/printer_form_model";
 import { useState, type FormEvent } from "react";
 import { inlineStatusSignalClass } from "../lib/chip_styles";
 import type { PrinterModelProfile } from "../lib/printer_profiles";
@@ -10,6 +12,7 @@ import type {
   TrustedLanInterfaceOption,
 } from "../lib/tauri_client";
 import {
+  integratedAmsForModel,
   multiMaterialSlotsInputLabel,
   multiMaterialUnitsInputLabel,
 } from "../lib/printer_profiles";
@@ -20,6 +23,7 @@ import {
 } from "../lib/settings_ui_classes";
 import { FeedbackBanner } from "./feedback_banner";
 import { SettingsBambuLiveSecurityControls } from "./settings_bambu_live_security_controls";
+import { SettingsBambuLiveMedia } from "./settings_bambu_live_media";
 import { SettingsBambuLiveDiscoveryControls } from "./settings_bambu_live_discovery_controls";
 import { settingsPrinterDomIdPrefix } from "./settings_bambu_live_dom_ids";
 
@@ -146,6 +150,8 @@ export function SettingsPrinterEditForm({
   const liveNoteId = `${fieldIdPrefix}-live-note`;
   const unitsLabel = multiMaterialUnitsInputLabel(t, model);
   const slotsLabel = multiMaterialSlotsInputLabel(t, model);
+  const rack = integratedAmsForModel(model);
+  const capacity = rack && derivePrinterFormCapacity(model, units, slotsPerUnit);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -223,6 +229,7 @@ export function SettingsPrinterEditForm({
             />
           </label>
         </div>
+        {rack && capacity?.hasMultiMaterial && <IntegratedAmsPreview rack={rack} count={capacity.slotsPerUnit} />}
         <p
           id={configurationHintId}
           className="text-xs leading-5 text-slate-600 dark:text-slate-400"
@@ -266,11 +273,8 @@ export function SettingsPrinterEditForm({
           </div>
 
           {bambuLiveEnabled && (
-            <label className="mt-3 flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={bambuLiveMediaEnabled} disabled={liveConfigDisabled}
-                onChange={(event) => onBambuLiveMediaEnabledChange(event.target.checked)} />
-              {t("settings.bambuLiveMediaEnabled", "Model and camera")}
-            </label>
+            <SettingsBambuLiveMedia model={model} checked={bambuLiveMediaEnabled}
+              disabled={liveConfigDisabled} onChange={onBambuLiveMediaEnabledChange} />
           )}
 
           {settingsClientReadOnly ? (

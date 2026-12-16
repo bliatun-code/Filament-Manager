@@ -108,8 +108,8 @@ impl FilamentDatabase {
             printer_id,
             model,
             name,
-            ams_units,
-            slots_per_unit,
+            Some(ams_units),
+            Some(slots_per_unit),
         )
         .map(|_| ())
     }

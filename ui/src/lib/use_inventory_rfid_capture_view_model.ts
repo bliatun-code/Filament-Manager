@@ -158,7 +158,7 @@ export function useInventoryRfidCaptureViewModel({
   const rfidCaptureSummary = useMemo(
     () =>
       selectedRfidCaptureSlot
-        ? summarizeRfidCapture(effectiveRfidCaptureFields, selectedRfidCaptureSlot.slotIndex)
+        ? summarizeRfidCapture(effectiveRfidCaptureFields, selectedRfidCaptureSlot.slotIndex, selectedRfidCaptureSlot.amsId)
         : {},
     [effectiveRfidCaptureFields, selectedRfidCaptureSlot],
   );

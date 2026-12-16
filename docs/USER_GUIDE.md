@@ -61,14 +61,14 @@ Choose a printer in the Dashboard sidebar to see its assigned rolls and print hi
 
 [![Benchy printing on Brutus, with the filament consumption chart below](images/v0.39.0/overview.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/overview.png)
 
-**Model and camera** is off by default for each printer. You can change it on the Host or a standalone computer. On a paired desktop Client, the checkbox is read-only.
+Model images and camera access are off by default for each printer. You can change it on the Host or a standalone computer. On a paired desktop Client, the checkbox is read-only.
 
 1. Open **Settings → 3D printers** and choose **Reconfigure** next to the printer.
-2. Under **Live Bambu status**, make sure **Enable live status** is checked. The **Model and camera** checkbox then appears.
-3. Check **Model and camera** and choose **Save changes**.
+2. Under **Live Bambu status**, check **Enable live status**.
+3. Select **Model and camera** for the P1P, P1S, A1 or A1 mini. For other models, including the P3C and H3C, select **Model image**. Choose **Save changes**.
 
 - **Model** shows a preview of the active plate from the print file. When the printer is idle, it shows the last successfully printed plate if a preview is available. **Print history** shows when the last job finished.
-- **Camera** shows a still image and the time it was captured. You can also click the model preview to open the camera. Use **Refresh** for a new image, select an interval of 10, 30 or 60 seconds, or choose **Live** for consecutive images. Automatic refresh pauses when you leave the camera view or hide the window.
+- **Camera** on the P1P, P1S, A1 and A1 mini shows a still image and the time it was captured. You can also click the model preview to open the camera. Use **Refresh** for a new image, select an interval of 10, 30 or 60 seconds, or choose **Live** for consecutive images. Automatic refresh pauses when you leave the camera view or hide the window.
 
 [![Camera view of Benchy on the build plate](images/v0.39.0/overview-camera.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/overview-camera.png)
 
@@ -76,9 +76,13 @@ A paired desktop Client gets images from the Host. If the Host goes offline, new
 
 #### Live temperatures but no images?
 
-- **Both tabs are missing.** Check that **Model and camera** is enabled for the selected printer. If you use a Client, check its connection to the Host and verify the setting on the Host.
-- **No model preview.** On newer printers, enable **Print Options → Store Sent Files on External Storage** on the printer and insert a supported SD card or USB drive so Filament Manager can read the print file.
-- **No camera image.** Open **Camera** and choose **Refresh**. Camera images are supported on the P1P, P1S, A1 and A1 mini. On printers with an RTSPS camera, such as the X1 Carbon, only the model preview is available.
+- **The image panel is missing.** Check that **Model image** or **Model and camera** is enabled for the selected printer. If you use a Client, check its connection to the Host and verify the setting on the Host.
+- **No model preview.** On newer printers, some firmware versions require external storage to share the print file. Insert a compatible SD card or USB drive and enable **Print Options → Store Sent Files on External Storage** if available. This may also affect access to the estimated filament weight and bed type.
+- **No camera image.** On a P1P, P1S, A1 or A1 mini, open **Camera** and choose **Refresh**. When only **Model image** is available, Filament Manager cannot show this printer’s camera feed yet. Click the model image to enlarge it.
+
+#### Do you also use Home Assistant?
+
+On the X1 series, P2S, P3C, X2D, H2 series and H3 series, turn on **LAN Only Liveview** on the printer’s touchscreen for local video in [ha-bambulab](https://github.com/greghesp/ha-bambulab/blob/main/docs/setup.mdx#printer-requirements). The printer can stay connected to the cloud for remote access in Bambu Handy and Bambu Studio. This video setting is independent of external storage and does not add camera support to Filament Manager.
 
 ## Inventory
 
@@ -101,6 +105,15 @@ You can also export on Windows and transfer the files to a Mac. The named palett
 ## Printers
 
 [![Brutus printing Benchy with copper PLA from AMS slot 3](images/v0.40.0/printers.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/printers.png)
+
+### Find a roll on the P3C or H3C
+
+Look at the AMS from the front. **Printers** and Companion show the same two rows. Select a numbered position to jump to its controls. Empty positions stay in place, and the external holder (EXT) is listed separately.
+
+| Printer | Back row | Front row |
+| --- | --- | --- |
+| P3C with AMS 3P | 2 · 4 · 6 | 1 · 3 · 5 · 7 |
+| H3C with AMS 3H | 2 · 4 · 6 · 8 | 1 · 3 · 5 · 7 · 9 |
 
 ### Load or identify a roll
 

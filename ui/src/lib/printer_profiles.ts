@@ -1,4 +1,7 @@
 import supportedPrinterModelsJson from "../../../src/data/supported_printer_models.json?raw";
+import { integratedAmsForModel, isIntegratedAmsUnit } from "../../../src-tauri/companion_browser/printer_ams_catalog.js";
+
+export { integratedAmsForModel, isIntegratedAmsUnit };
 
 type TranslateFn = (key: string, fallback?: string) => string;
 
@@ -181,11 +184,30 @@ const bambuStudioProfileLabelByCode: Record<string, string> = Object.fromEntries
 );
 
 const exactProfiles: Record<string, PrinterModelProfile> = Object.fromEntries(
-  printerModelCatalog.map((entry) => [normalizeModelKey(entry.model), profileByCatalogKey[entry.profile]]),
+  printerModelCatalog.map(({ model, profile }) => {
+    const rack = integratedAmsForModel(model);
+    const base = profileByCatalogKey[profile];
+    return [normalizeModelKey(model), rack ? {
+      ...base, model, maxUnits: 1, defaultSlotsPerUnit: rack.slots, maxSlotsPerUnit: rack.slots,
+    } : base];
+  }),
 );
 
 export function listSupportedPrinterModels(): string[] {
   return [...supportedPrinterModels];
+}
+
+// The native camera reader handles JPEG frames. LAN Only Liveview is a
+// separate video stream used by other applications, not a JPEG prerequisite.
+export function bambuMediaOptions(model: string) {
+  const key = normalizeModelKey(model);
+  const code = printerModelCatalog.find(entry => normalizeModelKey(entry.model) === key)?.bambu_studio_code;
+  const externalStorage = /^(?:P2S|P3C|X2D|H2D|H2DP|H2S|H2C|H3C)$/.test(code ?? "");
+  return {
+    camera: /(?:^|[^a-z0-9])(?:p1p|p1s|a1)(?:[^a-z0-9]|$)/.test(key),
+    lanLiveview: externalStorage || /^(?:X1|X1C|X1E)$/.test(code ?? ""),
+    externalStorage,
+  };
 }
 
 export function formatBambuStudioPrinterProfileCode(
@@ -394,6 +416,8 @@ export function describeConfiguredPrinterSetup(
     return `${slotsPerUnit} ${t("settings.toolheads", "Toolheads").toLowerCase()}`;
   }
   if (profile.systemKind === "AMS") {
+    const rack = integratedAmsForModel(model);
+    if (rack && units === 1) return `${rack.name} × ${slotsPerUnit}`;
     return `${units} AMS x ${slotsPerUnit}`;
   }
   if (profile.systemKind === "MMU3") {
@@ -454,7 +478,8 @@ export function formatPrinterSlotLabelForModel(
   }
   if (profile.systemKind === "AMS") {
     const unit = parseMultiMaterialUnitIndex(slot.ams_id) ?? 1;
-    return `AMS ${unit} · ${t("printers.slot", "Slot")} ${slot.slot_index}`;
+    const rack = integratedAmsForModel(model);
+    return `${rack && isIntegratedAmsUnit(rack, slot.ams_id) ? rack.name : `AMS ${unit}`} · ${t("printers.slot", "Slot")} ${slot.slot_index}`;
   }
 
   return `${t("printers.slot", "Slot")} ${slot.slot_index}`;

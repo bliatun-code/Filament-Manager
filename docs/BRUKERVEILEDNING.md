@@ -59,14 +59,14 @@ Velg en skriver i sidefeltet på **Oversikt** for å se tildelte ruller og utskr
 
 [![Benchy skrives ut på Brutus, med forbruksgrafen under skriverkortet](images/v0.39.0/nb/overview.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/overview.png)
 
-**Modell og kamera** er slått av som standard for hver skriver. Du kan endre innstillingen på verten eller på en enkeltstående maskin. På en paret skrivebordsklient er avkrysningsboksen låst.
+Modellbilder og kamera er slått av som standard for hver skriver. Du kan endre innstillingen på verten eller på en enkeltstående maskin. På en paret skrivebordsklient er avkrysningsboksen låst.
 
 1. Åpne **Innstillinger → 3D-printere** og velg **Rekonfigurer** ved siden av skriveren.
-2. Under **Live Bambu-status** må **Aktiver live-status** være krysset av. Da vises valget **Modell og kamera**.
-3. Kryss av for **Modell og kamera** og velg **Lagre endringer**.
+2. Kryss av for **Aktiver live-status** under **Live Bambu-status**.
+3. Velg **Modell og kamera** på P1P, P1S, A1 og A1 mini. På andre modeller, som P3C og H3C, heter valget **Modellbilde**. Velg **Lagre endringer**.
 
 - **Modell** viser et bilde av den aktive platen fra utskriftsfilen. Når skriveren er ledig, ser du den sist fullførte platen hvis et bilde er tilgjengelig. Under **Utskriftshistorikk** ser du når den siste jobben ble avsluttet.
-- **Kamera** viser et stillbilde med tidspunktet da det ble tatt. Du kan også trykke på modellbildet for å åpne kameraet. Velg **Oppdater** for å hente et nytt bilde, velg et intervall på 10, 30 eller 60 sekunder, eller velg **Live** for fortløpende bilder. Automatisk oppdatering tar pause når du forlater kameravisningen eller skjuler vinduet.
+- **Kamera** på P1P, P1S, A1 og A1 mini viser et stillbilde med tidspunktet da det ble tatt. Du kan også trykke på modellbildet for å åpne kameraet. Velg **Oppdater** for å hente et nytt bilde, velg et intervall på 10, 30 eller 60 sekunder, eller velg **Live** for fortløpende bilder. Automatisk oppdatering tar pause når du forlater kameravisningen eller skjuler vinduet.
 
 [![Kamerabilde av Benchy på byggeplaten](images/v0.39.0/nb/overview-camera.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/overview-camera.png)
 
@@ -74,9 +74,13 @@ En paret skrivebordsklient henter bildene fra verten. Hvis forbindelsen brytes, 
 
 #### Ser du temperaturer, men ingen bilder?
 
-- **Begge fanene mangler.** Sjekk at **Modell og kamera** er slått på for den valgte skriveren. Bruker du en klient, sjekk forbindelsen til verten og kontroller innstillingen på verten.
-- **Modellbildet mangler.** På nyere skrivere kan du slå på **Print Options → Store Sent Files on External Storage** på skriveren og sette inn et støttet SD-kort eller en USB-enhet slik at Filament Manager får lest utskriftsfilen.
-- **Kamerabildet mangler.** Åpne **Kamera** og velg **Oppdater**. Kamerabilder støttes på P1P, P1S, A1 og A1 mini. På skrivere med RTSPS-kamera, som X1 Carbon, er bare modellvisningen tilgjengelig.
+- **Bildevisningen mangler.** Sjekk at **Modellbilde** eller **Modell og kamera** er slått på for den valgte skriveren. Bruker du en klient, sjekk forbindelsen til verten og kontroller innstillingen på verten.
+- **Modellbildet mangler.** På nyere skrivere kan programvaren kreve ekstern lagring for å dele utskriftsfilen. Sett inn et SD-kort eller en USB-enhet som skriveren støtter. Slå på **Print Options → Store Sent Files on External Storage** hvis valget finnes. Innstillingen kan også påvirke tilgang til beregnet filamentforbruk og platetype.
+- **Kamerabildet mangler.** På P1P, P1S, A1 og A1 mini kan du åpne **Kamera** og velge **Oppdater**. Når bare **Modellbilde** er tilgjengelig, støtter Filament Manager foreløpig ikke kameraet på skriveren. Trykk på modellbildet for å forstørre det.
+
+#### Bruker du også Home Assistant?
+
+På X1-serien, P2S, P3C, X2D og H2- og H3-seriene kan du slå på **LAN Only Liveview** på skriverens berøringsskjerm for å se lokal video med [ha-bambulab](https://github.com/greghesp/ha-bambulab/blob/main/docs/setup.mdx#printer-requirements). Du trenger ikke å sette hele skriveren i LAN-modus. Bambu Handy og Bambu Studio kan fortsatt bruke skyen. Videovalget er uavhengig av ekstern lagring og gir ikke Filament Manager kamerastøtte.
 
 ## Lager
 
@@ -99,6 +103,15 @@ Du kan også eksportere filene på Windows og ta dem med til en Mac. Bambu Studi
 ## Printere
 
 [![Brutus skriver ut Benchy med kobberfarget PLA fra AMS-spor 3](images/v0.40.0/nb/printers.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/nb/printers.png)
+
+### Finn en rull på P3C eller H3C
+
+Se på AMS-en forfra. **Printere** og Companion viser de samme to radene. Trykk på et nummer for å gå rett til handlingene for det sporet. Tomme plasser beholder nummeret sitt. Den eksterne rullholderen (EXT) står for seg.
+
+| Skriver | Bakerste rad | Fremste rad |
+| --- | --- | --- |
+| P3C med AMS 3P | 2 · 4 · 6 | 1 · 3 · 5 · 7 |
+| H3C med AMS 3H | 2 · 4 · 6 · 8 | 1 · 3 · 5 · 7 · 9 |
 
 ### Sett inn eller identifiser en rull
 

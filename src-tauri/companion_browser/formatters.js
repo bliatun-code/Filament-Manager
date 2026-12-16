@@ -1,4 +1,5 @@
 import { normalizeCompanionLocale, t } from "./companion_i18n.js";
+import { integratedAmsForUnit } from "./printer_ams_catalog.js";
 import { isBorrowedInOwnership, normalizeDomainToken, parseSpoolStatus } from "./companion_domain.js";
 import {
   createLocaleCollator,
@@ -227,7 +228,9 @@ export function formatPrinterSlotTokenLabel(token, locale = "en") {
 
   const amsMatch = normalized.match(/(?:^|_)ams[_-](\d+)[_-]slot[_-](\d+)$/i);
   if (amsMatch) {
-    return `AMS ${Number.parseInt(amsMatch[1], 10)} · ${slotLabel} ${Number.parseInt(amsMatch[2], 10)}`;
+    const unit = Number.parseInt(amsMatch[1], 10);
+    const name = integratedAmsForUnit(unit - 1)?.name ?? `AMS ${unit}`;
+    return `${name} · ${slotLabel} ${Number.parseInt(amsMatch[2], 10)}`;
   }
 
   const mmuMatch = normalized.match(/(?:^|_)mmu3?[_-](?:channel|slot)[_-](\d+)$/i);

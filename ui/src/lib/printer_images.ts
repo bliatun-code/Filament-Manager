@@ -5,9 +5,11 @@ import BambuH2CImage from "../assets/printers/bambu-h2c.png";
 import BambuH2DProImage from "../assets/printers/bambu-h2d-pro.png";
 import BambuH2DImage from "../assets/printers/bambu-h2d.png";
 import BambuH2SImage from "../assets/printers/bambu-h2s.png";
+import BambuH3CImage from "../assets/printers/bambu-h3c.png";
 import BambuP1PImage from "../assets/printers/bambu-p1p.png";
 import BambuP1SImage from "../assets/printers/bambu-p1s.png";
 import BambuP2SImage from "../assets/printers/bambu-p2s.png";
+import BambuP3CImage from "../assets/printers/bambu-p3c.png";
 import BambuX1CarbonImage from "../assets/printers/bambu-x1-carbon.png";
 import BambuX1Image from "../assets/printers/bambu-x1.png";
 import BambuX1EImage from "../assets/printers/bambu-x1e.png";
@@ -56,9 +58,11 @@ const imageFiles: Record<string, string> = {
   "bambu-h2d-pro.png": BambuH2DProImage,
   "bambu-h2d.png": BambuH2DImage,
   "bambu-h2s.png": BambuH2SImage,
+  "bambu-h3c.png": BambuH3CImage,
   "bambu-p1p.png": BambuP1PImage,
   "bambu-p1s.png": BambuP1SImage,
   "bambu-p2s.png": BambuP2SImage,
+  "bambu-p3c.png": BambuP3CImage,
   "bambu-x1-carbon.png": BambuX1CarbonImage,
   "bambu-x1.png": BambuX1Image,
   "bambu-x1e.png": BambuX1EImage,

@@ -217,7 +217,7 @@ export function PrinterSlotCard({
 
   return (
     <tbody className={`printer-slot-rowgroup ${hasDetails ? "has-observation" : ""}`}>
-      <tr className="printer-slot-row">
+      <tr className="printer-slot-row" data-slot-id={slot.slot_id} tabIndex={-1}>
         <th scope="row" className="printer-slot-label">{slotLabel}</th>
         <td className="printer-filament-cell">
           <div className="printer-filament-identity">

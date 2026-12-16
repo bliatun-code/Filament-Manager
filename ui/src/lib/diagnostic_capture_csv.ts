@@ -4,6 +4,7 @@ import {
 } from "./diagnostic_capture";
 import { formatBambuSettingsProfileSignal } from "./bambu_settings_profiles";
 import { extractDiagnosticTraySnapshots } from "./diagnostic_capture_trays";
+import { integratedAmsForUnit } from "../../../src-tauri/companion_browser/printer_ams_catalog.js";
 
 function escapeCsv(value: string): string {
   if (/[",\n]/.test(value)) {
@@ -76,7 +77,7 @@ export function exportDiagnosticCaptureSessionCsv(session: DiagnosticCaptureSess
     const coordinate =
       tray.amsIndex == null
         ? `legacy tray ${tray.trayIndex + 1}`
-        : `AMS ${tray.amsIndex + 1} tray ${tray.trayIndex + 1}`;
+        : `${integratedAmsForUnit(tray.amsIndex)?.name ?? `AMS ${tray.amsIndex + 1}`} tray ${tray.trayIndex + 1}`;
     rows.push(
       [
         "tray_snapshot",

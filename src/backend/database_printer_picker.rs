@@ -90,7 +90,13 @@ impl PickerPlacements {
             return format!("{} {}", self.toolhead, toolhead.as_str());
         }
         if let Some(ams) = parts.name("ams") {
-            return format!("AMS {} · {} {}", ams.as_str(), self.slot, &parts["slot"]);
+            let name = ams
+                .as_str()
+                .parse::<i64>()
+                .ok()
+                .and_then(|unit| super::integrated_ams::for_unit(unit - 1))
+                .map_or_else(|| format!("AMS {}", ams.as_str()), |rack| rack.name.clone());
+            return format!("{name} · {} {}", self.slot, &parts["slot"]);
         }
         match parts
             .name("ext")

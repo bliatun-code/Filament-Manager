@@ -2290,6 +2290,10 @@ export const frDictionary: DictionaryNode = {
     bambuLiveAddHint:
       "Connectez-vous maintenant pour voir l’état de l’imprimante, les emplacements AMS, les températures et la consommation. Vous pouvez aussi ignorer cette étape et la configurer plus tard.",
     bambuLiveMediaEnabled: "Modèle et caméra",
+    bambuLiveModelImage: "Image du modèle",
+    bambuLiveCameraUnavailable: "Filament Manager ne peut pas encore afficher la vidéo de cette imprimante.",
+    bambuLiveLocalVideo: "Pour voir la vidéo en local dans Home Assistant, activez « {liveview} » sur l’écran tactile de l’imprimante. Vous pouvez garder l’accès au cloud.",
+    bambuLiveModelStorage: "L’image du modèle manque ? Insérez une carte SD ou une clé USB compatible et activez « {storage} » si cette option est disponible.",
     bambuLiveEnable: "Activer Bambu Live",
     bambuLiveLocalOnly: "Se connecte directement à l’imprimante sur votre réseau local.",
     addPrinterWithLive: "Ajouter l’imprimante avec Live",

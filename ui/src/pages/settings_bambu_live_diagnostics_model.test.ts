@@ -1170,6 +1170,12 @@ test("Bambu live tray review state suppresses review while reading AMS", () => {
 });
 
 test("Bambu live tray labels keep stable ids and optional RFID text", () => {
+  for (const [ams_index, tray_index, label] of [[33, 6, "AMS 3P · Slot 7"], [32, 8, "AMS 3H · Slot 9"]] as const) {
+    const labels = buildSettingsBambuLiveTrayLabels({
+      observedRfid: null, t, tray: createObservedTray({ ams_index, tray_index }),
+    });
+    assert.equal(labels.slotLabel, label);
+  }
   assert.deepEqual(
     buildSettingsBambuLiveTrayLabels({
       observedRfid: "ABC123",

@@ -1,4 +1,5 @@
 import type { BambuLiveIntegrationSettings } from "./tauri_client";
+import { captureUnit } from "./inventory_rfid_payload";
 import { liveTrayMatchesSlot } from "./printer_live_display";
 import type {
   RfidCaptureField,
@@ -52,12 +53,13 @@ export function buildObservedTrayCaptureSnapshot(
   const pushField = (path: string, label: string, valueText: string | number | null | undefined) =>
     pushCaptureField(fields, observedAt, path, label, valueText);
 
-  pushField("ams.ams[0].chip_id", "ams.ams[0].chip_id", tray.chip_id);
+  const amsIndex = tray.ams_index ?? 0;
+  const chipPath = `ams.ams[${amsIndex}].chip_id`;
+  pushField(chipPath, chipPath, tray.chip_id);
   pushField("ams.tray_exist_bits", "ams.tray_exist_bits", observedState.ams_exist_bits);
   pushField("ams.tray_read_done_bits", "ams.tray_read_done_bits", observedState.ams_read_done_bits);
   pushField("ams.tray_is_bbl_bits", "ams.tray_is_bbl_bits", observedState.ams_bambu_bits);
 
-  const amsIndex = tray.ams_index ?? 0;
   const trayPrefix = `ams.ams[${amsIndex}].tray[${trayZeroIndex}]`;
   pushField(`${trayPrefix}.tag_uid`, "tag_uid", tray.observed_rfid_tag);
   pushField(`${trayPrefix}.tray_uuid`, "tray_uuid", tray.tray_uuid);
@@ -84,12 +86,14 @@ export function buildObservedTrayCaptureSnapshotFromHostSlot(
   const pushField = (path: string, label: string, valueText: string | number | null | undefined) =>
     pushCaptureField(fields, observedAt, path, label, valueText);
 
-  pushField("ams.ams[0].chip_id", "ams.ams[0].chip_id", slot.liveChipId);
+  const amsIndex = captureUnit(slot.amsId);
+  const chipPath = `ams.ams[${amsIndex}].chip_id`;
+  pushField(chipPath, chipPath, slot.liveChipId);
   pushField("ams.tray_exist_bits", "ams.tray_exist_bits", slot.liveAmsExistBits);
   pushField("ams.tray_read_done_bits", "ams.tray_read_done_bits", slot.liveAmsReadDoneBits);
   pushField("ams.tray_is_bbl_bits", "ams.tray_is_bbl_bits", slot.liveAmsBambuBits);
 
-  const trayPrefix = `ams.ams[0].tray[${Math.max(0, slot.slotIndex - 1)}]`;
+  const trayPrefix = `ams.ams[${amsIndex}].tray[${Math.max(0, slot.slotIndex - 1)}]`;
   pushField(`${trayPrefix}.tag_uid`, "tag_uid", slot.liveObservedRfidTag);
   pushField(`${trayPrefix}.tray_uuid`, "tray_uuid", slot.liveTrayUuid);
   pushField(`${trayPrefix}.tray_info_idx`, "tray_info_idx", slot.liveTrayInfoIdx);

@@ -1651,8 +1651,8 @@ impl InventoryEngine {
             &input.id,
             &input.model,
             &input.name,
-            input.ams_units.unwrap_or(0),
-            input.slots_per_ams.unwrap_or(4),
+            input.ams_units,
+            input.slots_per_ams,
         )
     }
 

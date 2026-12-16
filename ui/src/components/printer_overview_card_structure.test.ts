@@ -12,7 +12,8 @@ test("multi-printer overview opens slot tables and keeps an accessible disclosur
   assert.match(cardSource, /printers\.showSlots/);
   assert.match(cardSource, /printers\.hideSlots/);
   assert.match(cardSource, /<PrinterSlotSummaryStrip/);
-  assert.match(cardSource, /!showSlots \? \(/);
+  assert.match(cardSource, /!showSlots \|\| rack/);
+  assert.match(cardSource, /\{rack && summary\}/);
   assert.match(cardSource, /showSlots \? \(/);
   assert.match(pageSource, /defaultSlotsExpanded=\{true\}/);
   assert.match(cardSource, /<table className="printer-slot-table"/);

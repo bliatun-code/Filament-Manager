@@ -5,6 +5,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { resolvePrinterModelProfile } from "../lib/printer_profiles";
+import { formatMessage } from "../../../src-tauri/companion_browser/message_format.js";
 import { registerHooks } from "node:module";
 registerHooks({ load(url, context, nextLoad) {
   if (/\.(svg|png)$/.test(url)) return { format: "module", shortCircuit: true, source: `export default ${JSON.stringify(url)};` };
@@ -23,6 +24,7 @@ function renderEditForm(
     clientReadOnly?: boolean;
     fingerprint?: string | null;
     liveEnabled?: boolean;
+    model?: string;
     spkiFingerprint?: string | null;
     trustAction?: "KEEP" | "TRUST_CURRENT" | "CLEAR";
     trustState?: "UNPAIRED" | "TRUSTED" | "CHANGED";
@@ -38,7 +40,7 @@ function renderEditForm(
   } = {},
 ) {
   return renderToStaticMarkup(
-    <I18nContext.Provider value={{locale:"en",setLocale:()=>{},t:(_key,fallback="")=>fallback}}><SettingsPrinterEditForm
+    <I18nContext.Provider value={{locale:"en",setLocale:()=>{},t:(_key,fallback="",params={})=>formatMessage(fallback,params,"en")}}><SettingsPrinterEditForm
       bambuLiveAccessCode={security.accessCode ?? ""}
       bambuLiveAccessCodeAction={security.accessCodeAction ?? "KEEP"}
       bambuLiveAccessCodeConfigured={security.accessCodeConfigured ?? true}
@@ -64,8 +66,8 @@ function renderEditForm(
       bambuDiscoveryScanning={false}
       busy={false}
       dirty={dirty}
-      model="Bambu Lab X1 Carbon"
-      modelProfile={resolvePrinterModelProfile("Bambu Lab X1 Carbon")}
+      model={security.model ?? "Bambu Lab X1 Carbon"}
+      modelProfile={resolvePrinterModelProfile(security.model ?? "Bambu Lab X1 Carbon")}
       name="Workshop"
       printerId="printer/42"
       settingsClientReadOnly={security.clientReadOnly ?? false}
@@ -98,6 +100,27 @@ function renderEditForm(
     /></I18nContext.Provider>,
   );
 }
+
+test("Live media help keeps local video and print file settings specific to the printer", () => {
+  for (const name of ["P3C", "H3C", "P2S", "X2D", "H2D", "H2D Pro", "H2S", "H2C", "X1", "X1E", "X1 Carbon"]) {
+    const html = renderEditForm(false, { model: `Bambu Lab ${name}` });
+    assert.match(html, /Model image/);
+    assert.match(html, /Filament Manager can’t show/);
+    assert.match(html, /LAN Only Liveview/);
+    assert.match(html, /Cloud access can stay on/);
+    assert.equal(html.includes("Print Options → Store Sent Files on External Storage"), !name.startsWith("X1"));
+    assert.doesNotMatch(html, /Model and camera/);
+    const hint = html.match(/type="checkbox" aria-describedby="([^"]+)"\/>Model image/)?.[1];
+    assert.ok(hint && html.includes(`id="${hint}"`));
+  }
+  for (const name of ["P1S", "P1P", "A1", "A1 mini"]) {
+    const html = renderEditForm(false, { model: `Bambu Lab ${name}` });
+    assert.match(html, /Model and camera/);
+    assert.doesNotMatch(html, /LAN Only Liveview|Store Sent Files/);
+  }
+  assert.doesNotMatch(renderEditForm(false, { model: "Bambu Lab A2L" }), /LAN Only Liveview|Store Sent Files/);
+  assert.doesNotMatch(renderEditForm(false, { model: "Bambu Lab P3C", liveEnabled: false }), /Model image|LAN Only Liveview/);
+});
 
 test("printer edit fields have permanent labels and matching ids", () => {
   const html = renderEditForm();

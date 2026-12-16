@@ -4,6 +4,7 @@ import {
   type NumberDisplayLocale,
 } from "./number_display";
 import type { BambuLiveIntegrationEntry } from "./tauri_client";
+import { integratedAmsForUnit } from "../../../src-tauri/companion_browser/printer_ams_catalog.js";
 
 export type DiagnosticCaptureField = {
   path: string;
@@ -212,9 +213,13 @@ export function flattenDiagnosticFields(
   }
 
   if (Array.isArray(value)) {
-    const nested = value.flatMap((entry, index) =>
-      flattenDiagnosticFields(entry, prefix ? `${prefix}[${index}]` : `[${index}]`),
-    );
+    // Sparse AMS reports and the Host's tray summary must use the same paths.
+    const useIds = prefix === "ams.ams" || /^ams\.ams\[\d+\]\.tray$/.test(prefix);
+    const nested = value.flatMap((entry, index) => {
+      const id = useIds ? entry?.id : null;
+      const coordinate = /^\d{1,3}$/.test(String(id)) && Number(id) <= 255 ? Number(id) : index;
+      return flattenDiagnosticFields(entry, `${prefix}[${coordinate}]`);
+    });
     return nested.length > 0 ? nested : prefix ? [{ path: prefix, valueText: "[]" }] : [];
   }
 
@@ -656,6 +661,29 @@ export function decodeBambuTrayCoordinate(rawTrayIndex: number | null): {
   return { activeAmsIndex: rawTrayIndex >> 2, activeTrayIndex: rawTrayIndex & 0x3 };
 }
 
+function diagnosticActiveTray(fields: DiagnosticCaptureField[]) {
+  const activeAmsIndex = diagnosticFieldNumber(fields, "_bfm_job.active_ams_index");
+  const activeTrayIndex = diagnosticFieldNumber(fields, "_bfm_job.active_tray_index");
+  const raw = firstDiagnosticFieldNumber(fields, ["ams.tray_now", "print.ams.tray_now", "tray_now"]);
+  // The Host decodes PrintTool selection, which may differ from tray_now.
+  if (raw == null || (activeAmsIndex != null && integratedAmsForUnit(activeAmsIndex))) {
+    return { activeAmsIndex, activeTrayIndex };
+  }
+  const units = new Set<number>();
+  for (const field of fields) {
+    const unit = /^ams\.ams\[(\d+)\]\./.exec(field.path)?.[1];
+    if (unit != null) units.add(Number(unit));
+  }
+  const rack = Array.from(units, integratedAmsForUnit).find(Boolean);
+  if (!rack || raw === 255 || raw === 254) return decodeBambuTrayCoordinate(raw);
+  const local = raw - rack.tray_base;
+  if (local >= 0 && local < rack.slots) return { activeAmsIndex: rack.unit_id, activeTrayIndex: local };
+  if (units.size === 1 && raw >= 0 && raw < rack.slots) {
+    return { activeAmsIndex: rack.unit_id, activeTrayIndex: raw };
+  }
+  return { activeAmsIndex: null, activeTrayIndex: null };
+}
+
 export function buildDiagnosticFallbackSummary(fields: DiagnosticCaptureField[]): DiagnosticFallbackSummary {
   const amsStatusCode = firstDiagnosticFieldNumber(fields, [
     "_bfm_ams_status.ams_status_code",
@@ -664,11 +692,7 @@ export function buildDiagnosticFallbackSummary(fields: DiagnosticCaptureField[])
     "ams_status",
   ]);
   const splitAmsStatus = splitDiagnosticAmsStatusCode(amsStatusCode);
-  const rawActiveTray = firstDiagnosticFieldNumber(fields, ["ams.tray_now", "print.ams.tray_now", "tray_now"]);
-  const activeTray = rawActiveTray == null ? {
-    activeAmsIndex: diagnosticFieldNumber(fields, "_bfm_job.active_ams_index"),
-    activeTrayIndex: diagnosticFieldNumber(fields, "_bfm_job.active_tray_index"),
-  } : decodeBambuTrayCoordinate(rawActiveTray);
+  const activeTray = diagnosticActiveTray(fields);
   return {
     progressPercent:
       diagnosticFieldNumber(fields, "mc_percent") ??

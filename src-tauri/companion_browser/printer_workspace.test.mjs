@@ -1279,3 +1279,25 @@ test("project summary expires independently and only shows safe roll colors", ()
   assert.doesNotMatch(board({ covered: 5 }), /printer-project/);
   assert.match(board({ next: null }), /Needs review/);
 });
+
+test("AMS 3P and 3H keep empty positions, separate EXT and target the original numbered cards", () => {
+  for (const [code, unit, label, count] of [["P3C", 34, "AMS 3P", 7], ["H3C", 33, "AMS 3H", 9]]) {
+    const slots = Array.from({ length: count }, (_, i) => ({
+      slot_id: "slot-" + i, ams_id: "p_ams_" + unit, slot_index: i + 1,
+      spool_id: i === 1 ? null : "roll-" + i, spool_material: "PLA", spool_hex_color: "#EE6699",
+      spool_color_name: i === 3 ? '"><b>not markup</b>' : "Red",
+    })).reverse();
+    slots.push({ ams_id: "p_ext", slot_id: "ext", slot_index: 1, spool_id: "extra" });
+    const activePrinter = createPrinterRow({ printer: { model: "Bambu Lab " + code }, slots });
+    const html = renderBoard({ activePrinter, state: { printers: [activePrinter], locale: "nb" } });
+    assert.ok(html.includes(label + " · Spor " + count));
+    assert.ok(html.includes((count - 1) + " / " + count));
+    assert.ok(!html.includes("<b>not markup</b>"));
+    assert.ok(html.includes('data-ams-slot="2" data-empty'));
+    const positions = Array.from(html.matchAll(/data-ams-slot="(\d+)"/g), m => Number(m[1]));
+    assert.deepEqual(positions, count === 7 ? [2, 4, 6, 1, 3, 5, 7] : [2, 4, 6, 8, 1, 3, 5, 7, 9]);
+    assert.equal((html.match(/data-ams-target="/g) ?? []).length, count);
+    assert.ok(html.includes('data-ams-target="' + count + '"'));
+  }
+  assert.ok(!renderBoard().includes("ams-map"));
+});

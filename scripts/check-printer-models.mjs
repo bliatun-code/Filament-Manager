@@ -98,6 +98,15 @@ for (const [index, entry] of models.entries()) {
     errors.push(`${label}.profile is not supported: ${entry.profile}`);
   }
 
+  if (entry.integrated_ams != null) {
+    const rack = entry.integrated_ams;
+    if (entry.profile !== "bambu_multi" || !nonEmptyString(entry.bambu_studio_code)
+        || !nonEmptyString(rack.name) || ![7, 9].includes(rack.slots)
+        || !Number.isInteger(rack.unit_id) || rack.unit_id < 0 || rack.unit_id > 253
+        || !Number.isInteger(rack.tray_base) || rack.tray_base < 0 || rack.tray_base + rack.slots > 128) {
+      errors.push(`${label}.integrated_ams requires a Bambu model, rack name, unit ID, tray base and seven or nine slots`);
+    }
+  }
   const rawBambuCode = entry.bambu_studio_code;
   if (rawBambuCode != null) {
     if (!nonEmptyString(rawBambuCode)) {

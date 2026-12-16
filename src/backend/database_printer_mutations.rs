@@ -11,13 +11,35 @@ use super::printer_slot_location::{
 };
 use super::spool_defaults::SPOOL_STATUS_ASSIGNED_PREDICATE_SQL;
 
+// Keep the Host and the two UIs on the same rack capacity. The external
+// holder is stored separately, and does not consume an integrated AMS slot.
+fn layout_dimensions(
+    model: &str,
+    units: Option<i64>,
+    slots: Option<i64>,
+) -> (std::ops::RangeInclusive<i64>, i64) {
+    if let Some(rack) = super::integrated_ams::for_model(model) {
+        // Keeping the firmware address in the ID avoids aliasing a conventional
+        // unit 0 when both are reported. All other slot matching stays unchanged.
+        let count = units.unwrap_or(1).clamp(0, 1);
+        return (
+            rack.unit_id + 1..=rack.unit_id + count,
+            slots.unwrap_or(rack.slots).clamp(1, rack.slots),
+        );
+    }
+    (
+        1..=units.unwrap_or(0).clamp(0, 4),
+        slots.unwrap_or(4).clamp(1, 8),
+    )
+}
+
 pub(crate) fn upsert_printer_with_ams(
     conn: &Connection,
     printer_id: &str,
     model: &str,
     name: &str,
-    ams_units: i64,
-    slots_per_unit: i64,
+    ams_units: Option<i64>,
+    slots_per_unit: Option<i64>,
 ) -> InventoryResult<bool> {
     let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
     let changed = write_printer_layout(&tx, printer_id, model, name, ams_units, slots_per_unit)?;
@@ -30,8 +52,8 @@ pub(super) fn write_printer_layout(
     printer_id: &str,
     model: &str,
     name: &str,
-    ams_units: i64,
-    slots_per_unit: i64,
+    ams_units: Option<i64>,
+    slots_per_unit: Option<i64>,
 ) -> InventoryResult<bool> {
     let printer_id = printer_id.trim();
     let model = model.trim();
@@ -42,8 +64,7 @@ pub(super) fn write_printer_layout(
         ));
     }
 
-    let unit_count = ams_units.clamp(0, 4);
-    let slot_count = slots_per_unit.clamp(1, 8);
+    let (unit_indices, slot_count) = layout_dimensions(model, ams_units, slots_per_unit);
 
     let previous_name: Option<String> = tx
         .query_row(
@@ -76,7 +97,7 @@ pub(super) fn write_printer_layout(
     let ext_ams_id = format!("{printer_id}_ext");
     let mut target_ams_ids: HashSet<String> = HashSet::new();
     target_ams_ids.insert(ext_ams_id.clone());
-    for unit_idx in 1..=unit_count {
+    for unit_idx in unit_indices.clone() {
         target_ams_ids.insert(format!("{printer_id}_ams_{unit_idx}"));
     }
 
@@ -152,7 +173,7 @@ pub(super) fn write_printer_layout(
         params![ext_slot_id, format!("{printer_id}_ext")],
     )?;
 
-    for unit_idx in 1..=unit_count {
+    for unit_idx in unit_indices {
         let ams_id = format!("{printer_id}_ams_{unit_idx}");
         tx.execute(
             "INSERT INTO ams_units (id, printer_id, slot_count, created_at, updated_at)
