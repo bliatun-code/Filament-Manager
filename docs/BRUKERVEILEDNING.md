@@ -63,24 +63,37 @@ Modellbilder og kamera er slått av som standard for hver skriver. Du kan endre 
 
 1. Åpne **Innstillinger → 3D-printere** og velg **Rekonfigurer** ved siden av skriveren.
 2. Kryss av for **Aktiver live-status** under **Live Bambu-status**.
-3. Velg **Modell og kamera** på P1P, P1S, A1 og A1 mini. På andre modeller, som P3C og H3C, heter valget **Modellbilde**. Velg **Lagre endringer**.
+3. Velg **Modell og kamera** og deretter **Lagre endringer**. Hvis valget heter **Modellbilde**, kan du se forhåndsvisningen av platen på denne skriveren.
+4. Har du en skriver med lokal video, slå på **LAN Only Liveview** på skriverens berøringsskjerm. Skriveren kan fortsatt bruke skyen. Du trenger ikke å slå på generell LAN-modus.
 
-- **Modell** viser et bilde av den aktive platen fra utskriftsfilen. Når skriveren er ledig, ser du den sist fullførte platen hvis et bilde er tilgjengelig. Under **Utskriftshistorikk** ser du når den siste jobben ble avsluttet.
-- **Kamera** på P1P, P1S, A1 og A1 mini viser et stillbilde med tidspunktet da det ble tatt. Du kan også trykke på modellbildet for å åpne kameraet. Velg **Oppdater** for å hente et nytt bilde, velg et intervall på 10, 30 eller 60 sekunder, eller velg **Live** for fortløpende bilder. Automatisk oppdatering tar pause når du forlater kameravisningen eller skjuler vinduet.
+**Modell** viser et bilde av den aktive platen fra utskriftsfilen. Når skriveren er ledig, ser du den sist fullførte platen hvis et bilde er tilgjengelig. Under **Utskriftshistorikk** ser du når den siste jobben ble avsluttet.
+
+Åpne **Kamera** i **Oversikt** ved å trykke på modellbildet eller kameraknappen. Bruk forstørrelsesknappen for å se mer av bildet.
+
+| Skriver | Hva du ser i **Kamera** |
+| --- | --- |
+| X1, X1 Carbon, X1E, P2S, P3C, X2D, H2D, H2D Pro, H2S, H2C og H3C | **Direkte** viser lokal H.264-video via RTSPS når **LAN Only Liveview** er på. På eldre systemer kan du få en serie stillbilder. |
+| P1P, P1S, A1 og A1 mini | Du får et stillbilde med tidspunkt. Velg **Direkte** for fortløpende bilder. |
+
+Velg **Manuell** og trykk på **Oppdater** for å hente ett bilde, eller velg 10, 30 eller 60 sekunder mellom bildene. Automatisk oppdatering tar pause når du forlater kameravisningen eller skjuler vinduet. Filament Manager lagrer ingen kameraopptak.
 
 [![Kamerabilde av Benchy på byggeplaten](images/v0.39.0/nb/overview-camera.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/overview-camera.png)
 
-En paret skrivebordsklient henter bildene fra verten. Hvis forbindelsen brytes, kan klienten hente nye bilder når verten er tilgjengelig igjen. Så lenge det samme klientvinduet er åpent, gjenopptar Oversikt visningen og intervallet du valgte for den skriveren, også etter omstart av verten.
+**Bruker du 0.50.0?** Støtten for RTSPS kom etter denne utgivelsen. Oppdater både vert og klient til en versjon som støtter RTSPS.
+
+En paret skrivebordsklient henter video og bilder fra verten. Skriverens tilgangskode blir på verten. Så lenge det samme klientvinduet er åpent, gjenopptar Oversikt visningen og intervallet du valgte når verten blir tilgjengelig igjen.
+
+**Personvern på nettverket.** RTSPS krypterer videoen mellom skriveren og verten. Klienten bruker den eksisterende forbindelsen til biblioteket. Hvis vertsadressen bruker HTTP, sendes bildene ukryptert mellom verten og klienten. Bruk et [privat nettverk du stoler på](../SECURITY.md#trusted-lan-companion-safeguards).
 
 #### Ser du temperaturer, men ingen bilder?
 
 - **Bildevisningen mangler.** Sjekk at **Modellbilde** eller **Modell og kamera** er slått på for den valgte skriveren. Bruker du en klient, sjekk forbindelsen til verten og kontroller innstillingen på verten.
 - **Modellbildet mangler.** På nyere skrivere kan programvaren kreve ekstern lagring for å dele utskriftsfilen. Sett inn et SD-kort eller en USB-enhet som skriveren støtter. Slå på **Print Options → Store Sent Files on External Storage** hvis valget finnes. Innstillingen kan også påvirke tilgang til beregnet filamentforbruk og platetype.
-- **Kamerabildet mangler.** På P1P, P1S, A1 og A1 mini kan du åpne **Kamera** og velge **Oppdater**. Når bare **Modellbilde** er tilgjengelig, støtter Filament Manager foreløpig ikke kameraet på skriveren. Trykk på modellbildet for å forstørre det.
+- **Kamerabildet mangler.** På en skriver med lokal video må **LAN Only Liveview** være på. Sjekk at verten når skriveren i lokalnettet. Velg **Kamera → Oppdater**. Ved innloggingsfeil må du kontrollere skriverens tilgangskode på verten. Hvis appen ber deg sjekke skriverens identitet, bekreft at du har riktig skriver før du godkjenner den.
 
 #### Bruker du også Home Assistant?
 
-På X1-serien, P2S, P3C, X2D og H2- og H3-seriene kan du slå på **LAN Only Liveview** på skriverens berøringsskjerm for å se lokal video med [ha-bambulab](https://github.com/greghesp/ha-bambulab/blob/main/docs/setup.mdx#printer-requirements). Du trenger ikke å sette hele skriveren i LAN-modus. Bambu Handy og Bambu Studio kan fortsatt bruke skyen. Videovalget er uavhengig av ekstern lagring og gir ikke Filament Manager kamerastøtte.
+[ha-bambulab](https://github.com/greghesp/ha-bambulab/blob/main/docs/setup.mdx#printer-requirements) bruker samme **LAN Only Liveview**-innstilling. Du kan fortsatt bruke Bambu Handy og Bambu Studio via skyen. Ekstern lagring gjelder utskriftsfilen. Du trenger verken Home Assistant eller en egen videospiller for å åpne kameraet i Filament Manager.
 
 ## Lager
 

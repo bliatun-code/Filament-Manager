@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -51,6 +52,7 @@ async function buildHarness() {
       printers:[printer,{...printer,printer:{...printer.printer,id:"manual",name:"Nova",model:"Prusa MK4"}}],
       libraryTarget:target,bambuLiveIntegrations:{printer:{...config,media_available:true}},...overrides}),
       cameraCalls:()=>cameraCalls,
+      finishCamera:(response,index=frames.length-1)=>frames[index]({...unavailable,...response}),
       finishFrame:(index=frames.length-1,label="Target camera frame",time)=>frames[index]({...image(label),...(time && {captured_at:time})}),
       client:(source,changes={})=>{
         const { printerId="printer", binding="bound", ...address }=changes;
@@ -113,24 +115,147 @@ test("dashboard live cards expire without data reloads and retain their navigati
         }
       } finally { await page.close(); }
     });
-    await context.test("switching from a JPEG camera to a P3C or H3C with the same ID shows only the plate", async () => {
+    await context.test("a different model with the same ID starts on the plate and drops pending camera reads", async () => {
       const page = await browser.newPage({ viewport: { width: 1200, height: 720 } });
       page.setDefaultTimeout(6000);
       try {
         await page.setContent(html);
         await page.evaluate("cardsUI.room()");
-        await page.getByRole("button", { name: "Open camera" }).click();
-        await page.waitForFunction("cardsUI.cameraCalls().at(-1)?.kind === 'camera'");
-        for (const model of ["P3C", "H3C"]) {
+        for (const model of ["P3C", "H3C", "A2L"]) {
+          await page.getByRole("button", { name: "Open camera" }).click();
+          await page.waitForFunction("cardsUI.cameraCalls().at(-1)?.kind === 'camera'");
           await page.evaluate(`cardsUI.room({printers:[{printer:{id:"printer",name:"Atlas",model:"Bambu Lab ${model}"},usage:{},slots:[]}]})`);
           await page.waitForFunction("cardsUI.cameraCalls().at(-1)?.kind === 'plate'");
-          await page.getByRole("region", { name: "Model image" }).waitFor();
-          assert.equal(await page.getByRole("button", { name: /camera/i }).count(), 0);
+          await page.evaluate("cardsUI.finishFrame()");
+          assert.equal(await page.getByAltText("Target camera frame").count(), 0);
           assert.equal(await page.getByLabel("Refresh interval").count(), 0);
         }
-        await page.evaluate("cardsUI.finishFrame()");
-        assert.equal(await page.getByAltText("Target camera frame").count(), 0);
-        assert.equal(await page.evaluate("cardsUI.cameraCalls().filter(call=>call.kind==='camera').length"), 1);
+        await page.getByRole("region", { name: "Model image" }).waitFor();
+        assert.equal(await page.getByRole("button", { name: /camera/i }).count(), 0);
+        const cursors = await page.evaluate("cardsUI.cameraCalls().filter(call=>call.kind==='camera').map(c=>c.cameraCursor)");
+        assert.deepEqual(cursors, [undefined, "start", "start"]);
+      } finally { await page.close(); }
+    });
+
+    await context.test("RTSPS keeps camera setup help and errors specific and stops polling after rejected login", async () => {
+      const page = await browser.newPage({ viewport: { width: 1040, height: 640 } });
+      page.setDefaultTimeout(6000);
+      try {
+        await page.clock.install();
+        await page.setContent(html);
+        await page.evaluate('cardsUI.room({syncSource:"client-live",libraryTarget:{mode:"CLIENT",library_id:"a",host_base_url:"http://host:6289",target_generation:1},printers:[{printer:{id:"printer",name:"Atlas",model:"Bambu Lab P3C"},usage:{},slots:[]}]})');
+        const monitor = page.locator(".fm-monitor");
+        await monitor.getByRole("button", {name:"Open camera"}).click();
+        await page.waitForFunction("cardsUI.cameraCalls().at(-1)?.cameraCursor === 'start'");
+        await page.evaluate("cardsUI.finishCamera({status:'unavailable'})");
+        await monitor.getByText(/LAN Only Liveview/).waitFor();
+        await page.clock.runFor(10_100);
+        await page.evaluate("cardsUI.finishCamera({status:'camera_auth'})");
+        await monitor.getByText(/access code/).waitFor();
+        await page.clock.runFor(31_000);
+        assert.equal(await page.evaluate("cardsUI.cameraCalls().filter(call=>call.kind==='camera').length"), 2);
+        for (const [status, text] of [["camera_tls","printer identity"],["unsupported","on the host"],["camera_format","H.264"]]) {
+          await monitor.getByRole("button",{name:"Refresh",exact:true}).click();
+          await page.evaluate(`cardsUI.finishCamera({status:'${status}'})`);
+          await monitor.getByText(text, {exact:false}).waitFor();
+        }
+        assert.equal(await monitor.locator("canvas").count(), 0);
+      } finally { await page.close(); }
+    });
+
+    await context.test("H.264 playback, expansion, manual refresh and cancellation share the selected camera", async t => {
+      const page = await browser.newPage({ viewport: { width: 1200, height: 720 } });
+      page.setDefaultTimeout(8000);
+      try {
+        await page.route("http://localhost:56723/**", route => route.fulfill({contentType: "text/html", body: html}));
+        await page.goto("http://localhost:56723/");
+        const avc = await page.evaluate(async () => typeof VideoDecoder !== "undefined" &&
+          (await VideoDecoder.isConfigSupported({codec:"avc1.42c00a", codedWidth:96, codedHeight:64})).supported);
+        if (!avc) return t.skip("This Chromium build has no system AVC decoder");
+        const { frames } = JSON.parse(readFileSync(new URL("../../../test_fixtures/bambu_camera_h264.json", import.meta.url), "utf8"));
+        const cursor = (end: number) => "0000000000000001." + end.toString(16).padStart(16,"0");
+        const submit = (start:number, end:number) => page.evaluate(`cardsUI.finishCamera(${JSON.stringify({
+          status:"ready", captured_at:"2026-12-16T12:00:00Z",
+          video:{width:96,height:64,frames:frames.slice(start,end),cursor:cursor(end)},
+        })})`);
+        const waitCalls = (count:number) => page.waitForFunction(`cardsUI.cameraCalls().filter(c=>c.kind==="camera").length===${count}`);
+        await page.evaluate('cardsUI.room({printers:[{printer:{id:"printer",name:"Atlas",model:"Bambu Lab H3C"},usage:{},slots:[]}]})');
+        const monitor = page.locator(".fm-monitor");
+        await monitor.getByRole("button", {name:"Open camera"}).click();
+        await waitCalls(1);
+        assert.equal(await page.evaluate("cardsUI.cameraCalls().at(-1).cameraCursor"), "start");
+        await submit(0,1);
+        await monitor.locator("canvas").waitFor();
+        await monitor.getByRole("button", {name:/View details/}).click();
+        await page.getByRole("dialog").locator("canvas").waitFor();
+        await waitCalls(2);
+        assert.equal(await page.evaluate("cardsUI.cameraCalls().at(-1).cameraCursor"), cursor(1));
+        await page.waitForFunction("Array.from(document.querySelectorAll('canvas')).every(c=>c.width===96 && c.getContext('2d').getImageData(7,16,1,1).data[1]>200)");
+        await submit(1,4);
+        await page.waitForFunction("Array.from(document.querySelectorAll('canvas')).every(c=>c.getContext('2d').getImageData(7,16,1,1).data[1]<50)");
+        await waitCalls(3);
+        await page.keyboard.press("Escape");
+        await page.getByRole("dialog").waitFor({state:"hidden"});
+        await monitor.getByLabel("Refresh interval").selectOption("0");
+        await waitCalls(4);
+        assert.equal(await page.evaluate("cardsUI.cameraCalls().at(-1).cameraCursor"), undefined);
+        await submit(10,11);
+        await page.waitForFunction("document.querySelector('canvas')?.getContext('2d').getImageData(80,16,1,1).data[1]>100");
+        await monitor.getByLabel("Refresh interval").selectOption("1000");
+        await waitCalls(5);
+        await page.evaluate("cardsUI.hidden(true);cardsUI.visibility()");
+        await submit(0,1);
+        await monitor.locator("canvas").waitFor({ state:"detached" });
+        await page.evaluate("cardsUI.hidden(false);cardsUI.visibility()");
+        await waitCalls(6);
+        assert.equal(await page.evaluate("cardsUI.cameraCalls().at(-1).cameraCursor"), "start");
+        await monitor.getByRole("button",{name:"Model", exact:true}).click();
+        await submit(0,1);
+        assert.equal(await monitor.locator("canvas").count(), 0);
+      } finally { await page.close(); }
+    });
+    await context.test("a paired desktop without WebCodecs displays fresh keyframes, releases blobs and scopes video to the Host", async t => {
+      const page = await browser.newPage({ viewport: {width: 1080, height: 720} });
+      page.setDefaultTimeout(8000);
+      try {
+        await page.setContent(html);
+        const supported = await page.evaluate(() => {
+          Object.defineProperty(window, "VideoDecoder", { value: undefined });
+          const pending = new Set<string>();
+          const create = URL.createObjectURL;
+          const revoke = URL.revokeObjectURL;
+          URL.createObjectURL = source => {
+            const url = create(source);
+            pending.add(url);
+            return url;
+          };
+          URL.revokeObjectURL = url => { pending.delete(url); revoke(url); };
+          Object.assign(window, { pending });
+          return document.createElement("video").canPlayType('video/mp4; codecs="avc1.42c00a"');
+        });
+        if (!supported) return t.skip("This Chromium build has no AVC player");
+        const room = (generation: number) => page.evaluate(`cardsUI.room({
+          syncSource:"client-live",libraryTarget:{mode:"CLIENT",library_id:"a",host_base_url:"http://host:6289",target_generation:${generation}},
+          printers:[{printer:{id:"printer",name:"Atlas",model:"Bambu Lab P3C"},usage:{},slots:[]}]
+        })`);
+        const { frames } = JSON.parse(readFileSync(new URL("../../../test_fixtures/bambu_camera_h264.json", import.meta.url), "utf8"));
+        const submit = (index: number) => page.evaluate(`cardsUI.finishCamera(${JSON.stringify({
+          status:"ready",captured_at:"2026-12-16T12:00:00Z",
+          video:{width:96,height:64,frames:[frames[index]],cursor:"0000000000000001." + (index+1).toString(16).padStart(16,"0")},
+        })})`);
+        await room(1);
+        const monitor = page.locator(".fm-monitor");
+        await monitor.getByRole("button", {name:"Open camera"}).click();
+        await page.waitForFunction("cardsUI.cameraCalls().at(-1)?.cameraCursor === 'start'");
+        await submit(0);
+        const pixel = "document.querySelector('.fm-monitor canvas')?.getContext('2d').getImageData(80,16,1,1).data";
+        await page.waitForFunction(pixel + "[0]>180 && !pending.size");
+        await page.waitForFunction("cardsUI.cameraCalls().at(-1)?.cameraCursor === '0000000000000001.0000000000000001'");
+        await submit(10);
+        await page.waitForFunction(pixel + "[1]>100 && !pending.size");
+        await room(2);
+        await monitor.getByRole("button", {name:"Open camera"}).waitFor();
+        assert.equal(await monitor.locator("canvas").count(),0);
       } finally { await page.close(); }
     });
     await context.test("selection survives reload per authority and only the visible selected camera requests frames", async () => {

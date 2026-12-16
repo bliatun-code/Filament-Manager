@@ -48,6 +48,8 @@ pub(crate) mod plate_lookup;
 pub(crate) mod plate_preview;
 #[path = "bambu_live_stream_reports.rs"]
 mod reports;
+#[path = "bambu_rtsps.rs"]
+pub(crate) mod rtsps;
 #[path = "bambu_live_stream.rs"]
 mod stream;
 pub(crate) use plate_ftps::fetch_print_plate;

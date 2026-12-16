@@ -1,9 +1,10 @@
 use crate::{
-    bambu_live::{camera, plate_preview, trusted_pin_from_config, PrinterObserver},
+    bambu_live::{camera, plate_preview, rtsps, trusted_pin_from_config, PrinterObserver},
     bambu_live_authority::capture_bambu_live_poll_batch,
     bambu_live_observation::now_iso_string,
     companion_error::CompanionApiError,
     companion_http::require_allowed_host,
+    companion_session::require_paired_desktop,
     companion_state::CompanionApiState,
     credential_store::{CredentialKey, CredentialStore},
     library_sync_blocking_executor::run_library_sync_blocking,
@@ -32,6 +33,10 @@ pub(crate) enum MediaKind {
 }
 
 impl MediaKind {
+    fn allows_cursor(self, cursor: Option<&str>) -> bool {
+        cursor.is_none_or(|s| matches!(self, Self::Camera) && rtsps::valid_cursor(s))
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Camera => "camera",
@@ -50,6 +55,8 @@ impl MediaKind {
 #[derive(Deserialize, Serialize)]
 pub(crate) struct PrinterMedia {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    video: Option<rtsps::Video>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     plate: Option<crate::backend::bambu_print_plate::BambuPrintPlate>,
     status: String,
     data_url: Option<String>,
@@ -58,8 +65,24 @@ pub(crate) struct PrinterMedia {
 }
 
 impl PrinterMedia {
+    fn valid_video(&self, kind: MediaKind, cursor: Option<&str>) -> bool {
+        match &self.video {
+            Some(video) => {
+                matches!(kind, MediaKind::Camera)
+                    && self.status == "ready"
+                    && self.captured_at.is_some()
+                    && self.plate.is_none()
+                    && self.label.is_none()
+                    && self.data_url.is_none()
+                    && video.valid(cursor)
+            }
+            None => cursor.is_none() || self.status != "ready",
+        }
+    }
+
     fn empty(status: &str) -> Self {
         Self {
+            video: None,
             plate: None,
             status: status.into(),
             data_url: None,
@@ -69,6 +92,7 @@ impl PrinterMedia {
     }
     fn image(kind: MediaKind, bytes: &[u8], timestamp: String, label: Option<String>) -> Self {
         Self {
+            video: None,
             plate: None,
             status: "ready".into(),
             data_url: Some(format!(
@@ -85,12 +109,16 @@ impl PrinterMedia {
 async fn fetch(
     db_path: String,
     credentials: CredentialStore,
-    library_id: String,
     generation: u64,
-    printer_id: String,
-    kind: MediaKind,
-    run_id: Option<String>,
+    query: MediaQuery,
 ) -> Result<PrinterMedia, String> {
+    let MediaQuery {
+        library_id,
+        printer_id,
+        kind,
+        run_id,
+        camera_cursor,
+    } = query;
     let observer = run_library_sync_blocking(move || {
         let Some((authority, credentials, entries)) =
             capture_bambu_live_poll_batch(&db_path, &credentials)?
@@ -167,6 +195,7 @@ async fn fetch(
                     data_url: saved
                         .picture
                         .map(|png| format!("data:image/png;base64,{}", STANDARD.encode(png))),
+                    video: None,
                     plate: Some(saved.metadata),
                 })
             })
@@ -185,33 +214,47 @@ async fn fetch(
         }
         MediaKind::Camera => {
             let review = observer.clone();
-            let supported = run_library_sync_blocking(move || {
+            let model = run_library_sync_blocking(move || {
                 review.with_media_binding(|db, _| {
                     Ok(db
                         .list_printers()
                         .map_err(|e| e.to_string())?
-                        .iter()
-                        .any(|p| {
-                            p.id == review.entry.printer_id
-                                && camera::supports_jpeg_camera(&p.model)
-                        }))
+                        .into_iter()
+                        .find(|p| p.id == review.entry.printer_id)
+                        .map(|p| p.model)
+                        .unwrap_or_default())
                 })
             })
             .await?;
-            match supported {
+            match model.as_deref() {
                 None => PrinterMedia::empty("disabled"),
-                Some(false) => PrinterMedia::empty("unsupported"),
-                Some(true) => match camera::read_camera(&observer).await {
-                    Ok(jpeg) => PrinterMedia::image(kind, &jpeg, now_iso_string(), None),
-                    Err(_) => PrinterMedia::empty("unavailable"),
-                },
+                Some(name) if rtsps::supported(name) => {
+                    match Box::pin(rtsps::read(&observer, camera_cursor.as_deref())).await {
+                        Ok((video, at)) => PrinterMedia {
+                            video: Some(video),
+                            captured_at: Some(at),
+                            ..PrinterMedia::empty("ready")
+                        },
+                        Err(error) => PrinterMedia::empty(error.status()),
+                    }
+                }
+                Some(name) if camera_cursor.is_none() && camera::supports_jpeg_camera(name) => {
+                    match camera::read_camera(&observer).await {
+                        Ok(jpeg) => PrinterMedia::image(kind, &jpeg, now_iso_string(), None),
+                        Err(_) => PrinterMedia::empty("unavailable"),
+                    }
+                }
+                _ => PrinterMedia::empty("unsupported"),
             }
         }
     };
     run_library_sync_blocking(move || {
         Ok(observer
-            .with_media_binding(|_, config| {
-                if result.data_url.is_some() || result.plate.is_some() {
+            .with_media_binding(|db, config| {
+                if result.video.is_some() && !rtsps::configured(db, &observer.entry.printer_id)? {
+                    return Ok(PrinterMedia::empty("disabled"));
+                }
+                if result.video.is_some() || result.data_url.is_some() || result.plate.is_some() {
                     let key = CredentialKey::bambu_access_code(
                         &observer.entry.printer_id,
                         config
@@ -238,6 +281,7 @@ async fn fetch(
 
 #[derive(Deserialize)]
 pub(crate) struct MediaQuery {
+    camera_cursor: Option<String>,
     run_id: Option<String>,
     printer_id: String,
     kind: MediaKind,
@@ -250,9 +294,19 @@ pub(crate) async fn handle_printer_media(
     Query(query): Query<MediaQuery>,
 ) -> Result<Json<PrinterMedia>, CompanionApiError> {
     require_allowed_host(&headers, &state.runtime)?;
+    if !query.kind.allows_cursor(query.camera_cursor.as_deref()) {
+        return Err(CompanionApiError::BadRequest(
+            "Invalid camera cursor".into(),
+        ));
+    }
+    let camera = matches!(query.kind, MediaKind::Camera);
+    let before = camera.then(|| headers.clone());
     let library = state
-        .run_blocking("printer media target", |state| {
+        .run_blocking("printer media target", move |state| {
             state.with_authoritative_db(|db| {
+                if let Some(headers) = before {
+                    require_paired_desktop(&state.sessions, &state.db_path, &headers)?;
+                }
                 db.get_library_sync_page_status()
                     .map_err(CompanionApiError::from)
             })
@@ -264,14 +318,20 @@ pub(crate) async fn handle_printer_media(
     let media = Box::pin(fetch(
         state.db_path.clone(),
         state.credentials.clone(),
-        library.library_id,
         library.target_generation,
-        query.printer_id,
-        query.kind,
-        query.run_id,
+        query,
     ))
     .await
     .map_err(CompanionApiError::Internal)?;
+    if camera && media.status == "ready" {
+        // A camera read may wait several seconds for a keyframe. Pairing can
+        // be revoked independently of the active library or printer binding.
+        state
+            .run_blocking("camera pairing", move |state| {
+                require_paired_desktop(&state.sessions, &state.db_path, &headers)
+            })
+            .await?;
+    }
     Ok(Json(media))
 }
 
@@ -317,7 +377,11 @@ pub(crate) async fn get_printer_media(
     kind: MediaKind,
     target: LibrarySettingsReview,
     run_id: Option<String>,
+    camera_cursor: Option<String>,
 ) -> Result<PrinterMedia, String> {
+    if !kind.allows_cursor(camera_cursor.as_deref()) {
+        return Err("Invalid camera cursor".into());
+    }
     let state = state.inner().clone();
     let expected = target.clone();
     let review_state = state.clone();
@@ -339,6 +403,11 @@ pub(crate) async fn get_printer_media(
                 .append_pair("printer_id", &printer_id)
                 .append_pair("library_id", &target.library_id)
                 .extend_pairs(run_id.as_deref().map(|id| ("run_id", id)))
+                .extend_pairs(
+                    camera_cursor
+                        .as_deref()
+                        .map(|cursor| ("camera_cursor", cursor)),
+                )
                 .append_pair("kind", kind.name())
                 .finish();
             let media: PrinterMedia = read_authenticated_host_json(
@@ -348,7 +417,9 @@ pub(crate) async fn get_printer_media(
                 std::time::Duration::from_secs(30),
                 Some(2 * 1024 * 1024 * 4 / 3 + 131072),
             )?;
-            ensure_library_sync_target_current(&state, &peer)?;
+            if !media.valid_video(kind, camera_cursor.as_deref()) {
+                return Err("Invalid Host video".into());
+            }
             if let Some(image) = &media.data_url {
                 let encoded = image
                     .strip_prefix(&format!("data:{};base64,", kind.mime()))
@@ -366,6 +437,7 @@ pub(crate) async fn get_printer_media(
                     return Err("Invalid Host image".into());
                 }
             }
+            ensure_library_sync_target_current(&state, &peer)?;
             Ok(media)
         })
         .await;
@@ -375,11 +447,14 @@ pub(crate) async fn get_printer_media(
     Box::pin(fetch(
         state.db_path,
         state.credentials,
-        target.library_id,
         target.target_generation,
-        printer_id,
-        kind,
-        run_id,
+        MediaQuery {
+            library_id: target.library_id,
+            printer_id,
+            kind,
+            run_id,
+            camera_cursor,
+        },
     ))
     .await
 }

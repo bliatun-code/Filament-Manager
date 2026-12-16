@@ -160,6 +160,7 @@ changing the Dashboard's model or camera path.
 
 ```bash
 cargo test -p bambu-filament-manager printer_media_commands::tests
+cargo test -p bambu-filament-manager bambu_live::rtsps
 cargo test -p bambu-filament-manager bambu_live::plate_preview::tests
 node --import tsx --test ui/src/components/dashboard_printer_overview_lifecycle.test.ts
 ```
@@ -175,8 +176,22 @@ started. The media fetch is boxed and the FTPS read buffer is heap-allocated.
 The browser test disconnects a paired Client while a camera frame is pending.
 It checks that polling stops, Camera resumes at 10 seconds for the same target,
 and a late frame from before the outage cannot replace the fresh frame. A new
-Host, library, generation, printer or binding starts with Model and manual
-refresh. The same suite covers plate retries and sparse MQTT updates.
+Host, library, generation, printer, model or binding starts with Model.
+The same suite covers plate retries and sparse MQTT updates.
+
+The RTSPS tests use a loopback TLS endpoint and synthetic H.264 pictures.
+They check printer identity, Digest authentication, interleaved transport,
+fragmentation, playback, permission changes and bounded sharing. On Chromium
+with H.264 support the dashboard tests compare canvas pixels before and after
+a moving test pattern and exercise the expanded and manual views.
+
+For hardware acceptance, enable **LAN Only Liveview** on the printer and
+**Model and camera** in Bambu Live. Open the same camera on a Host and paired
+Client. Confirm motion through at least two minutes of Live playback with
+normal library updates, switch between printers and test manual refresh.
+Hide the windows and check that reads stop. Also check a JPEG model and
+verify that print-file previews work independently of the camera setting
+on the printer. Keep private footage and credentials out of test artifacts.
 
 ## Fixed workflow parity authority
 

@@ -328,7 +328,7 @@
     {
       "surface": "desktop",
       "key": "dashboard.cameraView",
-      "meaning": "Short tab label for the selected printer’s live camera stills.",
+      "meaning": "Short tab label for the selected printer’s camera, including both video and still images.",
       "screenshot": "docs/images/v0.39.0/overview-camera.png"
     },
     {
@@ -352,13 +352,37 @@
     {
       "surface": "desktop",
       "key": "dashboard.noCameraImage",
-      "meaning": "Shown when a still image cannot be read from the selected printer’s camera.",
+      "meaning": "Shown when no picture is available from the selected printer’s camera.",
       "screenshot": "docs/images/v0.39.0/overview-camera.png"
     },
     {
       "surface": "desktop",
       "key": "dashboard.frameInterval",
       "meaning": "Selector for the time between camera image requests while viewing the printer.",
+      "screenshot": "docs/images/v0.39.0/overview-camera.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.cameraAuth",
+      "meaning": "The printer rejected a local camera login. The access code is the LAN access code saved on the library authority.",
+      "screenshot": "docs/images/v0.39.0/overview-camera.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.cameraTls",
+      "meaning": "The camera connection could not be verified. Ask the operator to review printer identity, never to bypass certificate checks.",
+      "screenshot": "docs/images/v0.39.0/overview-camera.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.cameraFormat",
+      "meaning": "The video cannot be played. Keep the H.264 codec name unchanged.",
+      "screenshot": "docs/images/v0.39.0/overview-camera.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.cameraHost",
+      "meaning": "A paired desktop needs a Host that can provide the video stream. Host means the computer sharing this library.",
       "screenshot": "docs/images/v0.39.0/overview-camera.png"
     },
     {
@@ -376,7 +400,7 @@
     {
       "surface": "desktop",
       "key": "dashboard.liveFrames",
-      "meaning": "Camera refresh interval that continuously requests individual still frames while the selected printer is visible.",
+      "meaning": "Camera mode for live video or consecutive still images while the selected printer is visible.",
       "screenshot": "docs/images/v0.39.0/overview-camera.png"
     },
     {
@@ -394,7 +418,7 @@
     {
       "surface": "desktop",
       "key": "settings.bambuLiveLocalVideo",
-      "meaning": "Optional video in Home Assistant. The printer setting {liveview} does not enable camera support in Filament Manager or require turning off cloud access.",
+      "meaning": "Printer-side option for local live video in Filament Manager. The placeholder {liveview} is the exact menu label. The printer can keep its cloud connection.",
       "screenshot": "docs/images/v0.40.0/printers.png"
     },
     {

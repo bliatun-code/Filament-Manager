@@ -643,7 +643,8 @@ saved access code. MQTT, camera and print-file availability are independent.
 
 | Feature | Printer-side setup |
 | --- | --- |
-| Local camera | The desktop reader fetches one JPEG frame over pinned TLS on port 6000 from a P1P, P1S, A1 or A1 mini. The X1, P2S, P3C, X2D, H2 and H3 families (including the H3C) expose local video via **LAN Only Liveview**. Filament Manager has no RTSPS decoder and returns `unsupported` without opening the JPEG connection on these models. |
+| JPEG camera | P1P, P1S, A1 and A1 mini deliver one JPEG per read over pinned TLS on port 6000. |
+| RTSPS camera | Enable **LAN Only Liveview** on X1, X1 Carbon, X1E, P2S, P3C, X2D, H2D, H2D Pro, H2S, H2C and H3C. The library authority connects to port 322 on the configured printer. The viewing desktop needs H.264 playback. |
 | Plate preview, planned filament weight and bed type from the print file | On affected firmware, including H2D 01.03.00.00, H2S 01.02.00.00 and P2S, insert the model's supported USB drive or SD card and enable **Store Sent Files on External Storage** under **Print Options**. The printer may expose only the externally stored copy over FTPS. |
 
 Bambu Studio [checks the advertised camera protocol](https://github.com/bambulab/BambuStudio/blob/e80c5de18619d4a242c687fe2684c53fe4501ed9/src/slic3r/GUI/DeviceManager.cpp#L3694-L3711) separately from file access. Enabling **LAN Only Liveview** does not require switching the entire printer to LAN Only mode.
@@ -665,8 +666,8 @@ jobs and assigned rolls.
 A paired Client calls its authenticated Host through
 `/api/v1/library/printer-media`. The native command checks the selected
 library and generation before routing the request and checks the target again
-before returning a Host image. The Host rechecks the printer binding before
-serving an image. Cached or offline Clients suspend media requests.
+before returning Host media. The Host rechecks the printer binding before
+serving pictures or video. Cached or offline Clients suspend media requests.
 
 **Model** displays the selected plate's PNG from the sliced 3MF. An active job
 shares the accounting worker's archive read. The native plate cache keys the
@@ -706,13 +707,48 @@ project keeps its journal and existing fields. An incoming matching design
 can supply a missing album, original, name, favorite or tags. Tombstones
 prevent resurrection by older devices. Recent navigation stays per device.
 
-**Camera** displays a timestamped frame. The operator can refresh manually or
-select 10, 30 or 60 seconds. Live requests the next frame one second after a
-successful read. Hiding the window or leaving the view stops polling. The window
-remembers the selected view and interval for its mode, Host, library, target
-generation, printer and connection identity. Returning to the same Host after
-an outage requests a fresh frame. Camera frames, their timestamps and pending
-requests belong to the mounted panel. See the [media regression checks](QUALITY_GATES.md#kontrollrom-media).
+**Camera** uses a manual read, 10, 30 or 60 second intervals or Live. A new
+printer opens on Model. Opening a JPEG camera starts in manual mode, with
+one read per second in Live. Opening an RTSPS camera starts in Live. A
+single read waits for a fresh independently decodable frame. Hiding the
+window or leaving Camera stops new reads and releases the decoder. Choices
+in the current window are scoped by mode, Host, library, target generation,
+printer, model and connection identity. Reconnecting to that target resumes
+the selection with a fresh read.
+
+**RTSPS** is a read-only native path on the library authority. The only
+endpoint is `/streaming/live/1` over pinned TLS on the configured peer.
+The [printer video protocol](https://github.com/Doridian/OpenBambuAPI/blob/main/video.md)
+uses RTSP DESCRIBE, SETUP and PLAY. The authority checks the current
+media binding before answering a Digest challenge with the saved LAN
+credential. It ignores alternate destinations, rejects redirects and
+accepts only a single safe track name at the fixed endpoint. It never
+falls back to plaintext RTSP. The same connection carries interleaved
+[RTP/RTCP](https://www.rfc-editor.org/rfc/rfc3550) and
+[H.264 packets](https://www.rfc-editor.org/rfc/rfc6184). A sequence gap
+discards the incomplete picture and requires a new IDR.
+
+A live view supplies `camera_cursor=start` and then the cursor from its last
+response. The Host checks the paired device and session before a camera
+read and again before releasing a picture. The printer binding is checked
+independently. RTSPS terminates on the authority. The paired connection
+follows the existing [LAN transport policy](../../SECURITY.md#trusted-lan-companion-safeguards).
+The cursor identifies a position in a short memory buffer
+and grants no access. Viewers share the physical connection for a given
+authority and binding. The live lease expires after three seconds without
+renewal. Each feed holds at most 120 pictures and 2 MiB of compressed data.
+A batch contains up to 60 pictures. A paired desktop normally requests one
+batch per second to leave room for other requests under the Host IP limit.
+Manual and interval reads omit the cursor.
+
+The native Client checks the cursor, sizes, H.264 parameter sets and picture
+types before returning compressed samples to the WebView. The desktop
+uses [WebCodecs](https://www.w3.org/TR/webcodecs-avc-codec-registration/)
+and paints the same decoded stream on the panel and enlarged view. A
+WebView without an AVC decoder API can display independent keyframes through
+its built-in MP4 player. Camera data stays out of project history and the
+offline cache. The browser Companion has no new camera route or permission.
+See the [media regression checks](QUALITY_GATES.md#kontrollrom-media).
 
 ## Verification
 

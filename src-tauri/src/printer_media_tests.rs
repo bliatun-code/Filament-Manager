@@ -25,7 +25,7 @@ fn media_requests_fit_on_the_windows_dispatch_stack() {
         (
             "desktop",
             future_size(|(state, id, kind, target)| {
-                get_printer_media(state, id, kind, target, None)
+                get_printer_media(state, id, kind, target, None, None)
             }),
         ),
         (
@@ -107,7 +107,12 @@ async fn media_http_requires_session_before_serving_any_image() {
         runtime,
         fixture.credentials,
     ));
-    for kind in ["plate", "camera", "history&run_id=job"] {
+    for kind in [
+        "plate",
+        "camera",
+        "camera&camera_cursor=start",
+        "history&run_id=job",
+    ] {
         let request = Request::builder()
             .uri(format!(
                 "/api/v1/library/printer-media?kind={kind}&printer_id={PRINTER}&library_id={}",
@@ -136,11 +141,14 @@ async fn media_command_refuses_disabled_media_or_an_earlier_library_target() {
             fetch(
                 fixture.path.clone(),
                 fixture.credentials.clone(),
-                id,
                 generation,
-                PRINTER.into(),
-                kind,
-                None,
+                MediaQuery {
+                    library_id: id,
+                    printer_id: PRINTER.into(),
+                    kind,
+                    run_id: None,
+                    camera_cursor: None,
+                },
             )
         };
         let id = &observer.authority.library_id;
@@ -217,11 +225,14 @@ async fn host_history_serves_only_requested_verified_run_without_printer_or_cach
         fetch(
             fixture.path.clone(),
             fixture.credentials.clone(),
-            observer.authority.library_id.clone(),
             observer.authority.target_generation,
-            PRINTER.into(),
-            MediaKind::History,
-            Some(id.to_string()),
+            MediaQuery {
+                library_id: observer.authority.library_id.clone(),
+                printer_id: PRINTER.into(),
+                kind: MediaKind::History,
+                run_id: Some(id.to_string()),
+                camera_cursor: None,
+            },
         )
     };
     let saved = request("old").await.unwrap();
@@ -235,4 +246,37 @@ async fn host_history_serves_only_requested_verified_run_without_printer_or_cach
         Some("Snow.stl")
     );
     assert_eq!(request("new").await.unwrap().status, "unavailable");
+}
+
+#[test]
+fn only_camera_reads_accept_a_bounded_stream_position_and_video_response() {
+    let cursor = "00000000000000ff.0000000000000001";
+    for input in ["start", cursor] {
+        assert!(MediaKind::Camera.allows_cursor(Some(input)));
+        assert!(!MediaKind::History.allows_cursor(Some(input)));
+        assert!(!MediaKind::Plate.allows_cursor(Some(input)));
+    }
+    for input in [
+        "",
+        "START",
+        "a.1",
+        "start?",
+        "0000000000000000.000000000000000g",
+        &"1".repeat(1024),
+    ] {
+        assert!(!MediaKind::Camera.allows_cursor(Some(input)));
+    }
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../test_fixtures/bambu_camera_h264.json")).unwrap();
+    let mut response: PrinterMedia = serde_json::from_value(serde_json::json!({
+        "status":"ready","captured_at":"2026-12-10T11:12:13Z",
+        "video":{"width":96,"height":64,"cursor":cursor,"frames":[fixture["frames"][0]]}
+    }))
+    .unwrap();
+    assert!(response.valid_video(MediaKind::Camera, Some("start")));
+    assert!(!response.valid_video(MediaKind::History, None));
+    response.data_url = Some("data:image/jpeg;base64,/9j/2Q==".into());
+    assert!(!response.valid_video(MediaKind::Camera, None));
+    response.video = None;
+    assert!(!response.valid_video(MediaKind::Camera, Some("start")));
 }

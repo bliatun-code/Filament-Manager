@@ -78,7 +78,9 @@ function ControlRoom({
     }
   }
   const media = brand === "bambu" && trusted && liveConfig?.enabled && liveConfig.media_available === true && libraryTarget;
-  const { camera } = bambuMediaOptions(printer.model);
+  const { camera, lanLiveview } = bambuMediaOptions(printer.model);
+  const mediaIdentity = media && JSON.stringify([media.mode, media.host_base_url, media.library_id,
+    media.target_generation, id, printer.model, liveConfig.media_identity?.connection]);
   const mediaLabel = camera ? t("settings.bambuLiveMediaEnabled", "Model and camera")
     : t("settings.bambuLiveModelImage", "Model image");
   const lastPrint = parseDateTime(usage.last_job_at);
@@ -122,9 +124,9 @@ function ControlRoom({
           </div>
         </header>
         <div className={media ? "fm-job-area fm-job-with-media" : "fm-job-area"}>
-          {media && <Suspense fallback={<p className="fm-monitor p-3 text-xs" role="status" aria-label={mediaLabel}>{t("dashboard.waitingForModelImage", "Waiting for the model image …")}</p>}>
-            <DashboardPrinterMedia key={JSON.stringify([id, syncSource, liveConfig.media_identity?.connection, camera])}
-              cameraSupported={camera} mediaLabel={mediaLabel}
+          {media && mediaIdentity && <Suspense fallback={<p className="fm-monitor p-3 text-xs" role="status" aria-label={mediaLabel}>{t("dashboard.waitingForModelImage", "Waiting for the model image …")}</p>}>
+            <DashboardPrinterMedia key={`${mediaIdentity}:${syncSource}`} viewKey={mediaIdentity}
+              cameraSupported={camera} rtsps={lanLiveview} mediaLabel={mediaLabel}
               printerId={id} syncSource={syncSource} target={media} config={liveConfig} lastJob={lastPrint?.toISOString() ?? null} />
           </Suspense>}
           <div className="fm-print-readings">
