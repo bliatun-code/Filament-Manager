@@ -2347,6 +2347,7 @@ export const nlNLDictionary: DictionaryNode = {
     "updatingSwatches": "Stalen bijwerken...",
     "versionedHelpUnavailable": "Versiespecifieke hulp is pas beschikbaar nadat een gepubliceerde appversie is vastgesteld.",
     "userManual": "Gebruikershandleiding",
+    "latestUserGuide": "Nieuwste gebruikershandleiding",
     "validateBackup": "Valideer het back-upbestand",
     "validationExtraTables": "Extra tafels",
     "validationFormat": "Formaat",

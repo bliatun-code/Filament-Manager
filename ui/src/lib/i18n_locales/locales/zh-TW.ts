@@ -1940,6 +1940,7 @@ export const zhTWDictionary: DictionaryNode = {
     "productTour": "產品展示",
     "versionedHelpUnavailable": "識別到已發佈的應用程式版本後，才能查看對應版本的說明。",
     "userManual": "使用者手冊",
+    "latestUserGuide": "最新版使用指南",
     "libraryTabTitle": "資料庫與 Web 應用程式",
     "libraryTabHint": "",
     "libraryRoleLabel": "資料庫角色",

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { formatSpoolReference } from "./display_format";
 import type { InventorySpool } from "./inventory_list_model";
 import { complementaryShades, nearestShades, stockShades } from "./inventory_color_map";
 import { paletteIdeas } from "./inventory_palette_ideas";
@@ -20,6 +21,16 @@ test("map combines exact swatches across on-hand products and respects material 
   assert.equal(stockShades(rows, "  blue ", "PLA")[0].grams, 150);
   assert.equal(stockShades(rows, "0033ff", "PETG")[0].grams, 25);
   assert.deepEqual(stockShades(rows, "Green"), []);
+});
+
+test("a printed swatch reference finds one spool and clearing the search restores the colour total", () => {
+  const white = roll("#FFFFFF", { id: "spool_stock123456", colorName: "White" });
+  const rows = [white, { ...white, id: "spool_stock123457", remainingGrams: 151 }];
+  assert.equal(formatSpoolReference(white.id), "#123456");
+  const [match] = stockShades(rows, "123456", "PLA");
+  assert.deepEqual(match.rolls, [white]);
+  assert.equal(match.grams, 150);
+  assert.equal(stockShades(rows, "", "PLA")[0].grams, 301);
 });
 
 test("incomplete weights and invalid color codes never become known totals or gray matches", () => {

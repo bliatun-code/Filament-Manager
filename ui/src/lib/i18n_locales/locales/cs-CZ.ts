@@ -2249,6 +2249,7 @@ export const csCZDictionary: DictionaryNode = {
     "updatingSwatches": "Aktualizace vzorníků...",
     "versionedHelpUnavailable": "Nápověda pro tuto verzi bude dostupná po rozpoznání vydané verze aplikace.",
     "userManual": "Uživatelská příručka",
+    "latestUserGuide": "Nejnovější uživatelská příručka",
     "validateBackup": "Ověřte záložní soubor",
     "validationExtraTables": "Extra stoly",
     "validationFormat": "Formát",

@@ -1862,6 +1862,7 @@ export const daDKDictionary: DictionaryNode = {
     "libraryRoleLabel": "Bibliotekets rolle",
     "versionedHelpUnavailable": "Hjælp til denne version er ikke tilgængelig, før en udgivet appversion er identificeret.",
     "userManual": "Brugermanual",
+    "latestUserGuide": "Nyeste brugervejledning",
     "libraryTabTitle": "Bibliotek og web-app",
     "productTour": "Produktrundvisning",
     "librarySyncHost": "vært",

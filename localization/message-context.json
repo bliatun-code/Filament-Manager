@@ -538,7 +538,13 @@
     {
       "surface": "desktop",
       "key": "settings.versionedHelpUnavailable",
-      "meaning": "The installed application has not reported a stable release version, or reports a development or prerelease identifier. Source, product tour and manual actions stay disabled to avoid silently showing main-branch instructions for a different version. License and notices remain available.",
+      "meaning": "No valid release version is available for a version-specific manual. The current tour and the explicitly labelled latest guide still work. Known test and local builds use the latest guide directly without this notice.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.latestUserGuide",
+      "meaning": "Opens the latest online manual in the selected guide language. It can describe features newer than the installed release. In test and local builds this is the only manual link.",
       "screenshot": "docs/images/v0.40.0/settings.png"
     },
     {

@@ -1940,6 +1940,7 @@ export const fiFIDictionary: DictionaryNode = {
     "productTour": "Tuotekierros",
     "versionedHelpUnavailable": "Versiokohtainen ohje on käytettävissä, kun julkaistu sovellusversio on tunnistettu.",
     "userManual": "Käyttöohje",
+    "latestUserGuide": "Uusin käyttöohje",
     "libraryTabTitle": "Kirjasto ja verkkosovellus",
     "libraryTabHint": "",
     "libraryRoleLabel": "Kirjaston rooli",

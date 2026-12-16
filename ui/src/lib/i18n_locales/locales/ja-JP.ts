@@ -1940,6 +1940,7 @@ export const jaJPDictionary: DictionaryNode = {
     "productTour": "製品ツアー",
     "versionedHelpUnavailable": "公開済みのアプリバージョンが確認されるまで、バージョン別のヘルプは利用できません。",
     "userManual": "ユーザーマニュアル",
+    "latestUserGuide": "最新版のユーザーガイド",
     "libraryTabTitle": "ライブラリとウェブアプリ",
     "libraryTabHint": "",
     "libraryRoleLabel": "図書館の役割",

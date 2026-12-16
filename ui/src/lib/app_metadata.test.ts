@@ -4,28 +4,51 @@ import test from "node:test";
 import {
   APP_LICENSE_ID,
   APP_REPOSITORY_URL,
+  appHelpLinks,
   licenseUrlForAppVersion,
   noticeUrlForAppVersion,
-  screenshotTourUrl,
   sourceUrlForAppVersion,
   latestReleaseUrl,
-  userGuideUrlForLocale,
 } from "./app_metadata";
 
-test("app metadata pins source and help links to the installed stable app version", () => {
+const tourUrl = `${APP_REPOSITORY_URL}/blob/main/README.md`;
+const latestEnglish = `${APP_REPOSITORY_URL}/blob/main/docs/USER_GUIDE.md`;
+const latestNorwegian = `${APP_REPOSITORY_URL}/blob/main/docs/BRUKERVEILEDNING.md`;
+
+test("official and legacy builds keep the installed manual alongside the latest guide and tour", () => {
   assert.equal(APP_LICENSE_ID, "AGPL-3.0-or-later");
-  for (const version of ["0.31.0", "0.32.0", "0.32.1"]) {
+  for (const version of ["0.31.0", "0.35.0", "0.50.0", "1.0.0"]) {
     assert.equal(sourceUrlForAppVersion(version), `${APP_REPOSITORY_URL}/tree/v${version}`);
-    assert.equal(screenshotTourUrl(version), `${APP_REPOSITORY_URL}/blob/v${version}/docs/SCREENSHOTS.md`);
-    assert.equal(userGuideUrlForLocale("en", version), `${APP_REPOSITORY_URL}/blob/v${version}/docs/USER_GUIDE.md`);
-    assert.equal(userGuideUrlForLocale("nb", version), `${APP_REPOSITORY_URL}/blob/v${version}/docs/BRUKERVEILEDNING.md`);
+    for (const kind of ["release", "unknown"] as const) {
+      assert.deepEqual(appHelpLinks("en", version, kind), {
+        tourUrl,
+        versionedGuideUrl: `${APP_REPOSITORY_URL}/blob/v${version}/docs/USER_GUIDE.md`,
+        latestGuideUrl: latestEnglish,
+        showVersionNotice: false,
+      });
+      assert.deepEqual(appHelpLinks("nb", ` v${version} `, kind), {
+        tourUrl,
+        versionedGuideUrl: `${APP_REPOSITORY_URL}/blob/v${version}/docs/BRUKERVEILEDNING.md`,
+        latestGuideUrl: latestNorwegian,
+        showVersionNotice: false,
+      });
+    }
   }
   assert.equal(sourceUrlForAppVersion(" v0.32.1 "), `${APP_REPOSITORY_URL}/tree/v0.32.1`);
-  assert.equal(screenshotTourUrl("v0.32.1"), `${APP_REPOSITORY_URL}/blob/v0.32.1/docs/SCREENSHOTS.md`);
-  assert.equal(userGuideUrlForLocale("nb", "v0.32.1"), `${APP_REPOSITORY_URL}/blob/v0.32.1/docs/BRUKERVEILEDNING.md`);
 });
 
-test("unidentified, malformed and development versions never drift to main-branch help", () => {
+test("pending, test and development builds use current help even with a stable version number", () => {
+  for (const kind of [undefined, "test", "local"] as const) {
+    for (const version of ["0.50.0", "v0.50.0", "0.50.0-rc.1", "0.0.0", null]) {
+      assert.deepEqual(appHelpLinks("nb", version, kind), {
+        tourUrl, versionedGuideUrl: null, latestGuideUrl: latestNorwegian, showVersionNotice: false,
+      });
+      assert.equal(appHelpLinks("en", version, kind).latestGuideUrl, latestEnglish);
+    }
+  }
+});
+
+test("unidentified and malformed versions cannot form a tag or alter the public help URLs", () => {
   for (const version of [
     null,
     undefined,
@@ -48,8 +71,9 @@ test("unidentified, malformed and development versions never drift to main-branc
     "0.32.9007199254740992",
   ]) {
     assert.equal(sourceUrlForAppVersion(version), null, String(version));
-    assert.equal(screenshotTourUrl(version), null, String(version));
-    assert.equal(userGuideUrlForLocale("nb", version), null, String(version));
+    assert.deepEqual(appHelpLinks("nb", version, "release"), {
+      tourUrl, versionedGuideUrl: null, latestGuideUrl: latestNorwegian, showVersionNotice: true,
+    }, String(version));
   }
 });
 
@@ -64,17 +88,14 @@ test("legal documents intentionally retain main compatibility for historic relea
   );
 });
 
-test("locales without a translated guide retain the version-pinned English manual", () => {
+test("locales without a translated guide use English for both manuals", () => {
   for (const locale of ["de", "fr", "es", "fi-FI"]) {
-    assert.equal(userGuideUrlForLocale(locale, "0.32.1"), `${APP_REPOSITORY_URL}/blob/v0.32.1/docs/USER_GUIDE.md`);
+    const links = appHelpLinks(locale, "0.32.1", "release");
+    assert.equal(links.versionedGuideUrl, `${APP_REPOSITORY_URL}/blob/v0.32.1/docs/USER_GUIDE.md`);
+    assert.equal(links.latestGuideUrl, latestEnglish);
   }
 });
 
 test("latest release link stays on the repository", () => {
   assert.equal(latestReleaseUrl(), `${APP_REPOSITORY_URL}/releases/latest`);
-});
-
-test("new releases use the compact README gallery for the product tour", () => {
-  assert.equal(screenshotTourUrl("0.35.0"), `${APP_REPOSITORY_URL}/blob/v0.35.0/README.md`);
-  assert.equal(screenshotTourUrl("1.0.0"), `${APP_REPOSITORY_URL}/blob/v1.0.0/README.md`);
 });

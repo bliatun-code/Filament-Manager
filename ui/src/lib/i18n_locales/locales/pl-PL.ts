@@ -2249,6 +2249,7 @@ export const plPLDictionary: DictionaryNode = {
     "updatingSwatches": "Aktualizowanie próbek...",
     "versionedHelpUnavailable": "Pomoc dla tej wersji będzie dostępna po rozpoznaniu opublikowanej wersji aplikacji.",
     "userManual": "Instrukcja obsługi",
+    "latestUserGuide": "Najnowsza instrukcja obsługi",
     "validateBackup": "Sprawdź poprawność pliku kopii zapasowej",
     "validationExtraTables": "Dodatkowe stoły",
     "validationFormat": "Format",

@@ -2176,6 +2176,7 @@ export const esDictionary: DictionaryNode = {
     productTour: "Recorrido del producto",
     versionedHelpUnavailable: "La ayuda para esta versión no está disponible hasta identificar una versión publicada de la aplicación.",
     userManual: "Manual de usuario",
+    latestUserGuide: "Guía de usuario más reciente",
     libraryTabTitle: "Biblioteca y aplicación web",
     libraryTabHint: "",
     libraryRoleLabel: "Función de la biblioteca",

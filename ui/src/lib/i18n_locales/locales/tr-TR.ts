@@ -2347,6 +2347,7 @@ export const trTRDictionary: DictionaryNode = {
     "updatingSwatches": "Renk örnekleri güncelleniyor...",
     "versionedHelpUnavailable": "Yayımlanmış bir uygulama sürümü belirlenene kadar sürüme özel yardım kullanılamaz.",
     "userManual": "Kullanım kılavuzu",
+    "latestUserGuide": "En güncel kullanım kılavuzu",
     "validateBackup": "Yedekleme dosyasını doğrula",
     "validationExtraTables": "Ekstra masalar",
     "validationFormat": "Biçim",

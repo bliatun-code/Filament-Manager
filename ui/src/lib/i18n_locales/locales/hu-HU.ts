@@ -1857,6 +1857,7 @@ export const huHUDictionary: DictionaryNode = {
     "libraryTabHint": "",
     "versionedHelpUnavailable": "A verzióhoz tartozó súgó egy kiadott alkalmazásverzió azonosítása után lesz elérhető.",
     "userManual": "Felhasználói kézikönyv",
+    "latestUserGuide": "Legújabb felhasználói kézikönyv",
     "productTour": "Terméktúra",
     "sourceCode": "Forráskód",
     "viewLicense": "Licenc megtekintése",

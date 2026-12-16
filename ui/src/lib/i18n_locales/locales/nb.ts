@@ -2233,6 +2233,7 @@ export const nbDictionary: DictionaryNode = {
       productTour: "Produktomvisning",
       versionedHelpUnavailable: "Hjelp for denne versjonen er utilgjengelig til en utgitt appversjon er identifisert.",
       userManual: "Brukermanual",
+      latestUserGuide: "Nyeste brukerveiledning",
       libraryTabTitle: "Bibliotek og webapp",
       libraryTabHint: "",
       libraryRoleLabel: "Bibliotekrolle",

@@ -2219,6 +2219,7 @@ export const deDictionary: DictionaryNode = {
     productTour: "Produkttour",
     versionedHelpUnavailable: "Versionsspezifische Hilfe ist erst verfügbar, wenn eine veröffentlichte App-Version erkannt wurde.",
     userManual: "Benutzerhandbuch",
+    latestUserGuide: "Aktuelles Benutzerhandbuch",
     libraryTabTitle: "Bibliothek und Web-App",
     libraryTabHint: "",
     libraryRoleLabel: "Bibliotheksrolle",

@@ -21,6 +21,14 @@ Find a model by name or tag and see how much time and filament it needs.</td>
 Turn a year of printing into a personal A4 poster.</td>
 </tr>
 <tr>
+<td width="50%" valign="top"><strong>Color map</strong><br>
+<a href="https://raw.githubusercontent.com/bliatun-code/Filament-Manager/08318fe2f18743046b0cc75e5e883ebe09002c3a/docs/images/v0.50.0/color-map.png"><img src="docs/images/v0.50.0/color-map.png" alt="Colour tiles showing how many grams remain across 44 spools" width="480"></a><br>
+Compare your filament swatches and check how many grams you have in each colour.</td>
+<td width="50%" valign="top"><strong>Palette ideas</strong><br>
+<a href="https://raw.githubusercontent.com/bliatun-code/Filament-Manager/08318fe2f18743046b0cc75e5e883ebe09002c3a/docs/images/v0.50.0/palette-ideas.png"><img src="docs/images/v0.50.0/palette-ideas.png" alt="The same planet in Nature, Retro, Pastel and Neon palettes made from PLA in stock" width="480"></a><br>
+<a href="docs/USER_GUIDE.md#from-filament-swatches-to-a-palette">Try up to four colours</a> from your spools or let <strong>Inspire me</strong> suggest a palette.</td>
+</tr>
+<tr>
 <td width="50%" valign="top"><strong>Control room</strong><br>
 <a href="https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/overview.png"><img src="docs/images/v0.39.0/overview.png" alt="Benchy on Brutus with print progress and a year of filament use" width="480"></a><br>
 Follow the current print and see which spool is feeding it.

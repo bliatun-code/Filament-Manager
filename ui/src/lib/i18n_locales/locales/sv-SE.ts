@@ -1862,6 +1862,7 @@ export const svSEDictionary: DictionaryNode = {
     "libraryRoleLabel": "Bibliotekets roll",
     "versionedHelpUnavailable": "Hjälp för den här versionen är inte tillgänglig förrän en publicerad appversion har identifierats.",
     "userManual": "Användarmanual",
+    "latestUserGuide": "Senaste användarhandboken",
     "libraryTabTitle": "Bibliotek och webbapp",
     "productTour": "Produktrundtur",
     "librarySyncHost": "Värd",

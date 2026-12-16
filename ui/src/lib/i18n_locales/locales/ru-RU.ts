@@ -1859,6 +1859,7 @@ export const ruRUDictionary: DictionaryNode = {
     "tabCompanion": "Доступ через браузер",
     "versionedHelpUnavailable": "Справка для этой версии станет доступна после определения опубликованной версии приложения.",
     "userManual": "Руководство пользователя",
+    "latestUserGuide": "Последняя версия руководства пользователя",
     "libraryWebappLabel": "Веб-приложение",
     "productTour": "Обзор продукта",
     "libraryWebappRunning": "Бег",

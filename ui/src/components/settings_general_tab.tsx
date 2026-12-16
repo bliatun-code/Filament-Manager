@@ -1,6 +1,6 @@
-import { useDesktopBuild } from "../lib/use_desktop_build";
+import type { DesktopBuildInfo } from "../lib/desktop_build";
 import { DesktopBuildBadge } from "./desktop_build_badge";
-import { Monitor, Sun, Moon, Check, Palette, Power, RefreshCw, CircleHelp, type LucideIcon } from "lucide-react";
+import { Monitor, Sun, Moon, Check, Palette, Power, RefreshCw, CircleHelp, ExternalLink, type LucideIcon } from "lucide-react";
 import { THEME_MODES } from "../lib/theme_mode";
 import { settingsThemeModeLabel } from "../pages/settings_preferences_model";
 import type { Locale } from "../lib/i18n";
@@ -10,11 +10,10 @@ import type { ThemeMode } from "../lib/theme_mode";
 import {
   APP_LICENSE_ID,
   APP_LICENSE_NAME,
+  appHelpLinks,
   licenseUrlForAppVersion,
   noticeUrlForAppVersion,
-  screenshotTourUrl,
   sourceUrlForAppVersion,
-  userGuideUrlForLocale,
 } from "../lib/app_metadata";
 import {
   appUpdateCheckMessage,
@@ -47,7 +46,11 @@ function GeneralSection({ children, eyebrow, description, icon: Icon }: {
 
 type TranslateFn = (key: string, fallback: string, params?: MessageParams) => string;
 
-function VersionedAppLink({ url, children }: { url: string | null; children: string }) {
+function AppLink({ url, children, secondary = false }: {
+  url: string | null;
+  children: ReactNode;
+  secondary?: boolean;
+}) {
   if (!url) {
     return <button type="button" className={settingsActionButtonClass()} disabled>{children}</button>;
   }
@@ -58,15 +61,19 @@ function VersionedAppLink({ url, children }: { url: string | null; children: str
         event.preventDefault();
         void openExternalUrl(url);
       }}
-      className={settingsActionButtonClass()}
+      className={secondary
+        ? "app-control-focus mt-2 inline-flex min-h-9 items-center gap-1.5 rounded text-sm font-medium underline underline-offset-4"
+        : settingsActionButtonClass()}
     >
       {children}
+      {secondary && <ExternalLink size={14} className="shrink-0" aria-hidden="true" />}
     </a>
   );
 }
 
 export type SettingsGeneralTabProps = {
   appVersion: string | null;
+  build: DesktopBuildInfo | null;
   busy: boolean;
   desktopLifecycleLoadError: string | null;
   desktopLifecycleLoading: boolean;
@@ -86,6 +93,7 @@ export type SettingsGeneralTabProps = {
 
 export function SettingsGeneralTab({
   appVersion,
+  build,
   busy,
   desktopLifecycleLoadError,
   desktopLifecycleLoading,
@@ -103,13 +111,12 @@ export function SettingsGeneralTab({
   onThemeSelection,
 }: SettingsGeneralTabProps) {
   const updateCheck = useAppUpdateContext();
-  const build = useDesktopBuild(tauri);
   const displayVersion = appVersion?.trim() || t("common.unknown", "Unknown");
   const sourceUrl = sourceUrlForAppVersion(appVersion);
   const licenseUrl = licenseUrlForAppVersion(appVersion);
   const noticeUrl = noticeUrlForAppVersion(appVersion);
-  const tourUrl = screenshotTourUrl(appVersion);
-  const userGuideUrl = userGuideUrlForLocale(locale, appVersion);
+  const help = appHelpLinks(locale, appVersion, tauri ? build?.build_kind : "local");
+  const latestGuideLabel = t("settings.latestUserGuide", "Latest user guide");
   const checkingForUpdates = updateCheck.state.status === "CHECKING";
   const updateMessage = appUpdateCheckMessage(updateCheck.state, t, build?.build_kind);
   const macosApprovalRequired = desktopLifecycleUpdateError?.startsWith(
@@ -420,7 +427,7 @@ export function SettingsGeneralTab({
           "Open the visual product tour for screenshots of the main desktop and Companion workflows, or use the text manual for step-by-step behavior.",
         )}
       >
-        {!tourUrl || !userGuideUrl ? (
+        {help.showVersionNotice ? (
           <p className="text-xs leading-5 text-slate-600 dark:text-slate-300" role="status">
             {t(
               "settings.versionedHelpUnavailable",
@@ -429,13 +436,16 @@ export function SettingsGeneralTab({
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          <VersionedAppLink url={tourUrl}>
+          <AppLink url={help.tourUrl}>
             {t("settings.productTour", "Product tour")}
-          </VersionedAppLink>
-          <VersionedAppLink url={userGuideUrl}>
-            {t("settings.userManual", "User manual")}
-          </VersionedAppLink>
+          </AppLink>
+          <AppLink url={help.versionedGuideUrl ?? help.latestGuideUrl}>
+            {help.versionedGuideUrl ? (
+              <>{t("settings.userManual", "User manual")}<span className="ml-1.5 text-xs tabular-nums">{displayVersion}</span></>
+            ) : latestGuideLabel}
+          </AppLink>
         </div>
+        {help.versionedGuideUrl && <AppLink url={help.latestGuideUrl} secondary>{latestGuideLabel}</AppLink>}
         <details className="settings-program-details">
           <summary>{t("settings.program", "Program")} <span>{displayVersion} · {APP_LICENSE_ID}</span></summary>
           <div className="mt-4 space-y-4">
@@ -464,9 +474,9 @@ export function SettingsGeneralTab({
               )}
             </div>
             <div className="flex flex-wrap gap-2">
-              <VersionedAppLink url={sourceUrl}>
+              <AppLink url={sourceUrl}>
                 {t("settings.sourceCode", "Source code")}
-              </VersionedAppLink>
+              </AppLink>
               <button
                 type="button"
                 onClick={() => {

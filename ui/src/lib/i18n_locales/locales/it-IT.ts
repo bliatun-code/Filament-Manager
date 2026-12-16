@@ -2870,6 +2870,7 @@ export const itITDictionary: DictionaryNode = {
     updatingSwatches: "Aggiornamento dei campioni...",
     versionedHelpUnavailable: "La guida per questa versione non è disponibile finché non viene identificata una versione pubblicata dell’app.",
     userManual: "Manuale utente",
+    latestUserGuide: "Guida utente più recente",
     validateBackup: "Convalida il file di backup",
     validationExtraTables: "Tavoli aggiuntivi",
     validationFormat: "Formato",

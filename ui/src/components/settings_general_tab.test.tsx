@@ -27,6 +27,7 @@ const norwegianMessages: Record<string, string> = {
   "settings.viewNotices": "Notiser",
   "settings.help": "Hjelp",
   "settings.userManual": "Brukermanual",
+  "settings.latestUserGuide": "Nyeste brukerveiledning",
   "settings.versionedHelpUnavailable": "Hjelp for denne versjonen er utilgjengelig til en utgitt appversjon er identifisert.",
 };
 
@@ -40,8 +41,10 @@ function i18nValue(locale: Locale = "en"): I18nContextValue {
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 
-type DesktopLifecycleRenderProps = Pick<
+type DesktopRenderProps = Pick<
   SettingsGeneralTabProps,
+  | "build"
+  | "tauri"
   | "desktopLifecycleLoadError"
   | "desktopLifecycleLoading"
   | "desktopLifecycleSettings"
@@ -49,7 +52,9 @@ type DesktopLifecycleRenderProps = Pick<
   | "desktopLifecycleUpdating"
 >;
 
-const defaultDesktopLifecycle: DesktopLifecycleRenderProps = {
+const defaultDesktopProps: DesktopRenderProps = {
+  build: { build_number: "2026121601", build_kind: "release" },
+  tauri: true,
   desktopLifecycleLoadError: null,
   desktopLifecycleLoading: false,
   desktopLifecycleSettings: {
@@ -64,17 +69,13 @@ const defaultDesktopLifecycle: DesktopLifecycleRenderProps = {
 
 function renderGeneralTab(
   locale: Locale = "en",
-  desktopLifecycleOverrides: Partial<DesktopLifecycleRenderProps> = {},
+  desktopOverrides: Partial<DesktopRenderProps> = {},
   appVersion: string | null = "0.32.1",
   dictionary?: DictionaryNode,
 ) {
   const translations = dictionary
     ? { ...i18nValue(locale), t: (key: string, fallback = "") => lookup(dictionary, key) ?? fallback }
     : i18nValue(locale);
-  const desktopLifecycle = {
-    ...defaultDesktopLifecycle,
-    ...desktopLifecycleOverrides,
-  };
   return renderToStaticMarkup(
     React.createElement(
       I18nContext.Provider,
@@ -85,9 +86,9 @@ function renderGeneralTab(
         React.createElement(SettingsGeneralTab, {
           appVersion,
           busy: false,
-          ...desktopLifecycle,
+          ...defaultDesktopProps,
+          ...desktopOverrides,
           locale,
-          tauri: true,
           themeMode: "dark",
           t: translations.t,
           onLocaleSelection: () => {},
@@ -108,34 +109,50 @@ test("SettingsGeneralTab keeps filament defaults out of the General route", () =
   assert.doesNotMatch(html, /Default threshold/);
 });
 
-test("SettingsGeneralTab renders help links for the installed version and selected guide language", () => {
+test("SettingsGeneralTab offers the current tour and a separate latest guide for a known release", () => {
   const english = renderGeneralTab("en", {}, "0.31.0");
   assert.match(english, /href="https:\/\/github\.com\/bliatun-code\/Filament-Manager\/tree\/v0\.31\.0"/);
-  assert.match(english, /href="https:\/\/github\.com\/bliatun-code\/Filament-Manager\/blob\/v0\.31\.0\/docs\/SCREENSHOTS\.md"/);
+  assert.match(english, /href="https:\/\/github\.com\/bliatun-code\/Filament-Manager\/blob\/main\/README\.md"/);
   assert.match(english, /href="https:\/\/github\.com\/bliatun-code\/Filament-Manager\/blob\/v0\.31\.0\/docs\/USER_GUIDE\.md"/);
-  assert.doesNotMatch(english, /blob\/main\/docs/);
+  assert.match(english, /blob\/main\/docs\/USER_GUIDE\.md"[^>]*>Latest user guide/);
+  assert.match(english, /User manual<span[^>]*>0\.31\.0<\/span>/);
 
   const norwegian = renderGeneralTab("nb", {}, "v0.32.1");
   assert.match(norwegian, /href="https:\/\/github\.com\/bliatun-code\/Filament-Manager\/blob\/v0\.32\.1\/docs\/BRUKERVEILEDNING\.md"/);
-  assert.match(norwegian, /href="https:\/\/github\.com\/bliatun-code\/Filament-Manager\/blob\/v0\.32\.1\/docs\/SCREENSHOTS\.md"/);
-  assert.doesNotMatch(norwegian, /blob\/main\/docs/);
+  assert.match(norwegian, /blob\/main\/README\.md"/);
+  assert.match(norwegian, /blob\/main\/docs\/BRUKERVEILEDNING\.md"[^>]*>Nyeste brukerveiledning/);
+  assert.doesNotMatch(norwegian, /USER_GUIDE\.md|SCREENSHOTS\.md/);
 });
 
-test("SettingsGeneralTab disables unidentified and development help instead of opening newer docs", () => {
+test("web development and pending desktop builds open current help without a release warning", () => {
+  for (const html of [
+    renderGeneralTab("en", { tauri: false, build: null }, "dev-web"),
+    renderGeneralTab("en", { build: null }, "0.50.0"),
+    renderGeneralTab("en", { build: null }, null),
+  ]) {
+    assert.match(html, /blob\/main\/README\.md"[^>]*>Product tour<\/a>/);
+    assert.match(html, /blob\/main\/docs\/USER_GUIDE\.md"[^>]*>Latest user guide<\/a>/);
+    assert.equal(html.match(/\/docs\/USER_GUIDE\.md/g)?.length, 1);
+    assert.doesNotMatch(html, /Version-specific help is unavailable|\/blob\/v/);
+  }
+});
+
+test("SettingsGeneralTab labels current help explicitly when the version is unavailable", () => {
   for (const appVersion of [null, "", "0.0.0", "0.33.0-dev", "invalid/version"]) {
     const html = renderGeneralTab("en", {}, appVersion);
     assert.match(html, /Version-specific help is unavailable/);
-    assert.match(html, /<button[^>]*disabled=""[^>]*>Product tour<\/button>/);
-    assert.match(html, /<button[^>]*disabled=""[^>]*>User manual<\/button>/);
+    assert.match(html, /blob\/main\/README\.md"[^>]*>Product tour<\/a>/);
+    assert.match(html, /blob\/main\/docs\/USER_GUIDE\.md"[^>]*>Latest user guide<\/a>/);
     assert.match(html, /<button[^>]*disabled=""[^>]*>Source code<\/button>/);
-    assert.doesNotMatch(html, /href="[^"]*\/docs\//);
+    assert.equal(html.match(/\/docs\/USER_GUIDE\.md/g)?.length, 1);
+    assert.doesNotMatch(html, /\/blob\/v|\/tree\//);
     assert.match(html, /View license/);
     assert.match(html, /Notices/);
   }
   assert.match(renderGeneralTab("nb", {}, null), /Hjelp for denne versjonen er utilgjengelig/);
 });
 
-test("SettingsGeneralTab loads and renders the unavailable-help notice in every selectable language", async () => {
+test("SettingsGeneralTab localizes the latest guide and the missing-version notice in every language", async () => {
   const english = await loadLocaleDictionary("en");
   const englishNotice = lookup(english, "settings.versionedHelpUnavailable");
   for (const { id } of CATALOG_LOCALES) {
@@ -145,7 +162,11 @@ test("SettingsGeneralTab loads and renders the unavailable-help notice in every 
     if (id !== "en") assert.notEqual(notice, englishNotice, `${id} has localized notice text`);
     const html = renderGeneralTab(id, {}, null, dictionary);
     assert.ok(html.includes(notice), `${id} renders its own notice without English fallback`);
-    assert.doesNotMatch(html, /href="[^"]*\/docs\//);
+    const label = lookup(dictionary, "settings.latestUserGuide");
+    assert.ok(label && html.includes(label), `${id} shows the latest guide link`);
+    if (id !== "en") assert.notEqual(label, "Latest user guide", id);
+    const guide = id === "nb" ? "BRUKERVEILEDNING" : "USER_GUIDE";
+    assert.ok(html.includes(`/blob/main/docs/${guide}.md`), id);
   }
 });
 
