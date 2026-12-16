@@ -111,9 +111,11 @@ published [phone](../images/v0.39.0/companion-mobile.png) and
    images before committing them.**
 2. Place approved English PNGs under `docs/images/<version>/` and Norwegian
    PNGs under its `nb/` directory, using the existing filenames for each view.
-   Update both the README thumbnail (`src`) and its full-size link (`href`),
-   plus the references in each affected guide. Open the preview and click the
-   thumbnail to check the full-size image.
+   Keep the README and guide image sources relative. Link each thumbnail to
+   the same PNG on `raw.githubusercontent.com`. Prefer a tag or commit that
+   contains the image so the link survives later gallery changes. GitHub can
+   show an error for relative links ending in `?raw=true`. Click the thumbnail
+   on GitHub to check that it opens the original in the correct language.
    Check the [translation glossary](LOCALIZATION.md), [translator notes](../../localization/message-context.json)
    and this guide for links to replaced images. Before removing an old gallery,
    search the repository for its path and verify the replacement links in both languages.

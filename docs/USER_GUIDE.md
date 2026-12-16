@@ -42,7 +42,7 @@ The card uses projects in the current library, including archived runs. Counts, 
 
 Choose a printer in the Dashboard sidebar to see its assigned rolls and print history. The Dashboard shows one printer at a time and remembers your choice for this library when you reopen the app. A printer connected to Bambu Live also shows job progress and temperatures.
 
-[![Benchy printing on Brutus, with the filament consumption chart below](images/v0.39.0/overview.png)](images/v0.39.0/overview.png?raw=true)
+[![Benchy printing on Brutus, with the filament consumption chart below](images/v0.39.0/overview.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/overview.png)
 
 **Model and camera** is off by default for each printer. You can change it on the Host or a standalone computer. On a paired desktop Client, the checkbox is read-only.
 
@@ -53,7 +53,7 @@ Choose a printer in the Dashboard sidebar to see its assigned rolls and print hi
 - **Model** shows a preview of the active plate from the print file. When the printer is idle, it shows the last successfully printed plate if a preview is available. **Print history** shows when the last job finished.
 - **Camera** shows a still image and the time it was captured. You can also click the model preview to open the camera. Use **Refresh** for a new image, select an interval of 10, 30 or 60 seconds, or choose **Live** for consecutive images. Automatic refresh pauses when you leave the camera view or hide the window.
 
-[![Camera view of Benchy on the build plate](images/v0.39.0/overview-camera.png)](images/v0.39.0/overview-camera.png?raw=true)
+[![Camera view of Benchy on the build plate](images/v0.39.0/overview-camera.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/overview-camera.png)
 
 A paired desktop Client gets images from the Host. If the Host goes offline, new images become available when it reconnects. In the same Client window, the Dashboard resumes the view and refresh interval you chose for that printer, including after a Host restart.
 
@@ -65,7 +65,7 @@ A paired desktop Client gets images from the Host. If the Host goes offline, new
 
 ## Inventory
 
-[![Spool cards with colours, locations and remaining weights](images/v0.40.0/inventory.png)](images/v0.40.0/inventory.png?raw=true)
+[![Spool cards with colours, locations and remaining weights](images/v0.40.0/inventory.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/inventory.png)
 
 Search or filter by material and colour, then open a spool for its location and remaining weight. Loans, storage locations and orders have their own Inventory tabs.
 
@@ -83,7 +83,7 @@ You can also export on Windows and transfer the files to a Mac. The named palett
 
 ## Printers
 
-[![Brutus printing Benchy with copper PLA from AMS slot 3](images/v0.40.0/printers.png)](images/v0.40.0/printers.png?raw=true)
+[![Brutus printing Benchy with copper PLA from AMS slot 3](images/v0.40.0/printers.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/printers.png)
 
 ### Load or identify a roll
 
@@ -173,7 +173,7 @@ The roll appears under low stock when its weight meets your threshold. Once you 
 
 ## Projects and production costs
 
-[![Project library with tags, model previews and estimates for three planned prints](images/v0.50.0/projects.png)](images/v0.50.0/projects.png?raw=true)
+[![Project library with tags, model previews and estimates for three planned prints](images/v0.50.0/projects.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.50.0/projects.png)
 
 Open **Library** to search and filter. Choose **Import 3MF** for a new model or **AMS Studio** to plan a palette. The sliders button next to import opens **Project settings**. It contains the 3MF copy preference, print history, tags and Trash.
 
@@ -297,7 +297,7 @@ Select **Crop photo** on an uploaded image. Move or resize the frame, choose a f
 
 ## Statistics
 
-[![Filament use by material and colour over 12 months](images/v0.40.0/statistics.png)](images/v0.40.0/statistics.png?raw=true)
+[![Filament use by material and colour over 12 months](images/v0.40.0/statistics.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/statistics.png)
 
 Follow consumption, inventory value and printer use. Select a period to see the figures behind your workshop activity.
 
@@ -309,7 +309,7 @@ Choose **Statistics → My print year** and select a calendar year. Select a mon
 
 Select **Year poster** to create a portrait A4 poster. Enter your own headline or leave it blank for the default title. Choose a light or dark background and one of five palettes. **Full year** shows annual figures and the color strip regardless of the pictures you select.
 
-[![Year poster preview with print statistics, a custom headline field and colour palettes](images/v0.50.0/poster.png)](images/v0.50.0/poster.png?raw=true)
+[![Year poster preview with print statistics, a custom headline field and colour palettes](images/v0.50.0/poster.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.50.0/poster.png)
 
 Select up to five projects from the year’s mosaic. If five are already selected, deselect one before adding another. **Favorites** replaces the selection with up to five of the year’s favorite projects ranked by accepted plates. Select the crown beside a project to make it the main image. With no images selected, the poster displays a graphic.
 
@@ -345,25 +345,25 @@ The filament list counts each recorded filament once per failed or rejected prin
 
 ## Settings
 
-[![General settings with theme previews and language selection](images/v0.40.0/settings.png)](images/v0.40.0/settings.png?raw=true)
+[![General settings with theme previews and language selection](images/v0.40.0/settings.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/settings.png)
 
 Choose language, theme, low-stock limits and filament defaults. Enable optional Bambu Live and library sharing when you need them.
 
 ## Companion in the browser
 
-[![Spool inventory in a desktop browser](images/v0.39.0/companion-desktop.png)](images/v0.39.0/companion-desktop.png?raw=true)
+[![Spool inventory in a desktop browser](images/v0.39.0/companion-desktop.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/companion-desktop.png)
 
 Enable Companion under Library & web app, then open a pairing link or scan its QR code. Approved browsers use the same library and can be revoked from the Host.
 
 ## Companion on a tablet
 
-[![Benchy print progress and loaded spools on a tablet](images/v0.39.0/companion-tablet.png)](images/v0.39.0/companion-tablet.png?raw=true)
+[![Benchy print progress and loaded spools on a tablet](images/v0.39.0/companion-tablet.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/companion-tablet.png)
 
 Use the tablet layout to check printer slots and select filament beside the printer. The Host must stay running and reachable on your local network.
 
 ## Companion on a phone
 
-[![Spool inventory on a phone](images/v0.39.0/companion-mobile.png)](images/v0.39.0/companion-mobile.png?raw=true)
+[![Spool inventory on a phone](images/v0.39.0/companion-mobile.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/companion-mobile.png)
 
 Find a spool, update its weight or handle a loan from your phone. If access is lost, request it again and enter the six-digit code after approval in the Host app.
 

@@ -42,7 +42,7 @@ Kortet henter historikken fra prosjekter i det aktive biblioteket, også arkiver
 
 Velg en skriver i sidefeltet på **Oversikt** for å se tildelte ruller og utskriftshistorikk. Oversikten viser én skriver om gangen og husker valget for dette biblioteket når du åpner appen igjen. For en skriver med Bambu Live ser du også fremdrift og temperaturer.
 
-[![Benchy skrives ut på Brutus, med forbruksgrafen under skriverkortet](images/v0.39.0/nb/overview.png)](images/v0.39.0/nb/overview.png?raw=true)
+[![Benchy skrives ut på Brutus, med forbruksgrafen under skriverkortet](images/v0.39.0/nb/overview.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/overview.png)
 
 **Modell og kamera** er slått av som standard for hver skriver. Du kan endre innstillingen på verten eller på en enkeltstående maskin. På en paret skrivebordsklient er avkrysningsboksen låst.
 
@@ -53,7 +53,7 @@ Velg en skriver i sidefeltet på **Oversikt** for å se tildelte ruller og utskr
 - **Modell** viser et bilde av den aktive platen fra utskriftsfilen. Når skriveren er ledig, ser du den sist fullførte platen hvis et bilde er tilgjengelig. Under **Utskriftshistorikk** ser du når den siste jobben ble avsluttet.
 - **Kamera** viser et stillbilde med tidspunktet da det ble tatt. Du kan også trykke på modellbildet for å åpne kameraet. Velg **Oppdater** for å hente et nytt bilde, velg et intervall på 10, 30 eller 60 sekunder, eller velg **Live** for fortløpende bilder. Automatisk oppdatering tar pause når du forlater kameravisningen eller skjuler vinduet.
 
-[![Kamerabilde av Benchy på byggeplaten](images/v0.39.0/nb/overview-camera.png)](images/v0.39.0/nb/overview-camera.png?raw=true)
+[![Kamerabilde av Benchy på byggeplaten](images/v0.39.0/nb/overview-camera.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/overview-camera.png)
 
 En paret skrivebordsklient henter bildene fra verten. Hvis forbindelsen brytes, kan klienten hente nye bilder når verten er tilgjengelig igjen. Så lenge det samme klientvinduet er åpent, gjenopptar Oversikt visningen og intervallet du valgte for den skriveren, også etter omstart av verten.
 
@@ -65,7 +65,7 @@ En paret skrivebordsklient henter bildene fra verten. Hvis forbindelsen brytes, 
 
 ## Lager
 
-[![Rullkort med farger, plassering og gjenværende vekt](images/v0.40.0/nb/inventory.png)](images/v0.40.0/nb/inventory.png?raw=true)
+[![Rullkort med farger, plassering og gjenværende vekt](images/v0.40.0/nb/inventory.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/nb/inventory.png)
 
 Søk eller filtrer etter materiale og farge, og åpne en rull for å se plassering og gjenværende vekt. Utlån, lokasjoner og bestillinger har egne faner i Lager.
 
@@ -83,7 +83,7 @@ Du kan også eksportere filene på Windows og ta dem med til en Mac. Bambu Studi
 
 ## Printere
 
-[![Brutus skriver ut Benchy med kobberfarget PLA fra AMS-spor 3](images/v0.40.0/nb/printers.png)](images/v0.40.0/nb/printers.png?raw=true)
+[![Brutus skriver ut Benchy med kobberfarget PLA fra AMS-spor 3](images/v0.40.0/nb/printers.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/nb/printers.png)
 
 ### Sett inn eller identifiser en rull
 
@@ -171,7 +171,7 @@ Rullen vises under lav beholdning når vekten er innenfor den valgte grensen. N�
 
 ## Prosjekter og produksjonskostnad
 
-[![Prosjektbibliotek med etiketter, modellbilder og estimater for tre planlagte utskrifter](images/v0.50.0/nb/projects.png)](images/v0.50.0/nb/projects.png?raw=true)
+[![Prosjektbibliotek med etiketter, modellbilder og estimater for tre planlagte utskrifter](images/v0.50.0/nb/projects.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.50.0/nb/projects.png)
 
 Åpne **Bibliotek** for å søke og filtrere. Velg **Importer 3MF** for en ny modell eller **AMS-studio** for å lage en fargeplan. Knappen med skyvebryterne ved siden av importknappen åpner **Prosjektinnstillinger**. Her finner du automatisk lagring av 3MF, utskriftshistorikk, etiketter og papirkurv.
 
@@ -295,7 +295,7 @@ Velg **Beskjær bilde** på et bilde du har lagt inn. Flytt rammen og juster st�
 
 ## Statistikk
 
-[![Filamentforbruk fordelt på materiale og farge de siste 12 månedene](images/v0.40.0/nb/statistics.png)](images/v0.40.0/nb/statistics.png?raw=true)
+[![Filamentforbruk fordelt på materiale og farge de siste 12 månedene](images/v0.40.0/nb/statistics.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/nb/statistics.png)
 
 Følg forbruk, lagerverdi og printerbruk. Velg en periode for å se tallene bak aktiviteten i verkstedet.
 
@@ -307,7 +307,7 @@ Velg **Statistikk → Mitt printår** og et kalenderår. Velg en måned for å s
 
 Velg **Årsplakat** for å lage en stående A4-plakat. Skriv din egen overskrift eller la feltet stå tomt for å bruke standardteksten. Velg lys eller mørk bakgrunn og en av fem paletter. **Hele året** viser årets statistikk og fargestripe uansett hvilke bilder du velger.
 
-[![Forhåndsvisning av årsplakat med utskriftstall, felt for overskrift og fargepaletter](images/v0.50.0/nb/poster.png)](images/v0.50.0/nb/poster.png?raw=true)
+[![Forhåndsvisning av årsplakat med utskriftstall, felt for overskrift og fargepaletter](images/v0.50.0/nb/poster.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.50.0/nb/poster.png)
 
 Velg opptil fem prosjekter fra årets mosaikk. Hvis du allerede har valgt fem, fjern ett fra utvalget før du legger til et nytt. **Favoritter** erstatter utvalget med opptil fem av årets favoritter med flest godkjente brett. Velg kronen ved et prosjekt for å bruke det som hovedbilde. Uten bilder får du et grafisk motiv.
 
@@ -343,25 +343,25 @@ Filamentlisten teller hvert registrerte filament én gang per feiljobb, også n�
 
 ## Innstillinger
 
-[![Generelle innstillinger med forhåndsvisning av temaer og valg av språk](images/v0.40.0/nb/settings.png)](images/v0.40.0/nb/settings.png?raw=true)
+[![Generelle innstillinger med forhåndsvisning av temaer og valg av språk](images/v0.40.0/nb/settings.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/nb/settings.png)
 
 Velg språk, tema, grenser for lav beholdning og filamentstandarder. Aktiver Bambu Live og deling av biblioteket når du trenger det.
 
 ## Companion i nettleseren
 
-[![Filamentlageret i en nettleser på datamaskinen](images/v0.39.0/nb/companion-desktop.png)](images/v0.39.0/nb/companion-desktop.png?raw=true)
+[![Filamentlageret i en nettleser på datamaskinen](images/v0.39.0/nb/companion-desktop.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/companion-desktop.png)
 
 Aktiver Companion under Bibliotek og webapp, og åpne en parringslenke eller skann QR-koden. Godkjente nettlesere bruker samme bibliotek og kan sperres fra verten.
 
 ## Companion på nettbrett
 
-[![Fremdrift for Benchy og innlastede ruller på nettbrett](images/v0.39.0/nb/companion-tablet.png)](images/v0.39.0/nb/companion-tablet.png?raw=true)
+[![Fremdrift for Benchy og innlastede ruller på nettbrett](images/v0.39.0/nb/companion-tablet.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/companion-tablet.png)
 
 Bruk nettbrettvisningen til å sjekke printerspor og velge filament ved printeren. Verten må være på og tilgjengelig i lokalnettet.
 
 ## Companion på mobil
 
-[![Filamentlageret på mobil](images/v0.39.0/nb/companion-mobile.png)](images/v0.39.0/nb/companion-mobile.png?raw=true)
+[![Filamentlageret på mobil](images/v0.39.0/nb/companion-mobile.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/companion-mobile.png)
 
 Finn en rull, oppdater vekt eller håndter et utlån fra mobilen. Mister du tilgang, ber du om den på nytt og skriver inn den sekssifrede koden etter godkjenning på verten.
 
