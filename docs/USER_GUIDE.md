@@ -11,6 +11,23 @@ Keep track of your filament, remaining weight, loans and loaded printer slots.
 3. Add your printers and assign spools to their slots.
 4. Choose your language and theme under **Settings → General**.
 
+### From filament swatches to a palette
+
+Would you use bright white or warm white next to a deep green? Lay out your Bambu Lab swatches or samples you printed yourself. Open **Inventory → Color map** to see which combinations you can make with the spools you have.
+
+| Colours and grams on hand | Four palettes for the same design |
+| --- | --- |
+| [![Colour tiles showing remaining grams across 44 spools](images/v0.50.0/color-map.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/08318fe2f18743046b0cc75e5e883ebe09002c3a/docs/images/v0.50.0/color-map.png) | [![Orbit previews in Nature, Retro, Pastel and Neon using PLA from inventory](images/v0.50.0/palette-ideas.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/08318fe2f18743046b0cc75e5e883ebe09002c3a/docs/images/v0.50.0/palette-ideas.png) |
+
+1. Filter by material, for example **PLA**. Spools with the same colour code share a tile. If each matching spool has a known weight, the tile shows the total grams left. Select a solid colour to see the individual spools and similar shades.
+2. Open **Palette**. The first colour sets the background. Add up to three more, then try **Mountains**, **Lighthouse** or **Orbit**. Choose **Rotate colors** to swap the colours around.
+3. Choose **Inspire me** to compare suggestions such as **Nature** and **Retro** on the same design. You need at least two different solid colours in stock that match your filters. Select a suggestion to try it. **New ideas** appears when more combinations are available.
+4. Compare the physical swatches in the light where the print will go. Matte and glossy whites can look identical on screen. Name your palette and choose **Save**. Find it again under **My palettes** on this device in the same library.
+
+> **Label your printed swatches with the spool reference from Filament Manager.** For a spool shown as `#123456`, search for `123456` in **Color map**. Clear the search to bring the other colours back.
+
+To plan a multicolour print, open **AMS Studio** and enter the grams needed per colour. The slot plan is virtual. It leaves the printer and its loaded spools unchanged.
+
 ## One library, several ways to use it
 
 **Standalone** keeps the library on this computer. **Host** shares its library
@@ -67,28 +84,11 @@ A paired desktop Client gets images from the Host. If the Host goes offline, new
 
 [![Spool cards with colours, locations and remaining weights](images/v0.40.0/inventory.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/inventory.png)
 
-Search or filter by material and colour, then open a spool for its location and remaining weight. Loans, storage locations and orders have their own Inventory tabs.
+Search or filter by material and colour, then open a spool for its location and remaining weight. Loans, storage locations and orders have their own Inventory tabs. Use **Color map** to [compare filament swatches and save a palette](#from-filament-swatches-to-a-palette).
 
 In the desktop app and Companion, you can enter search terms in any order. For example, `blue PETG shelf` finds a Deep Blue PETG roll on Shelf 2. To distinguish similar rolls, add the roll reference, such as `#100003`. This also works when choosing a roll for a printer or a loan. In loan history, you can combine the reference with the borrower's name.
 
 Select the roll count beside a location to see which rolls are there or have it as their home location. Search includes all rolls linked to that location, including those on later pages.
-
-### From filament swatches to a palette
-
-Would you use bright white or warm white next to a deep green? Lay out your Bambu Lab swatches or samples you printed yourself. Open **Inventory → Color map** to see which combinations you can make with the spools you have.
-
-| Colours and grams on hand | Four palettes for the same design |
-| --- | --- |
-| [![Colour tiles showing remaining grams across 44 spools](images/v0.50.0/color-map.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/08318fe2f18743046b0cc75e5e883ebe09002c3a/docs/images/v0.50.0/color-map.png) | [![Orbit previews in Nature, Retro, Pastel and Neon using PLA from inventory](images/v0.50.0/palette-ideas.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/08318fe2f18743046b0cc75e5e883ebe09002c3a/docs/images/v0.50.0/palette-ideas.png) |
-
-1. Filter by material, for example **PLA**. Spools with the same colour code share a tile. If each matching spool has a known weight, the tile shows the total grams left. Select a solid colour to see the individual spools and similar shades.
-2. Open **Palette**. The first colour sets the background. Add up to three more, then try **Mountains**, **Lighthouse** or **Orbit**. Choose **Rotate colors** to swap the colours around.
-3. Choose **Inspire me** to compare suggestions such as **Nature** and **Retro** on the same design. You need at least two different solid colours in stock that match your filters. Select a suggestion to try it. **New ideas** appears when more combinations are available.
-4. Compare the physical swatches in the light where the print will go. Matte and glossy whites can look identical on screen. Name your palette and choose **Save**. Find it again under **My palettes** on this device in the same library.
-
-> **Label your printed swatches with the spool reference from Filament Manager.** For a spool shown as `#123456`, search for `123456` in **Color map**. Clear the search to bring the other colours back.
-
-To plan a multicolour print, open **AMS Studio** and enter the grams needed per colour. The slot plan is virtual. It leaves the printer and its loaded spools unchanged.
 
 ### Use inventory colours in Bambu Studio on Mac
 
