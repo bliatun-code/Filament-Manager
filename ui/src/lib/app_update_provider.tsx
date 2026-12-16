@@ -19,6 +19,7 @@ import {
   recordAutomaticAppUpdateCheckAttempt,
   setAutomaticAppUpdateChecksEnabled,
   shouldShowAppUpdateNotification,
+  updateDismissalKey,
   writeAppUpdatePreferences,
   type AppUpdatePreferences,
 } from "./app_update_preferences";
@@ -87,7 +88,7 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
 
   const dismissAvailableUpdate = useCallback(() => {
     const result = successfulResult(state);
-    const version = result?.latest_version;
+    const version = updateDismissalKey(result);
     if (!version) {
       return;
     }

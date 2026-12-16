@@ -18,7 +18,50 @@ const updateState: AppUpdateCheckState = {
   status: "SUCCESS",
   result: { current_version: "0.32.1", latest_version: "0.32.1", latest_tag: "v0.32.1", release_url: latestReleaseUrl(), installer: null, update_channel: "PUBLIC_METADATA", status: "UP_TO_DATE" },
 };
-const input = { appVersion: "0.32.1", settings, validation, updateState };
+const input = { appVersion: "0.32.1", buildKind: "release" as const, settings, validation, updateState };
+
+test("matching test builds can both have an official replacement without a version change", () => {
+  const same = { ...validation, app_version: input.appVersion, build_number: "500", build_kind: "test" as const };
+  const state: AppUpdateCheckState = { status: "SUCCESS", result: { ...updateState.result,
+    status: "OFFICIAL_BUILD_AVAILABLE", official_release: { build_number: "400" } } };
+  const pair = { ...input, updateState: state, buildKind: "test" as const, buildNumber: "500", validation: same };
+  const result = buildDeviceVersionStatus(pair);
+  assert.equal(result.buildsMatch, true);
+  assert.equal(result.latestBuild, "400");
+  assert.equal(result.local.relation, "official");
+  assert.equal(result.host.relation, "official");
+  const upgradedHost = buildDeviceVersionStatus({ ...pair, validation: {
+    ...same, build_number: "400", build_kind: "release",
+  } });
+  assert.equal(upgradedHost.local.relation, "official");
+  assert.equal(upgradedHost.host.relation, "current");
+  assert.equal(upgradedHost.buildsMatch, false);
+  const upgradedClient = buildDeviceVersionStatus({ ...pair, buildKind: "release", buildNumber: "400",
+    updateState: { status: "SUCCESS", result: { ...state.result, status: "UP_TO_DATE" } } });
+  assert.equal(upgradedClient.local.relation, "current");
+  assert.equal(upgradedClient.host.relation, "official");
+  assert.equal(buildDeviceVersionStatus({ ...pair, buildKind: "release" }).buildsMatch, false);
+});
+
+test("only a checked Host may advertise its build kind and a same-version replacement", () => {
+  const host = { ...validation, app_version: input.appVersion, build_number: "101", build_kind: "test" as const };
+  const state: AppUpdateCheckState = { status: "SUCCESS", result: { ...updateState.result,
+    official_release: { build_number: null } } };
+  const pair = { ...input, validation: host, updateState: state };
+  assert.equal(buildDeviceVersionStatus(pair).host.relation, "official");
+  assert.equal(buildDeviceVersionStatus({ ...pair, updateState }).host.relation, "same");
+  assert.equal(buildDeviceVersionStatus({ ...pair, buildKind: "local" }).local.relation, "same");
+  const legacy = buildDeviceVersionStatus({ ...pair, validation: { ...host, build_kind: undefined } });
+  assert.equal(legacy.host.kind, "unknown");
+  assert.equal(legacy.host.relation, "same");
+  for (const change of [{ target_generation: 9 }, { library_id: "other" }, { pairing_valid: false }, { reachable: false }]) {
+    const result = buildDeviceVersionStatus({ ...pair, validation: { ...host, ...change },
+      settings: { ...settings, cached_snapshot: host as unknown as NonNullable<LibrarySyncSettings["cached_snapshot"]> } });
+    assert.equal(result.host.source, "cached");
+    assert.equal(result.host.kind, "unknown");
+    assert.equal(result.host.relation, "unchecked");
+  }
+});
 
 test("device versions identify update needs separately against checked public release metadata", () => {
   const result = buildDeviceVersionStatus(input);

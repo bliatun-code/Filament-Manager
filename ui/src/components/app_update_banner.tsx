@@ -1,4 +1,5 @@
 import type { MessageParams } from "../../../src-tauri/companion_browser/message_format.js";
+import { availableUpdateMessage } from "../lib/app_update_check";
 import type { AppUpdateCheckResult } from "../lib/tauri_maintenance_client";
 import { AppUpdateDownloadLink } from "./app_update_download_link";
 
@@ -17,8 +18,6 @@ export function AppUpdateBanner({
   result,
   t,
 }: AppUpdateBannerProps) {
-  const version = result.latest_version ?? result.latest_tag ?? "";
-
   return (
     <aside
       className="mx-auto mt-3 flex w-[calc(100%-2rem)] max-w-[1500px] flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm shadow-sm dark:border-cyan-900/80 dark:bg-cyan-950/45"
@@ -29,9 +28,7 @@ export function AppUpdateBanner({
         aria-live="polite"
         role="status"
       >
-        {t("settings.updateAvailable", "Version {version} is available.", {
-          version,
-        })}
+        {availableUpdateMessage(result, t)}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <AppUpdateDownloadLink

@@ -361,6 +361,7 @@ pub(crate) struct LibrarySyncHostValidationResult {
     pub(crate) target_generation: Option<u64>,
     pub(crate) app_version: Option<String>,
     pub(crate) build_number: Option<String>,
+    pub(crate) build_kind: Option<crate::desktop_build::BuildKind>,
     pub(crate) capabilities: Vec<String>,
     pub(crate) api_version: Option<String>,
     pub(crate) auth_mode: Option<String>,

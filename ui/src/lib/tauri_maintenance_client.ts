@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "./tauri_invoke";
+import type { DesktopBuildInfo } from "./desktop_build";
 import type { LibraryReadTarget } from "./tauri_library_sync_client";
 import type { NativeWindowTheme } from "./theme_mode";
 
@@ -41,6 +42,7 @@ export type ApplicationDiagnostics = {
 
 export type AppUpdateStatus =
   | "UPDATE_AVAILABLE"
+  | "OFFICIAL_BUILD_AVAILABLE"
   | "UP_TO_DATE"
   | "DEVELOPMENT_BUILD"
   | "RELEASE_INFO_UNAVAILABLE"
@@ -64,6 +66,8 @@ export type AppUpdateCheckResult = {
   current_version: string;
   latest_version: string | null;
   latest_tag: string | null;
+  /** Only present for canonical stable releases. Older titles omit the run ID. */
+  official_release?: { build_number: string | null } | null;
   release_url: string;
   installer: AppUpdateInstaller | null;
   status: AppUpdateStatus;
@@ -197,6 +201,6 @@ export function recoverProject(review: LocalLibraryReview, content: string, sele
   return invoke<RecoverableProjects>("recover_project", { review, content, selected });
 }
 
-export function getAppBuildNumber() {
-  return invoke<string>("get_app_build_number");
+export function getAppBuildInfo() {
+  return invoke<DesktopBuildInfo>("get_app_build_info");
 }

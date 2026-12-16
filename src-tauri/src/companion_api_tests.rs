@@ -2407,6 +2407,14 @@ async fn host_health_and_summary_are_independent_of_client_settings_and_detail_r
         assert_eq!(body["library_id"], library_id);
         assert_eq!(body["device_name"], "Test host");
         assert_eq!(body["build_number"], env!("FILAMENT_MANAGER_BUILD_NUMBER"));
+        if route == "/api/v1/health" {
+            assert_eq!(
+                body["build_kind"],
+                crate::desktop_build::BuildKind::current().as_header()
+            );
+        } else {
+            assert!(body.get("build_kind").is_none());
+        }
         assert!(body.get("backup").is_none());
         assert!(body.get("counts").is_none());
         assert_eq!(body["sync_mode"], "STANDALONE");

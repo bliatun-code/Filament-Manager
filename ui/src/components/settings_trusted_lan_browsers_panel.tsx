@@ -4,6 +4,7 @@ import type { TrustedLanPairedBrowserRowModel } from "../pages/settings_companio
 import { inlineStatusSignalClass } from "../lib/chip_styles";
 import { settingsActionButtonClass } from "../lib/settings_ui_classes";
 import { SettingsNotice } from "./settings_ui";
+import { DesktopBuildBadge } from "./desktop_build_badge";
 
 type SettingsTrustedLanBrowsersPanelProps = {
   activeBrowsers: TrustedLanPairedBrowserRowModel[];
@@ -192,9 +193,12 @@ function TrustedLanBrowserMeta({
           browser.pairedLabel
         )}
       </span>
-      {browser.desktop && <span className="font-medium tabular-nums">
-        {t("settings.librarySyncClient", "Client")} · {`v${browser.desktop.version}`} · {t("settings.buildNumber", "Build")} {browser.desktop.build}
-      </span>}
+      {browser.desktop && <>
+        <span className="font-medium tabular-nums">
+          {t("settings.librarySyncClient", "Client")} · {`v${browser.desktop.version}`} · {t("settings.buildNumber", "Build")} {browser.desktop.build}
+        </span>
+        <DesktopBuildBadge kind={browser.desktop.kind} t={t} />
+      </>}
       {browser.originLabel ? (
         <>
           <span className="text-slate-300 dark:text-slate-600">·</span>

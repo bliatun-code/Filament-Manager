@@ -1,4 +1,5 @@
 import { useDesktopBuild } from "../lib/use_desktop_build";
+import { DesktopBuildBadge } from "./desktop_build_badge";
 import { Monitor, Sun, Moon, Check, Palette, Power, RefreshCw, CircleHelp, type LucideIcon } from "lucide-react";
 import { THEME_MODES } from "../lib/theme_mode";
 import { settingsThemeModeLabel } from "../pages/settings_preferences_model";
@@ -102,7 +103,7 @@ export function SettingsGeneralTab({
   onThemeSelection,
 }: SettingsGeneralTabProps) {
   const updateCheck = useAppUpdateContext();
-  const buildNumber = useDesktopBuild(tauri);
+  const build = useDesktopBuild(tauri);
   const displayVersion = appVersion?.trim() || t("common.unknown", "Unknown");
   const sourceUrl = sourceUrlForAppVersion(appVersion);
   const licenseUrl = licenseUrlForAppVersion(appVersion);
@@ -110,7 +111,7 @@ export function SettingsGeneralTab({
   const tourUrl = screenshotTourUrl(appVersion);
   const userGuideUrl = userGuideUrlForLocale(locale, appVersion);
   const checkingForUpdates = updateCheck.state.status === "CHECKING";
-  const updateMessage = appUpdateCheckMessage(updateCheck.state, t);
+  const updateMessage = appUpdateCheckMessage(updateCheck.state, t, build?.build_kind);
   const macosApprovalRequired = desktopLifecycleUpdateError?.startsWith(
     "MACOS_LOGIN_APPROVAL_REQUIRED:",
   );
@@ -363,7 +364,13 @@ export function SettingsGeneralTab({
             {t("settings.automaticUpdateChecks", "Check automatically")}
           </label>
           <div className="settings-version-row">
-            <span className="text-sm text-slate-600 dark:text-slate-300">{t("settings.version", "Version")} <strong className="ml-2 font-medium text-slate-900 dark:text-slate-100">{displayVersion}</strong>{buildNumber && <> · {t("settings.buildNumber", "Build")} {buildNumber}</>}</span>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
+              <span>{t("settings.version", "Version")} <strong className="font-medium text-slate-900 dark:text-slate-100">{displayVersion}</strong></span>
+              {build && <>
+                <span className="tabular-nums [overflow-wrap:anywhere]">{t("settings.buildNumber", "Build")} {build.build_number}</span>
+                <DesktopBuildBadge kind={build.build_kind} t={t} />
+              </>}
+            </span>
             <button
               type="button"
               onClick={() => void updateCheck.checkManually()}

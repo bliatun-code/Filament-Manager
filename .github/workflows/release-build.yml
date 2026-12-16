@@ -31,6 +31,8 @@ permissions:
 env:
   # Give both desktop installers the same identifier, including on a rerun.
   FILAMENT_MANAGER_BUILD_NUMBER: ${{ github.run_id }}
+  # Only the canonical tag push publishes. Manual candidates are test builds.
+  FILAMENT_MANAGER_DISTRIBUTION_CHANNEL: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'bliatun-code/Filament-Manager' && 'github-release' || 'ci-artifact' }}
 
 jobs:
   validate-release:
@@ -1314,11 +1316,12 @@ jobs:
             exit 1
           fi
 
+          release_name="Filament Manager $GITHUB_REF_NAME · Build $GITHUB_RUN_ID"
           draft_release_json="$(
             jq -n \
               --arg tag_name "$GITHUB_REF_NAME" \
               --arg target_commitish "$GITHUB_SHA" \
-              --arg name "Filament Manager $GITHUB_REF_NAME" \
+              --arg name "$release_name" \
               --rawfile body "$FILAMENT_MANAGER_RELEASE_NOTES_PATH" \
               '{
                 tag_name: $tag_name,
@@ -1344,6 +1347,10 @@ jobs:
           )"
           if [[ -z "$draft_release_id" ]]; then
             echo "::error::The release API did not return the expected editable draft."
+            exit 1
+          fi
+          if ! jq -e --arg expected "$release_name" '.name == $expected' <<< "$draft_release_json" >/dev/null; then
+            echo "::error::The draft release title does not match the installer build."
             exit 1
           fi
 
@@ -1408,9 +1415,9 @@ jobs:
               --method GET \
               -H "Accept: application/vnd.github+json" \
               "/repos/$GITHUB_REPOSITORY/releases/$draft_release_id" \
-              --jq '"\(.draft):\(.prerelease):\(.tag_name)"'
+              --jq '"\(.draft):\(.prerelease):\(.tag_name):\(.name)"'
           )"
-          if [[ "$published_state" != "false:false:$GITHUB_REF_NAME" ]]; then
+          if [[ "$published_state" != "false:false:$GITHUB_REF_NAME:$release_name" ]]; then
             echo "::error::Release $GITHUB_REF_NAME was not published in the expected state."
             exit 1
           fi

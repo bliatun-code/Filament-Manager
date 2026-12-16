@@ -1,3 +1,4 @@
+use crate::desktop_build::{get_app_build_info, BuildKind, DesktopBuildInfo};
 use reqwest::header::{ACCEPT, CACHE_CONTROL, USER_AGENT};
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -20,10 +21,22 @@ struct LatestReleaseMetadata {
 }
 
 #[derive(Debug, Deserialize)]
-struct GitHubReleaseAssets {
+struct GitHubRelease {
+    name: Option<String>,
     draft: Option<bool>,
     prerelease: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GitHubReleaseAssets {
     assets: Option<Vec<ReleaseAsset>>,
+}
+
+/// Only supplied by the canonical stable feed. Older release titles do not
+/// include the workflow run ID. A release ID or commit is not a build number.
+#[derive(Debug, Eq, PartialEq, Serialize)]
+struct OfficialRelease {
+    build_number: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -68,6 +81,7 @@ pub(crate) enum AppUpdateChannel {
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub(crate) enum AppUpdateStatus {
     UpdateAvailable,
+    OfficialBuildAvailable,
     UpToDate,
     DevelopmentBuild,
     ReleaseInfoUnavailable,
@@ -80,6 +94,7 @@ pub(crate) struct AppUpdateCheckResult {
     latest_version: Option<String>,
     latest_tag: Option<String>,
     release_url: String,
+    official_release: Option<OfficialRelease>,
     installer: Option<AppUpdateInstaller>,
     status: AppUpdateStatus,
     update_channel: AppUpdateChannel,
@@ -118,10 +133,39 @@ fn build_update_check_result(
         latest_version: Some(latest.to_string()),
         latest_tag: Some(latest_tag.trim().to_string()),
         release_url: GITHUB_LATEST_RELEASE_PAGE_URL.to_string(),
+        official_release: None,
         installer: None,
         status,
         update_channel: AppUpdateChannel::PublicMetadata,
     })
+}
+
+fn official_release(
+    metadata_url: &Url,
+    body: &[u8],
+    tag: &str,
+    version: &Version,
+) -> Option<OfficialRelease> {
+    if metadata_url.as_str() != GITHUB_UPDATE_METADATA_URL
+        || !version.pre.is_empty()
+        || !version.build.is_empty()
+        || tag != format!("v{version}")
+    {
+        return None;
+    }
+    let release: GitHubRelease = serde_json::from_slice(body).ok()?;
+    if release.draft != Some(false) || release.prerelease != Some(false) {
+        return None;
+    }
+    let build_number = release
+        .name
+        .as_deref()
+        .and_then(|name| name.strip_prefix(&format!("Filament Manager {tag} · Build ")))
+        .filter(|number| {
+            (1..=16).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit())
+        })
+        .map(str::to_owned);
+    Some(OfficialRelease { build_number })
 }
 
 fn official_installer(
@@ -130,14 +174,6 @@ fn official_installer(
     version: &Version,
     platform: InstallerPlatform,
 ) -> Option<AppUpdateInstaller> {
-    if !version.pre.is_empty()
-        || !version.build.is_empty()
-        || tag != format!("v{version}")
-        || release.draft != Some(false)
-        || release.prerelease != Some(false)
-    {
-        return None;
-    }
     let suffix = match platform {
         InstallerPlatform::Macos => "universal.dmg",
         InstallerPlatform::WindowsX64 => "x64-setup.exe",
@@ -162,6 +198,7 @@ fn official_installer(
 
 fn build_update_result_from_metadata(
     current_version: &str,
+    build: DesktopBuildInfo,
     metadata_url: &Url,
     body: &[u8],
     platform: Option<InstallerPlatform>,
@@ -173,11 +210,29 @@ fn build_update_result_from_metadata(
         return build_release_info_unavailable_result(current_version);
     };
     let mut result = build_update_check_result(current_version, &release.tag_name, &version)?;
-    // Asset metadata is an optional extension of the canonical feed. A missing or
-    // malformed asset cannot change the version result or the fixed release page.
-    if result.status == AppUpdateStatus::UpdateAvailable
-        && metadata_url.as_str() == GITHUB_UPDATE_METADATA_URL
-        && let Some(target) = platform
+    let Some(official) = official_release(metadata_url, body, &release.tag_name, &version) else {
+        return Ok(result);
+    };
+    // Build IDs are opaque. Never compare a local fingerprint or use build
+    // ordering to suggest installing an older semantic version.
+    if result.status == AppUpdateStatus::UpToDate
+        && match build.build_kind {
+            BuildKind::Test => true,
+            BuildKind::Release => official
+                .build_number
+                .as_deref()
+                .is_some_and(|id| id != build.build_number),
+            BuildKind::Local | BuildKind::Unknown => false,
+        }
+    {
+        result.status = AppUpdateStatus::OfficialBuildAvailable;
+    }
+    result.official_release = Some(official);
+    // Malformed or missing assets leave the fixed release page available.
+    if matches!(
+        result.status,
+        AppUpdateStatus::UpdateAvailable | AppUpdateStatus::OfficialBuildAvailable
+    ) && let Some(target) = platform
         && let Ok(assets) = serde_json::from_slice::<GitHubReleaseAssets>(body)
     {
         result.installer = official_installer(assets, &release.tag_name, &version, target);
@@ -194,6 +249,7 @@ fn build_release_info_unavailable_result(
         latest_version: None,
         latest_tag: None,
         release_url: GITHUB_LATEST_RELEASE_PAGE_URL.to_string(),
+        official_release: None,
         installer: None,
         status: AppUpdateStatus::ReleaseInfoUnavailable,
         update_channel: AppUpdateChannel::PublicMetadata,
@@ -209,6 +265,7 @@ fn build_update_channel_disabled_result(
         latest_version: None,
         latest_tag: None,
         release_url: GITHUB_LATEST_RELEASE_PAGE_URL.to_string(),
+        official_release: None,
         installer: None,
         status: AppUpdateStatus::UpdateChannelDisabled,
         update_channel: AppUpdateChannel::Disabled,
@@ -285,6 +342,7 @@ fn check_for_app_update_blocking(
     }
     build_update_result_from_metadata(
         current_version,
+        get_app_build_info(),
         &metadata_url,
         &body,
         native_installer_platform(),
@@ -317,6 +375,7 @@ mod tests {
         AppUpdateChannel, AppUpdateCheckResult, AppUpdateStatus, InstallerPlatform,
         GITHUB_UPDATE_METADATA_URL,
     };
+    use crate::desktop_build::{BuildKind, DesktopBuildInfo};
     use serde_json::{json, Value};
     use url::Url;
 
@@ -351,13 +410,158 @@ mod tests {
         metadata: &Value,
         platform: Option<InstallerPlatform>,
     ) -> AppUpdateCheckResult {
+        check_build(
+            current,
+            BuildKind::Release,
+            metadata_url,
+            metadata,
+            platform,
+        )
+    }
+
+    fn check_build(
+        current: &str,
+        build_kind: BuildKind,
+        metadata_url: &str,
+        metadata: &Value,
+        platform: Option<InstallerPlatform>,
+    ) -> AppUpdateCheckResult {
         build_update_result_from_metadata(
             current,
+            DesktopBuildInfo {
+                build_number: "101",
+                build_kind,
+            },
             &Url::parse(metadata_url).unwrap(),
             &serde_json::to_vec(metadata).unwrap(),
             platform,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn official_build_is_offered_to_same_version_test_builds_on_both_platforms() {
+        for (platform, url) in [
+            (InstallerPlatform::Macos, MAC_URL),
+            (InstallerPlatform::WindowsX64, WINDOWS_URL),
+        ] {
+            let mut metadata = release_metadata();
+            for title in [
+                "Filament Manager v0.36.1",
+                "Filament Manager v0.36.1 · Build 99",
+            ] {
+                metadata["name"] = json!(title);
+                let result = check_build(
+                    "0.36.1",
+                    BuildKind::Test,
+                    GITHUB_UPDATE_METADATA_URL,
+                    &metadata,
+                    Some(platform),
+                );
+                assert_eq!(result.status, AppUpdateStatus::OfficialBuildAvailable);
+                assert_eq!(result.installer.as_ref().unwrap().url, url);
+                let wire = serde_json::to_value(result).unwrap();
+                assert_eq!(wire["status"], "OFFICIAL_BUILD_AVAILABLE");
+                assert_eq!(
+                    wire["official_release"]["build_number"],
+                    if title.ends_with("99") {
+                        json!("99")
+                    } else {
+                        Value::Null
+                    }
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn only_build_identity_can_break_a_semantic_version_tie() {
+        use AppUpdateStatus::*;
+        use BuildKind::*;
+        for (version, kind, number, expected) in [
+            ("0.36.0", Test, "99", UpdateAvailable),
+            ("0.36.2", Test, "999", DevelopmentBuild),
+            ("0.36.1", Local, "102", UpToDate),
+            ("0.36.1", Unknown, "102", UpToDate),
+            ("0.36.1", Release, "101", UpToDate),
+            ("0.36.1", Release, "100", OfficialBuildAvailable),
+            ("0.36.1", Release, "102", OfficialBuildAvailable),
+        ] {
+            let mut metadata = release_metadata();
+            metadata["name"] = json!(format!("Filament Manager v0.36.1 · Build {number}"));
+            let result = check_build(version, kind, GITHUB_UPDATE_METADATA_URL, &metadata, None);
+            assert_eq!(result.status, expected);
+            assert_eq!(result.installer, None);
+        }
+    }
+
+    #[test]
+    fn a_custom_or_unconfirmed_feed_cannot_advertise_a_same_version_replacement() {
+        let valid = release_metadata();
+        for (url, metadata) in [
+            ("https://updates.example/latest.json", valid.clone()),
+            (GITHUB_UPDATE_METADATA_URL, json!({"tag_name":"v0.36.1"})),
+            (
+                GITHUB_UPDATE_METADATA_URL,
+                json!({"tag_name":"v0.36.1","draft":true,"prerelease":false}),
+            ),
+            (
+                GITHUB_UPDATE_METADATA_URL,
+                json!({"tag_name":"v0.36.1","draft":false,"prerelease":true}),
+            ),
+            (
+                GITHUB_UPDATE_METADATA_URL,
+                json!({"tag_name":"V0.36.1","draft":false,"prerelease":false}),
+            ),
+        ] {
+            let result = check_build(
+                "0.36.1",
+                BuildKind::Test,
+                url,
+                &metadata,
+                Some(InstallerPlatform::Macos),
+            );
+            assert_eq!(result.status, AppUpdateStatus::UpToDate);
+            assert_eq!(result.official_release, None);
+            assert_eq!(result.installer, None);
+        }
+        let mut invalid = valid;
+        invalid["assets"][1]["browser_download_url"] = json!("https://example.invalid/unsafe.dmg");
+        let result = check_build(
+            "0.36.1",
+            BuildKind::Test,
+            GITHUB_UPDATE_METADATA_URL,
+            &invalid,
+            Some(InstallerPlatform::Macos),
+        );
+        assert_eq!(result.status, AppUpdateStatus::OfficialBuildAvailable);
+        assert_eq!(result.installer, None);
+    }
+
+    #[test]
+    fn release_numbers_come_only_from_a_complete_title_for_the_reported_tag() {
+        for title in [
+            "Filament Manager v0.36.1",
+            "Filament Manager v0.36.0 · Build 12",
+            "Filament Manager v0.36.1 · Build ",
+            "Filament Manager v0.36.1 · Build 123x",
+            "Filament Manager v0.36.1 · Build 12345678901234567",
+            "Filament Manager v0.36.1 · Build ２",
+        ] {
+            let mut metadata = release_metadata();
+            metadata["name"] = json!(title);
+            metadata["id"] = json!(333);
+            metadata["body"] = json!("Filament Manager v0.36.1 · Build 222");
+            let result = update(
+                "0.36.1",
+                GITHUB_UPDATE_METADATA_URL,
+                &metadata,
+                Some(InstallerPlatform::Macos),
+            );
+            assert_eq!(result.status, AppUpdateStatus::UpToDate);
+            assert_eq!(result.official_release.unwrap().build_number, None);
+            assert_eq!(result.installer, None);
+        }
     }
 
     #[test]

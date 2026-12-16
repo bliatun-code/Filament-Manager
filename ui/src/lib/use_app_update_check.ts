@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { AppUpdateCheckState } from "./app_update_check";
+import { retainAutomaticUpdateResult, type AppUpdateCheckState } from "./app_update_check";
 import {
   checkForAppUpdate,
   type AppUpdateCheckResult,
@@ -37,7 +37,7 @@ export function useAppUpdateCheck() {
         if (
           mountedRef.current &&
           requestIdRef.current === requestId &&
-          (!silent || result.status === "UPDATE_AVAILABLE")
+          (!silent || retainAutomaticUpdateResult(result))
         ) {
           setState({ result, status: "SUCCESS" });
         }

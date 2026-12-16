@@ -195,6 +195,42 @@
     },
     {
       "surface": "desktop",
+      "key": "settings.buildRelease",
+      "meaning": "Badge on a desktop packaged by the official release workflow. Build here means a compiled copy of the app.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.buildTest",
+      "meaning": "Badge on a test package from CI, which may have the same version as the public release.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.buildLocal",
+      "meaning": "Badge for a development build compiled locally on a computer.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.buildUnknown",
+      "meaning": "An older device or a custom package has no recognized build type. Avoid implying a fault or failed verification.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.officialBuildAvailable",
+      "meaning": "The latest official package has the same version as the installed test build or a different release build ID. Installation is manual.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.sameVersionNumber",
+      "meaning": "Only the version number can be compared. The installed build cannot be identified as the published copy.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
       "key": "settings.libraryStatus",
       "meaning": "Aggregate details for the active library in Settings.",
       "screenshot": "docs/images/v0.40.0/settings.png"

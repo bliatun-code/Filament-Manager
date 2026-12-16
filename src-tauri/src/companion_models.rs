@@ -262,6 +262,7 @@ pub(crate) struct CompanionHealthResponse {
     pub(crate) ok: bool,
     pub(crate) app_version: &'static str,
     pub(crate) build_number: &'static str,
+    pub(crate) build_kind: crate::desktop_build::BuildKind,
     pub(crate) api_version: &'static str,
     pub(crate) capabilities: &'static [&'static str],
     pub(crate) auth_mode: String,

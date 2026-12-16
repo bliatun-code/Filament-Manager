@@ -22,6 +22,10 @@ mens andre enheter bruker biblioteket.
 
 Åpne **Innstillinger → Bibliotek og webapp → Bibliotekstatus**. På klienten ser du både vertens og klientens versjon og byggnummer. De kan ha samme versjon og likevel være ulike bygg. Velg **Oppdater** for å sjekke på nytt. En tidligere lagret versjon er merket som sådan. Hvis verten er eldre og mangler støtte for bibliotekstatus, oppdaterer du verten først.
 
+Se etter **Testbygg**, **Offisielt bygg** eller **Lokalt bygg** ved hver enhet. Eldre enheter kan vise **Ukjent byggtype**. Selv om vert og klient har samme testbygg, kan begge mangle den offisielle utgivelsen.
+
+Velg **Se etter oppdateringer** under **Innstillinger → Generelt → Oppdateringer**. Når du ser **Offisielt bygg tilgjengelig**, kan du installere det selv om versjonsnummeret er uendret. På klienten viser **Appversjoner** under **Bibliotek og webapp** hvilken enhet det gjelder. Last ned og installer på hver maskin for seg, gjerne på verten først.
+
 Kontroller enhetsnavn og de siste åtte tegnene i bibliotek-ID-en før du gjør store endringer. Oversikten viser prosjekter utenom papirkurven, prosjektbilder, lagrede 3MF-kopier, arkiverte brett, printere og status for automatisk sikkerhetskopiering. På verten ser du også sist rapporterte byggnummer for tilkoblede skrivebordsklienter som har meldt det inn siden oppstart.
 
 ## Oversikt

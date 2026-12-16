@@ -41,6 +41,7 @@ mod credential_migration;
 mod credential_profile_migration;
 mod credential_store;
 mod database_startup_probe;
+mod desktop_build;
 mod desktop_lifecycle;
 mod desktop_visual_qa_theme;
 mod desktop_window_theme;
@@ -320,7 +321,7 @@ fn main() {
             bambu_live::plate_archive::project_preview::inspect_bambu_project,
             bambu_live::plate_archive::project_preview::download::download_project_model,
             printer_read_commands::list_printer_overview,
-            library_overview::get_app_build_number,
+            desktop_build::get_app_build_info,
             library_overview::get_library_overview,
             project_library::project_library_exchange,
             project_photo::take_project_photo,

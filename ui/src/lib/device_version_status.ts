@@ -1,19 +1,16 @@
-import type { AppUpdateCheckState } from "./app_update_check";
+import { hasAvailableUpdate, officialRelease, type AppUpdateCheckState } from "./app_update_check";
 import { latestReleaseUrl } from "./app_metadata";
+import { normalizeBuildKind, normalizeBuildNumber, type BuildKind } from "./desktop_build";
 import { resolveClientHostTarget } from "./host_write_target";
 import type { LibrarySyncHostValidationResult, LibrarySyncSettings } from "./tauri_client";
 
-export type DeviceVersionRelation = "unknown" | "unchecked" | "update" | "current" | "newer";
+export type DeviceVersionRelation = "unknown" | "unchecked" | "update" | "official" | "same" | "current" | "newer";
 
 export function normalizeReportedAppVersion(raw: string | null | undefined): string | null {
   const match = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(raw?.trim() ?? "");
   return match && match.slice(1).every((part) => Number.isSafeInteger(Number(part)))
     ? match.slice(1).join(".")
     : null;
-}
-
-export function normalizeBuildNumber(raw: unknown): string | null {
-  return typeof raw === "string" && /^[0-9]{1,16}$/.test(raw) ? raw : null;
 }
 
 function compareVersions(left: string, right: string): number {
@@ -31,34 +28,43 @@ function publishedVersion(state: AppUpdateCheckState | null): string | null {
   const version = normalizeReportedAppVersion(result.latest_version);
   return version &&
     result.update_channel === "PUBLIC_METADATA" &&
-    ["UPDATE_AVAILABLE", "UP_TO_DATE", "DEVELOPMENT_BUILD"].includes(result.status) &&
+    (hasAvailableUpdate(result) || result.status === "UP_TO_DATE" || result.status === "DEVELOPMENT_BUILD") &&
     result.latest_tag === `v${version}` && result.release_url === latestReleaseUrl()
     ? version
     : null;
 }
 
-function relation(version: string | null, latest: string | null): DeviceVersionRelation {
+function relation(
+  version: string | null, latest: string | null, kind: BuildKind,
+  build: string | null, official: ReturnType<typeof officialRelease>,
+): DeviceVersionRelation {
   if (!version) return "unknown";
   if (!latest) return "unchecked";
   const difference = compareVersions(version, latest);
-  return difference < 0 ? "update" : difference > 0 ? "newer" : "current";
+  if (difference !== 0) return difference < 0 ? "update" : "newer";
+  if (official && (kind === "test" || (kind === "release" && build &&
+      official.build_number && official.build_number !== build))) return "official";
+  return kind === "release" ? "current" : "same";
 }
 
 /** Present only metadata bound to the configured Host, never the health API version. */
 export function buildDeviceVersionStatus({
   appVersion,
   buildNumber,
+  buildKind,
   settings,
   validation,
   updateState,
 }: {
   appVersion: string | null;
   buildNumber?: string | null;
+  buildKind?: BuildKind | null;
   settings: LibrarySyncSettings | null;
   validation: LibrarySyncHostValidationResult | null;
   updateState: AppUpdateCheckState | null;
 }) {
   const latest = publishedVersion(updateState);
+  const official = latest && updateState?.status === "SUCCESS" ? officialRelease(updateState.result) : null;
   const localVersion = normalizeReportedAppVersion(appVersion);
   const target = settings?.mode === "CLIENT"
     ? resolveClientHostTarget({ clientHostBaseUrl: settings.host_base_url, clientLibraryId: settings.library_id })
@@ -81,15 +87,21 @@ export function buildDeviceVersionStatus({
     ? normalizeReportedAppVersion(validation?.app_version)
     : normalizeReportedAppVersion(cached?.app_version);
   const localBuild = normalizeBuildNumber(buildNumber);
+  const localKind = normalizeBuildKind(buildKind);
   const hostBuild = hostVersion ? normalizeBuildNumber(checked ? validation?.build_number : cached?.build_number) : null;
+  const hostKind = checked && hostVersion ? normalizeBuildKind(validation?.build_kind) : "unknown";
   const verified = checked && !!localVersion && !!hostVersion && !!hostBuild && !!localBuild;
+  const kindsCompatible = hostKind === "unknown" || localKind === "unknown" || localKind === hostKind;
   const hostSource = checked && hostVersion ? "checked" : !checked && hostVersion ? "cached" : "unknown";
   return {
     latest,
-    buildsMatch: verified ? localVersion === hostVersion && localBuild === hostBuild : null,
-    local: { build: localBuild, version: localVersion, relation: relation(localVersion, latest) },
+    latestBuild: official?.build_number ?? null,
+    buildsMatch: verified ? localVersion === hostVersion && localBuild === hostBuild && kindsCompatible : null,
+    local: { build: localBuild, kind: localKind, version: localVersion,
+      relation: relation(localVersion, latest, localKind, localBuild, official) },
     host: {
       build: hostBuild,
+      kind: hostKind,
       overviewSupported: checked && validation?.capabilities?.includes("library-overview-v1") === true,
       backupSupported: checked && validation?.capabilities?.includes("project-backup-v2") === true,
       name: (checked ? validation?.device_name?.trim() : null) || settings?.host_device_name?.trim() || cached?.device_name?.trim() || null,
@@ -98,7 +110,7 @@ export function buildDeviceVersionStatus({
       source: hostSource,
       // A saved older version is evidence about that snapshot, not an assertion
       // that the Host still needs an update right now.
-      relation: relation(hostVersion, hostSource === "checked" ? latest : null),
+      relation: relation(hostVersion, hostSource === "checked" ? latest : null, hostKind, hostBuild, official),
     },
   };
 }

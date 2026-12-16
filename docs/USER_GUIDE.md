@@ -22,6 +22,10 @@ while other devices use its library.
 
 Open **Settings → Library & web app → Library status**. On a Client you can compare the app version and build number of both devices. Two builds may share a version number. Select **Refresh** to verify the Host again. A version from a saved snapshot is labelled accordingly. Update the Host first if it is too old to report library status.
 
+Look for **Test build**, **Official build** or **Local build** beside each device. Older devices may show **Build type unknown**. Two matching test builds can both need the official release.
+
+Select **Check for updates** under **Settings → General → Updates**. If you see **Official build available**, you can install it even though the version number is unchanged. On a Client, **App versions** under **Library & web app** shows which device needs it. Download and install on each device separately, starting with the Host.
+
 Check the device names and the last eight characters of the library ID before making major changes. The overview counts projects outside Trash, project photos, saved 3MF copies, archived plates and printers. It also shows automatic backup status. On the Host you can see the last reported build of each paired desktop Client that has identified itself since startup.
 
 ## Overview

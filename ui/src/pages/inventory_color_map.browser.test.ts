@@ -41,7 +41,7 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
   await installTauriFixtureBridge(page, fixture, calls, (data, command, payload) => {
     if (command === "list_printer_overview" && !hasPrinter) return [];
     if (command === "get_project_capture") return false;
-    if (command === "get_app_build_number") return "2026121501";
+    if (command === "get_app_build_info") return { build_number: "2026121501", build_kind: "release" };
     if (command === "project_library_exchange") {
       const { request } = payload as { request: { op: string; entries: Entry[]; after: number } };
       const revisions: Record<string, number> = {};

@@ -14,6 +14,7 @@ import {
   recordAutomaticAppUpdateCheckAttempt,
   setAutomaticAppUpdateChecksEnabled,
   shouldShowAppUpdateNotification,
+  updateDismissalKey,
   writeAppUpdatePreferences,
 } from "./app_update_preferences";
 import type { LocalPreferenceStorage } from "./local_preference_storage";
@@ -228,7 +229,20 @@ test("Later suppresses only the matching version for seven days", () => {
   );
 });
 
-test("notification visibility requires a valid UPDATE_AVAILABLE result", () => {
+test("the same-version official offer has its own dismissal and expires as usual", () => {
+  const official = { ...updateResult("OFFICIAL_BUILD_AVAILABLE"), current_version: "0.23.0",
+    release_url: "https://github.com/bliatun-code/Filament-Manager/releases/latest",
+    official_release: { build_number: "410" } };
+  const before = dismissAppUpdateVersion(DEFAULT_APP_UPDATE_PREFERENCES, "0.23.0", 5);
+  assert.equal(shouldShowAppUpdateNotification(official, before, 6), true);
+  const dismissed = dismissAppUpdateVersion(before, updateDismissalKey(official)!, 7);
+  assert.equal(shouldShowAppUpdateNotification(official, dismissed, 8), false);
+  assert.equal(shouldShowAppUpdateNotification(official, dismissed, 7 + APP_UPDATE_DISMISS_DURATION_MS), true);
+  assert.equal(shouldShowAppUpdateNotification({ ...official, official_release: { build_number: "411" } }, dismissed, 8), true);
+  assert.equal(shouldShowAppUpdateNotification({ ...official, official_release: null }, before, 9), false);
+});
+
+test("notification visibility requires an available version", () => {
   assert.equal(
     shouldShowAppUpdateNotification(
       updateResult(),

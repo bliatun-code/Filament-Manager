@@ -21,7 +21,7 @@ test("automatic update checks are delayed, throttled, and silent", () => {
   );
   assert.match(
     hookSource,
-    /\(!silent \|\| result\.status === "UPDATE_AVAILABLE"\)/,
+    /\(!silent \|\| retainAutomaticUpdateResult\(result\)\)/,
   );
   assert.match(hookSource, /if \(!silent\) \{\s*setState\(\{ status: "CHECKING" \}\)/);
   assert.match(
