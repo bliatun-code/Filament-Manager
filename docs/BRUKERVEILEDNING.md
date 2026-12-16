@@ -11,6 +11,21 @@ Hold oversikt over filament, gjenværende vekt, utlån og lastede printerspor.
 3. Legg til printerne og plasser rullene i riktige spor.
 4. Velg språk og tema under **Innstillinger → Generelt**.
 
+### Fra filamentprøver til en palett
+
+Passer kritthvitt eller varmhvitt best til mørkegrønt? Legg fram fargeprøvene fra Bambu Lab eller prøver du har skrevet ut selv. I **Lager → Fargekart** ser du hvilke kombinasjoner du kan lage med rullene du har.
+
+1. Velg et materiale, for eksempel **PLA**. Ruller med samme fargekode vises i én rute. Hvis vekten er kjent for alle rullene i ruten, ser du hvor mange gram du har igjen til sammen. Velg en ensfarget rute for å se hver enkelt rull og lignende nyanser.
+2. Åpne **Palett**. Den første fargen blir bakgrunnen. Velg inntil tre andre farger og prøv **Fjell**, **Fyrtårn** eller **Planet**. Velg **Roter fargene** for å se hvordan motivet endrer seg når fargene bytter plass.
+3. Velg **Inspirer meg** for å sammenligne forslag som **Natur** og **Retro** på samme motiv. Du trenger minst to ensfargede ruller med ulik farge i utvalget. Trykk på et forslag for å prøve det. **Nye forslag** vises når det finnes flere kombinasjoner.
+4. Sammenlign de fysiske prøvene i lyset der utskriften skal stå. En matt og en blank hvitfarge kan se like ut på skjermen. Gi paletten et navn og velg **Lagre**. Du finner den igjen under **Mine paletter** på samme enhet i samme bibliotek.
+
+> **Skriv rullnummeret fra Filament Manager på prøver du lager selv.** Vises rullen som `#123456` i appen, søker du etter `123456` i **Fargekart**. Tøm søkefeltet for å få tilbake de andre fargene.
+
+Se [skjermbildene av fargekartet og palettforslagene i den engelske veiledningen](USER_GUIDE.md#from-filament-swatches-to-a-palette).
+
+Vil du planlegge en flerfarget utskrift, åpner du **AMS-studio** og fyller inn hvor mange gram du trenger av hver farge. Sporene i planen er virtuelle. Ingenting endres på printeren.
+
 ## Ett bibliotek, flere måter å bruke det på
 
 **Enkeltstående** lagrer biblioteket på denne maskinen. **Vert** deler biblioteket
@@ -67,7 +82,7 @@ En paret skrivebordsklient henter bildene fra verten. Hvis forbindelsen brytes, 
 
 [![Rullkort med farger, plassering og gjenværende vekt](images/v0.40.0/nb/inventory.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/nb/inventory.png)
 
-Søk eller filtrer etter materiale og farge, og åpne en rull for å se plassering og gjenværende vekt. Utlån, lokasjoner og bestillinger har egne faner i Lager.
+Søk eller filtrer etter materiale og farge, og åpne en rull for å se plassering og gjenværende vekt. Utlån, lokasjoner og bestillinger har egne faner i Lager. I **Fargekart** kan du [sammenligne filamentprøver og lagre en palett](#fra-filamentprøver-til-en-palett).
 
 I skrivebordsappen og Companion kan du skrive søkeordene i valgfri rekkefølge. Med `blue PETG hylle` finner du for eksempel en PETG-rull i fargen «Deep Blue» på «Hylle 2». Har du flere like ruller, kan du legge til rullreferansen, for eksempel `#100003`. Det fungerer også når du velger rull til en printer eller et utlån. I utlånshistorikken kan du kombinere referansen med navnet på låntakeren.
 
@@ -346,6 +361,10 @@ Filamentlisten teller hvert registrerte filament én gang per feiljobb, også n�
 [![Generelle innstillinger med forhåndsvisning av temaer og valg av språk](images/v0.40.0/nb/settings.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/nb/settings.png)
 
 Velg språk, tema, grenser for lav beholdning og filamentstandarder. Aktiver Bambu Live og deling av biblioteket når du trenger det.
+
+Under **Innstillinger → Generelt → Hjelp** åpner **Produktomvisning** det nyeste bildegalleriet. **Brukermanual** viser versjonsnummeret og åpner veiledningen for versjonen du har installert. **Nyeste brukerveiledning** har de siste rettelsene og kan beskrive funksjoner som kommer i en senere utgave. Testbygg og utviklingsbygg åpner den nyeste veiledningen direkte.
+
+I 0.50.0 åpner hjelpelenkene fortsatt dokumentasjonen fra utgivelsen. Du finner alltid [det nyeste bildegalleriet og begge veiledningene på GitHub](https://github.com/bliatun-code/Filament-Manager/blob/main/README.md).
 
 ## Companion i nettleseren
 

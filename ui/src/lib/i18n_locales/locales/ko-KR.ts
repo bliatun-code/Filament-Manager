@@ -1940,6 +1940,7 @@ export const koKRDictionary: DictionaryNode = {
     "productTour": "제품 둘러보기",
     "versionedHelpUnavailable": "출시된 앱 버전이 확인될 때까지 버전별 도움말을 사용할 수 없습니다.",
     "userManual": "사용 설명서",
+    "latestUserGuide": "최신 사용자 가이드",
     "libraryTabTitle": "라이브러리 및 웹 앱",
     "libraryTabHint": "",
     "libraryRoleLabel": "도서관 역할",

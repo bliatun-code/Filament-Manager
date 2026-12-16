@@ -1940,6 +1940,7 @@ export const zhCNDictionary: DictionaryNode = {
     "productTour": "产品展示",
     "versionedHelpUnavailable": "识别到已发布的应用版本后，才能查看对应版本的帮助。",
     "userManual": "用户手册",
+    "latestUserGuide": "最新用户指南",
     "libraryTabTitle": "资料库和 Web 应用",
     "libraryTabHint": "",
     "libraryRoleLabel": "资料库角色",

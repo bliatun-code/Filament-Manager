@@ -1940,6 +1940,7 @@ export const ukUADictionary: DictionaryNode = {
     "productTour": "Екскурсія продуктом",
     "versionedHelpUnavailable": "Довідка для цієї версії стане доступною після визначення опублікованої версії застосунку.",
     "userManual": "Посібник користувача",
+    "latestUserGuide": "Остання версія посібника користувача",
     "libraryTabTitle": "Бібліотека та веб-додаток",
     "libraryTabHint": "",
     "libraryRoleLabel": "Роль бібліотеки",

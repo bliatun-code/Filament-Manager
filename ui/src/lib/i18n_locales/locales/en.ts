@@ -2224,6 +2224,7 @@ export const enDictionary: DictionaryNode = {
       productTour: "Product tour",
       versionedHelpUnavailable: "Version-specific help is unavailable until a released app version is identified.",
       userManual: "User manual",
+      latestUserGuide: "Latest user guide",
       libraryTabTitle: "Library and web app",
       libraryTabHint: "",
       libraryRoleLabel: "Library role",

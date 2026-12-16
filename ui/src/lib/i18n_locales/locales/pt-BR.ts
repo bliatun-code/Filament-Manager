@@ -2912,6 +2912,7 @@ export const ptBRDictionary: DictionaryNode = {
     updatingSwatches: "Atualizando amostras...",
     versionedHelpUnavailable: "A ajuda desta versão só estará disponível quando uma versão publicada do aplicativo for identificada.",
     userManual: "Manual do usuário",
+    latestUserGuide: "Guia do usuário mais recente",
     validateBackup: "Validar arquivo de backup",
     validationExtraTables: "Tabelas extras",
     validationFormat: "Formatar",
