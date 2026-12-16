@@ -40,11 +40,6 @@ fn overview(db: &FilamentDatabase) -> InventoryResult<LibraryOverview> {
 }
 
 #[tauri::command]
-pub(crate) fn get_app_build_number() -> &'static str {
-    env!("FILAMENT_MANAGER_BUILD_NUMBER")
-}
-
-#[tauri::command]
 pub(crate) async fn get_library_overview(
     state: tauri::State<'_, AppState>,
     target: LibraryReadTarget,

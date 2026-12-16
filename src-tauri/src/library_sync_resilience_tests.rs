@@ -463,7 +463,15 @@ async fn pair_client_with_host(client: &AppState, client_db_path: &Path, base_ur
         let target = capture_library_sync_target(client, base_url, Some(HOST_LIBRARY_ID))
             .expect("capture Client Host target for pairing");
         run_blocking(move || {
-            let (_, target) = verify_library_sync_target(target)?;
+            let (health, target) = verify_library_sync_target(target)?;
+            // This fixture launches the Host from the same test binary.
+            let build = crate::desktop_build::get_app_build_info();
+            assert_eq!(
+                health.app_version.as_deref(),
+                Some(env!("CARGO_PKG_VERSION"))
+            );
+            assert_eq!(health.build_number.as_deref(), Some(build.build_number));
+            assert_eq!(health.build_kind, Some(build.build_kind));
             pair_library_sync_host_session(target.verified_peer()?, PAIRING_TOKEN)
         })
         .await

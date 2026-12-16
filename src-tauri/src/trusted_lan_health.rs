@@ -8,6 +8,8 @@ pub(crate) struct CompanionHealthCheckResponse {
     pub(crate) app_version: Option<String>,
     #[serde(default)]
     pub(crate) build_number: Option<String>,
+    #[serde(default)]
+    pub(crate) build_kind: Option<crate::desktop_build::BuildKind>,
     pub(crate) api_version: String,
     #[serde(default)]
     pub(crate) capabilities: Vec<String>,
@@ -73,6 +75,8 @@ pub(crate) fn verify_companion_health_url(
 #[cfg(test)]
 mod tests {
     use super::CompanionHealthCheckResponse;
+    use crate::desktop_build::BuildKind;
+    use serde_json::json;
 
     #[test]
     fn legacy_health_without_capabilities_remains_parseable() {
@@ -83,6 +87,25 @@ mod tests {
 
         assert!(parsed.capabilities.is_empty());
         assert_eq!(parsed.app_version, None);
+        assert_eq!(parsed.build_kind, None);
+    }
+
+    #[test]
+    fn optional_build_kind_cannot_break_host_validation() {
+        for (label, expected) in [
+            (json!("test"), Some(BuildKind::Test)),
+            (json!("release"), Some(BuildKind::Release)),
+            (json!("preview"), Some(BuildKind::Unknown)),
+            (json!(42), Some(BuildKind::Unknown)),
+            (json!({"release":true}), Some(BuildKind::Unknown)),
+            (json!(null), None),
+        ] {
+            let parsed: CompanionHealthCheckResponse = serde_json::from_value(json!({
+                "ok":true, "api_version":"v1", "auth_mode":"pairing", "access_mode":"trusted-lan",
+                "library_id":"library-1", "device_name":"Host", "sync_mode":"HOST", "build_kind":label
+            })).unwrap();
+            assert_eq!(parsed.build_kind, expected);
+        }
     }
 
     #[test]

@@ -1,4 +1,5 @@
 import type { ClientHostCacheTarget } from "./host_write_target";
+import type { BuildKind } from "./desktop_build";
 import { invoke } from "./tauri_invoke";
 import type {
   CompanionSpoolDetail,
@@ -106,6 +107,7 @@ export type LibrarySyncHostValidationResult = {
   /** App release version reported by the Host; never inferred from api_version. */
   app_version?: string | null;
   build_number?: string | null;
+  build_kind?: BuildKind | null;
   capabilities?: string[];
   api_version?: string | null;
   auth_mode?: string | null;
@@ -207,7 +209,7 @@ export type TrustedLanPairingLink = {
 };
 
 export type TrustedLanPairedBrowser = {
-  desktop?: { app_version: string; build_number: string };
+  desktop?: { app_version: string; build_number: string; build_kind?: BuildKind };
   id: string;
   display_name?: string | null;
   paired_at: string;

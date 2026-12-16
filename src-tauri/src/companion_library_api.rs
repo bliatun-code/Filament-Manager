@@ -47,6 +47,7 @@ pub(super) async fn handle_health(
                 ok: true,
                 app_version: env!("CARGO_PKG_VERSION"),
                 build_number: env!("FILAMENT_MANAGER_BUILD_NUMBER"),
+                build_kind: crate::desktop_build::BuildKind::current(),
                 api_version: "v1",
                 capabilities: &[
                     "library-overview-v1",

@@ -328,6 +328,7 @@ test("buildTrustedLanPairedBrowserListModel keeps active browsers first and huma
     browsers: [
       {
         id: "revoked-browser",
+        desktop: { app_version: "0.50.0", build_number: "400", build_kind: "test" },
         display_name: "Workshop iPad",
         paired_at: "2026-03-28T17:30:00.000Z",
         last_seen_at: "2026-03-28T18:30:00.000Z",
@@ -344,6 +345,7 @@ test("buildTrustedLanPairedBrowserListModel keeps active browsers first and huma
       },
       {
         id: "active-new",
+        desktop: { app_version: "0.50.0", build_number: "500", build_kind: "release" },
         display_name: "MacBook Air",
         paired_at: "2026-03-28T19:20:00.000Z",
         last_seen_at: null,
@@ -373,6 +375,8 @@ test("buildTrustedLanPairedBrowserListModel keeps active browsers first and huma
   assert.equal(model.activeRows[1]?.statusLabel, "Authorized");
   assert.equal(model.activeRows[1]?.statusTone, "idle");
   assert.equal(model.activeRows[1]?.initials, "MA");
+  assert.deepEqual(model.activeRows[1]?.desktop, { version: "0.50.0", build: "500", kind: "release" });
+  assert.equal(model.revokedRows[0]?.desktop, undefined);
   assert.equal(model.activeRows[1]?.pairedDateTime, "2026-03-28T19:20:00.000Z");
   assert.equal(model.revokedRows[0]?.statusLabel, "Revoked");
   assert.match(model.revokedRows[0]?.activityLabel ?? "", /^Revoked /);

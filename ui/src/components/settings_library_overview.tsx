@@ -6,6 +6,7 @@ import { formatSettingsDateTime } from "../lib/settings_utils";
 import { settingsActionButtonClass } from "../lib/settings_ui_classes";
 import { formatDisplayInteger } from "../lib/number_display";
 import { useDesktopBuild } from "../lib/use_desktop_build";
+import { DesktopBuildBadge } from "./desktop_build_badge";
 import { getLibraryOverview, type LibraryOverview, type LibrarySyncHostValidationResult, type LibrarySyncSettings } from "../lib/tauri_library_sync_client";
 
 type Props = {
@@ -20,8 +21,9 @@ type Props = {
 
 export function SettingsLibraryOverview(props: Props) {
   const { settings, validation, appVersion, locale, t, busy, onRefreshHost } = props;
-  const buildNumber = useDesktopBuild(true);
-  const { host, local, buildsMatch } = buildDeviceVersionStatus({ appVersion, buildNumber, settings, validation, updateState: null });
+  const build = useDesktopBuild(true);
+  const { host, local, buildsMatch } = buildDeviceVersionStatus({ appVersion, buildNumber: build?.build_number,
+    buildKind: build?.build_kind, settings, validation, updateState: null });
   const client = settings.mode === "CLIENT";
   const canRead = (client ? host.overviewSupported : ["HOST", "STANDALONE"].includes(settings.mode))
     && settings.library_id && Number.isSafeInteger(settings.target_generation);
@@ -30,8 +32,10 @@ export function SettingsLibraryOverview(props: Props) {
     ? t("settings.librarySyncHost", "Host") : t("settings.librarySyncStandalone", "Standalone");
   const name = client ? host.name : settings.device_name;
   const buildLabel = t("settings.buildNumber", "Build");
-  const version = (info: { build: string | null; version: string | null }) =>
-    info.version ? <span className="tabular-nums">{`v${info.version}`} · {buildLabel} {info.build ?? "—"}</span> : <span>—</span>;
+  const version = (info: typeof local) => info.version ? <>
+    <span className="tabular-nums">{`v${info.version}`} · {buildLabel} {info.build ?? "—"}</span>
+    {info.build && <DesktopBuildBadge kind={info.kind} t={t} />}
+  </> : <span>—</span>;
   const key = JSON.stringify([settings.mode, settings.host_base_url, settings.library_id, settings.target_generation,
     settings.last_checked_at, validation?.build_number, refresh]);
   return <section className="library-overview" aria-labelledby="library-overview-heading">

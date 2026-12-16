@@ -754,8 +754,8 @@ export function resolveUiBrowserPerformanceInvoke(
         : fixture.catalogRows;
       return boundedSlice(rows, payload, 250);
     }
-    case "get_app_build_number":
-      return "2026121501";
+    case "get_app_build_info":
+      return { build_number: "2026121501", build_kind: "release" };
     case "automatic_backup":
       return { folder: "", enabled: false, failed: false, last: null, bytes: 0 };
     case "get_library_overview":

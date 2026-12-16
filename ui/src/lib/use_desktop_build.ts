@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
-import { normalizeBuildNumber } from "./device_version_status";
-import { getAppBuildNumber } from "./tauri_maintenance_client";
+import { normalizeBuildKind, normalizeBuildNumber, type DesktopBuildInfo } from "./desktop_build";
+import { getAppBuildInfo } from "./tauri_maintenance_client";
 
 // Immutable for the lifetime of this executable, independent of library switches.
-let localBuild: Promise<string | null> | null = null;
+let localBuild: Promise<DesktopBuildInfo | null> | null = null;
 
 export function useDesktopBuild(tauri: boolean) {
-  const [value, setValue] = useState<string | null>(null);
+  const [value, setValue] = useState<DesktopBuildInfo | null>(null);
   useEffect(() => {
     if (!tauri) return;
     let active = true;
-    localBuild ??= getAppBuildNumber().then(normalizeBuildNumber).catch(() => {
+    localBuild ??= getAppBuildInfo().then(info => {
+      const number = normalizeBuildNumber(info?.build_number);
+      return number ? { build_number: number, build_kind: normalizeBuildKind(info.build_kind) } : null;
+    }).catch(() => {
       localBuild = null;
       return null;
     });

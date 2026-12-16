@@ -98,7 +98,23 @@ test("Settings and the update banner open the installer for this device and keep
         assert.equal(await banner.count(), 0);
 
         response = {
+          ...response, installer, official_release: { build_number: "700" },
+          status: "OFFICIAL_BUILD_AVAILABLE",
+        };
+        await check.click();
+        const sameVersion = "Official build available · v0.36.1 · Build 700";
+        await settings.getByText(sameVersion).waitFor();
+        await banner.getByText(sameVersion).waitFor();
+        assert.equal(await settingsDownload.getAttribute("href"), installer.url);
+        assert.equal(await bannerDownload.getAttribute("href"), installer.url);
+        await banner.getByRole("button", { name: "Later" }).click();
+        await banner.waitFor({ state: "detached" });
+        assert.equal(await settingsDownload.count(), 1);
+        assert.equal(openedUrls().length, 3);
+
+        response = {
           ...response,
+          official_release: null,
           latest_tag: null,
           latest_version: null,
           status: "RELEASE_INFO_UNAVAILABLE",
@@ -115,14 +131,17 @@ test("Settings and the update banner open the installer for this device and keep
     const localePage = await browser.newPage({ viewport: { width: 390, height: 900 } });
     await localePage.addInitScript((storageKey) => localStorage.removeItem(storageKey), APP_UPDATE_PREFERENCES_STORAGE_KEY);
     await installTauriFixtureBridge(localePage, fixture, [], (data, command, payload) => {
+      if (command === "get_app_version") return "0.36.1";
+      if (command === "get_app_build_info") return { build_number: "9999999999999999", build_kind: "test" };
       if (command === "check_for_app_update") {
         return {
-          current_version: "0.36.0",
+          current_version: "0.36.1",
           latest_version: "0.36.1",
           latest_tag: "v0.36.1",
           release_url: releasePage,
           installer: installers[1].installer,
-          status: "UPDATE_AVAILABLE",
+          official_release: { build_number: "1111111111111111" },
+          status: "OFFICIAL_BUILD_AVAILABLE",
           update_channel: "PUBLIC_METADATA",
         } satisfies AppUpdateCheckResult;
       }
@@ -143,6 +162,9 @@ test("Settings and the update banner open the installer for this device and keep
       await updateSection.getByRole("button", { name: settings.checkForUpdates, exact: true }).click();
       const download = updateSection.getByRole("link", { name: expected, exact: true });
       await download.waitFor();
+      await updateSection.locator('[data-build-kind="test"]').waitFor();
+      await updateSection.getByText(/1111111111111111/).waitFor();
+      assert.equal(await updateSection.evaluate(node => node.scrollWidth > node.clientWidth + 2), false, id);
       assert.equal(await download.getAttribute("href"), installers[1].installer.url, id);
       const clipped = await download.evaluate((link) => link.scrollWidth > link.clientWidth + 2 ||
         link.getBoundingClientRect().right > innerWidth + 2);

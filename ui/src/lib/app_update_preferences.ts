@@ -1,4 +1,5 @@
 import type { AppUpdateCheckResult } from "./tauri_maintenance_client";
+import { hasAvailableUpdate } from "./app_update_check";
 import {
   readVersionedLocalPreference,
   writeVersionedLocalPreference,
@@ -175,16 +176,21 @@ export function dismissAppUpdateVersion(
   };
 }
 
+export function updateDismissalKey(result: AppUpdateCheckResult | null): string | null {
+  if (!result || !hasAvailableUpdate(result)) return null;
+  const version = normalizeVersion(result.latest_version);
+  if (version && result.status === "OFFICIAL_BUILD_AVAILABLE") {
+    return `official:${version}:${result.official_release?.build_number ?? ""}`;
+  }
+  return version;
+}
+
 export function shouldShowAppUpdateNotification(
   result: AppUpdateCheckResult | null,
   preferences: AppUpdatePreferences,
   now = Date.now(),
 ): boolean {
-  if (result?.status !== "UPDATE_AVAILABLE") {
-    return false;
-  }
-
-  const availableVersion = normalizeVersion(result.latest_version);
+  const availableVersion = updateDismissalKey(result);
   const currentTime = normalizeTimestamp(now);
   if (availableVersion === null || currentTime === null) {
     return false;

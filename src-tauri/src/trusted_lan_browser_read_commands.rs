@@ -1,4 +1,5 @@
 use crate::backend::filament_database::TrustedLanPairedBrowserRow;
+use crate::desktop_build::BuildKind;
 use crate::state::AppState;
 use crate::with_db;
 use axum::http::HeaderMap;
@@ -12,6 +13,7 @@ use std::{
 struct DesktopBuild {
     app_version: String,
     build_number: String,
+    build_kind: BuildKind,
 }
 
 /// Self-reported display metadata, scoped to a successfully paired device.
@@ -48,6 +50,9 @@ impl ReportedBuilds {
                 DesktopBuild {
                     app_version: version.to_string(),
                     build_number: number.to_string(),
+                    build_kind: BuildKind::from_label(
+                        headers.get("x-fm-build-kind").and_then(|v| v.to_str().ok()),
+                    ),
                 },
             );
         }
@@ -86,6 +91,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn desktop_identity_survives_the_pairing_and_renewal_headers() {
+        let cache = ReportedBuilds::default();
+        cache.note("client", &crate::desktop_build::client_headers());
+        let builds = cache.0.lock().unwrap();
+        let client = &builds["client"];
+        assert_eq!(client.app_version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(client.build_number, env!("FILAMENT_MANAGER_BUILD_NUMBER"));
+        assert_eq!(client.build_kind, BuildKind::current());
+    }
+
+    #[test]
     fn client_builds_are_display_only_bounded_metadata() {
         let cache = ReportedBuilds::default();
         let mut headers = HeaderMap::new();
@@ -102,6 +118,20 @@ mod tests {
         headers.insert("x-fm-desktop", "0.40.0/2026121501".parse().unwrap());
         cache.note("client", &headers);
         assert_eq!(cache.0.lock().unwrap()["client"].build_number, "2026121501");
+        assert_eq!(
+            cache.0.lock().unwrap()["client"].build_kind,
+            BuildKind::Unknown
+        );
+        for (header, expected) in [
+            ("test", BuildKind::Test),
+            ("release", BuildKind::Release),
+            ("local", BuildKind::Local),
+            ("unrecognized", BuildKind::Unknown),
+        ] {
+            headers.insert("x-fm-build-kind", header.parse().unwrap());
+            cache.note("client", &headers);
+            assert_eq!(cache.0.lock().unwrap()["client"].build_kind, expected);
+        }
         cache.note("client", &HeaderMap::new());
         assert!(cache.0.lock().unwrap().is_empty());
     }

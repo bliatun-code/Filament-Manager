@@ -962,14 +962,7 @@ pub(crate) fn pair_library_sync_host_session(
     let response = send_library_sync_auth_request(peer, "Host pairing request", |client| {
         client
             .post(&request_url)
-            .header(
-                "x-fm-desktop",
-                concat!(
-                    env!("CARGO_PKG_VERSION"),
-                    "/",
-                    env!("FILAMENT_MANAGER_BUILD_NUMBER")
-                ),
-            )
+            .headers(crate::desktop_build::client_headers())
             .header(HOST, host_header.as_str())
             .header(ORIGIN, base_url)
             .header(CONTENT_TYPE, "application/json")
@@ -1035,14 +1028,7 @@ fn renew_library_sync_host_session(
         send_library_sync_auth_request(peer, "Host session renewal request", |client| {
             client
                 .post(&request_url)
-                .header(
-                    "x-fm-desktop",
-                    concat!(
-                        env!("CARGO_PKG_VERSION"),
-                        "/",
-                        env!("FILAMENT_MANAGER_BUILD_NUMBER")
-                    ),
-                )
+                .headers(crate::desktop_build::client_headers())
                 .header(HOST, host_header.as_str())
                 .header(ORIGIN, base_url)
                 .header(reqwest::header::COOKIE, cookie_header.as_str())
@@ -2034,6 +2020,7 @@ mod tests {
             ok,
             app_version: None,
             build_number: None,
+            build_kind: None,
             api_version: "v1".to_string(),
             capabilities: Vec::new(),
             auth_mode: "pairing".to_string(),

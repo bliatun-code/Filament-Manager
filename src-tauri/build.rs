@@ -35,9 +35,8 @@ fn distribution_channel() -> String {
     if let Ok(value) = env::var(DISTRIBUTION_CHANNEL_ENV) {
         return sanitized_identifier(Some(value), "unknown");
     }
-    if env::var("GITHUB_REF_TYPE").is_ok_and(|value| value == "tag") {
-        return "github-release".to_string();
-    }
+    // Only the publishing workflow explicitly sets github-release. A manual
+    // dispatch or a test workflow can run on the same tag.
     if env::var("GITHUB_ACTIONS").is_ok_and(|value| value == "true") {
         return "ci-artifact".to_string();
     }
@@ -125,7 +124,6 @@ fn emit_build_metadata() {
         DISTRIBUTION_CHANNEL_ENV,
         UPDATE_METADATA_URL_ENV,
         "GITHUB_ACTIONS",
-        "GITHUB_REF_TYPE",
         "GITHUB_SHA",
         "TARGET",
     ] {

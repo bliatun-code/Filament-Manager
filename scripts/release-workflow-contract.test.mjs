@@ -97,6 +97,10 @@ test("macOS and Windows inherit the same release run ID without job overrides", 
   const header = releaseWorkflow.split(/^jobs:/m)[0];
   assert.match(header, /^env:\r?\n(?:  #[^\n]*\n)*  FILAMENT_MANAGER_BUILD_NUMBER: \$\{\{ github\.run_id \}\}\s*$/m);
   assert.equal(countOccurrences(releaseWorkflow, "FILAMENT_MANAGER_BUILD_NUMBER"), 1);
+  assert.ok(header.includes("  FILAMENT_MANAGER_DISTRIBUTION_CHANNEL: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'bliatun-code/Filament-Manager' && 'github-release' || 'ci-artifact' }}"));
+  assert.equal(countOccurrences(releaseWorkflow, "FILAMENT_MANAGER_DISTRIBUTION_CHANNEL"), 1);
+  assert.ok(releaseWorkflow.includes('release_name="Filament Manager $GITHUB_REF_NAME · Build $GITHUB_RUN_ID"'));
+  assert.ok(releaseWorkflow.includes('--arg name "$release_name"'));
 });
 
 test("release workflow gates tag and manual installer builds", () => {
@@ -509,10 +513,8 @@ test("release workflow gates tag and manual installer builds", () => {
     publishJob,
     /--method DELETE[\s\S]*?\/repos\/\$GITHUB_REPOSITORY\/releases\/\$confirmed_draft_release_id/,
   );
-  assert.match(
-    publishJob,
-    /published_state[\s\S]*?false:false:\$GITHUB_REF_NAME/,
-  );
+  assert.match(publishJob, /--arg expected "\$release_name" '\.name == \$expected' <<< "\$draft_release_json"[\s\S]*?exit 1[\s\S]*?--method PATCH/);
+  assert.match(publishJob, /published_state[\s\S]*?false:false:\$GITHUB_REF_NAME:\$release_name/);
   assert.ok(
     publishJob.indexOf('draft_release_json="$(') <
       publishJob.indexOf('for asset_path in "${release_asset_paths[@]}"'),
