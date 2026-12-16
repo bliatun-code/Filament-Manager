@@ -65,24 +65,37 @@ Model images and camera access are off by default for each printer. You can chan
 
 1. Open **Settings → 3D printers** and choose **Reconfigure** next to the printer.
 2. Under **Live Bambu status**, check **Enable live status**.
-3. Select **Model and camera** for the P1P, P1S, A1 or A1 mini. For other models, including the P3C and H3C, select **Model image**. Choose **Save changes**.
+3. Select **Model and camera**, then **Save changes**. If the option reads **Model image**, this printer supports the plate preview only.
+4. For printers with local video, enable **LAN Only Liveview** on the printer’s touchscreen. Cloud access can stay on. You can leave the printer’s general LAN Only mode off.
 
-- **Model** shows a preview of the active plate from the print file. When the printer is idle, it shows the last successfully printed plate if a preview is available. **Print history** shows when the last job finished.
-- **Camera** on the P1P, P1S, A1 and A1 mini shows a still image and the time it was captured. You can also click the model preview to open the camera. Use **Refresh** for a new image, select an interval of 10, 30 or 60 seconds, or choose **Live** for consecutive images. Automatic refresh pauses when you leave the camera view or hide the window.
+**Model** shows a preview of the active plate from the print file. When the printer is idle, it shows the last successfully printed plate if a preview is available. **Print history** shows when the last job finished.
+
+On the **Dashboard**, click the model preview or select **Camera**. Use the expand button to see a larger picture.
+
+| Printer | What to expect in **Camera** |
+| --- | --- |
+| X1, X1 Carbon, X1E, P2S, P3C, X2D, H2D, H2D Pro, H2S, H2C and H3C | **Live** plays local H.264 video over RTSPS when **LAN Only Liveview** is on. Older systems may show a series of stills. |
+| P1P, P1S, A1 and A1 mini | The first view is a timestamped still. Choose **Live** for consecutive images. |
+
+Choose **Manual** and click **Refresh** for a single picture, or select 10, 30 or 60 seconds between pictures. Automatic refresh pauses when you leave the camera view or hide the window. Filament Manager does not record camera footage.
 
 [![Camera view of Benchy on the build plate](images/v0.39.0/overview-camera.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/overview-camera.png)
 
-A paired desktop Client gets images from the Host. If the Host goes offline, new images become available when it reconnects. In the same Client window, the Dashboard resumes the view and refresh interval you chose for that printer, including after a Host restart.
+**Using 0.50.0?** RTSPS support was added after that release. Update both the Host and Client to a build with RTSPS support.
+
+A paired desktop Client receives pictures and video from its Host. The printer access code stays on the Host. In the same Client window, the Dashboard resumes your chosen view and refresh interval when the Host reconnects.
+
+**Network privacy.** RTSPS encrypts video between the printer and the Host. The Client uses its existing library connection. With an HTTP Host address, images travel unencrypted between the Host and Client. Use a [trusted private network](../SECURITY.md#trusted-lan-companion-safeguards).
 
 #### Live temperatures but no images?
 
 - **The image panel is missing.** Check that **Model image** or **Model and camera** is enabled for the selected printer. If you use a Client, check its connection to the Host and verify the setting on the Host.
 - **No model preview.** On newer printers, some firmware versions require external storage to share the print file. Insert a compatible SD card or USB drive and enable **Print Options → Store Sent Files on External Storage** if available. This may also affect access to the estimated filament weight and bed type.
-- **No camera image.** On a P1P, P1S, A1 or A1 mini, open **Camera** and choose **Refresh**. When only **Model image** is available, Filament Manager cannot show this printer’s camera feed yet. Click the model image to enlarge it.
+- **No camera image.** For local video, check **LAN Only Liveview** and confirm that the Host can reach the printer on the local network. Select **Camera → Refresh**. If login fails, check the printer access code on the Host. If asked to check the printer identity, verify the printer before trusting it.
 
 #### Do you also use Home Assistant?
 
-On the X1 series, P2S, P3C, X2D, H2 series and H3 series, turn on **LAN Only Liveview** on the printer’s touchscreen for local video in [ha-bambulab](https://github.com/greghesp/ha-bambulab/blob/main/docs/setup.mdx#printer-requirements). The printer can stay connected to the cloud for remote access in Bambu Handy and Bambu Studio. This video setting is independent of external storage and does not add camera support to Filament Manager.
+[ha-bambulab](https://github.com/greghesp/ha-bambulab/blob/main/docs/setup.mdx#printer-requirements) uses the same **LAN Only Liveview** setting. Bambu Handy and Bambu Studio can still use cloud access. External storage applies to the print file. Filament Manager can display the camera directly without Home Assistant or a separate video player.
 
 ## Inventory
 

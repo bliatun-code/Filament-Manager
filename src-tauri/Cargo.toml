@@ -21,6 +21,8 @@ if-addrs = "0.15.0"
 sha2 = "0.11.1"
 qrcode = "0.15.0"
 base64 = { version = "0.23.0", default-features = false, features = ["std"] }
+h264-reader = "0.10.0"
+http-auth = { version = "0.1.10", default-features = false, features = ["digest-scheme"] }
 rustls = "0.23.49"
 tokio-rustls = { version = "0.26.6", default-features = false }
 rustls-webpki = "0.103.16"

@@ -9,7 +9,7 @@ use zeroize::Zeroizing;
 
 const CAMERA_PORT: u16 = 6000;
 const MAX_JPEG_BYTES: usize = 2 * 1024 * 1024;
-static READERS: Semaphore = Semaphore::const_new(3);
+pub(super) static READERS: Semaphore = Semaphore::const_new(3);
 
 pub(crate) fn supports_jpeg_camera(model: &str) -> bool {
     model

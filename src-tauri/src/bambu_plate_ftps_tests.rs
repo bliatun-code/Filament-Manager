@@ -43,7 +43,7 @@ pub(in crate::bambu_live) fn printer() -> (tempfile::TempDir, PrinterObserver) {
     )
 }
 
-fn acceptor(changed_subject: bool) -> TlsAcceptor {
+pub(in crate::bambu_live) fn acceptor(changed_subject: bool) -> TlsAcceptor {
     let mut cert = certificate_der();
     if changed_subject {
         let serial = TEST_PRINTER_SERIAL.as_bytes();

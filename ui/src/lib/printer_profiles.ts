@@ -197,15 +197,17 @@ export function listSupportedPrinterModels(): string[] {
   return [...supportedPrinterModels];
 }
 
-// The native camera reader handles JPEG frames. LAN Only Liveview is a
-// separate video stream used by other applications, not a JPEG prerequisite.
+// Keep the two camera families aligned with the native JPEG and RTSPS readers.
 export function bambuMediaOptions(model: string) {
   const key = normalizeModelKey(model);
-  const code = printerModelCatalog.find(entry => normalizeModelKey(entry.model) === key)?.bambu_studio_code;
+  const name = key.replace(/^bambu lab /, "");
+  const code = printerModelCatalog.find(entry => normalizeModelKey(entry.model) === `bambu lab ${name}`)?.bambu_studio_code
+    ?? (name === "x1c" ? "X1C" : undefined);
   const externalStorage = /^(?:P2S|P3C|X2D|H2D|H2DP|H2S|H2C|H3C)$/.test(code ?? "");
+  const lanLiveview = externalStorage || /^(?:X1|X1C|X1E)$/.test(code ?? "");
   return {
-    camera: /(?:^|[^a-z0-9])(?:p1p|p1s|a1)(?:[^a-z0-9]|$)/.test(key),
-    lanLiveview: externalStorage || /^(?:X1|X1C|X1E)$/.test(code ?? ""),
+    camera: lanLiveview || /(?:^|[^a-z0-9])(?:p1p|p1s|a1)(?:[^a-z0-9]|$)/.test(key),
+    lanLiveview,
     externalStorage,
   };
 }
