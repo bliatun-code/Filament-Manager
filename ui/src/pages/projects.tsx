@@ -159,6 +159,8 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     setFailed(false);
   }
   const snapshot = useSyncExternalStore(subscribeProjects, projectSnapshot);
+  // Recompute display names without replacing drafts or reloading any model.
+  useLayoutEffect(() => db.printers.subscribe(() => setEntries(old => [...old])), [db]);
   const saved = useMemo(() => galleryRuns(entries, scope), [entries, scope]);
   const summaries = saved.map(item => {
     const live = !item.past && !item.row.archived && snapshot?.scope === scope && snapshot.generation === source.clientTargetGeneration
@@ -199,7 +201,10 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     return tab === "all" || (item.stage === "ready" ? "planned" : item.stage ?? "planned") === tab;
   };
   const name = query.trim().toLowerCase();
-  const matches = summaries.filter(s => matchesProjectName(name, s.project.filename, s.displayName) || s.project.printer?.toLowerCase().includes(name));
+  const matches = summaries.filter(s => matchesProjectName(name, s.project.filename, s.displayName) ||
+    s.historyPrinter?.name?.toLowerCase().includes(name) ||
+    ((!s.project.historyRun || s.project.modelDigest) && s.project.printer?.toLowerCase().includes(name)) ||
+    s.history.prints.some(({ run }) => run?.printer.toLowerCase().includes(name)));
   const matchesAms = ams.filter(item => item.name.toLowerCase().includes(name));
   const visible = matches.filter(s => matchModel(s));
   const visibleAms = matchesAms.filter(item => matchAms(item));
@@ -356,7 +361,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
         </Suspense>
       }>
     {view !== "library" ? <Suspense fallback={loading}>
-      {view === "calendar" ? <ProjectCalendar source={source} ignored={db.ignored} showLog={showLog} toggleLog={setShowLog}
+      {view === "calendar" ? <ProjectCalendar source={source} printers={db.printers} ignored={db.ignored} showLog={showLog} toggleLog={setShowLog}
         runs={saved} albums={albums} day={calendarDay} select={setCalendarDay} open={openRun} />
       : view === "ideas" ? <ProjectInspiration runs={summaries} albums={albums} favorites={favorites} selected={idea} choose={setIdea} open={openRun} />
       : <ProjectGallery albumCard={albumCard} setAlbumCard={setAlbumCard} tag={galleryTag} setTag={setGalleryTag}

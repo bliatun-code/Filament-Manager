@@ -121,7 +121,7 @@ export function WasteReport({ sources, single = false }: { sources: WasteSource[
       <span>{t("printers.jobs", "Jobs")}</span><span>{t("printers.used", "Used")}</span>
       <span>{t("wishlist.elapsed", "Elapsed")}</span><span>{t("statistics.materialCost", "Material cost")}</span>
     </div>
-    {rows.map(row => <div key={JSON.stringify([group, row.key])} className={columns + " border-t border-amber-600/20 py-3"}>
+    {rows.map(row => <div key={JSON.stringify([group, row.printerId, row.key])} className={columns + " border-t border-amber-600/20 py-3"}>
       <div><strong>{title(row.key)} · {row.count}</strong>
         <div aria-hidden="true" className="mt-1.5 h-1 w-4/5 rounded-full bg-amber-500/15">
           <div className="h-full rounded-full bg-amber-500" style={{ width: 100 * row.count / total.count + "%" }} />

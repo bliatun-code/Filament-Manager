@@ -1,4 +1,5 @@
 import { stem } from "./inventory_project_match";
+import { historyPrinterKey, type HistoryPrinter } from "./project_printers";
 import type { Change } from "./inventory_plate_plan";
 import type { SelectedProject } from "./tauri_project_client";
 
@@ -27,7 +28,7 @@ export function historyDesign(project: SelectedProject) {
   return designName(project.filename) || designName(project.historyName ?? "");
 }
 
-export function historyTitle(project: SelectedProject, run: Change["run"], saved: number) {
+export function historyTitle(project: SelectedProject, run: Change["run"], saved: number, printer?: string | null) {
   const name = historyDesign(project);
   if (name) return name;
   const at = new Date(run?.finished ?? saved);
@@ -36,10 +37,10 @@ export function historyTitle(project: SelectedProject, run: Change["run"], saved
   const rolls = run?.filaments?.map(label => label.replace(/^Bambu(?: Lab)?\s+/i, "")
     .replace(/\b(PLA|ABS|PETG|ASA|TPU)(?:\s+\1)+\b/gi, "$1").replace(/\s*\(\d{5}\)$/, ""));
   const material = rolls?.length ? [...new Set(rolls)].slice(0, 2).join(" + ") : "";
-  return [material || run?.printer || project.printer, stamp].filter(Boolean).join(" · ");
+  return [material || printer || run?.printer || project.printer, stamp].filter(Boolean).join(" · ");
 }
 
-type Item = { project: SelectedProject; status: string; round: number; displayName: string };
+type Item = { project: SelectedProject; historyPrinter?: HistoryPrinter; status: string; round: number; displayName: string };
 
 // Group for presentation only. Every card retains its own journal and photos.
 export function historyGroups<T extends Item>(items: T[]) {
@@ -49,7 +50,7 @@ export function historyGroups<T extends Item>(items: T[]) {
     const design = project.historyRun && item.status === "completed" && item.round === 0 && project.plates.length === 1
       ? historyDesign(project) : "";
     if (!design) continue;
-    const key = JSON.stringify([project.printer, project.plates[0].index, project.modelDigest,
+    const key = JSON.stringify([historyPrinterKey(item), project.plates[0].index, project.modelDigest,
       ...[design, item.displayName].map(value => value.normalize("NFC").toLowerCase())]);
     const rows = groups.get(key) ?? [];
     rows.push(item);

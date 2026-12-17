@@ -1,6 +1,7 @@
 import { ProjectMemory } from "./project_memory";
 import type { Album } from "../lib/project_photos";
 import { PrintColors, PrintReview } from "./print_review";
+import { ProjectEstimateReview } from "./project_estimate_review";
 import { closedRounds, journalKey, previousRunIds } from "../lib/project_rounds";
 import { ProductionReport } from "./production_report";
 import { ProjectSchedule } from "./project_schedule";
@@ -9,6 +10,7 @@ import { plateOrder, readOrder, saveOrder } from "../lib/project_order";
 import { projectMaterials } from "../lib/project_materials";
 import { MaterialSummary, PlateReadiness } from "./project_materials";
 import { ZoomIn, ZoomOut } from "lucide-react";
+import { projectPrinters } from "../lib/project_preferences";
 import { projectHistory } from "../lib/project_history";
 import { ProjectStats, ProjectTimeline } from "./project_history";
 import { productionTargets, readTargets, saveTargets } from "../lib/inventory_plate_targets";
@@ -17,19 +19,21 @@ import { previousPlates, rememberPlate } from "../lib/inventory_plate_revision";
 import { useMemo, useState } from "react";
 import { useI18n } from "../lib/i18n";
 import { formatDisplayGrams } from "../lib/number_display";
-import { printCount, recordPrint, reviewPrint, type Defect, planKey, projectAttempts, readJournal, saveChanges, stages, type Change, type Stage } from "../lib/inventory_plate_plan";
+import { printCount, recordPrint, reviewPrint, type Defect, planKey, compareProjectRuns, type EstimateDifference,
+  readJournal, saveChanges, stages, type Change, type Stage } from "../lib/inventory_plate_plan";
 import type { StockShade } from "../lib/inventory_color_map";
 import type { ProjectRun } from "../lib/tauri_printer_client";
 import type { SelectedProject } from "../lib/tauri_project_client";
 import type { StudioAssignments } from "./inventory_ams_studio";
 import { InventorySwatchChip } from "./inventory_swatch_chip";
 
-export function ProjectPlates({ project, onRemove, detail, scope, active, liveGrams, runs, printer, stock, assigned }: {
+export function ProjectPlates({ project, onRemove, detail, scope, active, liveGrams, runs, printer, printerId, stock, assigned }: {
   detail?: {
     album?: Album;
     photos: React.ReactNode;
     displayName: string;
     reviewId?: string;
+    estimateReviews: (differences: EstimateDifference[]) => EstimateDifference[];
     restart: (round: number) => Promise<void>;
     busyUntil?: number | null;
     cost: (grams: number | null) => React.ReactNode;
@@ -37,7 +41,7 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
     refresh: () => void;
   };
   project: SelectedProject; onRemove?: () => void; scope: string | null;
-  active: number | null; liveGrams?: number; runs?: ProjectRun[]; printer?: string;
+  active: number | null; liveGrams?: number; runs?: ProjectRun[]; printer?: string; printerId?: string;
   stock: ReadonlyMap<string, StockShade>; assigned: StudioAssignments["assigned"];
 }) {
   const { t, locale } = useI18n();
@@ -59,8 +63,10 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
   const [preference, setPreference] = useState(() => detail ? readOrder(key) : []);
   const order = supply && plateOrder(plan, supply, preference);
   const { stage, remaining, next } = plan;
-  const attempts = useMemo(() => projectAttempts(project, runs), [project, runs]);
-  const timeline = detail && projectHistory(plan, attempts);
+  const { attempts, differences } = useMemo(() => compareProjectRuns(project, runs), [project, runs]);
+  const warnings = detail?.estimateReviews(differences) ?? [];
+  const printers = projectPrinters(scope);
+  const timeline = detail && projectHistory(plan, attempts, scope);
   const label = t("printers.jobPlate", "Build plate");
   const history = t("inventory.plateHistory", "Plate history");
   const labels = {
@@ -81,7 +87,7 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
   function update(index: number, status: Stage, run?: ProjectRun, extra = false, defect?: Defect) {
     const change: Change = { stage: status, at: Date.now(), defect };
     if (run && !printer) return;
-    if (run && printer) change.run = { id: run.id, finished: run.finished, grams: run.grams, printer,
+    if (run && printer) change.run = { id: run.id, finished: run.finished, grams: run.grams, printer, printerId,
       seconds: run.seconds, colors: run.colors, filaments: run.filaments, cost: run.cost, estimated: run.estimated, failed: !run.success || undefined };
     const completingCopy = !run && status === "completed" && !!plan.rows.get(index)?.missing;
     persist(index, recordPrint(journal[index] ?? [], change, extra || completingCopy));
@@ -97,7 +103,8 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
     .filter(({ at }) => at <= Date.now() + 60000 && at >= Date.now() - 86400000)
     .sort((a, b) => b.at - a.at);
   const focus = candidates.find(c => c.run.id === detail?.reviewId);
-  const newest = detail?.reviewId ? focus : candidates[0];
+  const newerWarning = warnings.length && candidates.length && Date.parse(warnings[0].run.finished) > candidates[0].at;
+  const newest = detail?.reviewId ? focus : newerWarning ? undefined : candidates[0];
   const latest = detail && key && printer && newest && unlinked(newest.index).includes(newest.run) ? newest : null;
   const planned = latest ? project.plates.find(p => p.index === latest.index)?.materials : undefined;
   const color = planned?.length === 1 ? planned[0].color?.slice(0, 7).toUpperCase() : null;
@@ -152,6 +159,8 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
       </div>
       {verdict(latest.index, latest.run)}
     </aside>}
+    {key && printer && warnings.length > 0 && <ProjectEstimateReview key={printerId} planId={key}
+      printer={printer} items={warnings} verdict={verdict} />}
     {detail?.photos}
     {timeline && <ProjectStats plan={plan} next={order?.next} history={timeline} />}
     <PlateGoals goal={goal} plan={plan} active={active} disabled={!key} onSave={value => {
@@ -267,7 +276,7 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
               {event.defect ? t("inventory.misprint", "Misprint") + " · " + (event.defect === "color" ? t("inventory.wrongColor", "Wrong color") : t("inventory.otherDefect", "Other defect"))
                 : event.reviewOf != null ? t("inventory.countCompleted", "Count as completed")
                 : event.run?.failed ? t("printers.failed", "Failed") : labels[event.stage]} · {date.format(event.run ? Date.parse(event.run.finished) : event.at)}
-              {event.run && " · " + event.run.printer}{event.run?.grams != null && (event.run.estimated === false ? " · " : " · ≈ ") + grams(event.run.grams)}
+              {event.run && " · " + (printers?.run(event.run).printer ?? event.run.printer)}{event.run?.grams != null && (event.run.estimated === false ? " · " : " · ≈ ") + grams(event.run.grams)}
             </p>)}
           </details>}
           </div>

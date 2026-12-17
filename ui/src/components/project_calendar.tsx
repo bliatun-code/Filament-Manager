@@ -10,6 +10,7 @@ import { formatDisplayGrams } from "../lib/number_display";
 import { readCalendarLog, type PrinterLog } from "../lib/project_calendar_log";
 import type { LibrarySyncPageState } from "../lib/library_sync_state";
 import { ProjectThumbnail } from "./project_thumbnail";
+import type { ProjectPrinters } from "../lib/project_printers";
 import { InventorySwatchChip } from "./inventory_swatch_chip";
 
 const control = "app-control-focus app-soft-control inline-flex min-h-10 max-w-full items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold";
@@ -20,15 +21,16 @@ const tone = {
 };
 
 type Props = {
-  source: LibrarySyncPageState; ignored: ReadonlySet<string>;
+  source: LibrarySyncPageState; printers: ProjectPrinters; ignored: ReadonlySet<string>;
   showLog: boolean; toggleLog: (enabled: boolean) => void;
   runs: GalleryRun[]; albums?: Albums; day?: number; select: (day: number) => void; open: (item: GalleryRun, trigger: HTMLButtonElement) => void;
 };
 
-function DayJob({ event, albums, open }: Pick<Props, "albums" | "open"> & { event: CalendarEvent }) {
+function DayJob({ event, printers, albums, open }: Pick<Props, "albums" | "open" | "printers"> & { event: CalendarEvent }) {
   const { t, locale } = useI18n();
   const { print, item } = event;
-  const { run, index, at, defect } = print;
+  const { index, at, defect } = print;
+  const run = print.run && !item ? printers.run(print.run) : print.run;
   const log = t("dashboard.printerHistory", "Print history");
   const artwork = item ? printArtwork(item, albums, print.index ?? undefined) :
     { title: event.title || run?.printer || log, image: null, personal: false };
@@ -65,7 +67,7 @@ function DayJob({ event, albums, open }: Pick<Props, "albums" | "open"> & { even
     className={row + " app-control-focus hover:border-[var(--app-theme-accent)]"}>{content}</button> : <div className={row}>{content}</div>;
 }
 
-export default function ProjectCalendar({ runs, albums, day, select, open, source, ignored, showLog, toggleLog }: Props) {
+export default function ProjectCalendar({ runs, albums, day, select, open, source, printers, ignored, showLog, toggleLog }: Props) {
   const { locale, t } = useI18n();
   const grid = useRef<HTMLTableElement>(null);
   const today = calendarDay(useLocalToday());
@@ -171,7 +173,7 @@ export default function ProjectCalendar({ runs, albums, day, select, open, sourc
       <h3 className="font-semibold first-letter:uppercase" aria-live="polite">{full.format(selected)}</h3>
       {selectedEvents.length ? <ol className="space-y-2">
         {selectedEvents.map((event, i) => <li key={event.print.run?.id ?? "copy-" + i}>
-          <DayJob event={event} albums={albums} open={(item, trigger) => {
+          <DayJob event={event} printers={printers} albums={albums} open={(item, trigger) => {
             select(selected);
             open(item, trigger);
           }} />

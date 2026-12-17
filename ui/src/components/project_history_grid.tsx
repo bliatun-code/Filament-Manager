@@ -7,7 +7,7 @@ import { projectUsage } from "../lib/project_history";
 import { historyGroups } from "../lib/project_history_identity";
 import { InventorySwatchChip } from "./inventory_swatch_chip";
 
-type Item = Pick<ReturnType<typeof galleryRuns>[number], "displayName" | "status" | "project" | "round" | "history">;
+type Item = Pick<ReturnType<typeof galleryRuns>[number], "displayName" | "status" | "historyPrinter" | "project" | "round" | "history">;
 
 export function ProjectGrid({ children, grouped = false }: { children: ReactNode[]; grouped?: boolean }) {
   // Explicit count keeps the width in sync when filtering removes adjacent cards in WebKit.
@@ -43,7 +43,7 @@ export default function ProjectHistoryGrid({ items, children }: { items: Item[];
               </span>
               <span className="min-w-0">
                 <strong className="block">{rows[0].displayName}</strong>
-                <span className="text-xs">{rows[0].project.printer} · {first}{first !== last && " – " + last}</span>
+                <span className="text-xs">{rows[0].historyPrinter?.name ?? rows[0].project.printer} · {first}{first !== last && " – " + last}</span>
               </span>
               <span className="col-start-2 row-start-2 flex flex-wrap items-center gap-3 text-xs tabular-nums empty:hidden">
                 {colors.length > 0 && <span className="flex gap-1">{colors.map(color =>

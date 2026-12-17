@@ -300,6 +300,22 @@ The Host and Client exchange [build identifiers](UPDATE_CHANNEL.md) for
 display. Clients check feature support separately and withhold live counts
 when verification fails.
 
+New journal links store the printer ID alongside a name for offline display.
+Automatic history cards also retain the ID when a 3MF is attached. Each
+project changes page includes the current printer names, even if the page
+has no new revisions. For older entries, the Host resolves only the returned
+session IDs against the full usage log. These optional lookups stay in the
+target-scoped repository. A rename leaves journal entries, slicer profiles
+and project revisions intact. Missing links retain the recorded name.
+
+Live tracking and completion checks use the current G-code estimates from
+the project's preferences. Names and plate identity must agree before a
+sliced weight can rule out a revision. A different estimate can trigger
+manual review in Projects. Only an explicit decision adds a journal entry.
+Ignored warnings are project preferences. During recovery, a passive history
+card reserves its own run ID and becomes a competing plan once a new
+production round starts.
+
 Inspiration and Calendar read the project journals. Linked and automatically
 collected copies of the same printer job share a run ID. Calendar can also
 read recent unlinked jobs from trusted printers without creating projects.

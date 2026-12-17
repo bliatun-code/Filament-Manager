@@ -15,6 +15,7 @@ import { control, primary } from "./project_controls";
 import { TagPalette } from "./project_tag_style";
 import { tagColors } from "../lib/project_tag_management";
 import type { RunReview } from "../lib/project_completion";
+import { estimateReviews } from "../lib/project_recovery";
 import { useI18n } from "../lib/i18n";
 import { planKey } from "../lib/inventory_plate_plan";
 import type { SelectedProject } from "../lib/tauri_project_client";
@@ -34,7 +35,7 @@ const ProjectName = lazy(() => import("./project_name").then(m => ({ default: m.
 const ProjectPhotos = lazy(() => import("./project_photos").then(m => ({ default: m.ProjectPhotos })));
 
 type Run = Pick<ReturnType<typeof galleryRuns>[number],
-  "project" | "displayName" | "row" | "history" | "tags" | "round" | "past" | "plan" | "updated">;
+  "project" | "historyPrinter" | "displayName" | "row" | "history" | "tags" | "round" | "past" | "plan" | "updated">;
 
 type DetailProps = {
   source: LibrarySyncPageState;
@@ -80,6 +81,7 @@ export default function ProjectDetail({ source, db, selected, current, closed, r
   const saveError = t("inventory.paletteSaveError", "Could not save changes.");
   const runLabel = t("inventory.productionRun", "Production run");
   const { project } = selected;
+  const printerLabel = project.modelDigest ? project.printer : current?.historyPrinter?.name ?? project.printer;
   const key = planKey(scope, project.digest)!;
   const requested = review?.scope === scope && review.generation === source.clientTargetGeneration && review.digest === project.digest
     ? review : undefined;
@@ -127,7 +129,7 @@ export default function ProjectDetail({ source, db, selected, current, closed, r
         {current && <ProjectThumbnail compactCover artwork={printArtwork(current, albums)} className="size-16 rounded-xl sm:size-20" />}
         <div className="min-w-0 flex-1 space-y-0.5">
           {heading}
-          {project.printer && <p className="text-xs">{project.printer}</p>}
+          {printerLabel && <p className="text-xs">{printerLabel}</p>}
         </div>
         {!!current?.tags.length && <div className="hidden max-w-[40%] sm:block">
           <TagPalette.Provider value={tagColors(scope)}><ProjectTags tags={current.tags} /></TagPalette.Provider>
@@ -145,11 +147,12 @@ export default function ProjectDetail({ source, db, selected, current, closed, r
       <InventoryProductionLive initialPrinterId={requested?.printerId} printers={printers.filter(row => resolvePrinterBrandTone(row.printer.model) === "bambu")}
         project={project.historyRun && !current?.round ? null : project} gap={0} source={{ ...source, client: source.clientReadOnly, printerSourceLive: overview?.source === "LIVE" }}
         renderPlan={(active, runs, printer, liveGrams, printerId, busyUntil) => <ProjectPlates key={key + ":" + project.modelDigest + ":" + current?.round} project={project} scope={scope} active={active}
-          runs={runs} printer={printer} liveGrams={liveGrams} stock={stock?.colors ?? new Map()} assigned={slots.printerSlotBySpoolId}
+          runs={runs} printer={printer} printerId={printerId} liveGrams={liveGrams} stock={stock?.colors ?? new Map()} assigned={slots.printerSlotBySpoolId}
           detail={{
             photos: album, displayName, album: photos,
             busyUntil,
             reviewId: requested && requested.printerId === printerId ? requested.run.id : undefined,
+            estimateReviews: differences => estimateReviews(selected, db.models.values(), differences, Date.now()),
             restart,
             materials: stock === null ? null : stock && reservations && overview ? {
               reservations, slotLabels: slots.slotLabelById, printerId: overview.source === "LIVE" ? printerId : undefined,

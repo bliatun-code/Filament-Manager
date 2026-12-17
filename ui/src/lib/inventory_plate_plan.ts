@@ -2,7 +2,7 @@ import { MAX_LOCAL_PREFERENCE_LENGTH, readVersionedLocalPreference, writeVersion
   type LocalPreferenceStorage } from "./local_preference_storage";
 import type { ProjectRun } from "./tauri_printer_client";
 import type { SelectedProject } from "./tauri_project_client";
-import { stem } from "./inventory_project_match";
+import { comparePlate } from "./inventory_project_match";
 
 export const stages = ["planned", "waiting", "partial", "completed"] as const;
 export type Stage = typeof stages[number];
@@ -10,7 +10,7 @@ export type Defect = "color" | "other";
 export type Change = {
   stage: Stage; at: number; copy?: boolean; reconcile?: boolean;
   defect?: Defect | null; reviewOf?: number;
-  run?: Pick<ProjectRun, "id" | "finished" | "grams" | "seconds" | "estimated" | "colors" | "filaments" | "cost"> & { printer: string; failed?: boolean };
+  run?: Pick<ProjectRun, "id" | "finished" | "grams" | "seconds" | "estimated" | "colors" | "filaments" | "cost"> & { printer: string; printerId?: string; failed?: boolean };
 };
 export type Journal = Record<number, Change[]>;
 
@@ -77,24 +77,35 @@ export function plateProgress(indices: number[], journal: Journal, active: numbe
   return { stage, remaining, next };
 }
 
-export function projectAttempts(project: SelectedProject, runs: ProjectRun[] = []) {
-  const result = new Map<number, ProjectRun[]>();
-  const base = stem(project.filename);
-  if (!base || !Array.isArray(runs)) return result;
+export type EstimateDifference = { index: number; name: string | null; planned: number; reported: number; run: ProjectRun };
+
+// Keep differing estimates out of ordinary matches, completion and usage.
+// Only the explicit review UI may offer to link these jobs.
+export function compareProjectRuns(project: SelectedProject, runs: ProjectRun[] = []) {
+  const attempts = new Map<number, ProjectRun[]>();
+  const differences: EstimateDifference[] = [];
+  if (!Array.isArray(runs)) return { attempts, differences };
+  const compare = comparePlate(project);
+  const seen = new Set<string>();
   for (const run of runs.slice(0, 150)) {
-    if (!run || !validRunDetails(run) || typeof run.success !== "boolean" || !run.id || !Number.isFinite(Date.parse(run.finished))) continue;
-    const names = [run.name, run.file].filter((name): name is string => !!name).map(stem);
-    if (!names.length) continue;
-    const index = run.plate ?? Number(names.find(name => name.startsWith(base + "_plate_"))?.slice(base.length + 7));
-    if (!names.every(name => name === base || name === base + "_plate_" + index)) continue;
-    const plate = project.plates.find(p => p.index === index);
-    if (!plate || (run.planned_grams != null && plate.grams != null &&
-      Math.round(plate.grams * 100) !== Math.round(run.planned_grams * 100))) continue;
-    const list = result.get(index) ?? [];
-    if (!list.some(item => item.id === run.id)) list.push(run);
-    result.set(index, list);
+    if (!run || !validRunDetails(run) || typeof run.success !== "boolean" || typeof run.id !== "string" ||
+      !run.id || seen.has(run.id) || !Number.isFinite(Date.parse(run.finished))) continue;
+    const result = compare(run);
+    if (!result) continue;
+    seen.add(run.id);
+    if (result.kind === "different") {
+      if (run.success) differences.push({ ...result, run });
+      continue;
+    }
+    const list = attempts.get(result.index) ?? [];
+    list.push(run);
+    attempts.set(result.index, list);
   }
-  return result;
+  return { attempts, differences };
+}
+
+export function projectAttempts(project: SelectedProject, runs?: ProjectRun[]) {
+  return compareProjectRuns(project, runs).attempts;
 }
 
 // Older journals stored status changes and run links together. Several marks

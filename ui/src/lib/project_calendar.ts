@@ -66,7 +66,7 @@ function calendarEvents(runs: GalleryRun[], logs: PrinterLog[], ignored?: Readon
   const events: CalendarEvent[] = projectPrints(runs);
   if (!logs.length) return events;
   const seen = new Set(events.map(event => event.print.run?.id));
-  for (const { runs: records, printer } of logs) {
+  for (const { runs: records, printer, printerId } of logs) {
     for (const run of records) {
       const at = Date.parse(run.finished);
       if (!run.id || seen.has(run.id) || ignored?.has(run.id) || !Number.isFinite(at) ||
@@ -77,7 +77,7 @@ function calendarEvents(runs: GalleryRun[], logs: PrinterLog[], ignored?: Readon
       const title = historyDesign({ filename: run.file ?? "", historyName: run.name ?? undefined, printer, plates: [] });
       events.push({ title, print: {
         at, index: run.plate, defect: null, position: 0,
-        run: { ...run, printer, failed: !run.success },
+        run: { ...run, printer, printerId, failed: !run.success },
       } });
     }
   }

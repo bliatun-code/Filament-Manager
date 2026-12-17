@@ -3,7 +3,7 @@ import { calibrationTask, historyDesign } from "./project_history_identity";
 import { getPrinterMedia, type PrinterMedia } from "./tauri_printer_media_client";
 import { getLibrarySyncPageStatus } from "./tauri_library_sync_client";
 import { planKey, projectAttempts, saveChanges, type Change } from "./inventory_plate_plan";
-import { stem } from "./inventory_project_match";
+import { namedPlateStem, stem } from "./inventory_project_match";
 import { paletteStorageKey } from "./inventory_palette_library";
 import { readProductionLive } from "./inventory_production_live";
 import { loadLibrarySyncPageState, type LibrarySyncPageState } from "./library_sync_state";
@@ -72,13 +72,9 @@ export async function enableCapture(scope: string, value: boolean) {
   }
 }
 
-export function passiveOnly(row: SavedModel) {
-  return !!row.project.historyRun && !closedRounds(planKey(row.scope, row.project.digest)).length;
-}
-
 // The log identifies an execution, not a reusable 3MF. Never map a roll to
 // a palette position or distribute the total weight across the colors.
-export async function historyModel(run: ProjectRun, printer: string, media?: PrinterMedia) {
+export async function historyModel(run: ProjectRun, printer: string, media?: PrinterMedia, printerId?: string) {
   if (calibrationTask(run.file) || calibrationTask(run.name)) return null;
   const matched = media?.status === "ready" && media.label === run.id ? media : undefined;
   const plate = matched?.plate && matched.plate.plate_index === run.plate ? matched.plate : undefined;
@@ -91,8 +87,8 @@ export async function historyModel(run: ProjectRun, printer: string, media?: Pri
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("history:" + run.id));
   const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
   const { id, finished, grams, seconds, colors, filaments, cost, estimated } = run;
-  const event: Change = { stage: "completed", at, run: { id, finished, grams, seconds, colors, filaments, cost, estimated, printer } };
-  const project: SelectedProject = { digest, historyRun: id, historyName: run.name?.trim(), filename, printer, plates: [{
+  const event: Change = { stage: "completed", at, run: { id, finished, grams, seconds, colors, filaments, cost, estimated, printer, printerId } };
+  const project: SelectedProject = { digest, historyRun: id, historyPrinterId: printerId, historyName: run.name?.trim(), filename, printer, plates: [{
     index, name: null, image: null, grams: run.planned_grams ?? null, seconds: null,
     materials: (colors ?? []).map((color, i) => ({ id: i + 1, color, material: null, grams: null })),
   }] };
@@ -123,12 +119,22 @@ export function unplannedRuns(rows: SavedModel[], runs: ProjectRun[]) {
     if (project.historyRun) used.add(project.historyRun);
     for (const id of previousRunIds(key, project.plates.map(p => p.index), rounds + 1)) used.add(id);
     if (row.archived || (project.historyRun && !rounds)) continue;
-    planned.add(stem(project.filename));
+    const base = stem(project.filename);
+    planned.add(base);
+    // Conflicting evidence must not create a second, passive copy of a plan.
+    for (const plate of project.plates) {
+      const named = namedPlateStem(base, plate.name);
+      if (named) planned.add(named);
+    }
     for (const matches of projectAttempts(project, runs).values()) for (const job of matches) used.add(job.id);
   }
   return runs.filter(run => {
-    if (!run.success || calibrationTask(run.file) || calibrationTask(run.name) || used.has(run.id) || [run.file, run.name].some(name =>
-      name && planned.has(stem(name).replace(/_plate_\d+$/, "")))) return false;
+    if (!run.success || calibrationTask(run.file) || calibrationTask(run.name) || used.has(run.id)) return false;
+    if ([run.file, run.name].some(name => {
+      if (!name) return false;
+      const value = stem(name);
+      return planned.has(value) || planned.has(value.replace(/_plate_\d+$/, ""));
+    })) return false;
     used.add(run.id);
     return true;
   });
@@ -177,7 +183,7 @@ export async function captureHistory() {
             // Leave transient failures pending for the next collection pass.
             if (!media?.plate || media.status !== "ready" || media.label !== job.id || media.plate.plate_index !== job.plate) continue;
           }
-          const entry = await historyModel(job, printer.name, media);
+          const entry = await historyModel(job, printer.name, media, printer.id);
           if (!captureEnabled(scope)) return;
           if (!entry) continue;
           const { project, event, index } = entry;

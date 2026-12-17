@@ -3,12 +3,13 @@ import { paletteStorageKey } from "./inventory_palette_library";
 import { getLibrarySyncPageStatus, type LibraryReadTarget } from "./tauri_library_sync_client";
 import { bindProjectPreferences, preferenceOwner } from "./project_preferences";
 import type { LocalPreferenceStorage } from "./local_preference_storage";
+import { ProjectPrinters, type PrinterMetadata } from "./project_printers";
 import type { Album } from "./project_photos";
 import type { SavedModel } from "./project_library";
 
 export type TrashEntry = { id: string; revision: number; title: string; filename: string; at: number; photos: number; original: boolean };
 type Raw = { trash?: Omit<TrashEntry, "id" | "revision">; id: string; revision: number; model: string | null; preferences: string | null; album: string | null; has_original: boolean; deleted: boolean };
-type Reply = { trash_supported?: boolean; rows: Raw[]; more: boolean; revisions: Record<string, number>; original: string | null };
+type Reply = PrinterMetadata & { trash_supported?: boolean; rows: Raw[]; more: boolean; revisions: Record<string, number>; original: string | null };
 export type Patch = { trash?: "move" | "restore" | "purge"; id: string; model?: string; preferences?: Record<string, string>; album?: string; original?: string; ignore?: string[]; remove?: boolean };
 type Request = {op: "changes"; after: number} | {op: "original"; id: string; revision: number} |
   {op: "save"; entries: (Patch & {expected: number})[]};
@@ -42,6 +43,7 @@ export function albumData({ digest, images, revision, cover, crops }: Album) {
 }
 
 export class ProjectRepository {
+  readonly printers = new ProjectPrinters();
   readonly models = new Map<string, SavedModel>();
   readonly albums = new Map<string, Album>();
   readonly files = new Set<string>();
@@ -91,6 +93,7 @@ export class ProjectRepository {
   bind() {
     const relative = (key: string) => key.slice(this.scope.length + 1);
     bindProjectPreferences(this.scope, {
+      printers: this.printers,
       getItem: key => {
         const field = relative(key);
         return this.preferences.get(preferenceOwner(field)!)?.[field] ?? null;
@@ -192,6 +195,7 @@ export class ProjectRepository {
           if (added) window.dispatchEvent(new CustomEvent("fm-history-added", { detail: [structuredClone(this.models.get(row.id))] }));
           this.after = row.revision;
         }
+        if (this.printers.update(page)) changed = true;
         if (!page.more) return changed;
       }
     });
@@ -220,6 +224,7 @@ export class ProjectRepository {
             preferences: patch.preferences && !optimistic ? JSON.stringify(patch.preferences) : null });
           for (const id of patch.ignore ?? []) this.ignored.add(id);
         }
+        this.printers.update(reply);
       } catch (error) {
         // A lost receipt can mean the Host committed. Never replay the write.
         this.blocked = true;

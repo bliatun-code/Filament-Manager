@@ -1,7 +1,10 @@
+import { projectPrinters } from "./project_preferences";
+import { printerKey } from "./project_printers";
 import type { productionTargets } from "./inventory_plate_targets";
 import type { ProjectRun } from "./tauri_printer_client";
 
-export function projectHistory(plan: ReturnType<typeof productionTargets>, attempts?: Map<number, ProjectRun[]>) {
+export function projectHistory(plan: ReturnType<typeof productionTargets>, attempts?: Map<number, ProjectRun[]>, scope?: string | null) {
+  const printers = projectPrinters(scope);
   let required = 0;
   let measured = 0;
   let grams = 0;
@@ -9,7 +12,7 @@ export function projectHistory(plan: ReturnType<typeof productionTargets>, attem
   for (const [index, row] of plan.rows) {
     required += row.target;
     for (const event of [...row.attempts, ...row.failures.values()]) {
-      const saved = event.run;
+      const saved = event.run && printers ? printers.run(event.run) : event.run;
       // Enrich links made before the journal stored timing and spool costs.
       const source = saved && attempts?.get(index)?.find(r => r.id === saved.id && r.finished === saved.finished && r.success === !saved.failed);
       const run = source && saved ? { ...saved, colors: saved.colors ?? source.colors,
@@ -101,14 +104,17 @@ export function wasteReport(sources: WasteSource[], group: "cause" | "printer" |
         seen.add(run.id);
       }
       const key = group === "cause" ? (run?.failed ? "failed" : defect ?? undefined)
-        : group === "printer" ? run?.printer : group === "plate" ? String(index) : label;
+        : group === "printer" ? run && printerKey(run.printerId, run.printer) : group === "plate" ? String(index) : label;
       const entries = groups.get(key) ?? [];
       entries.push(print);
       groups.set(key, entries);
       waste.push(print);
     }
   }
-  const rows = [...groups].map(([key, prints]) => ({ key, ...projectUsage(prints) }))
+  const rows = [...groups].map(([key, prints]) => {
+    const run = group === "printer" && prints[0].run;
+    return { key: run ? run.printer : key, printerId: run ? run.printerId : undefined, ...projectUsage(prints) };
+  })
     .sort((a, b) => b.count - a.count || b.grams - a.grams);
   return { total: projectUsage(waste), rows };
 }

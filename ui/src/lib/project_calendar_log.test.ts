@@ -29,6 +29,7 @@ test("calendar reads only the paired, live host and drops results after a target
   const sample = inputs();
   const logs = await readCalendarLog(source, sample.readers as unknown as Readers);
   assert.equal(logs.logs[0].printer, "Desk");
+  assert.equal(logs.logs[0].printerId, "p");
   for (const patch of [{ clientHostBaseUrl: "https://other.test" }, { clientLibraryId: "new" },
     { clientReadOnly: false }, { clientTargetGeneration: 4 }, { clientHostWritePaired: false }]) {
     const state = inputs();

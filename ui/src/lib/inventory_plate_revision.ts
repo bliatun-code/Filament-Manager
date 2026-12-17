@@ -110,7 +110,8 @@ export function alternativePlate(scope: string | null, project: SelectedProject,
       !base.materials.every(m => m.color && m.material && plate.materials.some(other =>
         other.id === m.id && other.color?.slice(0, 7) === m.color?.slice(0, 7) && other.material === m.material)) ||
       closedRounds(key, storage).length || readJournal(key, [base.index], storage)[base.index]?.length) return null;
-  return { ...source, filename: project.filename, digest: project.digest, modelDigest: project.modelDigest, historyRun: project.historyRun, slicedDigest: source.digest };
+  return { ...source, filename: project.filename, digest: project.digest, modelDigest: project.modelDigest, historyRun: project.historyRun,
+    historyPrinterId: project.historyPrinterId, historyName: project.historyName, slicedDigest: source.digest };
 }
 
 // Keep the project key (photos, notes, targets and tags). Do not reinterpret
@@ -126,5 +127,6 @@ export function replaceModel(scope: string, project: SelectedProject, source: Se
     return next && ((project.historyRun && !project.modelDigest) ||
       (p.parts === next.parts && ((p.revision && p.revision === next.revision) || (p.exportKey && p.exportKey === next.exportKey))));
   }))) return null;
-  return withEstimates(scope, { ...source, digest: project.digest, modelDigest: source.digest, historyRun: project.historyRun }, storage);
+  return withEstimates(scope, { ...source, digest: project.digest, modelDigest: source.digest, historyRun: project.historyRun,
+    historyPrinterId: project.historyPrinterId, historyName: project.historyName }, storage);
 }

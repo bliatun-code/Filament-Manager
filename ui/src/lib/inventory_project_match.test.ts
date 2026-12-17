@@ -31,3 +31,32 @@ test("preheat requires a matching plate-specific identifier and rejects mixed pr
   assert.equal(possiblePlate(project, { ...warm, jobName: "Demo(2)", jobDetails: { ...details, gcode_file: null } }), null);
   assert.equal(possiblePlate(project, { ...warm, jobName: "Demo(2)_plate_1" }), null);
 });
+
+const named = { ...project, filename: "Paper_Roll.3mf", plates: [
+  { ...plate, index: 1, grams: 21.57, name: "Roll clip" },
+  { ...plate, index: 2, grams: 21.57, name: "Clasp" },
+] };
+const clip = { state: "printing" as const, jobName: "Paper_Roll_Roll clip", jobDetails: {
+  ...details, plate_index: 1, gcode_file: "Paper_Roll_Roll clip.gcode.3mf", planned_weight_g: 21.57,
+} };
+
+test("a Studio plate label must agree with the job, file, plate number and sliced weight", () => {
+  assert.equal(possiblePlate(named, clip), 1);
+  assert.equal(possiblePlate(named, { ...clip, state: "preparing" }), 1);
+  assert.equal(possiblePlate(named, { ...clip, state: "paused", jobName: "Paper_Roll_plate_1" }), 1);
+  assert.equal(possiblePlate(named, { ...clip, jobName: "Paper_Roll_Roll" }), null);
+  assert.equal(possiblePlate(named, { ...clip, jobName: "Paper_Roll_Roll clip (2)" }), null);
+  for (const change of [{ gcode_file: "Paper_Roll_Clasp.3mf" }, { gcode_file: "Paper_Roll_plate_2.gcode" },
+    { plate_index: 2 }, { plate_index: null }, { planned_weight_g: 21.58 }]) {
+    assert.equal(possiblePlate(named, { ...clip, jobDetails: { ...clip.jobDetails, ...change } }), null);
+  }
+});
+
+test("an ambiguous preheat label or a numeric suffix naming a different plate cannot claim a live job", () => {
+  const duplicate = { ...named, plates: named.plates.map(p => ({ ...p, name: "Roll clip" })) };
+  assert.equal(possiblePlate(duplicate, { ...clip, state: "preparing" }), null);
+  assert.equal(possiblePlate(duplicate, { ...clip, state: "preparing", jobName: "Paper_Roll_plate_1" }), 1);
+  const misleading = { ...named, plates: [{ ...named.plates[0], name: "plate_2" }] };
+  assert.equal(possiblePlate(misleading, { ...clip, jobName: "Paper_Roll_plate_2",
+    jobDetails: { ...clip.jobDetails, gcode_file: null } }), null);
+});

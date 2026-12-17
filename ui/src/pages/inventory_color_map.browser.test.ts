@@ -67,13 +67,13 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
       return { rows, revisions, more: false, original: null, trash_supported: true };
     }
     if (command === "inspect_bambu_project") return {
-      printer: "A1 mini", digest, plates: [1, 2, 3, 4].map(index => ({ index, materials: [
+      printer: "A1 mini", digest, plates: [1, 2, 3, 4].map(index => ({ index, name: index === 1 ? "Roll clip" : null, materials: [
         { id: index, color: index === 2 ? "#224477" : "#145DCA", material: index === 4 ? "PLA" : "PETG", grams: null },
       ], grams: 33.02, seconds: 3668 })),
     };
     if (command === "get_printer_settings") return {
       ...data.printerSettings, project_runs: [
-        { id: "run1", name: "Test_plate_1", plate: 1, success: true, finished: "2026-12-12T23:00:00Z", grams: 14 },
+        { id: "run1", name: "Test_Roll clip", file: "Test_Roll clip.gcode.3mf", plate: 1, success: true, finished: "2026-12-12T23:00:00Z", grams: 14 },
         { id: "run2", name: "Test_plate_3", plate: 3, success: false, finished: "2026-12-12T22:00:00Z", grams: 2 },
       ], bambu_live_integrations: [{ printer_id: printer.printer.id, config: {
         enabled: true, tls_trust_state: "TRUSTED", observed_state: {
@@ -478,6 +478,9 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
   const timeline = page.getByTestId("project-timeline");
   const stats = page.getByTestId("project-stats");
   assert.equal(await timeline.locator("li").count(), 2);
+  const stored = JSON.parse(projects.get(digest)!.preferences!);
+  const linked = JSON.parse(stored["plates:" + digest + ":1"]).value.find((event: { run?: { id: string } }) => event.run?.id === "run1");
+  assert.equal(linked.run.printerId, printer.printer.id);
   assert.match(await timeline.innerText(), /Manuell jobb/);
   assert.match(await stats.innerText(), /2\/10/);
   assert.match(await stats.innerText(), /14 g/);

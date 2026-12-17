@@ -73,6 +73,7 @@ pub mod database_printer_schema;
 pub mod database_printer_slot_assignment;
 pub mod database_printer_usage_sessions;
 pub mod database_project_library;
+mod database_project_printers;
 pub mod database_project_runs;
 pub mod database_reset;
 pub mod database_reset_facade;
