@@ -1,4 +1,7 @@
 .settings-printers-balanced { min-width:0; padding:0; background:transparent; border:0; box-shadow:none; }
+.settings-printer-order, .settings-printer-order li { border-color:var(--app-theme-subtle-border); }
+.settings-printer-order .printer-model-preview { width:100%; padding:.125rem; }
+.settings-printer-order .printer-model-preview :is(img, svg) { height:2.625rem; }
 .settings-printer-balanced-card { padding:1.25rem; background-image:none!important; box-shadow:none!important; border-inline-start-width:4px; }
 .settings-printer-balanced-header { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1rem; align-items:center; }
 .settings-printer-observed-toggle { grid-column:1/-1; }

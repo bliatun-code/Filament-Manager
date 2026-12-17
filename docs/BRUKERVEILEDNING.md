@@ -57,6 +57,8 @@ Kortet henter historikken fra prosjekter i det aktive biblioteket, også arkiver
 
 Velg en skriver i sidefeltet på **Oversikt** for å se tildelte ruller og utskriftshistorikk. Oversikten viser én skriver om gangen og husker valget for dette biblioteket når du åpner appen igjen. For en skriver med Bambu Live ser du også fremdrift og temperaturer.
 
+Har du flere skrivere, kan du åpne **Innstillinger → 3D-printere → Printerrekkefølge** og flytte dem med pilene. **Oversikt** og **Printere** bruker samme rekkefølge. Endringene lagres automatisk for dette biblioteket på denne enheten. Velg **Standardrekkefølge** for å vise skriverne i rekkefølgen de ble lagt til.
+
 [![Benchy skrives ut på Brutus, med forbruksgrafen under skriverkortet](images/v0.39.0/nb/overview.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/overview.png)
 
 Modellbilder og kamera er slått av som standard for hver skriver. Du kan endre innstillingen på verten eller på en enkeltstående maskin. På en paret skrivebordsklient er avkrysningsboksen låst.

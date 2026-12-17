@@ -1615,6 +1615,12 @@ export const ptBRDictionary: DictionaryNode = {
     clientWriteRequiresPairing:
       "Emparelhe este cliente desktop com o host antes de executar ações protegidas da impressora.",
     configuredPrinters: "Impressoras configuradas",
+    orderTitle: "Ordem das impressoras",
+    orderHint: "Aplica-se ao Painel e à aba Impressoras neste dispositivo. As alterações são salvas automaticamente.",
+    moveUp: "Mover {name} para cima",
+    moveDown: "Mover {name} para baixo",
+    defaultOrder: "Ordem padrão",
+    orderSaveError: "Não foi possível salvar a ordem das impressoras neste dispositivo.",
     currentRoll: "Bobina atual",
     desktopOnly:
       "A visão geral da impressora está disponível na versão do aplicativo desktop.",

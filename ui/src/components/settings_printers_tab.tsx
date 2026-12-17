@@ -33,6 +33,7 @@ import {
   type SettingsPrinterLiveDiagnosticsState,
 } from "./settings_printer_card";
 import { SettingsSurfaceCard } from "./settings_ui";
+import { SettingsPrinterOrder } from "./settings_printer_order";
 
 export type SettingsPrintersTabProps = {
   bambuLiveIntegrations: Record<string, BambuLiveIntegrationEntry["config"]>;
@@ -68,6 +69,7 @@ export type SettingsPrintersTabProps = {
   editSlotsPerUnit: string;
   expandedBambuDetailsPrinterId: string | null;
   loading: boolean;
+  orderKey: string | null;
   printerSlotsByPrinterId: Map<string, PrinterAmsSlotRow[]>;
   printers: PrinterRow[];
   settingsClientReadOnly: boolean;
@@ -138,6 +140,7 @@ export function SettingsPrintersTab({
   editSlotsPerUnit,
   expandedBambuDetailsPrinterId,
   loading,
+  orderKey,
   printerSlotsByPrinterId,
   printers,
   settingsClientReadOnly,
@@ -201,6 +204,9 @@ export function SettingsPrintersTab({
   return (
     <SettingsSurfaceCard className="settings-printers-balanced">
       <div className="space-y-4">
+        {!loading && orderKey && printers.length > 1 && (
+          <SettingsPrinterOrder key={orderKey} storageKey={orderKey} printers={printers} slots={printerSlotsByPrinterId} />
+        )}
         {loading ? (
           <div className="surface-subtle px-3 py-2 text-sm text-slate-600 dark:text-slate-300">
             {t("common.loadingPrinters", "Loading printers...")}

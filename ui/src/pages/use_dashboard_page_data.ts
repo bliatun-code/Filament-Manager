@@ -273,7 +273,7 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
       initialSnapshot?.lastSyncLabel ??
       t("dashboard.syncedFromDb", "Synced from local DB"),
   );
-  const [libraryTarget, setLibraryTarget] = useState<WishlistPurchaseTarget>();
+  const [resolvedLibrary, setResolvedLibrary] = useState<{ target?: WishlistPurchaseTarget }>();
   const [libraryId, setLibraryId] = useState<string | null>(
     () => initialSnapshot?.libraryId ?? null,
   );
@@ -469,7 +469,7 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
         setGoalMetrics(loaded.derived.goalMetrics);
         setHealth(loaded.derived.health);
         setLibraryId(loaded.libraryId);
-        setLibraryTarget(loaded.libraryTarget);
+        setResolvedLibrary({ target: loaded.libraryTarget });
         setLastSyncLabel(nextLastSyncLabel);
         completeRefresh();
         if (!loaded.revisionPollComplete) {
@@ -825,7 +825,10 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
     hasSuccessfulData,
     lastSyncLabel,
     libraryId,
-    libraryTarget,
+    libraryTarget: resolvedLibrary?.target,
+    // A cached overview can restore local display preferences before the first
+    // refresh. Camera, project and purchase requests still need a resolved target.
+    printerPreferenceTarget: resolvedLibrary ? resolvedLibrary.target : initialSnapshot?.libraryTarget,
     loading,
     ownershipLowStock,
     ownershipOnHand,

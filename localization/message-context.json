@@ -453,6 +453,42 @@
     },
     {
       "surface": "desktop",
+      "key": "printers.orderTitle",
+      "meaning": "Expandable setting for the display order of printers on Dashboard and Printers on this device. This does not change a print queue.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.orderHint",
+      "meaning": "The two tab names refer to the Dashboard and Printers navigation labels. The app automatically saves each move for this library on the current device.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.moveUp",
+      "meaning": "Accessible label for an arrow moving the printer named {name} one position earlier in the display list.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.moveDown",
+      "meaning": "Accessible label for an arrow moving the printer named {name} one position later in the display list.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.defaultOrder",
+      "meaning": "Restore the library's original printer display order on this device, leaving the selected printer and printer settings unchanged.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.orderSaveError",
+      "meaning": "An attempt to save or reset this device's display order failed. The list stays in the previous order.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
       "key": "printers.jobFile",
       "meaning": "Basename of the G-code file reported by the printer for its current job. The project title appears separately.",
       "screenshot": "docs/images/v0.40.0/printers.png"

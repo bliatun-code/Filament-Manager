@@ -1,5 +1,6 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import type { Locale } from "../lib/i18n";
+import { printerOrderKey } from "../lib/printer_order";
 import { resolveDesktopVisualQaScenario } from "../lib/desktop_visual_qa_scenario";
 import type {
   BambuLiveIntegrationEntry,
@@ -497,6 +498,12 @@ export function useSettingsPrintersSection({
   }, [editPrinterId, initialPrinterId]);
 
   const settingsPrintersRouteProps = buildSettingsPrintersRouteProps({
+    orderKey: printerOrderKey({
+      clientReadOnly: settingsClientReadOnly,
+      clientHostBaseUrl: settingsClientHostBaseUrl,
+      clientLibraryId: settingsClientLibraryId,
+      clientTargetGeneration: settingsClientTargetGeneration,
+    }),
     bambuLiveIntegrations,
     busy,
     catalogRows,
