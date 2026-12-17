@@ -1,3 +1,5 @@
+pub(crate) use crate::backend::database_studio_profiles::{custom_id, StudioFilamentProfile};
+use crate::backend::database_studio_profiles::{StudioProfileEntry, StudioProfileSource};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -16,11 +18,27 @@ use system::{scan_system, system_id, system_roots};
 #[path = "bambu_studio_filament_profiles_tests.rs"]
 mod tests;
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
-pub(crate) struct StudioFilamentProfile {
-    pub(crate) name: String,
-    pub(crate) vendor: String,
-    pub(crate) material: String,
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Lookup {
+    Known(StudioFilamentProfile),
+    Missing,
+    Blocked,
+}
+
+impl From<Option<StudioFilamentProfile>> for Lookup {
+    fn from(profile: Option<StudioFilamentProfile>) -> Self {
+        profile.map_or(Self::Missing, Self::Known)
+    }
+}
+
+impl Lookup {
+    pub(crate) fn known(self) -> Option<StudioFilamentProfile> {
+        if let Self::Known(profile) = self {
+            Some(profile)
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -48,17 +66,77 @@ const MAX_FILE_BYTES: u64 = 256 * 1024;
 const MAX_TOTAL_BYTES: u64 = 16 * 1024 * 1024;
 type Index = HashMap<String, Option<StudioFilamentProfile>>;
 
-// Studio stores user-defined P IDs independently of its bundled system filament IDs.
-fn custom_id(id: &str) -> bool {
-    id.strip_prefix('P').is_some_and(|suffix| {
-        (1..=63).contains(&suffix.len())
-            && suffix.bytes().all(|b| b.is_ascii_alphanumeric())
-            && suffix.bytes().any(|b| b != b'0')
-    })
+fn lookup(index: &Index, id: &str) -> Lookup {
+    match index.get(id) {
+        None => Lookup::Missing,
+        Some(None) => Lookup::Blocked,
+        Some(Some(profile)) => Lookup::Known(profile.clone()),
+    }
+}
+
+pub(crate) fn sharing_snapshot() -> io::Result<Vec<StudioProfileEntry>> {
+    let roots = studio_roots(env::consts::OS, |key| env::var_os(key).map(PathBuf::from));
+    share_from(&roots)
+}
+
+pub(crate) fn share_from(roots: &[PathBuf]) -> io::Result<Vec<StudioProfileEntry>> {
+    let mut entries: Vec<_> = scan(roots)?
+        .into_iter()
+        .map(|(id, profile)| StudioProfileEntry { id, profile })
+        .collect();
+    entries.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+    Ok(entries)
+}
+
+pub(crate) fn valid_share(entries: &[StudioProfileEntry]) -> bool {
+    entries.windows(2).all(|w| w[0].id < w[1].id)
+        && entries.iter().all(|entry| {
+            custom_id(&entry.id)
+                && entry.profile.as_ref().is_none_or(|p| {
+                    product_profile(&p.name, &p.vendor, &p.material).as_ref() == Some(p)
+                })
+        })
+}
+
+/// This index belongs to one library read, never to the process-wide Studio file cache.
+pub(crate) struct SharedProfiles {
+    index: Index,
+    pub revisions: std::sync::Arc<[String]>,
+}
+
+impl SharedProfiles {
+    pub(crate) fn merge(sources: &[StudioProfileSource]) -> Self {
+        let mut index = Index::new();
+        for source in sources {
+            for entry in &source.entries {
+                merge_profile(&mut index, &entry.id, entry.profile.clone());
+            }
+        }
+        Self {
+            index,
+            revisions: sources.iter().map(|s| s.revision.clone()).collect(),
+        }
+    }
+
+    pub(crate) fn combine(&self, id: &str, local: Lookup) -> Lookup {
+        if !custom_id(id) {
+            return local;
+        }
+        match (local, lookup(&self.index, id)) {
+            (Lookup::Missing, other) | (other, Lookup::Missing) => other,
+            (Lookup::Known(a), Lookup::Known(b)) if agree(&a, &b) => Lookup::Known(a),
+            _ => Lookup::Blocked,
+        }
+    }
 }
 
 pub(crate) fn bundled(preset_id: &str) -> Option<&'static StudioFilamentProfile> {
     BUNDLED_SYSTEM_PROFILES.get(preset_id)
+}
+
+#[cfg(test)]
+pub(crate) fn bundled_profiles() -> impl Iterator<Item = &'static StudioFilamentProfile> {
+    BUNDLED_SYSTEM_PROFILES.values()
 }
 
 pub(crate) fn bundled_generic_material_name(name: &str) -> Option<&'static str> {
@@ -73,25 +151,33 @@ pub(crate) fn bundled_generic_material_name(name: &str) -> Option<&'static str> 
         .strip_prefix("Generic ")
 }
 
+#[cfg(test)]
 pub(crate) fn resolve(preset_id: &str) -> Option<StudioFilamentProfile> {
+    local_lookup(preset_id).known()
+}
+
+pub(crate) fn local_lookup(preset_id: &str) -> Lookup {
     static USER_CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
     static SYSTEM_CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
     let user = custom_id(preset_id);
     if !user {
         if !system_id(preset_id) {
-            return None;
+            return Lookup::Blocked;
         }
         if let Some(profile) = bundled(preset_id) {
-            return Some(profile.clone());
+            return Lookup::Known(profile.clone());
         }
     }
     // Tests use fixture directories for installed Studio profiles, never the developer's presets.
     if cfg!(test) {
-        return None;
+        return Lookup::Missing;
     }
     let env_path = |key: &str| env::var_os(key).map(PathBuf::from);
     let cache = if user { &USER_CACHE } else { &SYSTEM_CACHE };
-    cache.get_or_init(Mutex::default).lock().ok()?.lookup_for(
+    let Ok(mut cache) = cache.get_or_init(Mutex::default).lock() else {
+        return Lookup::Blocked;
+    };
+    cache.lookup_for(
         preset_id,
         Instant::now(),
         if user {
@@ -141,7 +227,7 @@ fn studio_roots(os: &str, env_path: impl Fn(&str) -> Option<PathBuf>) -> Vec<Pat
 #[derive(Default)]
 struct Cache {
     refreshed_at: Option<Instant>,
-    profiles: Index,
+    profiles: Option<Index>,
 }
 
 impl Cache {
@@ -152,7 +238,7 @@ impl Cache {
         now: Instant,
         rescan: impl FnOnce() -> io::Result<Index>,
     ) -> Option<StudioFilamentProfile> {
-        self.lookup_for(id, now, CACHE_TTL, rescan)
+        self.lookup_for(id, now, CACHE_TTL, rescan).known()
     }
 
     fn lookup_for(
@@ -161,16 +247,18 @@ impl Cache {
         now: Instant,
         ttl: Duration,
         rescan: impl FnOnce() -> io::Result<Index>,
-    ) -> Option<StudioFilamentProfile> {
+    ) -> Lookup {
         if self
             .refreshed_at
             .is_none_or(|last| now.saturating_duration_since(last) >= ttl)
         {
             // Incomplete scans must not preserve a winner from a removed or conflicting file.
-            self.profiles = rescan().unwrap_or_default();
+            self.profiles = rescan().ok();
             self.refreshed_at = Some(now);
         }
-        self.profiles.get(id)?.clone()
+        self.profiles
+            .as_ref()
+            .map_or(Lookup::Blocked, |index| lookup(index, id))
     }
 }
 
@@ -276,16 +364,31 @@ impl Scan {
     }
 }
 
+fn agree(a: &StudioFilamentProfile, b: &StudioFilamentProfile) -> bool {
+    // Studio can spell a series "PETG +HS" or "PETG+HS" on different
+    // machines. Keep the plus itself significant, e.g. PLA and PLA+.
+    fn parts(value: &str) -> impl Iterator<Item = String> + '_ {
+        value
+            .split('+')
+            .map(|part| part.trim().to_ascii_lowercase())
+    }
+    a.vendor.eq_ignore_ascii_case(&b.vendor)
+        && parts(&a.material).eq(parts(&b.material))
+        && parts(&a.name).eq(parts(&b.name))
+}
+
 fn merge_profile(index: &mut Index, id: &str, profile: Option<StudioFilamentProfile>) {
     index
         .entry(id.to_owned())
         .and_modify(|found| {
-            if found.as_ref().zip(profile.as_ref()).is_none_or(|(a, b)| {
-                !a.name.eq_ignore_ascii_case(&b.name)
-                    || !a.vendor.eq_ignore_ascii_case(&b.vendor)
-                    || !a.material.eq_ignore_ascii_case(&b.material)
-            }) {
-                *found = None;
+            match (found.as_ref(), profile.as_ref()) {
+                (Some(a), Some(b)) if agree(a, b) => {
+                    // The reviewed digest must not depend on directory iteration order.
+                    if (&b.name, &b.vendor, &b.material) < (&a.name, &a.vendor, &a.material) {
+                        *found = Some(b.clone());
+                    }
+                }
+                _ => *found = None,
             }
         })
         .or_insert(profile);

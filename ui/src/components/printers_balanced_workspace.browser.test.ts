@@ -138,7 +138,7 @@ test("balanced printers show all slots, rank manual candidates and change assign
     throw error;
    } finally {await context.close();}
   }
-  for(const mode of ["manual","replace"]) for(const client of [true,false]) {
+  for(const mode of ["manual","replace","estimated"]) for(const client of [true,false]) {
    const page=await browser.newPage({viewport:{width:1440,height:1100}});page.setDefaultTimeout(8000);
    try {
     await page.route("http://printers-preview.local/**",r=>r.fulfill({contentType:"text/html",body:'<html><head><title>Printer workflow QA</title></head><body><div id="root"></div></body></html>'}));
@@ -146,7 +146,23 @@ test("balanced printers show all slots, rank manual candidates and change assign
     await page.evaluate(({mode,client})=>(window as unknown as {PrintersPreview:{mountPrintersWorkspace:(locale:string,theme:string,mode:string,client:boolean)=>Promise<void>}}).PrintersPreview.mountPrintersWorkspace("en","dark",mode,client),{mode,client});
     const slots=page.getByRole("table",{name:"Brutus"}).locator(".printer-slot-rowgroup");
     const row=slots.filter({has:page.getByRole("rowheader",{name:/Slot 1$/})});
-    if(mode==="manual") {
+    if (mode === "estimated") {
+      await row.getByText("Auto-selected").waitFor();
+      assert.equal(await slots.getByText("Auto-selected").count(), 1);
+      await row.getByRole("button", { name: /^Replace roll/ }).click();
+      await page.getByRole("dialog").getByRole("button", { name: /Remove current roll/ }).click();
+      await row.getByText("Auto-selected").waitFor({ state: "detached" });
+      const writes = await page.evaluate(() => (window as unknown as {
+        printerWrites: { command: string; payload: { input: Record<string, unknown> } }[];
+      }).printerWrites);
+      assert.equal(writes.length, 1);
+      assert.equal(writes[0].command, client ? "operate_library_sync_host_printer_slot" : "operate_printer_slot");
+      const input = writes[0].payload.input;
+      const operation = (input.operation ?? input) as Record<string, unknown>;
+      assert.equal(operation.expected_current_spool_id, "spool_z-used");
+      assert.equal(operation.target_spool_id, null);
+      assert.equal(operation.outgoing_measured_total_g, null);
+    } else if(mode==="manual") {
       await row.locator("summary").click();
       const candidates=row.locator(".printer-candidate-list > div");assert.equal(await candidates.count(),2);
       assert.match(await candidates.first().innerText(),/824 g/);assert.match(await candidates.last().innerText(),/1,000 g/);

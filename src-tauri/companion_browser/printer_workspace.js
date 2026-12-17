@@ -725,8 +725,12 @@ function renderSlotCards(options) {
           ? liveMaterialBits || t(locale, "printers.liveDetected", "Live filament detected")
           : t(locale, "printers.empty", "Empty");
       const slotContentColor = slotUsesSwatchSurface ? swatchCssBackground(slotSwatch) : "";
+      const autoSelected = slot.live_can_correct_estimated_assignment && !slot.spool_rfid_tag && slot.live_matched_inventory_mode !== "exact_rfid";
       const slotSummary = showAssigned
-        ? [formatStatusLabel(slot.spool_status || "ASSIGNED", locale), formatRollReference({ id: slot.spool_id }, locale)]
+        ? [
+              autoSelected ? t(locale, "printers.autoSelected", "Auto-selected") : formatStatusLabel(slot.spool_status || "ASSIGNED", locale),
+              formatRollReference({ id: slot.spool_id }, locale),
+            ]
             .filter(Boolean)
             .join(" · ")
         : slotHasLiveLoaded

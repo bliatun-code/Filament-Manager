@@ -59,6 +59,8 @@ fn build_router_with_security_config(
         .route("/library/revisions", get(handle_library_domain_revisions))
         .route("/library/snapshot", get(handle_library_snapshot))
         .route("/library/overview", get(crate::library_overview::handle_overview))
+        .route("/library/studio-profiles", get(crate::studio_profile_sharing::status)
+            .post(crate::studio_profile_sharing::replace))
         .route("/library/printer-spool-picker", post(handle_printer_picker_page))
         .route("/library/loan-workspace-counts", get(handle_loan_workspace_counts))
         .route("/library/stock-purchase-count", post(handle_stock_purchase_count))

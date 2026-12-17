@@ -5,6 +5,7 @@ import { SettingsTrustedLanPairingPanel } from "../components/settings_trusted_l
 import { SettingsTrustedLanServerPanel } from "../components/settings_trusted_lan_server_panel";
 import { SettingsSurfaceCard } from "../components/settings_ui";
 import { SettingsLibraryOverview } from "../components/settings_library_overview";
+import { SettingsStudioProfiles } from "../components/settings_studio_profiles";
 import { SettingsLibraryClientPanel, SettingsLibraryClientAdvanced } from "./settings_library_client_panel";
 import { SettingsLibraryRolePanel } from "./settings_library_role_panel";
 import { SettingsLibraryWebappControl } from "./settings_library_webapp_control";
@@ -52,6 +53,12 @@ export function SettingsLibraryTab({
         t={clientPanel.t}
       />}
       {showClientPanel ? <SettingsLibraryClientPanel {...clientPanel} hideAdvanced /> : null}
+      {clientPanel.tauri && clientPanel.librarySyncSettings && <SettingsStudioProfiles
+        settings={clientPanel.librarySyncSettings}
+        busy={clientPanel.librarySyncBusy || clientPanel.librarySyncValidationBusy || clientPanel.librarySyncSnapshotBusy}
+        locale={clientPanel.locale}
+        t={clientPanel.t}
+      />}
       <section className="settings-library-section settings-library-role">
         <SettingsLibraryRolePanel {...libraryRolePanel} />
       </section>

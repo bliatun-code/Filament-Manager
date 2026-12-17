@@ -7,7 +7,9 @@ use crate::backend::filament_database::{
 };
 use crate::backend::inventory_domain::SpoolStatus;
 use crate::backend::printer_slot_live_mapping::bambu_live_slot_matches_tray;
-use crate::bambu_studio_filament_profiles::{self, StudioFilamentProfile};
+use crate::bambu_studio_filament_profiles::{
+    custom_id, local_lookup, Lookup, SharedProfiles, StudioFilamentProfile,
+};
 
 #[path = "bambu_live_matching_rank.rs"]
 mod ranked;
@@ -16,9 +18,17 @@ mod ranked;
 mod studio_tests;
 pub(crate) use ranked::studio_slot_change;
 pub(crate) use ranked::{configured_roll_conflicts, inventory_facts, InventoryFacts};
+
+const MAX_SUGGESTIONS: usize = 5;
+
+pub(crate) enum StudioEvidence {
+    Profile(StudioFilamentProfile),
+    OnlyCandidate(String),
+}
 pub(crate) struct StudioMatch {
-    pub(crate) profile: StudioFilamentProfile,
+    pub(crate) evidence: StudioEvidence,
     pub(crate) changes_slot: bool,
+    source_revisions: Option<std::sync::Arc<[String]>>,
 }
 pub(crate) type StudioProfiles = std::collections::BTreeMap<(Option<i64>, i64), StudioMatch>;
 
@@ -35,16 +45,17 @@ pub(crate) fn match_observed_trays(
     overview: &PrinterOverviewRow,
     state: &mut BambuLiveObservedStateRow,
 ) -> Result<StudioProfiles, InventoryError> {
-    match_with_studio_profiles(db, overview, state, bambu_studio_filament_profiles::resolve)
+    match_with_studio_profiles(db, overview, state, local_lookup)
 }
 
-pub(crate) fn match_with_studio_profiles(
+pub(crate) fn match_with_studio_profiles<R: Into<Lookup>>(
     db: &FilamentDatabase,
     overview: &PrinterOverviewRow,
     state: &mut BambuLiveObservedStateRow,
-    resolve: impl Fn(&str) -> Option<StudioFilamentProfile>,
+    resolve: impl Fn(&str) -> R,
 ) -> Result<StudioProfiles, InventoryError> {
     let mut inventory = None;
+    let shared = std::cell::OnceCell::new();
     let mut studio_profiles = StudioProfiles::new();
     for i in 0..state.trays.len() {
         if crate::bambu_live_observation::has_blank_profile(state, &state.trays[i]) {
@@ -98,6 +109,8 @@ pub(crate) fn match_with_studio_profiles(
             tray,
         )
         .or(tray.last_metadata_seen_at.as_deref());
+        let mut source_revisions = None;
+        let mut unknown_custom = false;
         let profile = studio_suggestion_profile(
             db,
             &overview.printer.id,
@@ -105,8 +118,29 @@ pub(crate) fn match_with_studio_profiles(
             rows,
             physical_at,
             tray.file_filament.as_ref().or(mapped_file.as_ref()),
-            &resolve,
+            |id| {
+                let local = resolve(id).into();
+                if !custom_id(id) {
+                    return local.known();
+                }
+                let sources = shared
+                    .get_or_init(|| {
+                        db.studio_profile_sources()
+                            .map(|s| SharedProfiles::merge(&s))
+                    })
+                    .as_ref()
+                    .ok()?;
+                source_revisions = Some(sources.revisions.clone());
+                let combined = sources.combine(id, local);
+                unknown_custom = combined == Lookup::Missing;
+                combined.known()
+            },
         );
+        let only = if unknown_custom && confirmed && mapped_file.is_none() {
+            ranked::only_candidate(db, overview, tray, rows, facts, physical_at)
+        } else {
+            None
+        };
         let changes_slot = apply_tray_match_status_after_exact(
             tray,
             overview,
@@ -116,15 +150,36 @@ pub(crate) fn match_with_studio_profiles(
             mapped_file.as_ref(),
             confirmed,
         );
-        if let Some(profile) = profile {
+        let evidence = profile
+            .map(StudioEvidence::Profile)
+            .or_else(|| only.map(StudioEvidence::OnlyCandidate));
+        if let Some(evidence) = evidence {
             studio_profiles.insert(
                 (tray.ams_index, tray.tray_index),
                 StudioMatch {
-                    profile,
-                    changes_slot,
+                    changes_slot: changes_slot
+                        || matches!(evidence, StudioEvidence::OnlyCandidate(_)),
+                    evidence,
+                    source_revisions,
                 },
             );
         }
+    }
+    // One available roll cannot establish which of two untagged trays contains it.
+    for (key, suggestion) in &mut studio_profiles {
+        if let StudioEvidence::OnlyCandidate(id) = &suggestion.evidence {
+            suggestion.changes_slot = !state.trays.iter().any(|other| {
+                other.loaded
+                    && (other.ams_index, other.tray_index) != *key
+                    && (other.candidate_spool_ids.contains(id)
+                        || other.matched_inventory_spool_id.as_ref() == Some(id))
+            });
+        }
+    }
+    // Apply the display limit only after comparing all physical candidates.
+    // Another tray can have closer colours that are ineligible for inference.
+    for tray in &mut state.trays {
+        tray.candidate_spool_ids.truncate(MAX_SUGGESTIONS);
     }
     // One physical roll cannot occupy two loaded slots. A conflicting report must not
     // move stock or attribute a plate to either tray until the printer resolves it.
@@ -156,7 +211,7 @@ fn studio_suggestion_profile(
     inventory: &[SpoolWithMasterRow],
     physical_at: Option<&str>,
     file: Option<&BambuLiveFileFilament>,
-    resolve: &impl Fn(&str) -> Option<StudioFilamentProfile>,
+    resolve: impl FnOnce(&str) -> Option<StudioFilamentProfile>,
 ) -> Option<StudioFilamentProfile> {
     if !tray.loaded || live_tray_identity_text(tray).is_some() {
         return None;
@@ -234,6 +289,7 @@ pub(crate) fn apply_tray_match_status(
         None,
         false,
     );
+    tray.candidate_spool_ids.truncate(MAX_SUGGESTIONS);
 }
 
 fn reset_tray_inventory_match(tray: &mut BambuLiveObservedTrayRow) {

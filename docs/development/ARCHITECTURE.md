@@ -479,6 +479,28 @@ The live-printer path is intentionally ordered:
    Host can resolve additional system or custom IDs from a local Studio
    installation. [Built-in Generic filament IDs](#built-in-generic-filament-ids)
 
+   A paired desktop can explicitly share a snapshot of custom `P…` identities
+   with a Host advertising `studio-profiles-v1`. The native command scans
+   Studio’s user filament folders again before publishing and compares the
+   digest with the preview. Each entry contains only the filament ID and
+   normalized name, vendor and material. Unresolved definitions carry a
+   null profile to block guessing. The browser cannot supply paths to the
+   native command. The authenticated `/api/v1/library/studio-profiles` route
+   derives the source from the matching session and paired device. A write
+   must match both the library and the previous device revision. A missing
+   receipt requires a fresh read. No write is queued for replay.
+
+   The Host keeps one nonportable snapshot per pairing, including an empty
+   revision after withdrawal. Revocation and library changes remove snapshots.
+   Matching merges active sources with the Host’s local Studio files. A
+   conflict, incomplete definition or failed lookup blocks inference for that
+   ID. The writer rechecks source revisions and current stock inside the
+   slot transaction. If a complete, fresh idle report confirms an untagged
+   custom ID absent from all sources, the sole available single-colour roll
+   of the same polymer within 13 OKLab points can fill an empty slot. A
+   competing colour, product evidence, manual clear or other slot claiming
+   the roll prevents that inference. This records a correctable estimate.
+
    For 29 Generic presets, the Host compares the reported AMS color to
    untagged rolls of the same polymer and grade. For a new assignment it
    excludes Bambu rolls, loans, depleted stock and rolls assigned elsewhere.

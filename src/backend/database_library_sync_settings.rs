@@ -289,6 +289,7 @@ pub(crate) fn save_library_sync_settings(
         || previous_library_id.as_deref() != Some(safe_library_id.as_str());
 
     if target_changed {
+        super::database_studio_profiles::clear_sources(conn)?;
         set_library_sync_target_generation(conn, next_library_sync_target_generation(conn)?)?;
     }
 

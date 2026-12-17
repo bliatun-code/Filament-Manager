@@ -139,9 +139,25 @@ En fersk avlesning av en registrert RFID identifiserer rullen automatisk. Leser 
 
 ### Gjenkjenn en rull uten RFID
 
-Selv uten RFID kan AMS rapportere filament-ID-en for profilen som er valgt i sporet. Filament Manager kjenner igjen 103 systemmaterialer fra Bambu Studio, også på en vert uten Studio installert. Samme ID gjelder på tvers av skrivere og dysestørrelser som støtter materialet. For egendefinerte ID-er kan appen slå opp profilen hvis den er lagret i Bambu Studio på verten som mottar MQTT. Studio kan være lukket.
+Selv uten RFID kan AMS rapportere filament-ID-en for profilen som er valgt i sporet. Filament Manager kjenner igjen 103 systemmaterialer fra Bambu Studio, også på en vert uten Studio installert. Samme ID gjelder på tvers av skrivere og dysestørrelser som støtter materialet. Verten kan også slå opp egendefinerte profiler som er lagret lokalt eller delt fra en paret klient. Studio kan være lukket.
 
 Systemprofilen `GFL03` angir for eksempel eSUN PLA+. Hvis Beige er den eneste tilgjengelige rullen i denne serien som passer palettfargen, kan appen tildele Beige automatisk.
+
+#### Del egendefinerte profiler med verten
+
+Har du Bambu Studio på Mac-en og biblioteket på en Windows-PC, kan du dele filamentprofilene fra Mac-en. Da kan verten for eksempel skille hvit eSUN PETG+HS fra hvit PETG Basic selv når fargene ser like ut.
+
+1. Åpne **Innstillinger → Bibliotek og webapp → Filamentprofiler fra Bambu Studio** på den parede klienten. Sjekk vertsnavnet og listen. Like profiler for flere dysestørrelser vises én gang.
+2. Velg **Del profiler**. Verten får en kopi av profil-ID, navn, produsent og materiale. Det er disse feltene du ser i listen. Temperaturer, utskriftsinnstillinger og kontofiler blir på klienten. Verten kan bruke kopien når klienten er avslått. Du kan se hva verten har mottatt ved å åpne samme panel der.
+3. Etter endringer i Studio velger du **Oppdater** for å lese listen på nytt, så **Oppdater profiler** for å erstatte kopien på verten. **Stopp deling** fjerner kopien fra denne klienten hos verten. Originalene i Studio blir liggende.
+
+Hvis samme ID viser til ulike produkter, vises ID-en i panelet og appen venter med å bruke den. En opphevet paring fjerner klientens bidrag. Del profilene på nytt etter gjenoppretting av biblioteket på en ny vert.
+
+#### Når bare én rull passer
+
+Hvis skriveren er ledig og rapporterer en ukjent egendefinert profil uten RFID, kan appen fylle et ledig spor når bare én tilgjengelig rull passer materialet og fargen. Det krever en fersk, fullstendig avlesning. Nærliggende farger kan passe selv om HEX-kodene er ulike. En kjent produktserie avgrenser alltid valget. Ruller fra Bambu, ruller med RFID og ruller som er utlånt, innlånt, tomme eller i bruk et annet sted, går ut av denne vurderingen.
+
+**Valgt automatisk** ved rullreferansen viser at appen har gjort et anslag. Hvis den virkelige rullen mangler i lageret, velg **Printere → Bytt rull → Tomt spor**. Registrer så rullen og velg den i sporet. Appen beholder den registrerte vekten og respekterer valget når AMS gjentar samme avlesning. Dette endrer bare biblioteket.
 
 #### Generic-profiler og rullvalg
 

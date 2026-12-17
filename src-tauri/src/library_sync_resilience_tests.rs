@@ -40,6 +40,8 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const HOST_LIBRARY_ID: &str = "resilience-library";
+#[path = "studio_profile_transport_tests.rs"]
+mod studio_profile_transport;
 const HOST_SPOOL_ID: &str = "resilience-spool";
 const HOST_PRINTER_ID: &str = "resilience-printer";
 const HOST_SLOT_ID: &str = "resilience-printer_ams_1_slot_1";

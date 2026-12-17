@@ -51,6 +51,7 @@ pub(super) async fn handle_health(
                 api_version: "v1",
                 capabilities: &[
                     "library-overview-v1",
+                    crate::studio_profile_sharing::CAPABILITY,
                     "project-library-v1",
                     "project-trash-v1",
                     "project-backup-v2",

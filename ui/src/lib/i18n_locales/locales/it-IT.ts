@@ -1585,6 +1585,7 @@ export const itITDictionary: DictionaryNode = {
     desktopOnly:
       "La panoramica della stampante è disponibile nella build dell'app desktop.",
     emptySlot: "slot vuoto",
+    autoSelected: "Selezione automatica",
     error: {
       candidateAlreadyHasRfid:
         "In questa bobina di inventario è già salvata un'identità RFID.",
@@ -1881,6 +1882,19 @@ export const itITDictionary: DictionaryNode = {
     legacyProjects: "Il backup esclude i progetti. Ripristina solo in una libreria senza dati di progetto.",
     buildNumber: "Build",
     libraryStatus: "Stato della libreria",
+    studioProfiles: "Profili filamento di Bambu Studio",
+    studioShareHelp: "L’host usa questi profili per riconoscere le bobine nell’AMS. Vengono condivisi solo ID, nome, produttore e materiale. Aggiorna la copia dopo le modifiche in Bambu Studio.",
+    studioLocal: "Su questo dispositivo",
+    studioShared: "Condivisi con l’host",
+    studioClients: "Condivisi dai client",
+    studioPublish: "Condividi profili",
+    studioUpdate: "Aggiorna profili",
+    studioWithdraw: "Interrompi condivisione",
+    studioDisputes: "Questi ID sono esclusi dalla selezione automatica delle bobine",
+    studioUpgrade: "Aggiorna l’host per condividere i profili.",
+    studioChanged: "I profili sono cambiati. Aggiorna l’elenco e ricontrollali.",
+    studioUnconfirmed: "Impossibile confermare la condivisione. Aggiorna la vista per controllare lo stato sull’host.",
+    studioScanFailed: "Impossibile leggere i profili locali.",
     buildsMatch: "Host e client usano la stessa build.",
     buildsDiffer: "Host e client usano build diverse. Le funzioni possono variare.",
     overviewUpgrade: "Aggiorna l’host per vedere i totali della libreria e lo stato del backup.",

@@ -116,6 +116,73 @@ fn account_limit_returns_no_partial_winner() {
 }
 
 #[test]
+fn shared_mac_and_windows_identities_are_stable_but_keep_product_differences() {
+    let temp = tempdir().unwrap();
+    let root = |os, env| {
+        studio_roots(os, |key| (key == env).then(|| temp.path().join(os)))
+            .pop()
+            .unwrap()
+    };
+    let mac = root("macos", "HOME");
+    let windows = root("windows", "APPDATA");
+    let preset = |name: &str| {
+        json!({
+            "name":name,"filament_id":ID,"filament_vendor":["eSUN"],"filament_type":["PETG"],
+            "nozzle_temperature":["245"],"notes":"never shared","setting_id":"private",
+        })
+    };
+    write(
+        &mac,
+        "user/one/filament/04.json",
+        &preset("eSUN PETG +HS @Bambu Lab P1S 0.4 nozzle"),
+    );
+    let other = "user/two/filament/base/02.json";
+    write(
+        &windows,
+        other,
+        &preset("eSUN PETG+HS @Bambu Lab P1S 0.2 nozzle"),
+    );
+    let from_mac = share_from(std::slice::from_ref(&mac)).unwrap();
+    let from_windows = share_from(std::slice::from_ref(&windows)).unwrap();
+    let shared = SharedProfiles::merge(&[StudioProfileSource {
+        device: "client".to_owned(),
+        revision: "1".to_owned(),
+        entries: from_mac.clone(),
+    }]);
+    assert!(shared
+        .combine(ID, from_windows[0].profile.clone().into())
+        .known()
+        .is_some());
+    let preview = share_from(&[mac.clone(), windows.clone()]).unwrap();
+    assert_eq!(
+        preview,
+        share_from(&[windows.clone(), mac.clone()]).unwrap()
+    );
+    assert!(valid_share(&preview));
+    assert_eq!(
+        serde_json::to_value(preview).unwrap(),
+        json!([
+            {"id":ID,"profile":{"name":"eSUN PETG +HS","vendor":"eSUN","material":"PETG"}}
+        ])
+    );
+    for name in ["eSUN PETG HS", "eSUN PETG", "eSUN PETG Basic"] {
+        write(&windows, other, &preset(name));
+        let result = share_from(&[mac.clone(), windows.clone()]).unwrap();
+        assert_eq!(
+            result,
+            vec![StudioProfileEntry {
+                id: ID.to_owned(),
+                profile: None
+            }]
+        );
+        assert_eq!(
+            shared.combine(ID, lookup(&read(&windows), ID)),
+            Lookup::Blocked
+        );
+    }
+}
+
+#[test]
 fn named_product_requires_explicit_case_sensitive_custom_id() {
     let temp = tempdir().unwrap();
     let root = temp.path();

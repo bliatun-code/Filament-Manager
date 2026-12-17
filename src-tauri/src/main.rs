@@ -129,6 +129,7 @@ mod security;
 mod spool_picker_commands;
 mod sqlite_recovery;
 mod state;
+mod studio_profile_sharing;
 mod trusted_lan_access_request_commands;
 mod trusted_lan_browser_read_commands;
 mod trusted_lan_browser_revoke_all_commands;
@@ -323,6 +324,7 @@ fn main() {
             printer_read_commands::list_printer_overview,
             desktop_build::get_app_build_info,
             library_overview::get_library_overview,
+            studio_profile_sharing::studio_profile_sharing,
             project_library::project_library_exchange,
             project_photo::take_project_photo,
             project_status::publish_project_status,
