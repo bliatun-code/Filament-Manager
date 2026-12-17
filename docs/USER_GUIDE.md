@@ -59,6 +59,8 @@ The card uses projects in the current library, including archived runs. Counts, 
 
 Choose a printer in the Dashboard sidebar to see its assigned rolls and print history. The Dashboard shows one printer at a time and remembers your choice for this library when you reopen the app. A printer connected to Bambu Live also shows job progress and temperatures.
 
+If you have several printers, open **Settings → 3D printers → Printer order** and use the arrows to move them. **Dashboard** and **Printers** share this order. Changes are saved automatically for this library on this device. Choose **Default order** to show printers in the order you added them.
+
 [![Benchy printing on Brutus, with the filament consumption chart below](images/v0.39.0/overview.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/overview.png)
 
 Model images and camera access are off by default for each printer. You can change it on the Host or a standalone computer. On a paired desktop Client, the checkbox is read-only.

@@ -111,6 +111,7 @@ function DashboardContent({
     actionItems,
     bambuLiveIntegrations,
     printerOverview,
+    printerPreferenceTarget,
     printerOverviewAvailable,
     lowStockPreview,
     lowStockPreviewAvailable,
@@ -547,6 +548,7 @@ function DashboardContent({
         {printerOverviewAvailable && printerOverview.length > 0 ? (
           <DashboardPrinterOverview
             printers={printerOverview}
+            preferenceTarget={printerPreferenceTarget}
             bambuLiveIntegrations={liveConfigByPrinter}
             resolvedTheme={resolvedTheme}
             syncSource={syncSource}

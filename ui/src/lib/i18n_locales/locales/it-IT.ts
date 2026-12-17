@@ -1575,6 +1575,12 @@ export const itITDictionary: DictionaryNode = {
     clientWriteRequiresPairing:
       "Associare questo client desktop con host prima di eseguire azioni della stampante protetta.",
     configuredPrinters: "Stampanti configurate",
+    orderTitle: "Ordine delle stampanti",
+    orderHint: "Si applica a Dashboard e Stampanti su questo dispositivo. Le modifiche vengono salvate automaticamente.",
+    moveUp: "Sposta {name} in alto",
+    moveDown: "Sposta {name} in basso",
+    defaultOrder: "Ordine predefinito",
+    orderSaveError: "Impossibile salvare l’ordine delle stampanti su questo dispositivo.",
     currentRoll: "Bobina attuale",
     desktopOnly:
       "La panoramica della stampante è disponibile nella build dell'app desktop.",

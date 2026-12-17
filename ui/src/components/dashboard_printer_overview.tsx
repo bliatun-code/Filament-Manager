@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Thermometer, Heater, Droplet } from "lucide-react";
 import { dashboardOverviewStyles } from "../lib/dashboard_overview_styles";
 import { usePrinterLiveFreshness } from "../lib/use_printer_live_freshness";
+import { printerOrderKey, usePrinterDisplayOrder } from "../lib/printer_order";
 import { derivePrinterSlotDisplayState, observedPrinterSlots } from "../lib/printer_slot_display";
 import { useI18n } from "../lib/i18n";
 import { printerBrandSurfaceStyle, resolvePrinterBrandTone } from "../lib/printer_branding";
@@ -27,6 +28,7 @@ export type DashboardPrinterOverviewProps = {
   resolvedTheme: ResolvedTheme;
   syncSource?: DashboardSyncSource;
   libraryTarget?: WishlistPurchaseTarget;
+  preferenceTarget?: WishlistPurchaseTarget;
   inventorySummary?: ReactNode;
   onOpenBambuLiveSettings?: (printerId: string) => void;
 };
@@ -39,9 +41,15 @@ const stateToneClasses = {
 };
 
 export function DashboardPrinterOverview(props: DashboardPrinterOverviewProps) {
-  const target = props.libraryTarget;
+  const target = props.libraryTarget ?? props.preferenceTarget;
+  const printers = usePrinterDisplayOrder(props.printers, printerOrderKey({
+    clientReadOnly: target?.mode === "CLIENT",
+    clientHostBaseUrl: target?.host_base_url,
+    clientLibraryId: target?.library_id,
+    clientTargetGeneration: target?.target_generation,
+  }));
   const key = target ? "fm:dashboard:printer:" + JSON.stringify([target.mode, target.host_base_url, target.library_id, target.target_generation]) : "";
-  return <ControlRoom key={key} {...props} storageKey={key} />;
+  return <ControlRoom key={key} {...props} printers={printers} storageKey={key} />;
 }
 
 function ControlRoom({

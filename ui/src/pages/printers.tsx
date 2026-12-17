@@ -36,6 +36,7 @@ import { shouldShowClientSnapshotWarning } from "../lib/page_refresh_state";
 import { useResolvedTheme } from "../lib/theme_mode";
 import { useClientWriteGuards } from "../lib/use_client_write_guards";
 import { listSupportedPrinterModels } from "../lib/printer_profiles";
+import { printerOrderKey, usePrinterDisplayOrder } from "../lib/printer_order";
 import { usePrinterPageData } from "./use_printer_page_data";
 import { useLibrarySyncState } from "./use_library_sync_state";
 import { useAddPrinterWorkflow } from "./use_add_printer_workflow";
@@ -131,6 +132,9 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
     onInteractiveReload: handleInteractiveReload,
     onTargetChanged: retryLibrarySyncRole,
   });
+  const displayedPrinters = usePrinterDisplayOrder(printers, printerOrderKey({
+    clientReadOnly, clientHostBaseUrl, clientLibraryId, clientTargetGeneration,
+  }));
   const { slotLabelById } = useInventoryPrinterSlots(printers, t);
   usePrinterLiveFreshness(clientPrinterSource === "LIVE" && Object.values(bambuLiveIntegrations)
     .some((config) => config.enabled && config.observed_state?.last_seen_at));
@@ -817,7 +821,7 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
 
       <PrinterPickerPageContext.Provider value={readPickerPage}>
         <div className="content-section space-y-4">
-          {printers.map((printer) => (
+          {displayedPrinters.map((printer) => (
             <PrinterOverviewCard
               key={printer.printer.id}
               printer={printer}
