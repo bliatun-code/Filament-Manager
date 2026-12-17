@@ -27,6 +27,19 @@ struct SeedCatalogEntry {
     is_discontinued: bool,
 }
 
+// A rename changes the catalog key, but the original ID still belongs to the
+// edited row and its references. Allocate a replacement only for a missing key.
+fn available_seed_id(conn: &Connection, seed_id: &str) -> rusqlite::Result<String> {
+    let mut occupied = conn.prepare_cached("SELECT 1 FROM filament_master_list WHERE id = ?1")?;
+    let mut id = seed_id.to_owned();
+    let mut suffix = 0_u64;
+    while occupied.exists([&id])? {
+        suffix += 1;
+        id = format!("{seed_id}_{suffix}");
+    }
+    Ok(id)
+}
+
 pub(crate) fn apply_seed_catalog(conn: &Connection) -> InventoryResult<CatalogSeedStats> {
     ensure_catalog_seed_columns(conn)?;
     let seed: SeedCatalog = serde_json::from_str(SEED_CATALOG_JSON)
@@ -57,17 +70,24 @@ pub(crate) fn apply_seed_catalog(conn: &Connection) -> InventoryResult<CatalogSe
         let color_name = color_name.as_str();
 
         let existing_id: Option<String> = tx
-            .query_row(
+            .prepare_cached(
                 "SELECT id
                  FROM filament_master_list
                  WHERE material = ?1 AND filament_name = ?2 AND color_name = ?3
                  LIMIT 1",
-                params![material, filament_name, color_name],
-                |row| row.get(0),
-            )
+            )?
+            .query_row(params![material, filament_name, color_name], |row| {
+                row.get(0)
+            })
             .optional()?;
 
-        tx.execute(
+        let inserting = existing_id.is_none();
+        let id = match existing_id {
+            Some(id) => id,
+            None => available_seed_id(&tx, entry.id.trim())?,
+        };
+
+        let mut upsert = tx.prepare_cached(
             "INSERT INTO filament_master_list (
                 id, material, filament_name, color_name, hex_color, product_url,
                 default_weight, vendor, is_discontinued, discontinued_at,
@@ -76,38 +96,15 @@ pub(crate) fn apply_seed_catalog(conn: &Connection) -> InventoryResult<CatalogSe
                        CASE WHEN ?9 != 0 THEN datetime('now') ELSE NULL END,
                        'seeded', ?10, 0, NULL)
              ON CONFLICT(material, filament_name, color_name) DO UPDATE SET
-                hex_color = CASE
-                    WHEN filament_master_list.catalog_user_edited = 0
-                         THEN COALESCE(excluded.hex_color, filament_master_list.hex_color)
-                    ELSE filament_master_list.hex_color
-                END,
-                product_url = CASE
-                    WHEN filament_master_list.catalog_user_edited = 0
-                         THEN COALESCE(excluded.product_url, filament_master_list.product_url)
-                    ELSE filament_master_list.product_url
-                END,
-                default_weight = CASE
-                    WHEN filament_master_list.catalog_user_edited = 0
-                         THEN excluded.default_weight
-                    ELSE filament_master_list.default_weight
-                END,
-                vendor = CASE
-                    WHEN filament_master_list.catalog_user_edited = 0
-                         THEN excluded.vendor
-                    ELSE filament_master_list.vendor
-                END,
-                is_discontinued = CASE
-                    WHEN filament_master_list.catalog_user_edited = 0
-                         THEN excluded.is_discontinued
-                    ELSE filament_master_list.is_discontinued
-                END,
+                hex_color = COALESCE(excluded.hex_color, filament_master_list.hex_color),
+                product_url = COALESCE(excluded.product_url, filament_master_list.product_url),
+                default_weight = excluded.default_weight,
+                vendor = excluded.vendor,
+                is_discontinued = excluded.is_discontinued,
                 discontinued_at = CASE
-                    WHEN filament_master_list.catalog_user_edited = 0
-                         AND excluded.is_discontinued != 0
+                    WHEN excluded.is_discontinued != 0
                          THEN COALESCE(filament_master_list.discontinued_at, excluded.discontinued_at)
-                    WHEN filament_master_list.catalog_user_edited = 0
-                         THEN NULL
-                    ELSE filament_master_list.discontinued_at
+                    ELSE NULL
                 END,
                 catalog_source = CASE
                     WHEN filament_master_list.catalog_source IN ('unknown', 'scraped', 'seeded')
@@ -116,50 +113,47 @@ pub(crate) fn apply_seed_catalog(conn: &Connection) -> InventoryResult<CatalogSe
                 END,
                 catalog_seed_version = excluded.catalog_seed_version,
                 updated_at = CASE
-                    WHEN filament_master_list.catalog_user_edited = 0
-                         AND (
-                            COALESCE(filament_master_list.hex_color, '') != COALESCE(excluded.hex_color, '')
-                            OR COALESCE(filament_master_list.product_url, '') != COALESCE(excluded.product_url, '')
-                            OR filament_master_list.default_weight != excluded.default_weight
-                            OR filament_master_list.vendor != excluded.vendor
-                            OR filament_master_list.is_discontinued != excluded.is_discontinued
-                            OR filament_master_list.discontinued_at IS NOT CASE
-                                WHEN excluded.is_discontinued != 0
-                                    THEN COALESCE(filament_master_list.discontinued_at, excluded.discontinued_at)
-                                ELSE NULL
-                            END
-                         )
-                         THEN datetime('now')
-                    WHEN COALESCE(filament_master_list.catalog_seed_version, '') != excluded.catalog_seed_version
-                         OR (
-                            filament_master_list.catalog_source IN ('unknown', 'scraped')
-                            AND filament_master_list.catalog_source != excluded.catalog_source
-                         )
-                         THEN datetime('now')
+                    WHEN COALESCE(filament_master_list.hex_color, '') != COALESCE(excluded.hex_color, '')
+                      OR COALESCE(filament_master_list.product_url, '') != COALESCE(excluded.product_url, '')
+                      OR filament_master_list.default_weight != excluded.default_weight
+                      OR filament_master_list.vendor != excluded.vendor
+                      OR filament_master_list.is_discontinued != excluded.is_discontinued
+                      OR filament_master_list.discontinued_at IS NOT CASE
+                          WHEN excluded.is_discontinued != 0
+                              THEN COALESCE(filament_master_list.discontinued_at, excluded.discontinued_at)
+                          ELSE NULL
+                      END
+                      OR COALESCE(filament_master_list.catalog_seed_version, '') != excluded.catalog_seed_version
+                      OR filament_master_list.catalog_source IN ('unknown', 'scraped')
+                    THEN datetime('now')
                     ELSE filament_master_list.updated_at
-                END",
-            params![
-                entry.id.trim(),
-                material,
-                filament_name,
-                color_name,
-                entry.hex_color.as_deref().map(str::trim).filter(|value| !value.is_empty()),
-                entry
-                    .product_url
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|value| !value.is_empty()),
-                entry.default_weight.max(1),
-                vendor,
-                if entry.is_discontinued { 1 } else { 0 },
-                seed.version.as_str(),
-            ],
+                END
+             WHERE filament_master_list.catalog_user_edited = 0",
         )?;
-
-        if existing_id.is_some() {
-            stats.updated_count += 1;
+        let changed = upsert.execute(params![
+            id,
+            material,
+            filament_name,
+            color_name,
+            entry
+                .hex_color
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty()),
+            entry
+                .product_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty()),
+            entry.default_weight.max(1),
+            vendor,
+            if entry.is_discontinued { 1 } else { 0 },
+            seed.version.as_str(),
+        ])? as i64;
+        if inserting {
+            stats.inserted_count += changed;
         } else {
-            stats.inserted_count += 1;
+            stats.updated_count += changed;
         }
     }
 
@@ -263,7 +257,7 @@ fn dedupe_seeded_catalog_case_variants(conn: &Connection) -> InventoryResult<i64
     let mut statement = conn.prepare(
         "SELECT id, material, filament_name, color_name, product_url, is_discontinued
          FROM filament_master_list
-         WHERE catalog_source = 'seeded'
+         WHERE catalog_source = 'seeded' AND catalog_user_edited = 0
          ORDER BY material, filament_name, color_name, id",
     )?;
     let rows = statement
@@ -338,6 +332,10 @@ fn dedupe_seeded_catalog_case_variants(conn: &Connection) -> InventoryResult<i64
 
     Ok(removed_count)
 }
+
+#[cfg(test)]
+#[path = "database_catalog_seed_collision_tests.rs"]
+mod collision_tests;
 
 #[cfg(test)]
 mod tests {
