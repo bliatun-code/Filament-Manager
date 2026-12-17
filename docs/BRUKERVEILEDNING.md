@@ -79,7 +79,7 @@ Velg **Manuell** og trykk på **Oppdater** for å hente ett bilde, eller velg 10
 
 [![Kamerabilde av Benchy på byggeplaten](images/v0.39.0/nb/overview-camera.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/overview-camera.png)
 
-**Bruker du 0.50.0?** Støtten for RTSPS kom etter denne utgivelsen. Oppdater både vert og klient til en versjon som støtter RTSPS.
+For å se RTSPS-video på en paret skrivebordsklient må du oppdatere både verten og klienten til 0.51.0 eller nyere.
 
 En paret skrivebordsklient henter video og bilder fra verten. Skriverens tilgangskode blir på verten. Så lenge det samme klientvinduet er åpent, gjenopptar Oversikt visningen og intervallet du valgte når verten blir tilgjengelig igjen.
 

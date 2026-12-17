@@ -81,7 +81,7 @@ Choose **Manual** and click **Refresh** for a single picture, or select 10, 30 o
 
 [![Camera view of Benchy on the build plate](images/v0.39.0/overview-camera.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/overview-camera.png)
 
-**Using 0.50.0?** RTSPS support was added after that release. Update both the Host and Client to a build with RTSPS support.
+For RTSPS video on a paired desktop, update both the Host and Client to 0.51.0 or later.
 
 A paired desktop Client receives pictures and video from its Host. The printer access code stays on the Host. In the same Client window, the Dashboard resumes your chosen view and refresh interval when the Host reconnects.
 
