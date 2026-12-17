@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { planKey, plateProgress, projectAttempts, readJournal, saveChanges, type Change, type Journal } from "./inventory_plate_plan";
+import { compareProjectRuns, planKey, plateProgress, projectAttempts, readJournal, saveChanges, type Change, type Journal } from "./inventory_plate_plan";
 import { paletteStorageKey } from "./inventory_palette_library";
 
 test("deferred and partial plates remain outstanding, reprints do not double count", () => {
@@ -37,6 +37,29 @@ test("history distinguishes failed attempts, conflicts, duplicate sessions and r
     { ...run, id:"c", file:"Model_plate_4.3mf" }, { ...run, id:"d", planned_grams:11.39 },
     { ...run, id:"e", name:"Model(2)_plate_3" }, { ...run, id:"f" }]);
   assert.deepEqual(attempts.get(3)?.map(item => [item.id,item.success]), [["a",true],["b",false],["f",true]]);
+});
+
+test("only a successful, unambiguous plate with two different sliced estimates warrants manual review", () => {
+  const plate = { index: 1, materials: [], grams: 21.57, image: null, seconds: null, name: "Roll clip" };
+  const project = { filename: "Paper.3mf", printer: null, plates: [plate] };
+  const run = { id: "job", name: "Paper_Roll clip", file: "Paper_Roll clip.gcode.3mf", plate: 1,
+    grams: 18.9, planned_grams: 32.2, success: true, finished: "2026-12-01T00:00:00Z" };
+  const { attempts, differences } = compareProjectRuns(project, [run, run]);
+  assert.equal(attempts.size, 0);
+  assert.deepEqual(differences.map(({ index, planned, reported, run }) => [index, planned, reported, run.id]),
+    [[1, 21.57, 32.2, "job"]]);
+  for (const change of [{ success: false }, { plate: 2 }, { name: "Paper_Clasp" }, { file: "Other.3mf" },
+    { finished: "invalid" }, { grams: -1 }, { planned_grams: NaN }, { planned_grams: 0 }]) {
+    const result = compareProjectRuns(project, [{ ...run, ...change }]);
+    assert.equal(result.differences.length + result.attempts.size, 0);
+  }
+  for (const planned_grams of [null, 21.57, 21.5701]) {
+    const result = compareProjectRuns(project, [{ ...run, planned_grams }]);
+    assert.equal(result.differences.length, 0);
+    assert.equal(result.attempts.get(1)?.length, 1, "actual consumption is not a sliced estimate");
+  }
+  const duplicate = { ...project, plates: [plate, { ...plate, index: 2, grams: 32.2 }] };
+  assert.deepEqual(compareProjectRuns(duplicate, [{ ...run, plate: null }]), { attempts: new Map(), differences: [] });
 });
 
 test("failed links preserve their stage and spool costs across local saves", () => {

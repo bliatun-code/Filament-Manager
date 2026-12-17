@@ -23,7 +23,7 @@ export async function inspectProject(file: File) {
   return { ...data, filename: file.name };
 }
 
-export type SelectedProject = ProjectPreview & { filename: string; enriched?: boolean; slicedDigest?: string; modelDigest?: string; historyRun?: string; historyName?: string };
+export type SelectedProject = ProjectPreview & { filename: string; enriched?: boolean; slicedDigest?: string; modelDigest?: string; historyRun?: string; historyPrinterId?: string; historyName?: string };
 
 export type ProjectUpdate = {
   printer_id: string;

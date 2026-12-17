@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
 import AxeBuilder from "@axe-core/playwright";
@@ -8,7 +8,7 @@ import { buildUiBrowserPerformanceFixture, resolveUiBrowserPerformanceInvoke } f
 import { createUiViteServer, installTauriFixtureBridge } from "../../../scripts/run-data-backed-accessibility.mjs";
 import { cleanupVisualQaDatabase } from "../../../scripts/visual-qa-db.mjs";
 
-test("project navigation keeps a short library readable and calendar browsing read-only", async t => {
+async function projectsPage(t: TestContext) {
   const generated = createVisualQaFixture();
   t.after(() => cleanupVisualQaDatabase(generated.outputPath));
   const fixture = buildUiBrowserPerformanceFixture(generated.outputPath);
@@ -24,15 +24,25 @@ test("project navigation keeps a short library readable and calendar browsing re
   const page = await context.newPage();
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
+  return { page, errors, address, fixture };
+}
+
+test("project navigation keeps a short library readable and calendar browsing read-only", async t => {
+  const { page, errors, address, fixture } = await projectsPage(t);
   const attempts: string[] = [];
+  let printerName = "Brutus";
   const saved = Date.UTC(2026, 2, 29, 12);
-  const rows = ["Blue clips", "Holder for the middle shelf", "Spacers"].map((name, i) => {
+  const rows = ["Blue clips", "Holder for the middle shelf", "Spacers", "Snowman", "Snowman"].map((name, i) => {
     const id = String(i + 1).repeat(64);
+    const historyRun = i === 3 ? "legacy" : i === 4 ? "newer" : undefined;
+    const printerId = i === 4 ? "p" : undefined;
     const project = {
-      digest: id, filename: name + ".3mf", printer: "Bambu Lab P1S",
+      digest: id, filename: name + ".3mf", printer: historyRun ? "Brutus" : "Bambu Lab P1S",
+      historyRun, historyPrinterId: printerId,
       plates: [{ index: 1, grams: 20, seconds: 900, parts: 1, materials: [{ id: 1, material: "PLA", color: "#224477", grams: 20 }] }],
     };
-    const log = [{ stage: "completed", at: saved, copy: true, defect: null }];
+    const log = [{ stage: "completed", at: saved, copy: true, defect: null,
+      run: historyRun && { id: historyRun, printerId, finished: new Date(saved).toISOString(), printer: "Brutus", grams: 20 } }];
     return { id, revision: i + 1, model: JSON.stringify({ project, saved, archived: false }),
       preferences: JSON.stringify({ ["plates:" + id + ":1"]: JSON.stringify({ version: 1, value: log }) }),
       album: null, has_original: false, deleted: false };
@@ -42,7 +52,8 @@ test("project navigation keeps a short library readable and calendar browsing re
     if (command === "project_library_exchange") {
       const { request } = payload as { request: { op: string; after: number } };
       if (request.op !== "changes") attempts.push(request.op);
-      return { rows: rows.filter(row => row.revision > request.after), trash_supported: true, more: false, revisions: {}, original: null };
+      return { printer_names: { p: printerName }, run_printers: request.after ? undefined : { legacy: "p" },
+        rows: rows.filter(row => row.revision > request.after), trash_supported: true, more: false, revisions: {}, original: null };
     }
     return resolveUiBrowserPerformanceInvoke(data, command, payload);
   });
@@ -54,6 +65,24 @@ test("project navigation keeps a short library readable and calendar browsing re
   assert.ok(boxes.every(box => box.y === boxes[0].y && Math.abs(box.width - boxes[0].width) < 1));
   assert.ok(boxes[2].right > 1200, "Three cards should fill the row");
   const filter = page.locator(".project-filter-row input");
+  await filter.fill("Brutus");
+  const group = page.getByTestId("history-group");
+  await group.locator("summary").click();
+  assert.equal(await group.getByTestId("project-card").count(), 2);
+  await group.getByTestId("project-card").first().click();
+  const timeline = page.getByTestId("project-timeline");
+  await timeline.getByText("Brutus", { exact: true }).waitFor();
+  printerName = "Studio P1S";
+  await page.evaluate(() => window.dispatchEvent(new Event("fm-models-changed")));
+  await timeline.getByText(printerName, { exact: true }).waitFor();
+  assert.ok(!(await page.getByTestId("project-plates").textContent())?.includes("Brutus"));
+  await page.locator(".projects-page").getByRole("button", { name: "Projects", exact: true }).click();
+  await filter.fill("Brutus");
+  await cards.first().waitFor({ state: "detached" });
+  await filter.fill(printerName);
+  await group.locator("summary").getByText(/Studio P1S/).waitFor();
+  assert.equal(await cards.count(), 2);
+  for (const card of await cards.all()) assert.match(await card.textContent() ?? "", /Studio P1S/);
   await filter.fill("Clips");
   await cards.nth(1).waitFor({ state: "detached" });
   assert.equal(await cards.count(), 1);
@@ -72,5 +101,172 @@ test("project navigation keeps a short library readable and calendar browsing re
   assert.equal(await filter.inputValue(), "Clips");
   assert.equal(await cards.count(), 1);
   assert.deepEqual(attempts, []);
+  assert.deepEqual(errors, []);
+});
+
+async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "difference") {
+  const { page, errors, address, fixture } = await projectsPage(t);
+  const printer = fixture.printerRows[0];
+  fixture.printerRows = [{ ...printer, printer: { ...printer.printer, name: "Brutus", model: "Bambu Lab P1S" } }];
+  const id = "d".repeat(64);
+  const peerId = "e".repeat(64);
+  const key = "plates:" + id;
+  const now = Date.now();
+  const archived = scenario === "archived";
+  const plate = { index: 1, name: "Roll clip", grams: null, seconds: null, exportKey: id, materials: [] };
+  const project = { digest: id, filename: "Paper.3mf", printer: "P1S", plates: [plate] };
+  const sliced = (grams: number) => JSON.stringify({ version: 1, value: [{ ...plate, grams, seconds: 600 }] });
+  const estimate = sliced(21.57);
+  const row = { id, model: JSON.stringify({ project, archived, saved: now - 600000 }),
+    revision: 1, preferences: JSON.stringify({ [key + ":estimates"]: estimate }), album: null, has_original: false, deleted: false };
+  const run = { id: "clip", name: "Paper_Roll clip", file: "Paper_Roll clip.gcode.3mf", plate: 1, success: true,
+    finished: new Date(now - 10000).toISOString(), planned_grams: scenario === "difference" ? 32.2 : 21.57,
+    grams: 28.71, colors: ["#224477"] };
+  const older = { ...run, id: "earlier", finished: new Date(now - (archived ? 120000 : 2 * 86400000)).toISOString(),
+    planned_grams: archived ? 21.57 : 49.55, grams: 46 };
+  const rows = [row];
+  if (scenario === "live") {
+    rows.unshift({ ...row, id: peerId, model: JSON.stringify({ project: { ...project, digest: peerId }, archived, saved: now - 720000 }),
+      preferences: JSON.stringify({ ["plates:" + peerId + ":estimates"]: sliced(120) }) });
+  } else if (archived) {
+    const saved = Date.parse(older.finished);
+    const snapshot = { ...project, digest: peerId, historyRun: older.id, filename: older.file,
+      plates: [{ ...plate, name: null, grams: older.planned_grams }] };
+    const value = [{ stage: "completed", at: saved, run: { ...older, printer: "Brutus", printerId: printer.printer.id } }];
+    rows.unshift({ ...row, id: peerId, model: JSON.stringify({ project: snapshot, archived: false, saved }),
+      preferences: JSON.stringify({ ["plates:" + peerId + ":1"]: JSON.stringify({ version: 1, value }) }) });
+  }
+  row.revision = rows.length;
+  let printing = scenario === "live";
+  const published: { plate: number }[][] = [];
+  await installTauriFixtureBridge(page, fixture, [], (data, command, payload) => {
+    if (command === "get_project_capture") return false;
+    if (command === "publish_project_status") {
+      published.push((payload as { rows: { plate: number }[] }).rows);
+      return null;
+    }
+    if (command === "project_library_exchange") {
+      const { request } = payload as { request: { op: string; after: number;
+        entries: { id: string; expected: number; model?: string; preferences?: Record<string, string> }[] } };
+      if (request.op === "save") {
+        const [patch] = request.entries;
+        assert.equal(patch.id, id);
+        assert.equal(patch.expected, row.revision);
+        if (patch.model) row.model = patch.model;
+        if (patch.preferences) row.preferences = JSON.stringify(patch.preferences);
+        row.revision++;
+      }
+      return { rows: rows.filter(item => item.revision > request.after), more: false, revisions: { [id]: row.revision }, original: null };
+    }
+    if (command === "get_printer_settings") return { ...data.printerSettings,
+      project_runs: printing ? [] : scenario === "live" ? [run] : [older, run],
+      bambu_live_integrations: [{ printer_id: printer.printer.id, config: { enabled: true, tls_trust_state: "TRUSTED",
+        observed_state: { online: true, mqtt_connected: true, last_seen_at: new Date().toISOString(),
+          gcode_state: printing ? "RUNNING" : "IDLE", job_activity_at: new Date(now - 120000).toISOString(),
+          progress_percent: printing ? 63 : null, remaining_minutes: printing ? 7 : null, trays: [],
+          subtask_name: printing ? run.name : null, job_details: printing ? { plate_index: 1, current_layer: 66,
+            total_layers: 100, planned_weight_g: run.planned_grams, gcode_file: run.file } : null },
+      } }] };
+    return resolveUiBrowserPerformanceInvoke(data, command, payload);
+  });
+  const openLibrary = async () => {
+    await page.getByRole("navigation").first().getByRole("button", { name: "Prosjekter", exact: true }).click();
+  };
+  await page.goto(`http://127.0.0.1:${address.port}/?bfm_locale=nb`);
+  await openLibrary();
+  const finish = async () => {
+    printing = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("fm-models-changed")));
+  };
+  return { page, errors, printer, openLibrary, finish, published, id, peerId, row, run, older, key, estimate };
+}
+
+test("only the matching G-code revision tracks the live job and offers review after IDLE", async t => {
+  const { page, id, peerId, row, published, finish, errors } = await reviewLibrary(t, "live");
+  const card = (digest: string) => page.getByTestId("project-card").and(page.locator('[data-project-link="' + digest + ':0"]'));
+  await card(id).getByTestId("round-live").waitFor();
+  assert.equal(await card(peerId).getByTestId("round-live").count(), 0);
+  assert.deepEqual(published.at(-1)?.map(item => item.plate), [1]);
+  await finish();
+  await card(id).getByText("Vurder utskrift", { exact: true }).waitFor();
+  assert.equal(await card(peerId).getByText("Vurder utskrift", { exact: true }).count(), 0);
+  assert.equal(await page.getByTestId("round-live").count(), 0);
+  await card(id).click();
+  await page.getByTestId("review-print").waitFor();
+  assert.equal(await page.getByTestId("estimate-conflict").count(), 0);
+  assert.equal(row.revision, 2);
+  assert.deepEqual(errors, []);
+});
+
+test("restore offers only the newer print when automatic history already contains the older one", async t => {
+  const { page, key, row, run, errors } = await reviewLibrary(t, "archived");
+  await page.getByRole("button", { name: /^Arkivert/ }).click();
+  await page.getByTestId("project-card").click();
+  await page.getByTestId("manage-project").click();
+  await page.getByRole("button", { name: "Gjenopprett", exact: true }).click();
+  const action = page.getByTestId("restored-prints").getByRole("button", { name: "Vurder utskrift" });
+  await action.first().waitFor();
+  assert.equal(await action.count(), 1);
+  assert.equal(JSON.parse(row.preferences)[key + ":1"], undefined);
+  await action.click();
+  const review = page.getByTestId("review-print");
+  assert.match(await review.innerText(), /28,71/);
+  await review.getByRole("button", { name: "Koble til som fullført" }).click();
+  await page.getByText("Lagret automatisk", { exact: true }).waitFor();
+  const events = JSON.parse(JSON.parse(row.preferences)[key + ":1"]).value;
+  assert.equal(events.length, 1);
+  assert.equal(events[0].run.id, run.id);
+  assert.deepEqual(errors, []);
+});
+
+test("a changed G-code estimate requires an explicit decision and survives a project reload", async t => {
+  const { page, errors, row, key, estimate, older, printer, openLibrary } = await reviewLibrary(t, "difference");
+  await page.getByTestId("project-card").click();
+  const card = page.getByTestId("estimate-conflict").first();
+  const stats = page.getByTestId("project-stats");
+  const saved = page.getByText("Lagret automatisk", { exact: true });
+  const action = (name: string) => card.getByRole("button", { name, exact: true });
+  assert.match(await card.innerText(), /Ulike filamentanslag · Byggeplate 1 · Roll clip/);
+  assert.match(await card.innerText(), /Brutus/);
+  assert.deepEqual(await card.locator("dd").allTextContents(), ["21,57 g", "32,2 g"]);
+  assert.equal(await page.getByTestId("review-print").count(), 0);
+  assert.equal(await action("Koble til som fullført").count(), 0);
+  await action("Vurder utskrift").click();
+  assert.match(await card.innerText(), /Paper_Roll clip\.gcode\.3mf/);
+  await page.setViewportSize({ width: 320, height: 700 });
+  assert.ok(await card.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+  await action("Avbryt").click();
+  assert.equal(row.revision, 1);
+  await action("Ignorer").click();
+  await saved.waitFor();
+  const olderWarnings = page.locator("summary").filter({ hasText: "Ulike filamentanslag" });
+  await olderWarnings.waitFor();
+  assert.equal(await card.isVisible(), false);
+  await olderWarnings.click();
+  assert.match(await card.innerText(), /49,55/);
+  await page.getByRole("button", { name: "Angre", exact: true }).click();
+  await saved.waitFor();
+  assert.match(await card.innerText(), /32,2/);
+  await action("Ignorer").click();
+  await saved.waitFor();
+  assert.equal(JSON.parse(row.preferences)[key + ":1"], undefined);
+  await page.reload();
+  await openLibrary();
+  await page.getByTestId("project-card").click();
+  await olderWarnings.click();
+  assert.match(await card.innerText(), /49,55/);
+  assert.match(await stats.innerText(), /0\/1/);
+  await action("Vurder utskrift").click();
+  await action("Koble til som fullført").click();
+  await saved.waitFor();
+  assert.equal(await card.count(), 0);
+  assert.match(await stats.innerText(), /1\/1/);
+  const prefs = JSON.parse(row.preferences);
+  assert.equal(prefs[key + ":estimates"], estimate);
+  const events = JSON.parse(prefs[key + ":1"]).value;
+  assert.equal(events.length, 1);
+  assert.equal(events[0].run.id, older.id);
+  assert.equal(events[0].run.grams, older.grams);
+  assert.equal(events[0].run.printerId, printer.printer.id);
   assert.deepEqual(errors, []);
 });

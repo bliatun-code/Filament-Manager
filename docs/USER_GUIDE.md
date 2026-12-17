@@ -224,6 +224,14 @@ Inside a project, the file update buttons are at the top. Open **…** for **Man
 
 Save the 3MF in Bambu Studio after moving or removing parts. Import it in **Projects** and select your printer. Under **Possible match**, check the finish time before linking a print to its plate. Suggestions use up to 150 recent finished jobs with usable evidence from the selected printer.
 
+If you name plate 1 *Lid* in `Box.3mf`, the app can recognize both `Box_Lid` and `Box_plate_1`. Save the plate name in Bambu Studio before importing. The live panel can show the printer’s current job before you confirm a match.
+
+If several versions share a name, the app uses estimates from attached G-code to rule out incompatible versions. Live tracking needs a single remaining match. When you restore a project from the archive, you can still review jobs from the past 24 hours even if automatic history contains an older print with the same name.
+
+**Filament estimates differ** means the name and plate match but the project and the print file predict different filament use. This can happen if you put more copies on the plate. Expand the list to see differences older than 24 hours.
+
+Choose **Review print** and check the part count before linking the job. **Ignore** hides this warning for this job in the project. You can choose **Undo** right away. The printer log stays intact.
+
 - **Link as completed** confirms a print. If you already recorded it manually, the link replaces one manual entry. Choose **Add a print** for a separate copy.
 - **Link failed print** includes the attempt in the history and cost report. The plate status and completed count stay unchanged.
 - Open **Plate history** on the plate to undo the last change. Project history stays with the library. Linking a job does not deduct filament from inventory a second time.
@@ -263,6 +271,8 @@ For an existing project, choose **… → Save 3MF copy** and select the matchin
 On the Host or a standalone computer, open **Projects → Library → Project settings** and enable **Add unplanned prints to Completed automatically**. The app checks the latest 150 finished jobs per trusted printer, including recent jobs from before you enabled the option. Successful jobs without a matching plan appear under **Completed**. Open one to add photos or start a **New run**. The latest job may include its cached plate image when printer media is enabled. The printer log cannot recover an editable 3MF.
 
 Expand **Prints with the same name** to open individual jobs grouped by descriptive name, printer and plate number. A group can contain different revisions. Time and weight totals appear when every job has the corresponding measurement.
+
+If you rename a printer in Filament Manager, its earlier and later prints appear under the new name. The app uses the printer ID to keep different printers with the same name separate. For older entries without a printer ID, the app looks up the exact job in the library’s print log. If it cannot find that job, the entry keeps its saved name.
 
 When the name contains only slicer settings, the title shows the filament or printer and the finish time. You can still search for the original name. Use the pencil to rename an individual print. Known automatic calibration jobs are excluded from project history.
 

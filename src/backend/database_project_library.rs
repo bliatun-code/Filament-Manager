@@ -54,6 +54,10 @@ pub struct ProjectPatch {
 pub struct ProjectResponse {
     #[serde(default)]
     pub trash_supported: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub printer_names: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub run_printers: BTreeMap<String, String>,
     pub rows: Vec<ProjectRow>,
     pub more: bool,
     pub revisions: BTreeMap<String, i64>,
@@ -325,6 +329,7 @@ impl FilamentDatabase {
                         .sum::<usize>();
                     reply.rows.push(item);
                 }
+                super::database_project_printers::include_printers(conn, &mut reply)?;
             }
             ProjectRequest::Original { id, revision } => {
                 reply.original = conn.query_row(
@@ -365,6 +370,9 @@ impl FilamentDatabase {
                         rev += 1;
                         if let Some(action)=action {
                             reply.rows.push(change_trash(conn,id,rev,action)?);
+                            if action == TrashAction::Restore {
+                                super::database_project_printers::include_printers(conn, &mut reply)?;
+                            }
                         } else {
                             let preferences = patch.preferences.as_ref()
                                 .map(serde_json::to_string).transpose().map_err(|_| invalid())?;

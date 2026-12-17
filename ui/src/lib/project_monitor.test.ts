@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { matchProject, projectUpdate } from "./project_monitor";
+import { attachEstimates } from "./inventory_plate_revision";
+import { paletteStorageKey } from "./inventory_palette_library";
+import { bindProjectPreferences } from "./project_preferences";
+import { completedRun } from "./project_completion";
 import type { SavedModel } from "./project_library";
 
 const model: SavedModel = { scope: "library", saved: 1, archived: false, project: {
@@ -15,6 +19,41 @@ test("only a unique, non-archived model can appear on the dashboard", () => {
   assert.equal(matchProject([model, { ...model, archived: true }], job), model);
   assert.equal(matchProject([model, { ...model }], job), null);
   assert.equal(matchProject([model], { ...job, state: "idle" }), null);
+});
+
+test("live and completed matches use each revision's attached G-code before checking uniqueness", () => {
+  const scope = paletteStorageKey("clips", true, "https://host.test", 5)!;
+  const values = new Map<string, string>();
+  bindProjectPreferences(scope, { getItem: k => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) });
+  const versions = ["a", "b"].map(letter => ({ ...model, scope, project: {
+    ...model.project, digest: letter.repeat(64),
+    plates: [{ ...model.project.plates[1], name: "Roll clip", grams: null, seconds: null, exportKey: letter.repeat(64) }],
+  } }));
+  const live = { ...job, jobName: "Demo_Roll clip", jobDetails: { ...job.jobDetails, planned_weight_g: 21.57 } };
+  const attach = (row: SavedModel, grams: number) => assert.ok(attachEstimates(scope, row.project, {
+    ...row.project, filename: "Demo.gcode.3mf", digest: "c".repeat(64),
+    plates: [{ ...row.project.plates[0], grams, seconds: 1800 }],
+  }));
+  assert.equal(matchProject(versions, live), null);
+  attach(versions[0], 21.57);
+  assert.equal(matchProject(versions, live), null, "an unknown estimate cannot rule out another version");
+  attach(versions[1], 120);
+  assert.equal(matchProject(versions, live), versions[0]);
+  assert.equal(matchProject(versions.slice().reverse(), live), versions[0]);
+  assert.equal(projectUpdate(versions[0], "p", live, null, null)?.plate, 2);
+  assert.equal(projectUpdate(versions[1], "p", live, null, null), null);
+  for (const planned_weight_g of [null, 40]) {
+    assert.equal(matchProject(versions, { ...live, jobDetails: { ...job.jobDetails, planned_weight_g } }), null);
+  }
+  assert.equal(matchProject(versions, { ...live, jobName: "Other_Roll clip" }), null);
+  const now = Date.now();
+  const run = { id: "job", plate: 2, file: null, name: live.jobName, finished: new Date(now).toISOString(),
+    success: true, planned_grams: 21.57, grams: 19 };
+  assert.equal(completedRun(versions[0], 2, now - 1000, [run], now), run);
+  assert.equal(completedRun(versions[1], 2, now - 1000, [run], now), undefined);
+  attach(versions[1], 21.57);
+  assert.equal(matchProject(versions, live), null, "a refreshed export can make both versions plausible");
+  assert.equal(versions[0].project.plates[0].grams, null);
 });
 
 test("without stock, show progress but never guess a roll or change time", () => {

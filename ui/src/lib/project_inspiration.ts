@@ -1,3 +1,4 @@
+import { historyPrinterKey } from "./project_printers";
 import type { GalleryRun } from "./project_gallery";
 import { historyDesign, historyTitle } from "./project_history_identity";
 import { tagKey } from "./project_tags";
@@ -20,7 +21,7 @@ function candidate(item: GalleryRun, print: ProjectPrint["print"] | undefined, a
     ...art, favorite, id, item, last: print?.at ?? item.row.saved, seasonal: false, count: 0,
     colors: new Set<string>(), tags: new Set(item.tags?.map(tagKey)), days: new Set<string>(),
     // Group matching passive captures only for presentation, never merge a journal.
-    group: design ? JSON.stringify([item.project.printer, item.project.modelDigest, print?.index,
+    group: design ? JSON.stringify([historyPrinterKey(item), item.project.modelDigest, print?.index,
       tagKey(design), tagKey(art.title)]) : id,
   };
 }

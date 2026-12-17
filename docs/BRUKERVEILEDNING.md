@@ -220,6 +220,14 @@ Når du åpner et prosjekt, finner du filoppdateringene øverst. **…** åpner 
 
 Lagre 3MF-filen i Bambu Studio etter at du har flyttet eller fjernet deler. Importer den i **Prosjekter** og velg skriveren. Under **Mulig treff** kan du sjekke tidspunktet og koble riktig utskrift til brettet. Forslagene bygger på de siste 150 avsluttede jobbene med brukbare data fra den valgte skriveren.
 
+Hvis du kaller brett 1 *Lokk* i `Eske.3mf`, kjenner appen igjen både `Eske_Lokk` og `Eske_plate_1`. Lagre brettnavnet i Bambu Studio før du importerer filen. Bambu Live kan vise jobben som pågår, før du har bekreftet koblingen til brettet.
+
+Har du flere versjoner med samme navn, bruker appen også anslag fra G-koden du har lagt til. Den foreslår bare ett prosjekt i livevisningen når de andre kan utelukkes. Når du henter et prosjekt ut av arkivet, kan du få forslag fra siste døgn selv om en tidligere utskrift med samme navn ligger i den automatiske historikken.
+
+**Ulike filamentanslag** betyr at navn og brett stemmer, men at prosjektet og utskriftsfilen anslår ulikt forbruk. Dette kan skje hvis du legger flere kopier på brettet. Åpne listen for å se avvik eldre enn ett døgn.
+
+Velg **Vurder utskrift** og sjekk antall deler før du kobler jobben til prosjektet. **Ignorer** skjuler varselet for denne jobben i prosjektet. Du kan velge **Angre** med en gang. Utskriftsloggen er uendret.
+
 - **Koble til som fullført** bekrefter en utskrift. Har du allerede registrert den manuelt, erstatter koblingen én manuell registrering. Velg **Registrer én til** hvis det er et nytt eksemplar.
 - **Knytt til mislykket utskrift** tar med forsøket i historikken og regnskapet. Brettets status og antall ferdige eksemplarer forblir uendret.
 - Åpne **Bretthistorikk** på brettet for å angre siste endring. Prosjekthistorikken følger biblioteket. Koblingen trekker ikke filament fra lageret på nytt.
@@ -259,6 +267,8 @@ For et eksisterende prosjekt kan du velge **… → Lagre 3MF-kopi** og finne de
 Slå på **Legg uplanlagte utskrifter under Fullført automatisk** i **Prosjekter → Bibliotek → Prosjektinnstillinger** på verten eller den frittstående maskinen. Appen sjekker de siste 150 avsluttede jobbene per godkjent skriver, også jobber fra før du slo på valget. Vellykkede utskrifter uten en tilhørende plan vises under **Fullført**. Åpne en utskrift for å legge til bilder eller velge **Ny runde**. Den siste jobben kan få med et lagret brettbilde når medier fra skriveren er aktivert. Skriverloggen kan ikke gjenopprette en redigerbar 3MF-fil.
 
 Under **Utskrifter med samme navn** kan du åpne en gruppe og velge hver enkelt jobb. Appen grupperer utskrifter med samme beskrivende navn, skriver og brettnummer. En gruppe kan inneholde ulike versjoner av modellen. Tid og gram vises for gruppen når alle jobbene har tall for dem.
+
+Når du gir en skriver nytt navn i Filament Manager, vises både gamle og nye utskrifter under det nye navnet. Skriver-ID-en holder utskrifter fra ulike skrivere med samme navn adskilt. For eldre utskrifter uten skriver-ID slår appen opp den enkelte jobben i bibliotekets utskriftslogg. Hvis jobben mangler der, beholdes det lagrede navnet.
 
 Hvis navnet bare inneholder skiveinnstillinger, bruker appen filament eller skrivernavn sammen med sluttidspunktet. Du kan fortsatt søke på det opprinnelige navnet. Bruk blyanten for å gi én utskrift et eget navn. Kjente automatiske kalibreringsjobber vises ikke som prosjekter.
 

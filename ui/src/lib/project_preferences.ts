@@ -1,10 +1,16 @@
 // Project editors use synchronous reads while the desktop repository serializes
 // commits. Other preferences (including capture opt-in and recents) stay local.
 import type { LocalPreferenceStorage } from "./local_preference_storage";
+import type { ProjectPrinters } from "./project_printers";
 
-const stores = new Map<string, LocalPreferenceStorage>();
+type ProjectStorage = LocalPreferenceStorage & { printers?: ProjectPrinters };
+const stores = new Map<string, ProjectStorage>();
 
-export function bindProjectPreferences(scope: string, storage: LocalPreferenceStorage) {
+export function projectPrinters(scope?: string | null) {
+  return scope ? stores.get(scope)?.printers : undefined;
+}
+
+export function bindProjectPreferences(scope: string, storage: ProjectStorage) {
   stores.set(scope, storage);
 }
 

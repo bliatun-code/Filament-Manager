@@ -97,3 +97,14 @@ test("client capture only reads the selected Host and never configures its archi
     }
   }
 });
+
+test("named plates stay out of automatic history while the user reviews an existing plan", async () => {
+  const { project: base } = (await historyModel(run, "P1S"))!;
+  const project = { ...base, historyRun: undefined, filename: "Demo.3mf",
+    plates: [{ ...base.plates[0], name: "Roll clip", grams: 21.57 }] };
+  const row = { scope: "local", saved: 1, archived: false, project };
+  const job = { ...run, name: "Demo_Roll clip", file: "Demo_Roll clip.gcode.3mf", plate: 3 };
+  const other = { ...job, name: "Demo_Roll clips", file: null, id: "another" };
+  assert.deepEqual(unplannedRuns([row], [job, other]), [other]);
+  assert.deepEqual(unplannedRuns([row], [{ ...job, planned_grams: 22 }]), []);
+});

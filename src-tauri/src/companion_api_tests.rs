@@ -6807,7 +6807,16 @@ async fn project_library_paired_host_exchanges_versions_and_rejects_stale_device
     let csrf = &session.csrf_token;
     let device = &device_cookie;
     let id = crate::bambu_live::tls_identity::sha256_hex(b"abc");
-    let model = serde_json::json!({"project":{"filename":"snow.3mf","digest":id,"plates":[],"cover":"x".repeat(70000)},"saved":1,"archived":false});
+    db.connection()
+        .execute(
+            "INSERT INTO printer_live_usage_sessions
+         (id,printer_id,session_key,started_at,last_seen_at,finished_at,status,success)
+         VALUES ('snow-job','printer_1','s1','2026-01-01','2026-01-02','2026-01-02','COMPLETED',1)",
+            [],
+        )
+        .unwrap();
+    let model = serde_json::json!({"project":{"filename":"snow.3mf","digest":id,"plates":[],"cover":"x".repeat(70000),
+        "historyRun":"snow-job","printer":"Bench Printer"},"saved":1,"archived":false});
     let save = serde_json::json!({"op":"save","entries":[{"id":id,"model":model.to_string(),"original":r#"{"name":"snow.3mf","bytes":"YWJj"}"#}]});
     for (key, token, lib, status) in [
         (
@@ -6867,7 +6876,13 @@ async fn project_library_paired_host_exchanges_versions_and_rejects_stale_device
     assert_eq!(facts["counts"]["originals"], 1);
     assert_eq!(facts["backup"]["enabled"], true);
     assert_eq!(facts["library_id"], library);
-    for private in ["PRIVATE_PATH", "snow.3mf", "YWJj"] {
+    for private in [
+        "PRIVATE_PATH",
+        "snow.3mf",
+        "YWJj",
+        "snow-job",
+        "Bench Printer",
+    ] {
         assert!(!facts.to_string().contains(private));
     }
 
@@ -6890,7 +6905,27 @@ async fn project_library_paired_host_exchanges_versions_and_rejects_stale_device
     let page: serde_json::Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 100000).await.unwrap()).unwrap();
     assert_eq!(page["rows"][0]["model"], model.to_string());
+    assert_eq!(page["printer_names"]["printer_1"], "Bench Printer");
+    assert_eq!(page["run_printers"]["snow-job"], "printer_1");
     assert!(page["original"].is_null());
+
+    // A paired client with an up-to-date project still receives a rename.
+    db.upsert_printer_with_ams("printer_1", "Bambu X1C", "Studio", 1, 1)
+        .unwrap();
+    let response = send(
+        READ,
+        serde_json::json!({"op":"changes","after":1}),
+        device,
+        csrf,
+        &library,
+    )
+    .await
+    .unwrap();
+    let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+    let delta: crate::backend::database_project_library::ProjectResponse =
+        crate::project_library::read_response(bytes.as_ref()).unwrap();
+    assert!(delta.rows.is_empty() && delta.run_printers.is_empty());
+    assert_eq!(delta.printer_names.unwrap()["printer_1"], "Studio");
     let response = send(
         READ,
         serde_json::json!({"op":"original","id":id,"revision":1}),
@@ -6956,6 +6991,8 @@ async fn project_library_paired_host_exchanges_versions_and_rejects_stale_device
     let restored: serde_json::Value =
         crate::project_library::read_response(bytes.as_ref()).unwrap();
     assert_eq!(restored["rows"][0]["album"], album);
+    assert_eq!(restored["run_printers"]["snow-job"], "printer_1");
+    assert_eq!(restored["printer_names"]["printer_1"], "Studio");
     assert_eq!(restored["rows"][0]["has_original"], true);
     assert!(restored["rows"][0]["trash"].is_null());
     assert!(restored["original"].is_null());

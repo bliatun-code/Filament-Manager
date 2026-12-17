@@ -1,5 +1,6 @@
 import { repository, modelData, encodeSource } from "./project_repository";
 import { calibrationTask, historyTitle } from "./project_history_identity";
+import { projectPrinters } from "./project_preferences";
 import { readProjectName } from "./project_name";
 import { closedRounds, journalKey } from "./project_rounds";
 import { readVersionedLocalPreference, writeVersionedLocalPreference, type LocalPreferenceStorage } from "./local_preference_storage";
@@ -10,6 +11,11 @@ import type { SelectedProject } from "./tauri_project_client";
 
 export type SavedModel = { scope: string; project: SelectedProject; saved: number; archived: boolean; originalDigest?: string };
 export type ProjectStatus = "planned" | "active" | "waiting" | "completed" | "archived";
+
+// An automatic history entry becomes a plan only when a new round starts.
+export function passiveOnly(row: SavedModel, storage?: LocalPreferenceStorage) {
+  return !!row.project.historyRun && !closedRounds(planKey(row.scope, row.project.digest), storage).length;
+}
 
 export function projectSummary(model: SavedModel, storage?: LocalPreferenceStorage, active: number | null = null) {
   const { scope } = model;
@@ -25,12 +31,14 @@ export function projectSummary(model: SavedModel, storage?: LocalPreferenceStora
     : plan.jobs || [...plan.rows.values()].some(row => row.attempts.length || row.failures.size) || plan.remaining.some(i => plan.stage(i) === "partial") ? "active" : "planned";
   const updated = Math.max(model.saved, rounds.at(-1)?.closed ?? 0, ...Object.values(journal).map(entries => entries.at(-1)?.at ?? 0));
   let displayName = readProjectName(key, storage);
-  if (!displayName && project.historyRun) {
+  let historyPrinter;
+  if (project.historyRun) {
     const original = rounds.length ? readJournal(key, project.plates.map(p => p.index), storage) : journal;
     const run = Object.values(original).flat().find(event => event.run?.id === project.historyRun)?.run;
-    displayName = historyTitle(project, run, model.saved);
+    historyPrinter = projectPrinters(scope)?.history(project, run);
+    if (!displayName) displayName = historyTitle(project, run, model.saved, historyPrinter?.name);
   }
-  return { project, displayName, goal, plan, status, updated, rounds };
+  return { project, displayName, historyPrinter, goal, plan, status, updated, rounds };
 }
 
 export async function saveModel(scope: string, project: SelectedProject, archived = false, original?: File, saved = Date.now(), preferences?: Record<string, string>): Promise<SavedModel> {

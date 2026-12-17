@@ -1,3 +1,4 @@
+import type { HistoryPrinter } from "./project_printers";
 import { readModelTags } from "./project_tags";
 import { roundPlan } from "./project_rounds";
 import { planKey } from "./inventory_plate_plan";
@@ -6,6 +7,7 @@ import { projectSummary, type ProjectStatus, type SavedModel } from "./project_l
 import type { SelectedProject } from "./tauri_project_client";
 
 export type GalleryRun = {
+  historyPrinter?: HistoryPrinter;
   project: SelectedProject; displayName?: string; tags?: string[]; row: SavedModel; round: number; past: boolean; status?: ProjectStatus;
   history: Pick<ReturnType<typeof projectHistory>, "prints">;
 };
@@ -81,11 +83,11 @@ export function galleryRuns(entries: SavedModel[], scope: string) {
     const key = planKey(scope, row.project.digest)!;
     const tags = readModelTags(key);
     const archived = summary.rounds.map(({ closed, goal }, round) => ({
-      row, tags, project: summary.project, displayName: summary.displayName, status: "archived" as const, goal, updated: closed, round, past: true,
+      row, tags, project: summary.project, displayName: summary.displayName, historyPrinter: summary.historyPrinter, status: "archived" as const, goal, updated: closed, round, past: true,
       plan: roundPlan(summary.project, key, round, goal),
     }));
     return [{ ...summary, row, tags, round: summary.rounds.length, past: false }, ...archived];
-  }).map(item => ({ ...item, history: projectHistory(item.plan) }))
+  }).map(item => ({ ...item, history: projectHistory(item.plan, undefined, scope) }))
     .sort((a,b) => b.updated - a.updated);
 }
 

@@ -62,7 +62,7 @@ export default function ProjectCards({ scope, db, visible, visibleAms, albums, l
           onClick={e => openRun(item, e.currentTarget)}>
           <ProjectArtwork images={images} colors={colors} archived={status === "archived"}
             label={historical || round > 0 ? runLabel + " " + (round + 1) : ""}
-            printer={project.historyRun ? project.printer : null} />
+            printer={project.historyRun ? item.historyPrinter?.name ?? project.printer : null} />
           <span className="flex w-full items-center justify-between gap-2 text-xs">
             <strong data-status={status} className="project-status">{labels[status]}{project.historyRun && round === 0 && " · " + t("dashboard.printerHistory", "Print history")}</strong>
             <span className="flex items-center gap-2">

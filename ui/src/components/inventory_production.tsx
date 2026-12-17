@@ -91,8 +91,8 @@ export function InventoryProduction({ scope, assigned, schedule, settings, stock
       </div>
       {saved === "error" && <p role="alert">{t("inventory.paletteSaveError", "Could not save changes.")}</p>}
       <p>{t("inventory.plateSaveHint", "Save changes in Bambu Studio first. Reopen the same file to see saved progress.")}</p>
-      {children(project, (active, runs, printer, liveGrams) => project && <ProjectPlates key={project.digest ?? project.filename}
-        scope={scope} liveGrams={liveGrams} project={project} active={active} runs={runs} printer={printer} stock={stock} assigned={assigned}
+      {children(project, (active, runs, printer, liveGrams, printerId) => project && <ProjectPlates key={project.digest ?? project.filename}
+        scope={scope} liveGrams={liveGrams} project={project} active={active} runs={runs} printer={printer} printerId={printerId} stock={stock} assigned={assigned}
         onRemove={() => { setProject(null); setSaved(undefined); }} />)}
       {review.length > 0 && <button type="button" className="app-control-focus flex w-full items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-400/10 px-3 py-2 text-left" onClick={onQueue}>
         <AlertTriangle className="shrink-0" size={16} aria-hidden="true" />

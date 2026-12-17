@@ -21,7 +21,7 @@ export async function projectPrints(scope: string) {
     const prints: Print[] = [];
     function append(run: typeof plan, targets: PlateTargets) {
       const batch = { model: identity, tags, perSet: new Map(project.plates.map(p => [p.index, targets.perSet[p.index] ?? 1])) };
-      for (const print of projectHistory(run).prints) prints.push({ ...print, batch });
+      for (const print of projectHistory(run, undefined, scope).prints) prints.push({ ...print, batch });
     }
     append(plan, goal);
     for (const [index, round] of rounds.entries()) {

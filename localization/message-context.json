@@ -2136,6 +2136,24 @@
     },
     {
       "surface": "desktop",
+      "key": "inventory.estimateConflict",
+      "meaning": "The project and the completed job's G-code give different estimates in grams. Neither is measured consumption.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.estimateConflictHint",
+      "meaning": "Prompt to check the number of parts on the print bed before manually linking a completed job to this project.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.ignorePrint",
+      "meaning": "Short button to hide this estimate warning for one print in this project. It leaves printer history intact.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
       "key": "inventory.countCompleted",
       "meaning": "Reverse a quality rejection for this copy.",
       "screenshot": "docs/images/v0.40.0/inventory.png"

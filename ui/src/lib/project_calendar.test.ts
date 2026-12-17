@@ -68,7 +68,7 @@ test("optional printer log adds real unlinked jobs only, without guessing a proj
     { ...real, id: "trash" }, { ...real, id: "calibration", name: "auto_cali_for_user_param" }];
   const plan = history({ ...job("linked", first), defect: "color" });
   const linked = printCalendar([plan]);
-  const mixed = printCalendar([plan], [{ printer: "Desk", runs: jobs.concat(jobs) }], new Set(["trash"]));
+  const mixed = printCalendar([plan], [{ printer: "Desk", printerId: "p", runs: jobs.concat(jobs) }], new Set(["trash"]));
   assert.equal(linked.days.get(first)?.length, 1);
   assert.equal(mixed.days.get(first)?.length, 2);
   assert.deepEqual(mixed.months.get(first), { days: 1, last: first, accepted: 0, rejected: 1, failed: 1 });
@@ -77,5 +77,6 @@ test("optional printer log adds real unlinked jobs only, without guessing a proj
   assert.equal(other.item, undefined);
   assert.equal(other.print.index, null);
   assert.equal(other.print.run?.printer, "Desk");
+  assert.equal(other.print.run?.printerId, "p");
   assert.equal(plan.history.prints.length, 1);
 });

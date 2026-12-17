@@ -1,4 +1,4 @@
-import { captureHistory, passiveOnly } from "./project_capture";
+import { captureHistory } from "./project_capture";
 import { completionSignal, completionTracker, type RunReview } from "./project_completion";
 import { readProductionLive } from "./inventory_production_live";
 import { closedRounds, journalKey } from "./project_rounds";
@@ -17,7 +17,7 @@ import { fetchLibrarySyncPrinterSettings } from "./tauri_library_sync_client";
 import { loadPrinterOverviewData, mapBambuLiveIntegrations } from "./printer_data_source";
 import type { PrinterLiveTelemetry } from "./printer_live_telemetry";
 import { repository } from "./project_repository";
-import { listModels, type SavedModel } from "./project_library";
+import { listModels, passiveOnly, type SavedModel } from "./project_library";
 import { projectMaterials, type MaterialStock } from "./project_materials";
 import { plateOrder, readOrder } from "./project_order";
 import { plateReminders } from "./plate_reminders";
@@ -28,7 +28,10 @@ import { inventorySlotOptions } from "./use_inventory_printer_slots";
 
 type Job = Pick<PrinterLiveTelemetry, "state" | "jobName" | "jobDetails">;
 export function matchProject(models: SavedModel[], job: Job) {
-  const matches = models.filter(model => !model.archived && possiblePlate(model.project, job) != null);
+  if (!job.jobDetails?.plate_index) return null;
+  // Attachments live in project preferences, independently of the cached 3MF.
+  const matches = models.filter(model => !model.archived &&
+    possiblePlate(withEstimates(model.scope, model.project), job) != null);
   return matches.length === 1 ? matches[0] : null;
 }
 

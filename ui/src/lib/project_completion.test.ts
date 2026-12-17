@@ -69,3 +69,21 @@ test("a missed FINISH retries delayed history only for a recent watch and caches
   assert.deepEqual((await check()).map(r => r.run.id), ["black"]);
   assert.equal(reads, 3);
 });
+
+test("Studio's named plate can be reviewed after completion, keeping conflicts and duplicate labels unresolved", () => {
+  const plate = { ...model.project.plates[0], index: 1, name: "Roll clip", grams: 21.57 };
+  const project = { ...model.project, filename: "Paper_Roll.3mf", plates: [plate] };
+  const entry = { ...model, project };
+  const run = { ...black, plate: 1, name: "Paper_Roll_Roll clip", file: "Paper_Roll_Roll clip.gcode.3mf",
+    planned_grams: 21.57, grams: 21.57 };
+  const review = (job: Partial<typeof run> | { plate: null } | { file: null }) =>
+    completedRun(entry, 1, now - 10000, [{ ...run, ...job }], now);
+  assert.equal(review({})?.id, run.id);
+  assert.equal(review({ file: null })?.id, run.id);
+  assert.equal(review({ plate: null })?.id, run.id);
+  assert.equal(review({ plate: 2 }), undefined);
+  assert.equal(review({ planned_grams: 20 }), undefined);
+  assert.equal(review({ file: "Paper_Roll_plate_2.3mf" }), undefined);
+  const duplicate = { ...project, plates: [plate, { ...plate, index: 3, grams: 14 }] };
+  assert.equal(completedRun({ ...model, project: duplicate }, 1, now - 10000, [{ ...run, plate: null }], now), undefined);
+});
