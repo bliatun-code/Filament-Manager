@@ -147,6 +147,8 @@ For example, `GFL03` identifies eSUN PLA+. If Beige is the only available roll i
 
 #### Share custom profiles with the host
 
+Update both the host and the paired desktop client to 0.52.0 or later before sharing profiles.
+
 If Bambu Studio is on your Mac and your library is on a Windows PC, you can share the Mac’s filament profiles. This lets the host tell white eSUN PETG+HS from white PETG Basic even when their colours look alike.
 
 1. On the paired client, open **Settings → Library & web app → Bambu Studio filament profiles**. Check the host name and the list. Identical profiles for different nozzle sizes appear once.

@@ -1,6 +1,6 @@
 # Filament Manager
 
-[**Download latest release**](https://github.com/bliatun-code/Filament-Manager/releases/latest) · Guides for v0.51.0 · [English](docs/USER_GUIDE.md) · [Norsk](docs/BRUKERVEILEDNING.md)
+[**Download latest release**](https://github.com/bliatun-code/Filament-Manager/releases/latest) · Guides for v0.52.0 · [English](docs/USER_GUIDE.md) · [Norsk](docs/BRUKERVEILEDNING.md)
 
 See what filament you have, where it is and which spools are loaded. Import a
 3MF project, check what each plate needs and keep track of the copies you
