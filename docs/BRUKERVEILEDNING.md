@@ -145,6 +145,8 @@ Systemprofilen `GFL03` angir for eksempel eSUN PLA+. Hvis Beige er den eneste ti
 
 #### Del egendefinerte profiler med verten
 
+Oppdater både verten og den parede skrivebordsklienten til 0.52.0 eller nyere før du deler profiler.
+
 Har du Bambu Studio på Mac-en og biblioteket på en Windows-PC, kan du dele filamentprofilene fra Mac-en. Da kan verten for eksempel skille hvit eSUN PETG+HS fra hvit PETG Basic selv når fargene ser like ut.
 
 1. Åpne **Innstillinger → Bibliotek og webapp → Filamentprofiler fra Bambu Studio** på den parede klienten. Sjekk vertsnavnet og listen. Like profiler for flere dysestørrelser vises én gang.
