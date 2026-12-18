@@ -1625,6 +1625,7 @@ export const ptBRDictionary: DictionaryNode = {
     desktopOnly:
       "A visão geral da impressora está disponível na versão do aplicativo desktop.",
     emptySlot: "slot vazio",
+    autoSelected: "Seleção automática",
     error: {
       candidateAlreadyHasRfid:
         "Esta bobina de inventário já possui uma identidade RFID salva.",
@@ -1920,6 +1921,19 @@ export const ptBRDictionary: DictionaryNode = {
     legacyProjects: "O backup não inclui projetos. Restaure apenas em uma biblioteca sem dados de projetos.",
     buildNumber: "Compilação",
     libraryStatus: "Status da biblioteca",
+    studioProfiles: "Perfis de filamento do Bambu Studio",
+    studioShareHelp: "O host usa esses perfis para identificar os carretéis no AMS. Somente o ID, o nome, o fabricante e o material são compartilhados. Atualize a cópia após fazer alterações no Bambu Studio.",
+    studioLocal: "Neste dispositivo",
+    studioShared: "Compartilhados com o host",
+    studioClients: "Compartilhados por clientes",
+    studioPublish: "Compartilhar perfis",
+    studioUpdate: "Atualizar perfis",
+    studioWithdraw: "Parar de compartilhar",
+    studioDisputes: "Estes IDs ficam fora da seleção automática de carretéis",
+    studioUpgrade: "Atualize o host para compartilhar perfis.",
+    studioChanged: "Os perfis mudaram. Atualize a lista e confira os perfis novamente.",
+    studioUnconfirmed: "Não foi possível confirmar o compartilhamento. Atualize a tela para verificar o status no host.",
+    studioScanFailed: "Não foi possível ler os perfis locais.",
     buildsMatch: "O host e o cliente usam a mesma compilação.",
     buildsDiffer: "O host e o cliente usam compilações diferentes. Os recursos podem variar.",
     overviewUpgrade: "Atualize o host para ver os totais da biblioteca e o status do backup.",

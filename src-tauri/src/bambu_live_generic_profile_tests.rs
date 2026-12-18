@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "bambu_live_shared_profile_tests.rs"]
+mod shared_profiles;
+
 const A2: &str = "studio-printer_ams_1_slot_2";
 
 fn empty_inventory() -> FilamentDatabase {
@@ -499,7 +502,6 @@ fn specialty_generic_profiles_require_the_specific_inventory_product() {
 fn contradictory_or_unrecognized_ams_data_cannot_select_the_only_petg_spool() {
     for (field, value) in [
         ("tray_type", "PLA"),
-        ("tray_info_idx", "Pabcdef7"),
         ("tray_info_idx", "GFGUNKNOWN"),
         ("tag_uid", "99887766"),
     ] {
@@ -537,7 +539,7 @@ fn generic_plate_and_ams_must_agree_on_explicit_petg_grades() {
             &[],
             state.last_seen_at.as_deref(),
             Some(&file),
-            &crate::bambu_studio_filament_profiles::resolve,
+            crate::bambu_studio_filament_profiles::resolve,
         );
         assert_eq!(
             result.is_some(),

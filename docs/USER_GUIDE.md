@@ -141,9 +141,25 @@ A fresh reading of a registered RFID identifies the roll automatically. If the A
 
 ### Identify an untagged roll
 
-Even without RFID, the AMS can report the filament ID of the preset selected for a slot. Filament Manager recognizes 103 Bambu Studio system materials, including on a host without Studio installed. Each material uses the same ID across the printers and nozzle sizes that support it. For a custom ID, the app can look up the profile if it is saved in Bambu Studio on the host receiving MQTT. Studio can be closed.
+Even without RFID, the AMS can report the filament ID of the preset selected for a slot. Filament Manager recognizes 103 Bambu Studio system materials, including on a host without Studio installed. Each material uses the same ID across the printers and nozzle sizes that support it. The host can also look up custom profiles saved locally or shared by a paired client. Studio can be closed.
 
 For example, `GFL03` identifies eSUN PLA+. If Beige is the only available roll in that product line within range of the selected palette color, the app can assign Beige automatically.
+
+#### Share custom profiles with the host
+
+If Bambu Studio is on your Mac and your library is on a Windows PC, you can share the Mac’s filament profiles. This lets the host tell white eSUN PETG+HS from white PETG Basic even when their colours look alike.
+
+1. On the paired client, open **Settings → Library & web app → Bambu Studio filament profiles**. Check the host name and the list. Identical profiles for different nozzle sizes appear once.
+2. Choose **Share profiles**. The host gets a copy of the profile ID, name, vendor and material shown in the list. Temperatures, print settings and account files stay on the client. The host can use its copy while the client is off. Open the same panel on the host to see the profiles it received.
+3. After editing profiles in Studio, choose **Refresh** to read the list again, then **Update profiles** to replace the host’s copy. **Stop sharing** removes this client’s copy from the host. Your originals stay in Studio.
+
+If the same ID refers to different products, the panel lists that ID and the app suspends its use. Revoking a pairing removes that client’s contribution. Share the profiles again after restoring the library on a new host.
+
+#### When only one roll fits
+
+If the printer is idle and reports an unknown custom preset without RFID, the app can fill an empty slot when only one available roll matches the material and colour. This requires a fresh, complete report. Nearby colours can qualify even when their HEX values differ. A known product line still narrows the choice. This fallback excludes Bambu rolls, tagged rolls, loans, depleted rolls and rolls already assigned elsewhere.
+
+**Auto-selected** beside a roll reference marks an estimate. If the actual roll is missing from inventory, choose **Printers → Replace roll → Empty slot**. Add the roll and select it for the slot. The app preserves recorded weights and respects your choice when the AMS repeats the same report. These changes affect only the library.
 
 #### Generic presets and roll selection
 

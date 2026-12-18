@@ -52,14 +52,23 @@ function Workspace({theme,mode,client}:{theme:ThemeMode;mode:string;client:boole
    }));
    return printer(model, model, "Bambu Lab " + model, [...slots.reverse(), slot(model, 0)], 0, 0, 0);
  }
+ const firstSlot = mode === "estimated"
+   ? { ...slot("brutus", 1, spools[7]), live_can_correct_estimated_assignment: true }
+   : slot("brutus", 1, mode === "replace" ? spools[7] : undefined);
  const [printers,setPrinters]=useState(()=>[
-   printer("brutus","Brutus","Bambu Lab P1S",[slot("brutus",1,mode==="replace"?spools[7]:undefined),slot("brutus",2,spools[2]),slot("brutus",3,spools[3]),slot("brutus",4,spools[4]),slot("brutus",0)],77,66,6042),
+   printer("brutus","Brutus","Bambu Lab P1S",[firstSlot,slot("brutus",2,spools[2]),slot("brutus",3,spools[3]),slot("brutus",4,spools[4]),slot("brutus",0)],77,66,6042),
    ...(mode === "integrated" ? [rack("P3C", 7, 34), rack("H3C", 9, 33)] : []),
    printer("prusan","Prusan","Prusa MK4S",[slot("prusan",1,spools[5]),...Array.from({length:4},(_,i)=>slot("prusan",i+2)),slot("prusan",0)],1,1,4),
  ]);
  const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[info,setInfo]=useState<string|null>(null);
  const [observedAt]=useState(()=>new Date().toISOString());
  const integrations:Record<string,BambuLiveIntegrationSettings>={brutus:{enabled:true,observed_state:{online:true,mqtt_connected:true,gcode_state:"IDLE",nozzle_temp_c:28,bed_temp_c:27,ams_humidity_index:3,ams_temperature_c:32,last_seen_at:observedAt,trays:printers[0].slots.map((s,i)=>({tray_index:i===4?255:i,loaded:i<4,filament_type:i===0?(mode==="manual"?"PLA":"ABS"):s.spool_material,filament_name:i===0?(mode==="manual"?"eSUN PLA+":"ABS"):s.spool_filament_name,color_hex:i===0?(mode==="manual"?"#161616":"#000000"):s.spool_hex_color,tray_uuid:i===0?(mode==="manual"?null:"UNKNOWN-BAMBU"):s.spool_rfid_tag,match_status:i===0?(mode==="manual"?"possible_match":"unknown_rfid"):"clear_match",matched_inventory_mode:i>0&&i<4?"exact_rfid":null,matched_inventory_spool_id:i>0&&i<4?s.spool_id:null,last_identity_seen_at:observedAt}))}}};
+ if (mode === "estimated") {
+   integrations.brutus.observed_state!.trays[0] = {
+     tray_index: 0, loaded: true, filament_type: "PLA", color_hex: "#161616", match_status: "clear_match",
+     matched_inventory_mode: "configured_metadata", matched_inventory_spool_id: printers[0].slots[0].spool_id,
+   };
+ }
  if (mode === "runout") {
    const observed = integrations.brutus.observed_state!;
    observed.trays[1] = { tray_index: 1, loaded: false, filament_type: "PLA", color_hex: "#FFFFFF" };

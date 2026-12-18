@@ -188,6 +188,21 @@ test("printer workspace labels prusa xl slots as toolheads", () => {
   );
 });
 
+test("only estimated assignments show the automatic choice beside the clear action", () => {
+  const printer = createPrinterRow();
+  const slot = printer.slots[1];
+  const render = () => renderBoard({ state: { printers: [printer] } });
+  assert.doesNotMatch(render(), /Auto-selected/);
+  slot.live_can_correct_estimated_assignment = true;
+  assert.match(render(), /slot-card-subtitle">Auto-selected · /);
+  assert.match(render(), /Clear slot/);
+  slot.spool_rfid_tag = "registered";
+  assert.doesNotMatch(render(), /Auto-selected/);
+  slot.spool_rfid_tag = null;
+  slot.live_matched_inventory_mode = "exact_rfid";
+  assert.doesNotMatch(render(), /Auto-selected/);
+});
+
 test("printer workspace keeps the board focused on slots instead of readiness banners", () => {
   const html = renderBoard();
 

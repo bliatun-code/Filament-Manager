@@ -1,6 +1,6 @@
 use super::{
     live_identity_text, live_material_families_match, live_tray_identity_text, normalize_hex_color,
-    parse_swatch_colors, spool_vendor_is_bambu,
+    parse_swatch_colors, spool_vendor_is_bambu, StudioEvidence, StudioMatch,
 };
 use crate::backend::database_printer_facade::StudioSlotChange;
 use crate::backend::database_printer_models::BambuLiveFileFilament;
@@ -20,7 +20,6 @@ mod generic_material;
 const MAX_AUTO_DISTANCE: f64 = 13.0;
 const MIN_RUNNER_UP_GAP: f64 = 4.0;
 const MAX_SUGGESTION_DISTANCE: f64 = 25.0;
-const MAX_SUGGESTIONS: usize = 5;
 
 pub(super) struct RankedRolls {
     pub(super) ids: Vec<String>,
@@ -342,10 +341,35 @@ pub(crate) fn studio_slot_change(
     db: &FilamentDatabase,
     current: &PrinterAmsSlotRow,
     tray: &BambuLiveObservedTrayRow,
-    profile: &StudioFilamentProfile,
+    selection: &StudioMatch,
 ) -> Result<StudioSlotChange, InventoryError> {
     // The writer rechecks the current physical slot, catalog products and all other slot/loan assignments.
+    if let Some(expected) = &selection.source_revisions
+        && db
+            .studio_profile_sources()?
+            .iter()
+            .map(|s| &s.revision)
+            .ne(expected.iter())
+    {
+        return Ok(StudioSlotChange::Keep);
+    }
     let rows = db.list_all_spools_with_master()?;
+    let facts = inventory_facts(db)?;
+    let profile = match &selection.evidence {
+        StudioEvidence::Profile(profile) => profile,
+        StudioEvidence::OnlyCandidate(id) => {
+            return Ok(
+                if current.spool_id.is_none()
+                    && tray.file_filament.is_none()
+                    && single_roll(tray, &rows, &facts).as_ref() == Some(id)
+                {
+                    StudioSlotChange::Assign(id.clone())
+                } else {
+                    StudioSlotChange::Keep
+                },
+            );
+        }
+    };
     if tray.file_filament.as_ref().is_some_and(|file| {
         !file_allows_studio_profile(file, profile, &rows)
             || !file_matches_tray(
@@ -357,7 +381,6 @@ pub(crate) fn studio_slot_change(
     }) {
         return Ok(StudioSlotChange::Keep);
     }
-    let facts = inventory_facts(db)?;
     let result = rank(
         tray,
         &rows,
@@ -367,6 +390,75 @@ pub(crate) fn studio_slot_change(
         tray.file_filament.as_ref(),
     );
     Ok(studio_slot_decision(current, tray, profile, &result))
+}
+
+pub(super) fn only_candidate(
+    db: &FilamentDatabase,
+    overview: &crate::backend::filament_database::PrinterOverviewRow,
+    tray: &BambuLiveObservedTrayRow,
+    rows: &[SpoolWithMasterRow],
+    facts: &InventoryFacts,
+    at: Option<&str>,
+) -> Option<String> {
+    let mut slots = overview.slots.iter().filter(|slot| {
+        super::bambu_live_slot_matches_tray(
+            &slot.ams_id,
+            slot.slot_index,
+            tray.ams_index,
+            tray.tray_index,
+        )
+    });
+    if slots.next()?.spool_id.is_some() || slots.next().is_some() || tray.file_filament.is_some() {
+        return None;
+    }
+    let material = tray.filament_type.as_deref()?;
+    if [tray.filament_name.as_deref(), tray.tray_id_name.as_deref()]
+        .into_iter()
+        .filter_map(live_identity_text)
+        .any(|name| {
+            !name.eq_ignore_ascii_case(material)
+                && !name.eq_ignore_ascii_case("Generic")
+                && !name.eq_ignore_ascii_case(&format!("Generic {material}"))
+        })
+    {
+        return None;
+    }
+    let id = single_roll(tray, rows, facts)?;
+    let archive = db
+        .archived_bambu_filament_profile(
+            &overview.printer.id,
+            tray.tray_info_idx.as_deref()?,
+            material,
+            tray.color_hex.as_deref()?,
+            at?,
+        )
+        .ok()?;
+    matches!(archive, super::ArchivedFilamentProfile::Missing).then_some(id)
+}
+
+fn single_roll(
+    tray: &BambuLiveObservedTrayRow,
+    rows: &[SpoolWithMasterRow],
+    facts: &InventoryFacts,
+) -> Option<String> {
+    let material = tray.filament_type.as_deref()?;
+    let color = lab(tray.color_hex.as_deref()?)?;
+    let mut candidates = rows.iter().filter(|row| {
+        available(row, facts, None)
+            && !on_loan(row, facts)
+            && generic_material::plain_material_matches(
+                material,
+                &row.master.material,
+                &row.master.filament_name,
+            )
+            && swatch_distance(color, row.master.hex_color.as_deref())
+                .is_some_and(|distance| distance <= MAX_AUTO_DISTANCE)
+    });
+    let only = candidates.next()?;
+    // Even one component of a multi-colour runner-up makes the choice uncertain.
+    (candidates.next().is_none()
+        && parse_swatch_colors(only.master.hex_color.as_deref())?.len() == 1)
+        .then(|| only.spool.id.clone())
 }
 
 pub(super) fn studio_slot_decision(
@@ -588,6 +680,28 @@ struct Candidate<'a> {
     automatic_palette: bool,
 }
 
+fn available(
+    row: &SpoolWithMasterRow,
+    facts: &InventoryFacts,
+    assigned_here: Option<&str>,
+) -> bool {
+    let status = SpoolStatus::from_raw(Some(&row.spool.status));
+    let here = Some(row.spool.id.as_str()) == assigned_here && status == SpoolStatus::Assigned;
+    (here || (status == SpoolStatus::InStock && !facts.unavailable.contains(&row.spool.id)))
+        && !spool_vendor_is_bambu(row)
+        && live_identity_text(row.spool.rfid_tag.as_deref()).is_none()
+        && row
+            .spool
+            .remaining_g
+            .or(row.spool.current_weight_g)
+            .is_none_or(|g| g > 0)
+}
+
+fn on_loan(row: &SpoolWithMasterRow, facts: &InventoryFacts) -> bool {
+    OwnershipType::from_raw(Some(&row.spool.ownership_type)).is_borrowed_in()
+        || facts.loaned.contains(&row.spool.id)
+}
+
 pub(super) fn rank(
     tray: &BambuLiveObservedTrayRow,
     inventory: &[SpoolWithMasterRow],
@@ -653,20 +767,10 @@ pub(super) fn rank(
     let mut candidates: Vec<_> = inventory
         .iter()
         .filter_map(|row| {
-            let status = SpoolStatus::from_raw(Some(&row.spool.status));
+            if !available(row, facts, assigned_here) {
+                return None;
+            }
             let remaining = row.spool.remaining_g.or(row.spool.current_weight_g);
-            if remaining.is_some_and(|g| g <= 0) {
-                return None;
-            }
-            let local_assignment =
-                Some(row.spool.id.as_str()) == assigned_here && status == SpoolStatus::Assigned;
-            if (!local_assignment
-                && (status != SpoolStatus::InStock || facts.unavailable.contains(&row.spool.id)))
-                || spool_vendor_is_bambu(row)
-                || live_identity_text(row.spool.rfid_tag.as_deref()).is_some()
-            {
-                return None;
-            }
             let material_matches = generic.map_or_else(
                 || live_material_families_match(Some(material), &row.master.material),
                 |p| {
@@ -708,10 +812,7 @@ pub(super) fn rank(
                     && !inventory_series.is_empty()
                     && reported_series == inventory_series
             };
-            if (studio.is_some() || (compatible_silk && series))
-                && (OwnershipType::from_raw(Some(&row.spool.ownership_type)).is_borrowed_in()
-                    || facts.loaned.contains(&row.spool.id))
-            {
+            if (studio.is_some() || (compatible_silk && series)) && on_loan(row, facts) {
                 return None;
             }
             if (file_agrees && source_vendor.is_some() && !reported_series.is_empty()
@@ -814,7 +915,6 @@ pub(super) fn rank(
             .iter()
             .filter(|candidate| !neutral_silk || candidate.distance <= MAX_AUTO_DISTANCE)
             .filter(|candidate| Some(candidate.row.spool.id.as_str()) != assigned_here)
-            .take(MAX_SUGGESTIONS)
             .map(|c| c.row.spool.id.clone())
             .collect(),
         winner: winner.map(|c| c.row.spool.id.clone()),

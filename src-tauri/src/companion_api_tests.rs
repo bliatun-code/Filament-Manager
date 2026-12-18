@@ -41,6 +41,9 @@ mod companion_access_recovery_tests;
 #[path = "companion_catalog_batch_tests.rs"]
 mod companion_catalog_batch_tests;
 
+#[path = "companion_studio_profile_tests.rs"]
+mod companion_studio_profile_tests;
+
 #[path = "companion_wishlist_receipt_retry_tests.rs"]
 mod companion_wishlist_receipt_retry_tests;
 

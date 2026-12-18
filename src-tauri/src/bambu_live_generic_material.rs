@@ -40,6 +40,27 @@ fn has_fiber(terms: &[&str], code: &str, full_name: &str) -> bool {
         .any(|pair| pair[0] == full_name && matches!(pair[1], "FIBER" | "FIBRE"))
 }
 
+// With an unknown user preset only the reported polymer is certain. Do not
+// guess a specialty grade or treat a composite as its unfilled base.
+pub(super) fn plain_material_matches(reported: &str, material: &str, product: &str) -> bool {
+    let reported = reported.to_ascii_uppercase();
+    let Some(base) = base_polymer(&reported) else {
+        return false;
+    };
+    let material = material.to_ascii_uppercase();
+    if words(&material).next().and_then(polymer) != Some(base) {
+        return false;
+    }
+    let text = format!("{material} {}", product.to_ascii_uppercase());
+    let terms: Vec<_> = words(&text).collect();
+    terms
+        .iter()
+        .filter_map(|word| polymer(word))
+        .all(|p| p == base)
+        && !has_fiber(&terms, "CF", "CARBON")
+        && !has_fiber(&terms, "GF", "GLASS")
+}
+
 pub(super) fn inventory_matches(
     profile: &StudioFilamentProfile,
     material: &str,
@@ -172,11 +193,9 @@ mod tests {
 
     #[test]
     fn recognizes_the_material_and_grade_of_every_bundled_generic_profile() {
-        let profiles: Vec<StudioFilamentProfile> = serde_json::from_str(include_str!(
-            "../../src/data/bambu_studio_system_filaments.json"
-        ))
-        .unwrap();
-        let generic: Vec<_> = profiles.iter().filter(|p| p.vendor == "Generic").collect();
+        let generic: Vec<_> = crate::bambu_studio_filament_profiles::bundled_profiles()
+            .filter(|p| p.vendor == "Generic")
+            .collect();
         assert_eq!(generic.len(), 30);
         for profile in generic {
             let name = profile.name.strip_prefix("Generic ").unwrap();

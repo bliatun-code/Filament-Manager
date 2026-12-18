@@ -19,7 +19,7 @@ use crate::backend::printer_slot_live_mapping::{
 };
 use crate::bambu_live_matching::{
     inventory_facts, live_color_matches_swatch, live_identity_text, live_tray_identity_text,
-    ranked_metadata_winner, studio_slot_change, StudioProfiles,
+    ranked_metadata_winner, studio_slot_change, StudioEvidence, StudioProfiles,
 };
 use crate::bambu_live_observation::{
     identity_is_recent, is_credible_finished_print_state, is_live_print_running,
@@ -421,6 +421,8 @@ fn auto_sync_live_slots<'a>(
                     .filter(|at| identity_is_recent(Some(at), 10))
         {
             if !studio_match.changes_slot
+                || (matches!(studio_match.evidence, StudioEvidence::OnlyCandidate(_))
+                    && (session_id.is_some() || slot_present_from_exist_bits == Some(false)))
                 || slot
                     .rfid_override_color_hex
                     .as_deref()
@@ -444,9 +446,7 @@ fn auto_sync_live_slots<'a>(
                         run,
                         at,
                         color,
-                        |db, current| {
-                            studio_slot_change(db, current, &mapped, &studio_match.profile)
-                        },
+                        |db, current| studio_slot_change(db, current, &mapped, studio_match),
                     )?;
                     let assigned = match change {
                         StudioSlotChange::Keep => continue,
@@ -467,7 +467,7 @@ fn auto_sync_live_slots<'a>(
                     slot.spool_id.as_deref(),
                     at,
                     color,
-                    |db, current| studio_slot_change(db, current, tray, &studio_match.profile),
+                    |db, current| studio_slot_change(db, current, tray, studio_match),
                 )?;
             }
             continue;

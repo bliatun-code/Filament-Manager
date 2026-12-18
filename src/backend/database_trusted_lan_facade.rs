@@ -139,10 +139,17 @@ impl FilamentDatabase {
     }
 
     pub fn revoke_trusted_lan_paired_browser(&self, browser_id: &str) -> InventoryResult<()> {
-        revoke_trusted_lan_paired_browser_row(self.connection(), browser_id)
+        self.with_inventory_transaction(|conn| {
+            revoke_trusted_lan_paired_browser_row(conn, browser_id)?;
+            super::database_studio_profiles::clear_device(conn, browser_id.trim())
+        })
     }
 
     pub fn revoke_all_trusted_lan_paired_browsers(&self) -> InventoryResult<usize> {
-        revoke_all_trusted_lan_paired_browser_rows(self.connection())
+        self.with_inventory_transaction(|conn| {
+            let count = revoke_all_trusted_lan_paired_browser_rows(conn)?;
+            super::database_studio_profiles::clear_sources(conn)?;
+            Ok(count)
+        })
     }
 }

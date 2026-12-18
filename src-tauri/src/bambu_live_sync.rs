@@ -4,7 +4,7 @@ use crate::backend::filament_database::{
 };
 use crate::bambu_live_matching::{match_observed_trays, match_with_studio_profiles};
 use crate::bambu_live_usage::sync_observed_usage;
-use crate::bambu_studio_filament_profiles::{resolve, StudioFilamentProfile};
+use crate::bambu_studio_filament_profiles::{local_lookup, Lookup};
 
 /// Build the read-only telemetry shared by desktop and paired clients from one DB snapshot.
 pub(crate) fn printer_display_integrations(
@@ -33,14 +33,14 @@ pub(crate) fn enrich_with_match_status(
     printer_id: &str,
     observed: BambuLiveObservedStateRow,
 ) -> Result<BambuLiveObservedStateRow, InventoryError> {
-    enrich_with_studio_resolver(db, printer_id, observed, resolve)
+    enrich_with_studio_resolver(db, printer_id, observed, local_lookup)
 }
 
-pub(crate) fn enrich_with_studio_resolver(
+pub(crate) fn enrich_with_studio_resolver<R: Into<Lookup>>(
     db: &FilamentDatabase,
     printer_id: &str,
     mut observed: BambuLiveObservedStateRow,
-    resolver: impl Fn(&str) -> Option<StudioFilamentProfile>,
+    resolver: impl Fn(&str) -> R,
 ) -> Result<BambuLiveObservedStateRow, InventoryError> {
     let overview = match db.get_printer_overview(printer_id)? {
         Some(value) => value,

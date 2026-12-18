@@ -21,6 +21,21 @@ export type LibraryReadTarget = {
   target_generation: number;
 };
 
+export type StudioProfileRequest =
+  | { action: "status" }
+  | { action: "publish"; revision: string | null; digest: string }
+  | { action: "withdraw"; revision: string };
+
+export type StudioProfileSharing = {
+  receipt: { library: string; revision: string | null; digest: string; count: number; conflicts: string[] };
+  profiles: Array<{ id: string; profile: { name: string; vendor: string; material: string } | null }> | null;
+  digest: string | null;
+};
+
+export function studioProfileSharing(target: LibraryReadTarget, request: StudioProfileRequest) {
+  return invoke<StudioProfileSharing>("studio_profile_sharing", { target, request });
+}
+
 export type TrustedLanCompanionStatus = {
   enabled: boolean;
   selected_interface_name?: string | null;

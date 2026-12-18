@@ -10,7 +10,7 @@ pub(crate) fn backfill_official_bambu_composite_swatches(
         let mut stmt = conn.prepare(
             "SELECT id, filament_name, color_name, hex_color
              FROM filament_master_list
-             WHERE lower(vendor) LIKE '%bambu%'",
+             WHERE lower(vendor) LIKE '%bambu%' AND catalog_user_edited = 0",
         )?;
         let rows = stmt.query_map([], |row| {
             Ok((

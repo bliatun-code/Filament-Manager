@@ -824,6 +824,46 @@ fn existing_version_one_database_gets_recovery_snapshot_before_schema_upgrade() 
 }
 
 #[test]
+fn startup_reopens_renamed_seed_twice() -> Result<(), Box<dyn std::error::Error>> {
+    use super::open_database_and_apply_schema;
+    use crate::backend::database_schema::CURRENT_SCHEMA_VERSION;
+
+    let path = temp_db_path("renamed-seed");
+    let db = open_database_and_apply_schema(&path)?;
+    db.connection().execute_batch(
+        "INSERT INTO filament_spools (id, master_id, status, remaining_g)
+         VALUES ('roll', 'seed_f799fad7fe851002d6', 'IN_STOCK', 826);
+         UPDATE filament_master_list SET filament_name = 'Basic', catalog_user_edited = 1
+         WHERE id = 'seed_f799fad7fe851002d6';",
+    )?;
+    drop(db);
+
+    let reopen = || -> Result<String, Box<dyn std::error::Error>> {
+        let db = open_database_and_apply_schema(&path)?;
+        let conn = db.connection();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        assert_eq!(version, CURRENT_SCHEMA_VERSION);
+        assert!(!conn.prepare("PRAGMA foreign_key_check")?.exists([])?);
+        let id: String = conn.query_row(
+            "SELECT standard.id FROM filament_spools s
+             JOIN filament_master_list edited ON edited.id = s.master_id
+             JOIN filament_master_list standard ON standard.material = edited.material
+                 AND standard.color_name = edited.color_name
+             WHERE s.id = 'roll' AND s.remaining_g = 826
+               AND edited.id = 'seed_f799fad7fe851002d6' AND edited.filament_name = 'Basic'
+               AND standard.filament_name = 'PETG' AND standard.catalog_user_edited = 0",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(id)
+    };
+    let replacement = reopen()?;
+    assert_eq!(reopen()?, replacement);
+    std::fs::remove_file(path)?;
+    Ok(())
+}
+
+#[test]
 fn new_database_does_not_create_schema_upgrade_recovery_snapshot() {
     use super::open_database_and_apply_schema;
 

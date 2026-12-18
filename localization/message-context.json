@@ -3,6 +3,18 @@
   "messages": [
     {
       "surface": "desktop",
+      "key": "printers.autoSelected",
+      "meaning": "The app inferred this slot's roll from the material and colour. The user can correct this estimate. No RFID was confirmed.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.autoSelected",
+      "meaning": "Short label on the slot card for an inferred roll assignment that can be corrected. It does not refer to automatic printing.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "desktop",
       "key": "settings.storedModelCopies",
       "meaning": "Number of original 3MF files saved in the library or included in a backup. A project may exist without a saved file.",
       "screenshot": "docs/images/v0.40.0/settings.png"
@@ -233,6 +245,84 @@
       "surface": "desktop",
       "key": "settings.libraryStatus",
       "meaning": "Aggregate details for the active library in Settings.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.studioProfiles",
+      "meaning": "Name of the section for sharing Bambu Studio filament profiles in the library settings. Machine and print presets are outside this feature.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.studioShareHelp",
+      "meaning": "A paired client sends only the displayed identity fields. This is a manual copy that stays on the host until the user updates or withdraws it, or the pairing ends.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.studioLocal",
+      "meaning": "Count of custom filament profile IDs in the preview on this client. Identical profiles for multiple nozzle sizes count once.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.studioShared",
+      "meaning": "Count of profile IDs the host received from this device. The host name may follow the label.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.studioClients",
+      "meaning": "Host view showing the number of distinct custom filament IDs received from all paired clients.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.studioDisputes",
+      "meaning": "A list of ambiguous or incomplete filament profile IDs follows this warning. These IDs cannot justify an automatic AMS slot assignment.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.studioUpgrade",
+      "meaning": "The paired host needs a newer version of Filament Manager to accept profiles.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.studioChanged",
+      "meaning": "A local profile changed between inspection and sharing. Refresh the preview before sharing again.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.studioUnconfirmed",
+      "meaning": "A share or withdrawal may have reached the host. Check the host's current state before deciding whether to repeat the action.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.studioScanFailed",
+      "meaning": "The local Bambu Studio folder could not be read safely. A previous shared copy stays on the host.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.studioPublish",
+      "meaning": "Send a reviewed copy of custom Bambu Studio filament identities to the paired library host. Nothing is published online.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.studioUpdate",
+      "meaning": "Replace this client's shared profile list with its current preview. The refresh button only reads the lists.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.studioWithdraw",
+      "meaning": "Remove this client's shared profiles from the host while retaining the device pairing and original local files.",
       "screenshot": "docs/images/v0.40.0/settings.png"
     },
     {

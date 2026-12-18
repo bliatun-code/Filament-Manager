@@ -163,6 +163,9 @@ export function PrinterSlotCard({
   const primaryId = observed
     ? (observed.matched_inventory_mode === "exact_rfid" ? observed.matched_inventory_spool_id : null)
     : slot.spool_id;
+  const assignmentLabel = slotDisplay.liveIdentityLabel ??
+    (slot.spool_id && slot.live_can_correct_estimated_assignment && slot.live_matched_inventory_mode !== "exact_rfid"
+      ? t("printers.autoSelected", "Auto-selected") : null);
   const needsRollSelection = Boolean(physical?.fresh && !primaryId);
   const physicalWeight = physical?.fresh && observed && observedSlotWeightIsFresh(slot, observed);
   const amsGrams = physicalWeight ? saneAmsRemainingGrams(observed?.remaining_grams) : null;
@@ -235,7 +238,7 @@ export function PrinterSlotCard({
         <td className="printer-reference-cell">
           <span className={primaryId ? "printer-roll-reference" : undefined}>{primaryId ? formatSpoolReference(primaryId) : needsRollSelection
             ? t("inventory.unassigned", "Unassigned") : "—"}</span>
-          {!observed && slotDisplay.liveIdentityLabel ? <div className="printer-secondary">{slotDisplay.liveIdentityLabel}</div> : null}
+          {!observed && assignmentLabel ? <div className="printer-secondary">{assignmentLabel}</div> : null}
           {slotDisplay.liveSlotInUse ? <div className="printer-in-use">{t("inventory.statusInUse", "In use")}</div> : null}
           {hasDetails ? <div className="printer-observation-label">{duplicateRfidWarning ? <span title={duplicateRfidWarning}><span aria-hidden="true">⚠ </span>{t("inventory.rfidButton", "RFID")}</span> : observationLabel}</div> : null}
         </td>
