@@ -1,0 +1,88 @@
+/* Light and shadow sit over the original filament fill, including gradients
+   and split colors. The perimeter follows the chip outside the top infill. */
+[data-print-texture=true] .color-map-swatch {
+  position: relative;
+  border: 0;
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 45%),
+    inset 1px 0 0 rgb(255 255 255 / 16%),
+    inset -1px -2px 1px rgb(0 0 0 / 24%),
+    0 1px 0 rgb(0 0 0 / 40%),
+    0 2px 3px rgb(0 0 0 / 18%);
+}
+[data-print-texture=true] .color-map-swatch::before,
+[data-print-texture=true] .color-map-swatch::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+[data-print-texture=true] .color-map-swatch::before {
+  /* Cancel an in-flight highlight if reduced motion is enabled. */
+  transition-property: none;
+  background:
+    radial-gradient(ellipse at 8% 0%, rgb(255 255 255 / 10%), transparent 61%),
+    linear-gradient(115deg, transparent 26%, rgb(255 255 255 / 5%) 43%, transparent 61%, rgb(0 0 0 / 7%));
+}
+[data-print-texture=true] .color-map-swatch::after {
+  inset: 2px 2px 3px;
+  border-radius: .55rem;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 11%), inset 0 1px 1px rgb(255 255 255 / 20%);
+  /* An integer tile keeps the fine diagonal paths aligned across the chip. */
+  background: repeating-linear-gradient(135deg,
+    rgb(0 0 0 / 12%), rgb(0 0 0 / 6%) 4%, transparent 8%,
+    rgb(255 255 255 / 12%) 16%, rgb(255 255 255 / 4%) 21%, rgb(0 0 0 / 12%) 25%
+  ) 0 0 / 6px 6px;
+}
+[data-print-texture=true] .color-map-sample::after {
+  inset: 3px 3px 4px;
+  background-size: 8px 8px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 12%), 0 0 0 2px rgb(255 255 255 / 12%);
+}
+[data-print-texture=true] .color-map-finishes {
+  display: block;
+}
+
+/* The finish only changes reflected light. The underlying swatch still owns
+   the exact solid, split or gradient fill used for matching and comparison. */
+[data-print-texture=true] .print-matte::before {
+  background:
+    url("./inventory_print_grain.svg"),
+    linear-gradient(150deg, rgb(255 255 255 / 19%), transparent 62%, rgb(0 0 0 / 8%));
+  opacity: .34;
+}
+[data-print-texture=true] .print-matte::after {
+  opacity: .52;
+}
+[data-print-texture=true] .print-silk::before {
+  background:
+    linear-gradient(116deg,
+      rgb(0 0 0 / 20%) 9%, transparent 25%, rgb(255 255 255 / 12%) 32%,
+      rgb(255 255 255 / 59%) 42%, rgb(255 255 255 / 23%) 49%,
+      transparent 57%, rgb(0 0 0 / 19%) 73%, rgb(255 255 255 / 24%) 91%)
+    50% 0 / 160% 100%;
+}
+[data-print-texture=true] .print-metallic::before {
+  background:
+    linear-gradient(161deg,
+      rgb(0 0 0 / 30%) 12%, rgb(255 255 255 / 12%) 25%, rgb(255 255 255 / 50%) 32%,
+      transparent 43%, rgb(0 0 0 / 26%) 54%, rgb(0 0 0 / 9%) 58%,
+      rgb(255 255 255 / 23%) 72%, rgb(0 0 0 / 18%) 91%) 50% 0 / 160% 100%,
+    url("./inventory_print_grain.svg");
+}
+[data-print-texture=true] .print-silk-metal::before {
+  background:
+    linear-gradient(116deg,
+      rgb(0 0 0 / 28%) 9%, transparent 26%, rgb(255 255 255 / 65%) 41%,
+      transparent 55%, rgb(0 0 0 / 25%) 66%, rgb(255 255 255 / 30%) 83%) 50% 0 / 160% 100%,
+    url("./inventory_print_grain.svg");
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-print-texture=true] :is(.print-silk, .print-metallic, .print-silk-metal)::before {
+    transition: background-position .45s ease-in-out;
+  }
+  [data-print-texture=true] :is(.color-map-sample:hover, button:is(:hover, :focus-visible) .color-map-swatch):is(.print-silk, .print-metallic, .print-silk-metal)::before {
+    background-position: 2% 0, 0 0;
+  }
+}

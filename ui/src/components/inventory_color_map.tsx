@@ -5,7 +5,8 @@ import { ArrowRight, Check, FolderOpen, Layers, LayoutDashboard, ListOrdered, Pa
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatFilamentDisplayTitle, formatSpoolReference } from "../lib/display_format";
 import { useI18n } from "../lib/i18n";
-import { emptyShade, nearestShades, stockShades, type StockShade } from "../lib/inventory_color_map";
+import { readVersionedLocalPreference, writeVersionedLocalPreference } from "../lib/local_preference_storage";
+import { emptyShade, nearestShades, printFinishLabels, stockShades, type StockShade } from "../lib/inventory_color_map";
 import { isSpoolStatusOnHand } from "../lib/inventory_domain";
 import type { InventorySpool } from "../lib/inventory_list_model";
 import { formatGrams } from "../lib/weight_display";
@@ -31,7 +32,11 @@ import { paletteSize, paletteStorageKey, readPalettes, savePalettes, type Motif,
 import { PaletteGallery, SavePalette } from "./inventory_palette_gallery";
 import { InventoryPaletteIdeas } from "./inventory_palette_ideas";
 import { InventoryPalettePreview } from "./inventory_palette_preview";
-import { InventorySwatchChip } from "./inventory_swatch_chip";
+import { ColorMapSwatch, ShadeSummary } from "./inventory_print_surface";
+
+function swatchSurface(value: unknown) {
+  return value === "printed" || value === "flat" ? value : null;
+}
 
 function projectDraft(project: Project): ProjectDraft {
   return { name: project.name, original: project.name,
@@ -55,6 +60,7 @@ export default function InventoryColorMap({
   onOpen: (id: string) => void;
 }) {
   const { t, locale } = useI18n();
+  const finishLabels = printFinishLabels(t);
   const [search, setSearch] = useState("");
   const [material, setMaterial] = useState("");
   const [selection, setSelection] = useState<string>();
@@ -67,6 +73,13 @@ export default function InventoryColorMap({
   const [building, setBuilding] = useState(initialProject !== undefined);
   const [paletteKeys, setPaletteKeys] = useState<string[]>(initialProject?.colors ?? []);
   const storageKey = paletteStorageKey(library, client, host, generation);
+  const surfacePreference = { key: storageKey + ":surface", version: 1, normalize: swatchSurface };
+  const [printed, setPrinted] = useState(() => !!storageKey &&
+    readVersionedLocalPreference({ ...surfacePreference, fallback: "flat" }) === "printed");
+  function toggleSurface() {
+    setPrinted(!printed);
+    if (storageKey) writeVersionedLocalPreference({ ...surfacePreference, value: printed ? "flat" : "printed" });
+  }
   useEffect(() => {
     if (initialProject) rememberProject(storageKey, { kind: "ams", id: initialProject.name });
   }, [storageKey, initialProject]);
@@ -212,14 +225,14 @@ export default function InventoryColorMap({
       if (active) setPaletteKeys(keys.filter(key => key !== shade.key));
       else if (keys.length < paletteSize && shade.key) setPaletteKeys([...keys, shade.key]);
     }
-    const description = [name(shade), shade.key, weight(shade.grams)].filter(Boolean).join(" · ");
+    const description = [name(shade), shade.key, weight(shade.grams),
+      printed && shade.finishes.map(finish => finishLabels[finish]).join(", ")].filter(Boolean).join(" · ");
     return (
       <button key={shade.key} type="button" title={description} aria-label={description}
         aria-pressed={small ? undefined : active} onClick={choose}
         disabled={building && (!shade.key || (!active && palette.length >= paletteSize))}
         className="app-control-focus relative min-w-0 rounded-xl text-center enabled:hover:underline disabled:opacity-50">
-        {shade.key ? <InventorySwatchChip swatchColor={shade.key}
-          className={`block rounded-xl ${small ? "h-10" : "h-14"}`} /> :
+        {shade.key ? <ColorMapSwatch shade={shade} className={`rounded-xl ${small ? "h-10" : "h-14"}`} /> :
           <span className="grid h-14 place-items-center rounded-xl border border-dashed">?</span>}
         {active && <span className="absolute right-1 top-1 rounded-full bg-[rgb(255,255,255)] p-1 text-[rgb(15,23,42)] shadow">
           {building ? <span className="block size-4 text-xs font-bold">{slot + 1}</span> : <Check size={14} aria-hidden="true" />}</span>}
@@ -281,7 +294,7 @@ export default function InventoryColorMap({
             }}
             source={{ client, clientHostBaseUrl: host, clientLibraryId: library, clientTargetGeneration: generation, printerSourceLive }} />}
         </InventoryProduction>
-      ) : <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(18rem,38%)]">
+      ) : <div data-print-texture={printed} className="mt-4 grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(18rem,38%)]">
         <div className="min-w-0">
           {building && <div className="mb-3 flex flex-wrap items-center gap-1.5">
             <button type="button" ref={galleryButton} disabled={!entries.length} aria-expanded={gallery}
@@ -349,7 +362,18 @@ export default function InventoryColorMap({
               <InventoryPaletteIdeas key={JSON.stringify([search, material])} shades={shades}
                 motif={motif} selected={paletteKeys} onSelect={setPaletteKeys} />
             ) : <>
-              <p className="my-3 text-sm">{t("dashboard.spoolsOnHand", "Spools on hand")} · {shades.reduce((sum, item) => sum + item.rolls.length, 0)}</p>
+              <div className="my-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm">{t("dashboard.spoolsOnHand", "Spools on hand")} · {shades.reduce((sum, item) => sum + item.rolls.length, 0)}</p>
+                <button type="button" aria-pressed={printed} onClick={toggleSurface}
+                  title={t("inventory.printTextureHint", "Simulate a 3D-printed top surface. Actual color and finish may vary.")}
+                  className="app-control-focus app-soft-control inline-flex min-h-9 max-w-full items-center gap-2 rounded-lg border px-3 text-xs font-semibold [overflow-wrap:anywhere] aria-pressed:!bg-[var(--app-theme-primary-action-background)] aria-pressed:!text-[var(--app-theme-primary-action-text)]">
+                  <svg aria-hidden="true" className="size-4 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <rect x="2" y="2" width="16" height="16" rx="4" />
+                    <path d="M2 9 9 2M2.5 13.5 13.5 2.5M5 16 16 5M8 18 18 8M13 18 18 13" />
+                  </svg>
+                  {t("inventory.printTexture", "Print texture")}
+                </button>
+              </div>
               <div ref={grid} className="grid max-h-[30dvh] grid-cols-[repeat(auto-fill,minmax(4.25rem,1fr))] gap-3 overflow-y-auto overscroll-contain p-1 md:max-h-[52dvh]">
                 {shades.map(shade => swatch(shade))}
               </div>
@@ -366,7 +390,7 @@ export default function InventoryColorMap({
                   onToggle={() => setAccepted(active ? undefined : proposal)} />}
               </InventoryPrintCalendar>
             ) : showingProjects || queue ? <ProjectDemandPanel demand={demand} /> : <>
-              <InventoryPalettePreview palette={palette} shades={shades} onChange={setPaletteKeys} motif={motif} onMotif={setMotif} />
+              <InventoryPalettePreview palette={palette} shades={shades} onChange={setPaletteKeys} motif={motif} onMotif={setMotif} printed={printed} />
               {project && <ProjectEditor draft={draft} onDraft={setDraft} projects={projects} project={project}
                 disabled={!palette.length || !storageKey}
                 onSave={entry => updateProjects([entry, ...projects.filter(item => item.name !== entry.name)], { saved: entry.name })} />}
@@ -378,14 +402,7 @@ export default function InventoryColorMap({
             </p>}
           </div>
         ) : selected && <section className="min-w-0 rounded-2xl border border-[var(--app-theme-subtle-border)] bg-[var(--app-theme-subtle-background)] p-3 sm:p-4">
-          <div aria-live="polite" className="flex items-center gap-3">
-            {selected.key && <InventorySwatchChip swatchColor={selected.key} className="size-16 rounded-xl" />}
-            <div className="min-w-0 [overflow-wrap:anywhere]">
-              <h3 className="text-lg font-semibold">{name(selected)}</h3>
-              <p className="font-mono text-xs">{selected.key}</p>
-              <p className="mt-1 text-sm">{t("inventory.remaining", "Remaining")} · <strong>{weight(selected.grams)}</strong></p>
-            </div>
-          </div>
+          <ShadeSummary shade={selected} printed={printed} name={name(selected)} weight={weight(selected.grams)} />
           {similar.length > 0 && <>
             <h4 className="mb-2 mt-5 text-sm font-semibold">{t("inventory.closestShades", "Closest shades")}</h4>
             <div className="grid grid-cols-4 gap-2">{similar.map(shade => swatch(shade, true))}</div>

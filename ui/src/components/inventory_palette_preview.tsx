@@ -2,9 +2,9 @@ import { useId } from "react";
 import { RotateCw, X } from "lucide-react";
 import { parseSwatchSpec } from "../lib/color_utils";
 import { useI18n } from "../lib/i18n";
-import { complementaryShades, type StockShade } from "../lib/inventory_color_map";
+import { complementaryShades, printFinishLabels, type StockShade } from "../lib/inventory_color_map";
 import { motifs, paletteSize, type Motif } from "../lib/inventory_palette_library";
-import { InventorySwatchChip } from "./inventory_swatch_chip";
+import { ColorMapSwatch } from "./inventory_print_surface";
 
 // Each relief uses the same four color slots, starting with the background.
 // Hard stops represent coextruded colors, smooth stops represent gradients.
@@ -99,7 +99,8 @@ export function PaletteArtwork({ colors, motif }: { colors: string[]; motif: Mot
   );
 }
 
-export function InventoryPalettePreview({ palette, shades, onChange, motif, onMotif }: {
+export function InventoryPalettePreview({ palette, shades, onChange, motif, onMotif, printed }: {
+  printed: boolean;
   motif: Motif;
   onMotif: (value: Motif) => void;
   palette: StockShade[];
@@ -107,9 +108,12 @@ export function InventoryPalettePreview({ palette, shades, onChange, motif, onMo
   onChange: (keys: string[]) => void;
 }) {
   const { t } = useI18n();
+  const finishes = printFinishLabels(t);
   const keys = palette.map(item => item.key);
   const suggestions = palette.length < paletteSize ? complementaryShades(shades, palette) : [];
   const label = (shade: StockShade) => shade.rolls[0]?.colorName || shade.key;
+  const describe = (shade: StockShade) => [label(shade), shade.key,
+    printed && shade.finishes.map(finish => finishes[finish]).join(", ")].filter(Boolean).join(" · ");
   const titles = {
     mountains: t("inventory.mountains", "Mountains"),
     lighthouse: t("inventory.lighthouse", "Lighthouse"),
@@ -133,13 +137,14 @@ export function InventoryPalettePreview({ palette, shades, onChange, motif, onMo
       <p className="my-3 text-xs leading-5">{t("inventory.paletteHint", "Choose up to four colors. The first sets the background.")}</p>
       <ol className="grid grid-cols-4 gap-2">
         {Array.from({ length: paletteSize }, (_, i) => {
-          const shade = palette[i];
+          const color = palette[i];
+          const shade = printed && color ? shades.find(item => item.key === color.key) ?? color : color;
           return <li key={i} className="min-w-0">
             {shade ? (
-              <button type="button" title={shade.key} aria-label={`${t("common.remove", "Remove")} · ${label(shade)} · ${shade.key}`}
+              <button type="button" title={shade.key} aria-label={`${t("common.remove", "Remove")} · ${describe(shade)}`}
                 onClick={() => onChange(keys.filter(key => key !== shade.key))}
                 className="app-control-focus relative block w-full rounded-lg">
-                <InventorySwatchChip swatchColor={shade.key} className="block h-11 rounded-lg" />
+                <ColorMapSwatch shade={shade} className="h-11 rounded-lg" />
                 <X size={18} aria-hidden="true" className="absolute right-1 top-1 rounded-full bg-black/75 p-0.5 text-white" />
                 <span className="mt-1 block truncate text-xs">{label(shade)}</span>
               </button>
@@ -154,9 +159,9 @@ export function InventoryPalettePreview({ palette, shades, onChange, motif, onMo
         <h4 className="mb-2 mt-4 text-sm font-semibold">{t("inventory.complementaryShades", "Complementary shades")}</h4>
         <div className="grid grid-cols-4 gap-2">
           {suggestions.map(shade => <button key={shade.key} type="button" title={shade.key}
-            aria-label={`${t("common.add", "Add")} · ${label(shade)} · ${shade.key}`}
+            aria-label={`${t("common.add", "Add")} · ${describe(shade)}`}
             className="app-control-focus min-w-0 rounded-lg" onClick={() => onChange([...keys, shade.key])}>
-            <InventorySwatchChip swatchColor={shade.key} className="block h-11 rounded-lg" />
+            <ColorMapSwatch shade={shade} className="h-11 rounded-lg" />
             <span className="mt-1 block truncate text-xs">{label(shade)}</span>
           </button>)}
         </div>

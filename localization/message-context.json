@@ -2676,6 +2676,18 @@
     },
     {
       "surface": "desktop",
+      "key": "inventory.printTexture",
+      "meaning": "Compact toggle beside the Color map spool count. Shows simulated diagonal print lines on swatches. Print is a noun referring to the printed object.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.printTextureHint",
+      "meaning": "Tooltip explaining that the preview approximates the top surface of a 3D print. The actual material can look different.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
       "key": "statistics.restockPlanner",
       "meaning": "Disclosure for a purchasing aid ranking individual filaments by estimated days of owned stock.",
       "screenshot": "docs/images/v0.40.0/statistics.png"
@@ -3306,6 +3318,12 @@
     }
   ],
   "groups": [
+    {
+      "surface": "desktop",
+      "keyPrefix": "inventory.finish",
+      "meaning": "Short surface labels in the Color map, shown side by side when spools share a colour. Standard is the default simulated print texture. Silk and Metallic can appear together for a filament with both effects.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
     {
       "surface": "desktop",
       "keyPrefix": "errors.location",

@@ -3,6 +3,7 @@
 @import "../../src-tauri/companion_browser/ams_rack.css";
 @import "./components/dashboard_control_room.css";
 @import "./components/inventory_balanced.css";
+@import "./components/inventory_color_map.css";
 @import "./components/inventory_spool_detail_balanced.css";
 @import "./components/settings_maintenance_balanced.css";
 @import "./pages/settings_catalog_balanced.css";

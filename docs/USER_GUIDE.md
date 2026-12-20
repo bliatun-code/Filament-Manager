@@ -15,6 +15,10 @@ Keep track of your filament, remaining weight, loans and loaded printer slots.
 
 Would you use bright white or warm white next to a deep green? Lay out your Bambu Lab swatches or samples you printed yourself. Open **Inventory → Color map** to see which combinations you can make with the spools you have.
 
+Turn on **Print texture** next to the spool count to simulate the top layer of a print. The colour map recognises matte, silk and metallic finishes from the material type and filament name. Other filaments use the standard texture. The small swatch beside the hex code shows the original flat colour. The app remembers your choice on this device for the current library.
+
+A layers icon marks colours available in more than one finish. Select the swatch to compare them side by side. Try searching for `Silk` to narrow the list to matching spools. Check a physical sample if the sheen matters.
+
 | Colours and grams on hand | Four palettes for the same design |
 | --- | --- |
 | [![Colour tiles showing remaining grams across 44 spools](images/v0.50.0/color-map.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/08318fe2f18743046b0cc75e5e883ebe09002c3a/docs/images/v0.50.0/color-map.png) | [![Orbit previews in Nature, Retro, Pastel and Neon using PLA from inventory](images/v0.50.0/palette-ideas.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/08318fe2f18743046b0cc75e5e883ebe09002c3a/docs/images/v0.50.0/palette-ideas.png) |
