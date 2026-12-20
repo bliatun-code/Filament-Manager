@@ -1,7 +1,8 @@
 import { exchangeProjects } from "./tauri_project_client";
 import { paletteStorageKey } from "./inventory_palette_library";
 import { getLibrarySyncPageStatus, type LibraryReadTarget } from "./tauri_library_sync_client";
-import { bindProjectPreferences, preferenceOwner } from "./project_preferences";
+import { bindProjectPreferences, notifyJournal, preferenceOwner } from "./project_preferences";
+import { journalEntries } from "./inventory_plate_plan";
 import type { LocalPreferenceStorage } from "./local_preference_storage";
 import { ProjectPrinters, type PrinterMetadata } from "./project_printers";
 import type { Album } from "./project_photos";
@@ -171,6 +172,30 @@ export class ProjectRepository {
     this.versions.set(id, revision);
   }
 
+  // A Client may be looking at a plate when its Host links the finished
+  // job. Only accept a strict append to the journal. Drafts of every other
+  // field keep the usual revision conflict protection.
+  private automaticAppend(row: Raw) {
+    const { id, model, album, preferences } = row;
+    if (this.pending || this.updatingPreferences || row.deleted || !model || !preferences ||
+        !this.models.has(id) || row.has_original !== this.files.has(id)) return false;
+    const before = this.preferences.get(id) ?? {};
+    const after: Record<string, string> = JSON.parse(preferences);
+    const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(key => before[key] !== after[key]);
+    if (!fields.length || !fields.every(field => {
+      if (preferenceOwner(field) !== id || !/^plates:[a-f0-9]{64}:(?:round:\d+:)?\d+$/.test(field) ||
+          typeof after[field] !== "string") return false;
+      const prior = journalEntries(before[field] ?? null);
+      const next = journalEntries(after[field]);
+      return prior && next && next.length > prior.length &&
+        JSON.stringify(next.slice(0, prior.length)) === JSON.stringify(prior) &&
+        next.slice(prior.length).every(entry => entry.run?.automatic && !entry.defect);
+    })) return false;
+    return JSON.stringify({ ...JSON.parse(model), scope: this.scope }) === JSON.stringify(this.models.get(id)) &&
+      (!album ? !this.albums.has(id) :
+        JSON.stringify({ ...JSON.parse(album), scope: this.scope }) === JSON.stringify(this.albums.get(id)));
+  }
+
   refresh() {
     return this.serial(async () => {
       let changed = false;
@@ -180,9 +205,11 @@ export class ProjectRepository {
         if (page.more && !page.rows.length) throw new Error("Missing project page");
         for (const row of page.rows) {
           if (!Number.isSafeInteger(row.revision) || row.revision <= this.after) throw new Error("Invalid project revision");
-          if ((this.versions.get(row.id) ?? 0) < row.revision) {
+          const newer = (this.versions.get(row.id) ?? 0) < row.revision;
+          const appended = newer && this.automaticAppend(row);
+          if (newer) {
             // Never give an open editor a newer revision for its stale draft.
-            if ((this.pending || this.editors) && !row.id.startsWith("ignore:") &&
+            if ((this.pending || this.editors) && !appended && !row.id.startsWith("ignore:") &&
                 (this.versions.has(row.id) || row.id === "shared")) {
               this.blocked = true;
               this.event("unconfirmed");
@@ -192,6 +219,7 @@ export class ProjectRepository {
           }
           const added = this.editors && !this.versions.has(row.id) && row.model;
           this.apply(row);
+          if (appended) notifyJournal(this.scope);
           if (added) window.dispatchEvent(new CustomEvent("fm-history-added", { detail: [structuredClone(this.models.get(row.id))] }));
           this.after = row.revision;
         }

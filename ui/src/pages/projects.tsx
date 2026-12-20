@@ -13,6 +13,7 @@ import { galleryRuns, type GalleryRun, type AlbumLink } from "../lib/project_gal
 import { albumCover, albumsFor, type Albums } from "../lib/project_photos";
 import type { RunReview } from "../lib/project_completion";
 import { projectSnapshot, subscribeProjects } from "../lib/project_monitor";
+import { subscribeJournal } from "../lib/project_preferences";
 import { startRound } from "../lib/project_rounds";
 import { WasteReport } from "../components/production_report";
 import { Archive, X, ArrowUpRight, Box, History, Layers, RotateCcw, Search, Star } from "lucide-react";
@@ -161,6 +162,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
   const snapshot = useSyncExternalStore(subscribeProjects, projectSnapshot);
   // Recompute display names without replacing drafts or reloading any model.
   useLayoutEffect(() => db.printers.subscribe(() => setEntries(old => [...old])), [db]);
+  useLayoutEffect(() => subscribeJournal(scope, () => setEntries(old => [...old])), [scope]);
   const saved = useMemo(() => galleryRuns(entries, scope), [entries, scope]);
   const summaries = saved.map(item => {
     const live = !item.past && !item.row.archived && snapshot?.scope === scope && snapshot.generation === source.clientTargetGeneration

@@ -238,7 +238,15 @@ Rullen vises under lav beholdning når vekten er innenfor den valgte grensen. N�
 
 Når du åpner et prosjekt, finner du filoppdateringene øverst. **…** åpner **Administrer prosjekt** med filkopier, arkivering og papirkurv. Endringene lagres automatisk i det aktive biblioteket. Hvis klienten mister forbindelsen før verten bekrefter lagringen, sjekker du prosjektet på nytt før du gjentar handlingen.
 
-Lagre 3MF-filen i Bambu Studio etter at du har flyttet eller fjernet deler. Importer den i **Prosjekter** og velg skriveren. Under **Mulig treff** kan du sjekke tidspunktet og koble riktig utskrift til brettet. Forslagene bygger på de siste 150 avsluttede jobbene med brukbare data fra den valgte skriveren.
+Lagre 3MF-filen i Bambu Studio etter at du har flyttet eller fjernet deler. Importer den i **Prosjekter**, velg skriveren og legg til G-koden for å få anslag per brett.
+
+**Koble sikre utskriftstreff automatisk** er på som standard. Du kan slå det av under **Prosjektinnstillinger** på verten eller den frittstående maskinen. Dette valget er uavhengig av historikken for uplanlagte utskrifter.
+
+La Filament Manager kjøre på verten mens du skriver ut. Når appen har fulgt en vellykket jobb, kan den telle én manglende kopi på et planlagt brett. Navn, brettnummer og anslått filamentforbruk fra G-koden må peke på ett prosjekt. Hvis appen har registrert fargene som ble brukt, må også de stemme.
+
+- **Koblet automatisk** vises i **Bretthistorikk** og øverst i prosjektet for den nyeste utskriften det siste døgnet. Velg **Angre** hvis jobben ble koblet til feil prosjekt. Den kan vurderes manuelt igjen.
+- Velg **Feil print** hvis utskriften hører til prosjektet, men resultatet ikke kan brukes. Forbruk og kostnad blir stående, og brettet mangler igjen én kopi.
+- Eldre jobber, usikre treff og ekstra kopier krever manuell vurdering. Sjekk tidspunktet før du kobler jobben til brettet. Forslagene bygger på de siste 150 avsluttede jobbene med brukbare data fra den valgte skriveren.
 
 Hvis du kaller brett 1 *Lokk* i `Eske.3mf`, kjenner appen igjen både `Eske_Lokk` og `Eske_plate_1`. Lagre brettnavnet i Bambu Studio før du importerer filen. Bambu Live kan vise jobben som pågår, før du har bekreftet koblingen til brettet.
 

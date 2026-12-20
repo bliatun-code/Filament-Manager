@@ -242,7 +242,15 @@ Open **Library** to search and filter. Choose **Import 3MF** for a new model or 
 
 Inside a project, the file update buttons are at the top. Open **…** for **Manage project**, including saved files, archiving and Trash. Changes save automatically to the active library. If the connection drops before the Host confirms a change, check the project again before repeating the action.
 
-Save the 3MF in Bambu Studio after moving or removing parts. Import it in **Projects** and select your printer. Under **Possible match**, check the finish time before linking a print to its plate. Suggestions use up to 150 recent finished jobs with usable evidence from the selected printer.
+Save the 3MF in Bambu Studio after moving or removing parts. Import it in **Projects**, select your printer and attach the G-code for per-plate estimates.
+
+**Automatically link confirmed print matches** is on by default. You can turn it off in **Project settings** on the Host or standalone desktop. This setting is independent of automatic history for unplanned prints.
+
+Keep Filament Manager running on the Host while you print. After following a successful job, the app can count one outstanding copy on a planned plate. The name, plate number and sliced filament estimate must identify a single project. If the app recorded the colors used, they must also match.
+
+- **Linked automatically** appears in **Plate history** and at the top of the project for the latest print within 24 hours. Choose **Undo** if the link is wrong. You can review the job manually again.
+- Choose **Misprint** if the job belongs to the project but the result is unusable. The project keeps the usage and cost, and the plate needs another copy.
+- Older jobs, uncertain matches and extra copies still need review. Check the finish time before linking a job. Suggestions use up to 150 recent finished jobs with usable evidence from the selected printer.
 
 If you name plate 1 *Lid* in `Box.3mf`, the app can recognize both `Box_Lid` and `Box_plate_1`. Save the plate name in Bambu Studio before importing. The live panel can show the printer’s current job before you confirm a match.
 

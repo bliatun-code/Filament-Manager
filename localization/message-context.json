@@ -2082,6 +2082,30 @@
     },
     {
       "surface": "desktop",
+      "key": "inventory.autoLinkPrints",
+      "meaning": "Project setting to link a successful printer job to a planned build plate when the app has enough evidence for a unique match. The printer cannot assess print quality.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.autoLinkHint",
+      "meaning": "Explains the matching evidence and the two ways to correct an automatic link. Undo removes the link. Marking a misprint retains the attempt in history.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.autoLinked",
+      "meaning": "Short label in project history for a printer job that the app linked to a planned plate automatically.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.matchedEstimate",
+      "meaning": "Review card for a manual decision. The job name, build plate and estimated filament weight from G-code match the plan.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
       "key": "inventory.modelMismatch",
       "meaning": "Project update rejected because the file would change recorded production.",
       "screenshot": "docs/images/v0.40.0/inventory.png"
