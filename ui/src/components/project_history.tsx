@@ -52,8 +52,38 @@ export function ProjectStats({ plan, next, history }: { next?: number; plan: Ret
   </dl>;
 }
 
-export function ProjectTimeline({ history, onReview }: {
+type Actions = {
+  onReview: (index: number, position: number, reason: Defect | null) => void;
+  onUndo: (index: number, position: number) => void;
+};
+
+export function AutoLinkedPrint({ print, onUndo, onReview }: Actions & { print: HistoryData["prints"][number] }) {
+  const { t, locale } = useI18n();
+  const { index, position, run, at } = print;
+  if (!run?.automatic || print.defect || at < Date.now() - 86400000) return null;
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
+  return <aside data-testid="auto-linked-print" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3">
+    <div role="status" className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+      <strong className="flex items-center gap-2 text-sm">
+        <CheckCheck size={17} aria-hidden="true" className="shrink-0 text-emerald-700 dark:text-emerald-300" />
+        {t("inventory.autoLinked", "Linked automatically")} · {t("printers.jobPlate", "Build plate")} {index}
+      </strong>
+      <p>{run.printer} · {date.format(at)}
+        {run.grams != null && " · " + (run.estimated === false ? "" : "≈ ") + formatDisplayGrams(run.grams, locale, { maximumFractionDigits: 2 })}</p>
+      <PrintColors colors={run.colors} />
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" className="app-control-focus app-soft-control min-h-9 rounded-lg border px-2" onClick={() => onUndo(index, position)}>
+        {t("dashboard.lowStockUndo", "Undo")}
+      </button>
+      <PrintReview key={run.id} onReview={reason => onReview(index, position, reason)} />
+    </div>
+  </aside>;
+}
+
+export function ProjectTimeline({ history, onReview, onUndo }: {
   history: HistoryData; onReview?: (index: number, position: number, reason: Defect | null) => void;
+  onUndo?: Actions["onUndo"];
 }) {
   const { t, locale } = useI18n();
   const [filter, setFilter] = useState(0);
@@ -75,7 +105,7 @@ export function ProjectTimeline({ history, onReview }: {
     </div>
     {!visible.length && <p>{t("inventory.noHistory", "No history events yet.")}</p>}
     <ol className="ml-2 border-l border-[var(--app-theme-subtle-border)]">
-      {visible.slice(0, limit).map(({ index, run, at, position, defect }) => <li key={index + ":" + position} className="relative pb-4 pl-5 last:pb-0">
+      {visible.slice(0, limit).map(({ index, run, at, position, defect }) => <li key={index + ":" + (run?.id ?? position)} className="relative pb-4 pl-5 last:pb-0">
         <span aria-hidden="true" className={"absolute -left-1.5 top-1 size-3 rounded-full " + (run?.failed ? "bg-rose-500" : defect ? "bg-orange-500" : run ? "bg-emerald-500" : "bg-amber-500")} />
         <div className="flex flex-wrap justify-between gap-1 text-sm font-semibold">
           <span>{plate} {index}{run?.failed && " · " + t("printers.failed", "Failed")}</span>
@@ -91,6 +121,12 @@ export function ProjectTimeline({ history, onReview }: {
           {t("inventory.misprint", "Misprint")} · {defect === "color" ? t("inventory.wrongColor", "Wrong color") : t("inventory.otherDefect", "Other defect")}
         </div>}
         <time dateTime={new Date(at).toISOString()}>{date.format(at)}</time>
+        {run?.automatic && <div className="flex flex-wrap items-center gap-x-2 font-semibold">
+          <span>{t("inventory.autoLinked", "Linked automatically")}</span>
+          {onUndo && <button type="button" className="app-control-focus min-h-9 underline" onClick={() => onUndo(index, position)}>
+            {t("dashboard.lowStockUndo", "Undo")}
+          </button>}
+        </div>}
         {onReview && !run?.failed && <div className="mt-1"><PrintReview defect={defect}
           onReview={reason => onReview(index, position, reason)} /></div>}
       </li>)}

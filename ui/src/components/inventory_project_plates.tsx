@@ -10,16 +10,17 @@ import { plateOrder, readOrder, saveOrder } from "../lib/project_order";
 import { projectMaterials } from "../lib/project_materials";
 import { MaterialSummary, PlateReadiness } from "./project_materials";
 import { ZoomIn, ZoomOut } from "lucide-react";
-import { projectPrinters } from "../lib/project_preferences";
+import { projectPrinters, subscribeJournal } from "../lib/project_preferences";
+import { autoMatchPlate } from "../lib/project_auto_match";
 import { projectHistory } from "../lib/project_history";
-import { ProjectStats, ProjectTimeline } from "./project_history";
+import { AutoLinkedPrint, ProjectStats, ProjectTimeline } from "./project_history";
 import { productionTargets, readTargets, saveTargets } from "../lib/inventory_plate_targets";
 import { PlateGoals } from "./inventory_plate_targets";
 import { previousPlates, rememberPlate } from "../lib/inventory_plate_revision";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { useI18n } from "../lib/i18n";
 import { formatDisplayGrams } from "../lib/number_display";
-import { printCount, recordPrint, reviewPrint, type Defect, planKey, compareProjectRuns, type EstimateDifference,
+import { linkedRun, printCount, recordPrint, reviewPrint, undoAutomaticPrint, type Defect, planKey, compareProjectRuns, type EstimateDifference,
   readJournal, saveChanges, stages, type Change, type Stage } from "../lib/inventory_plate_plan";
 import type { StockShade } from "../lib/inventory_color_map";
 import type { ProjectRun } from "../lib/tauri_printer_client";
@@ -48,12 +49,14 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
   const grams = (value: number) => formatDisplayGrams(value, locale, { maximumFractionDigits: 2 });
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
   const key = planKey(scope, project.digest);
-  const indices = project.plates.map(p => p.index).sort((a, b) => a - b);
+  const indices = useMemo(() => project.plates.map(p => p.index).sort((a, b) => a - b), [project.plates]);
   const [confirm, setConfirm] = useState(false);
   const [starting, setStarting] = useState(false);
   const [round] = useState(() => closedRounds(key).length);
   const [past] = useState(() => previousRunIds(key, indices, round));
   const [journal, setJournal] = useState(() => readJournal(journalKey(key, round), indices));
+  useLayoutEffect(() => subscribeJournal(scope, () => setJournal(readJournal(journalKey(key, round), indices))),
+    [scope, key, round, indices]);
   const [previous] = useState(() => round ? new Map<number, Change[]>() : previousPlates(scope, project));
   const [failed, setFailed] = useState(false);
   const [goal, setGoal] = useState(() => readTargets(key));
@@ -75,7 +78,10 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
   };
   const extraLabel = t("inventory.extraPrint", "Add a print");
   function persist(index: number, entries: Change[]) {
-    const saved = round === closedRounds(key).length && saveChanges(journalKey(key, round), index, entries);
+    const current = journalKey(key, round);
+    const saved = round === closedRounds(key).length &&
+      JSON.stringify(journal[index]) === JSON.stringify(readJournal(current, [index])[index]) &&
+      saveChanges(current, index, entries);
     setFailed(!saved);
     if (saved) {
       window.dispatchEvent(new Event("fm-project-changed"));
@@ -87,11 +93,15 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
   function update(index: number, status: Stage, run?: ProjectRun, extra = false, defect?: Defect) {
     const change: Change = { stage: status, at: Date.now(), defect };
     if (run && !printer) return;
-    if (run && printer) change.run = { id: run.id, finished: run.finished, grams: run.grams, printer, printerId,
-      seconds: run.seconds, colors: run.colors, filaments: run.filaments, cost: run.cost, estimated: run.estimated, failed: !run.success || undefined };
+    if (run && printer) change.run = linkedRun(run, printer, printerId);
     const completingCopy = !run && status === "completed" && !!plan.rows.get(index)?.missing;
     persist(index, recordPrint(journal[index] ?? [], change, extra || completingCopy));
   }
+  const actions = {
+    onReview: (index: number, position: number, reason: Defect | null) =>
+      persist(index, reviewPrint(journal[index], position, reason)),
+    onUndo: (index: number, position: number) => persist(index, undoAutomaticPrint(journal[index], position)),
+  };
   const unlinked = (index: number) => {
     const row = plan.rows.get(index)!;
     return (attempts.get(index) ?? []).filter(run => !past.has(run.id) && !row.linked.has(run.id) && !row.failures.has(run.id));
@@ -147,10 +157,12 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
           }}>{t("inventory.newRun", "New run")}</button>
       </>}
     </div>}
+    {!latest && !warnings.length && timeline?.prints[0] && <AutoLinkedPrint print={timeline.prints[0]} {...actions} />}
     {latest && <aside data-testid="review-print" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-500/40 bg-sky-500/10 p-3">
       <div role="status" className="space-y-1">
         <strong className="text-sm">{t("inventory.reviewPrint", "Review print")} · {label} {latest.index}</strong>
-        <p>{t("inventory.threeMatch", "Possible match")} · {printer} · {date.format(latest.at)}
+        <p>{autoMatchPlate(project, latest.run) === latest.index ? t("inventory.matchedEstimate", "Name, plate and G-code estimate match")
+          : t("inventory.threeMatch", "Possible match")} · {printer} · {date.format(latest.at)}
           {latest.run.grams != null && " · " + (latest.run.estimated === false ? "" : "≈ ") + grams(latest.run.grams)}</p>
         {!!latest.run.colors?.length && <div className="flex flex-wrap gap-x-3 gap-y-1">
           {compare && <span>{t("inventory.projectPlanned", "Planned")} · <PrintColors colors={[color]} /></span>}
@@ -283,8 +295,7 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
         </article>;
       })}
     </div>
-    {!!timeline?.prints.length && <ProjectTimeline history={timeline} onReview={(index, position, reason) =>
-      persist(index, reviewPrint(journal[index], position, reason))} />}
+    {!!timeline?.prints.length && <ProjectTimeline history={timeline} {...actions} />}
     </div>
     <p>{t("inventory.threeHint", "File colors do not indicate AMS slots.")}</p>
   </section>;

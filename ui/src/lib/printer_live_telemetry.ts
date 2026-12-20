@@ -147,8 +147,12 @@ function normalizeGcodeState(value: string | null | undefined): string {
   return (value ?? "").trim().toUpperCase();
 }
 
+export function isAbortedGcodeState(value?: string | null): boolean {
+  return ["FAILED", "STOP", "STOPPED", "CANCEL", "CANCELED", "CANCELLED", "ABORT", "ABORTED"].includes(normalizeGcodeState(value));
+}
+
 function isTerminalGcodeState(value: string): boolean {
-  return ["FINISH", "FINISHED", "IDLE", "FAILED", "STOP", "STOPPED", "CANCEL", "CANCELED", "CANCELLED", "ABORT", "ABORTED"].includes(value);
+  return ["FINISH", "FINISHED", "IDLE"].includes(value) || isAbortedGcodeState(value);
 }
 
 function isIdlePrintType(value: string | null | undefined): boolean {

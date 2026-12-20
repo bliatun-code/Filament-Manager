@@ -87,3 +87,18 @@ test("Studio's named plate can be reviewed after completion, keeping conflicts a
   const duplicate = { ...project, plates: [plate, { ...plate, index: 3, grams: 14 }] };
   assert.equal(completedRun({ ...model, project: duplicate }, 1, now - 10000, [{ ...run, plate: null }], now), undefined);
 });
+
+test("an abort or another execution after the live observation rules out an automatic link", async () => {
+  for (const gcode_state of ["FAILED", "stop", "STOPPED", "CANCEL", "CANCELLED", "CANCELED", "ABORT", "ABORTED"]) {
+    assert.equal(completionSignal({ ...cleared, gcode_state }), "terminal");
+  }
+  for (const abort of [true, false]) {
+    const tracker = completionTracker();
+    tracker.observe(model, 3, "p", "P1S", 3, now - 30000, now - 25000);
+    if (abort) tracker.manualOnly("p");
+    const failed = { ...black, id: "other", success: false };
+    const result = await tracker.reviews([model], 3, ["p"], async () => abort ? [black] : [failed, black]);
+    assert.equal(result[0]?.run.id, "black");
+    assert.equal(result[0].autoSince, undefined);
+  }
+});

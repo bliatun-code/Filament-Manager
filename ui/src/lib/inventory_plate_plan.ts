@@ -10,9 +10,16 @@ export type Defect = "color" | "other";
 export type Change = {
   stage: Stage; at: number; copy?: boolean; reconcile?: boolean;
   defect?: Defect | null; reviewOf?: number;
-  run?: Pick<ProjectRun, "id" | "finished" | "grams" | "seconds" | "estimated" | "colors" | "filaments" | "cost"> & { printer: string; printerId?: string; failed?: boolean };
+  run?: Pick<ProjectRun, "id" | "finished" | "grams" | "seconds" | "estimated" | "colors" | "filaments" | "cost"> &
+    { printer: string; printerId?: string; failed?: boolean; automatic?: true };
 };
 export type Journal = Record<number, Change[]>;
+
+export function linkedRun(run: ProjectRun, printer: string, printerId?: string): NonNullable<Change["run"]> {
+  return { id: run.id, finished: run.finished, grams: run.grams, printer, printerId,
+    seconds: run.seconds, colors: run.colors, filaments: run.filaments, cost: run.cost,
+    estimated: run.estimated, failed: !run.success || undefined };
+}
 
 export function planKey(scope: string | null, digest?: string) {
   return scope && digest && /^[a-f0-9]{64}$/.test(digest) ? scope + ":plates:" + digest : null;
@@ -47,11 +54,22 @@ function changes(value: unknown): Change[] | null {
     if (run === undefined) continue;
     if (!run || (change.stage !== "completed" && run.failed !== true) ||
       (run.failed !== undefined && typeof run.failed !== "boolean") ||
+      (run.automatic !== undefined && (run.automatic !== true || run.failed || change.reconcile || !run.id || !run.printerId)) ||
       typeof run.id !== "string" || typeof run.printer !== "string" ||
       typeof run.finished !== "string" || !Number.isFinite(Date.parse(run.finished)) ||
       !validRunDetails(run)) return null;
   }
   return value;
+}
+
+// Automatic edits must distinguish a missing journal from an unreadable one.
+export function journalEntries(raw: string | null): Change[] | null {
+  if (raw === null) return [];
+  if (raw.length > MAX_LOCAL_PREFERENCE_LENGTH) return null;
+  try {
+    const data = JSON.parse(raw);
+    return data?.version === 1 ? changes(data.value) : null;
+  } catch { return null; }
 }
 
 export function readJournal(key: string | null, indices: number[], storage?: LocalPreferenceStorage): Journal {
@@ -151,6 +169,20 @@ export function reviewPrint(entries: Change[], position: number, defect: Defect 
   const copy = printCount(entries).attempts.find(item => item.position === position);
   if (!copy || (copy.defect ?? null) === defect) return entries;
   return [...entries, { at, stage: entries.at(-1)!.stage, reviewOf: position, defect }];
+}
+
+// Reviews point at the original journal position. Removing a specific print
+// must not move another print's defect to the wrong copy.
+export function undoAutomaticPrint(entries: Change[], position: number): Change[] {
+  if (!entries[position]?.run?.automatic) return entries;
+  const positions = new Map<number, number>();
+  const kept: Change[] = [];
+  for (const [index, event] of entries.entries()) {
+    if (index === position || event.reviewOf === position) continue;
+    positions.set(index, kept.length);
+    kept.push(event.reviewOf == null ? event : { ...event, reviewOf: positions.get(event.reviewOf) });
+  }
+  return kept;
 }
 
 export function recordPrint(entries: Change[], event: Change, extra = false): Change[] {

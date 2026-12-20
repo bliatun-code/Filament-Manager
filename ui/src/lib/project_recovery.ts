@@ -12,7 +12,7 @@ type History = { printerId: string; printer: string; runs: ProjectRun[] };
 
 // An automatic snapshot owns its execution, not every reprint of that file.
 // Other actual plans can still be ambiguous, including archived revisions.
-function reviewContext(model: SavedModel, models: Iterable<SavedModel>, storage?: LocalPreferenceStorage) {
+export function reviewContext(model: SavedModel, models: Iterable<SavedModel>, storage?: LocalPreferenceStorage) {
   const { scope, project } = model;
   const key = planKey(scope, project.digest);
   if (!key || model.archived || passiveOnly(model, storage)) return null;

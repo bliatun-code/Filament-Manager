@@ -1,4 +1,5 @@
 import { captureHistory } from "./project_capture";
+import { autoLinkSetting, linkConfirmedPrints } from "./project_auto_link";
 import { completionSignal, completionTracker, type RunReview } from "./project_completion";
 import { readProductionLive } from "./inventory_production_live";
 import { closedRounds, journalKey } from "./project_rounds";
@@ -15,7 +16,7 @@ import { loadLibrarySyncPageState } from "./library_sync_state";
 import { resolveClientHostCacheTarget } from "./host_write_target";
 import { fetchLibrarySyncPrinterSettings } from "./tauri_library_sync_client";
 import { loadPrinterOverviewData, mapBambuLiveIntegrations } from "./printer_data_source";
-import type { PrinterLiveTelemetry } from "./printer_live_telemetry";
+import { isAbortedGcodeState, type PrinterLiveTelemetry } from "./printer_live_telemetry";
 import { repository } from "./project_repository";
 import { listModels, passiveOnly, type SavedModel } from "./project_library";
 import { projectMaterials, type MaterialStock } from "./project_materials";
@@ -96,7 +97,8 @@ export function startProjectMonitor() {
       const target = client ? resolveClientHostCacheTarget(source) : null;
       if (!id || !scope || generation == null || (client && !target)) return report(null);
       if (current && (current.scope !== scope || current.generation !== generation)) report(null);
-      if (scope !== cachedScope || !models || await (await repository(scope)).refresh()) {
+      const db = await repository(scope);
+      if (scope !== cachedScope || !models || await db.refresh()) {
         const entries = await listModels(scope);
         if (version !== changed) return;
         models = entries.filter(m => !m.archived && !passiveOnly(m));
@@ -107,6 +109,9 @@ export function startProjectMonitor() {
         cachedScope = scope;
       }
       if (!models.length && !current) return;
+      // The job can finish while loading stock and checking the library
+      // target. Use the time of the live read as the lower bound.
+      const observedAt = Date.now();
       const overview = await loadPrinterOverviewData(source);
       if (overview.source !== "LIVE") return report(null);
       const integrations = target
@@ -120,6 +125,7 @@ export function startProjectMonitor() {
         const { telemetry, progressPercent } = buildDashboardPrinterPresentation({ printer, liveConfig, syncSource: client ? "client-live" : "local", t: (_, fallback) => fallback ?? "" });
         const observed = liveConfig.observed_state;
         const signal = completionSignal(observed);
+        if (isAbortedGcodeState(observed?.gcode_state)) tracker.manualOnly(printerId);
         if (signal) checkHistory.push(printerId);
         if (signal === "terminal") runs.end(printerId);
         const model = telemetry && matchProject(models ?? [], telemetry);
@@ -129,19 +135,19 @@ export function startProjectMonitor() {
           ? Math.ceil(Date.parse(observed?.last_seen_at ?? "") / 60000 + minutes) * 60000 : null;
         return [{ model, printerId, telemetry, finish, observed, progressPercent, printerName: printer.printer.name }];
       });
-      const reviews = await tracker.reviews(models, generation, checkHistory, async printerId => {
+      const completed = await tracker.reviews(models, generation, checkHistory, async printerId => {
         const config = await readProductionLive({ ...source, client, printerSourceLive: true }, printerId, undefined, true);
         return config?.tls_trust_state === "TRUSTED" ? config.runs ?? [] : [];
       });
-      for (const review of reviews) runs.end(review.printerId);
-      if (!matches.length && !current && !reviews.length) return;
+      for (const review of completed) runs.end(review.printerId);
+      if (!matches.length && !current && !completed.length) return;
       const stock = matches.length ? await loadStock(source).catch(() => null) : null;
       const assigned = new Map(inventorySlotOptions(overview.printers).flatMap(slot => slot.spoolId ? [[slot.spoolId, slot] as const] : []));
       const reservations = stock && projectDemand(readProjects(scope), stock.colors).reservations;
       const candidates = matches.flatMap(({ model, printerId, telemetry, finish, observed, progressPercent, printerName }) => {
         const update = projectUpdate(model, printerId, telemetry, finish, stock && reservations ?
           { colors: stock.colors, assigned, reservations, printerId } : null);
-        return update ? [{ update, model, observed, progressPercent, printerName }] : [];
+        return update ? [{ update, model, observed, progressPercent, printerName, state: telemetry.state }] : [];
       });
       if (version !== changed) return;
       const check = await loadLibrarySyncPageState();
@@ -150,12 +156,18 @@ export function startProjectMonitor() {
       const activity: Activity[] = [];
       let attention = false;
       const now = Date.now();
-      const rows = candidates.map(({ update, model, observed, progressPercent, printerName }) => {
+      const linked = await linkConfirmedPrints(db, scope, generation, completed, now);
+      if (version !== changed) return;
+      const reviews = completed.filter(item => !linked.has(item.run.id));
+      const automatic = !client && autoLinkSetting(scope).enabled;
+      const rows = candidates.map(({ update, model, observed, progressPercent, printerName, state }) => {
         const { status, printer_id, plate } = update;
-        tracker.observe(model, generation, printer_id, printerName, plate, Date.parse(observed?.job_activity_at ?? ""));
+        const seen = Date.parse(observed?.job_activity_at ?? "");
+        const age = now - seen;
+        const live = automatic && state === "printing" && observed?.online && observed.mqtt_connected && Math.abs(age) < 90000;
+        tracker.observe(model, generation, printer_id, printerName, plate, seen, live ? observedAt : undefined);
         activity.push({ digest: model.project.digest, plate, printer: printerName, progress: progressPercent });
         const timing = readTiming(planKey(scope, model.project.digest));
-        const age = now - Date.parse(observed?.job_activity_at ?? "");
         status.reminder = status.next != null && Math.abs(age) < 90000 && reminderDue(timing, status.change_at, now);
         const identity = JSON.stringify([scope, generation, model.project.digest, plate, observed?.subtask_id ?? null]);
         const { token, signal } = runs.observe(printer_id, identity, status.reminder);

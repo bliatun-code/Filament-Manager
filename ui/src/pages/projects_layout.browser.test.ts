@@ -104,7 +104,7 @@ test("project navigation keeps a short library readable and calendar browsing re
   assert.deepEqual(errors, []);
 });
 
-async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "difference") {
+async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "difference" | "automatic" | "disabled") {
   const { page, errors, address, fixture } = await projectsPage(t);
   const printer = fixture.printerRows[0];
   fixture.printerRows = [{ ...printer, printer: { ...printer.printer, name: "Brutus", model: "Bambu Lab P1S" } }];
@@ -113,7 +113,9 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
   const key = "plates:" + id;
   const now = Date.now();
   const archived = scenario === "archived";
-  const plate = { index: 1, name: "Roll clip", grams: null, seconds: null, exportKey: id, materials: [] };
+  const automatic = scenario === "automatic" || scenario === "disabled";
+  const materials = automatic ? [{ id: 1, color: "#224477", material: "PLA", grams: 21.57 }] : [];
+  const plate = { index: 1, name: "Roll clip", grams: null, seconds: null, exportKey: id, materials };
   const project = { digest: id, filename: "Paper.3mf", printer: "P1S", plates: [plate] };
   const sliced = (grams: number) => JSON.stringify({ version: 1, value: [{ ...plate, grams, seconds: 600 }] });
   const estimate = sliced(21.57);
@@ -137,7 +139,9 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
       preferences: JSON.stringify({ ["plates:" + peerId + ":1"]: JSON.stringify({ version: 1, value }) }) });
   }
   row.revision = rows.length;
-  let printing = scenario === "live";
+  const watched = scenario === "live" || automatic;
+  const activityAt = new Date(now - (automatic ? 30000 : 120000)).toISOString();
+  let printing = watched;
   const published: { plate: number }[][] = [];
   await installTauriFixtureBridge(page, fixture, [], (data, command, payload) => {
     if (command === "get_project_capture") return false;
@@ -159,10 +163,10 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
       return { rows: rows.filter(item => item.revision > request.after), more: false, revisions: { [id]: row.revision }, original: null };
     }
     if (command === "get_printer_settings") return { ...data.printerSettings,
-      project_runs: printing ? [] : scenario === "live" ? [run] : [older, run],
+      project_runs: printing ? [] : watched ? [run] : [older, run],
       bambu_live_integrations: [{ printer_id: printer.printer.id, config: { enabled: true, tls_trust_state: "TRUSTED",
         observed_state: { online: true, mqtt_connected: true, last_seen_at: new Date().toISOString(),
-          gcode_state: printing ? "RUNNING" : "IDLE", job_activity_at: new Date(now - 120000).toISOString(),
+          gcode_state: printing ? "RUNNING" : "IDLE", job_activity_at: activityAt,
           progress_percent: printing ? 63 : null, remaining_minutes: printing ? 7 : null, trays: [],
           subtask_name: printing ? run.name : null, job_details: printing ? { plate_index: 1, current_layer: 66,
             total_layers: 100, planned_weight_g: run.planned_grams, gcode_file: run.file } : null },
@@ -170,16 +174,104 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
     return resolveUiBrowserPerformanceInvoke(data, command, payload);
   });
   const openLibrary = async () => {
-    await page.getByRole("navigation").first().getByRole("button", { name: "Prosjekter", exact: true }).click();
+    await page.getByRole("navigation").first().getByRole("button", { name: automatic ? "Projects" : "Prosjekter", exact: true }).click();
   };
-  await page.goto(`http://127.0.0.1:${address.port}/?bfm_locale=nb`);
+  await page.goto(`http://127.0.0.1:${address.port}/?bfm_locale=${automatic ? "en" : "nb"}`);
   await openLibrary();
   const finish = async () => {
     printing = false;
+    if (automatic) run.finished = new Date().toISOString();
     await page.evaluate(() => window.dispatchEvent(new Event("fm-models-changed")));
   };
+  if (automatic) {
+    // Let the monitor see a live print before the printer returns to IDLE.
+    await page.getByTestId("round-live").waitFor();
+    if (scenario === "disabled") {
+      await page.getByRole("button", { name: "Project settings" }).click();
+      const link = page.getByRole("checkbox", { name: /Automatically link confirmed print matches/ });
+      assert.equal(await link.isChecked(), true);
+      await link.uncheck();
+      await page.keyboard.press("Escape");
+    }
+    await finish();
+    await page.getByTestId("round-live").waitFor({ state: "hidden" });
+  }
   return { page, errors, printer, openLibrary, finish, published, id, peerId, row, run, older, key, estimate };
 }
+
+test("disabling automatic links during a print leaves the job for review and persists on reload", async t => {
+  const { page, errors, openLibrary, row } = await reviewLibrary(t, "disabled");
+  await page.reload();
+  await openLibrary();
+  await page.getByRole("button", { name: "Project settings" }).click();
+  assert.equal(await page.getByRole("checkbox", { name: /Automatically link confirmed print matches/ }).isChecked(), false);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("project-card").click();
+  await page.getByTestId("review-print").waitFor();
+  assert.equal(await page.getByTestId("auto-linked-print").count(), 0);
+  assert.equal(row.revision, 1);
+  assert.deepEqual(errors, []);
+});
+
+test("undoing an automatic link keeps the run available for manual review after reload", async t => {
+  const { page, errors, openLibrary, row, key, run } = await reviewLibrary(t, "automatic");
+  const linked = page.getByTestId("auto-linked-print");
+  const review = page.getByTestId("review-print");
+  const stats = page.getByTestId("project-stats");
+  const saved = page.getByText("Saved automatically", { exact: true });
+  await page.getByTestId("project-card").click();
+  await linked.waitFor();
+  assert.match(await linked.innerText(), /Linked automatically/);
+  assert.match(await stats.innerText(), /1\/1/);
+  assert.equal(await review.count(), 0);
+  await linked.getByRole("button", { name: "Undo", exact: true }).click();
+  await saved.waitFor();
+  assert.match(await stats.innerText(), /0\/1/);
+  await page.reload();
+  await openLibrary();
+  await page.getByTestId("project-card").click();
+  await review.waitFor();
+  assert.match(await review.innerText(), /Name, plate and G-code estimate match/);
+  assert.equal(await linked.count(), 0);
+  assert.match(await stats.innerText(), /0\/1/);
+  await review.getByRole("button", { name: "Link as completed" }).click();
+  await saved.waitFor();
+  assert.equal(await linked.count(), 0);
+  assert.match(await stats.innerText(), /1\/1/);
+  const events = JSON.parse(JSON.parse(row.preferences)[key + ":1"]).value;
+  assert.equal(events.length, 1);
+  assert.equal(events[0].run.id, run.id);
+  assert.notEqual(events[0].run.automatic, true);
+  assert.deepEqual(errors, []);
+});
+
+test("a narrow project view can reject an automatic print without losing its usage or counting it twice", async t => {
+  const { page, errors, openLibrary } = await reviewLibrary(t, "automatic");
+  const linked = page.getByTestId("auto-linked-print");
+  const timeline = page.getByTestId("project-timeline");
+  const stats = page.getByTestId("project-stats");
+  const saved = page.getByText("Saved automatically", { exact: true });
+  await page.getByTestId("project-card").click();
+  await page.setViewportSize({ width: 320, height: 700 });
+  await linked.getByRole("button", { name: "Misprint" }).click();
+  assert.ok(await linked.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+  await linked.getByRole("button", { name: "Wrong color" }).click();
+  await saved.waitFor();
+  assert.match(await stats.innerText(), /0\/1/);
+  await page.setViewportSize({ width: 1302, height: 840 });
+  await page.reload();
+  await openLibrary();
+  await page.getByTestId("project-card").click();
+  await timeline.getByText(/Misprint · Wrong color/).waitFor();
+  assert.equal(await linked.count(), 0);
+  assert.match(await stats.innerText(), /0\/1/);
+  assert.match(await stats.innerText(), /28\.71/);
+  await timeline.getByRole("button", { name: "Count as completed" }).click();
+  await saved.waitFor();
+  assert.match(await stats.innerText(), /1\/1/);
+  assert.equal(await timeline.getByRole("listitem").count(), 1);
+  assert.deepEqual(errors, []);
+});
 
 test("only the matching G-code revision tracks the live job and offers review after IDLE", async t => {
   const { page, id, peerId, row, published, finish, errors } = await reviewLibrary(t, "live");

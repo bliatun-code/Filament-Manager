@@ -311,7 +311,7 @@ and project revisions intact. Missing links retain the recorded name.
 Live tracking and completion checks use the current G-code estimates from
 the project's preferences. Names and plate identity must agree before a
 sliced weight can rule out a revision. A different estimate can trigger
-manual review in Projects. Only an explicit decision adds a journal entry.
+manual review in Projects. Only an explicit decision links a differing estimate.
 Ignored warnings are project preferences. During recovery, a passive history
 card reserves its own run ID and becomes a competing plan once a new
 production round starts.
@@ -738,6 +738,21 @@ and deletion markers have monotonically increasing revisions. A transaction
 checks all expected revisions before committing the batch. The desktop
 stops writing after an unconfirmed result so the user can reload and review.
 The project monitor checks for changes every 25 seconds.
+
+The Host or standalone desktop can link a newly observed print to a planned
+plate. This per-library option defaults to on and is independent of passive
+history. The monitor requires a fresh trusted printing observation followed
+by a unique successful session, explicit plate, matching names and sliced
+totals, and no conflicting recorded colors. A cleared status only triggers
+a history lookup. An abort, competing plan, manual copy or fulfilled target
+leaves the decision to the user. Historical recovery never writes links.
+
+The monitor consumes each automatic opportunity once and saves the journal
+through the revision-checked repository. An open Client can accept a pure
+automatic journal append if it has no pending writes and all other fields
+are unchanged. Undo removes that link and its reviews from the current
+round. A misprint keeps the execution and cost while reducing the count.
+Neither action writes to the printer usage ledger.
 
 On first use the desktop imports its matching legacy IndexedDB records and
 preferences. It leaves the old stores intact for recovery. A matching Host
