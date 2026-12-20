@@ -15,6 +15,10 @@ Hold oversikt over filament, gjenværende vekt, utlån og lastede printerspor.
 
 Passer kritthvitt eller varmhvitt best til mørkegrønt? Legg fram fargeprøvene fra Bambu Lab eller prøver du har skrevet ut selv. I **Lager → Fargekart** ser du hvilke kombinasjoner du kan lage med rullene du har.
 
+Slå på **Printstruktur** ved siden av antall ruller for å se topplaget på en simulert utskrift. Fargekartet bruker materialtype og filamentnavn til å gjenkjenne matt, silke og metallic. Andre varianter får standardstruktur. Den lille prøven ved HEX-koden viser den flate originalfargen. Appen husker valget på denne enheten for det aktive biblioteket.
+
+Et lagikon på fargeruten betyr at flere overflater har samme fargekode. Velg ruten for å sammenligne dem side om side. Søk etter for eksempel `Silk` for å se bare rullene som passer søket. Sjekk en fysisk prøve hvis glansen er viktig.
+
 1. Velg et materiale, for eksempel **PLA**. Ruller med samme fargekode vises i én rute. Hvis vekten er kjent for alle rullene i ruten, ser du hvor mange gram du har igjen til sammen. Velg en ensfarget rute for å se hver enkelt rull og lignende nyanser.
 2. Åpne **Palett**. Den første fargen blir bakgrunnen. Velg inntil tre andre farger og prøv **Fjell**, **Fyrtårn** eller **Planet**. Velg **Roter fargene** for å se hvordan motivet endrer seg når fargene bytter plass.
 3. Velg **Inspirer meg** for å sammenligne forslag som **Natur** og **Retro** på samme motiv. Du trenger minst to ensfargede ruller med ulik farge i utvalget. Trykk på et forslag for å prøve det. **Nye forslag** vises når det finnes flere kombinasjoner.

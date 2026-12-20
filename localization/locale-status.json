@@ -4,6 +4,37 @@
   "minimumDistinctTranslationPercent": 95,
   "releaseQaAudits": [
     {
+      "sourceFingerprint": "sha256:351a12ae0f50e185efcdd82c3eeefd2324e4de73b39b0ba61f644a840f7c800c",
+      "catalogSetFingerprint": "sha256:1f2e61033371baa4aa22fafb3737eb4b6a8a5cedf337983b699b54d4256c68ae",
+      "runtimeContractFingerprint": "sha256:e032141c395dcd7a97a66e58092acb4611714094e0ded1ce6a6ac0004696b512",
+      "verifiedAt": "2026-12-20",
+      "artifactQa": "passed",
+      "runtimeQa": "passed",
+      "locales": [
+        "cs-CZ",
+        "da-DK",
+        "de",
+        "en",
+        "es",
+        "fi-FI",
+        "fr",
+        "hu-HU",
+        "it-IT",
+        "ja-JP",
+        "ko-KR",
+        "nb",
+        "nl-NL",
+        "pl-PL",
+        "pt-BR",
+        "ru-RU",
+        "sv-SE",
+        "tr-TR",
+        "uk-UA",
+        "zh-CN",
+        "zh-TW"
+      ]
+    },
+    {
       "sourceFingerprint": "sha256:71cf6d1c348afe2220772b1e4ecb03dc7e1290d48919bfdf50eb04a916614ee8",
       "catalogSetFingerprint": "sha256:27191bf55a7ec03e5bb455489df174fd95f3e32cd3d6b717f1c82391399b194f",
       "runtimeContractFingerprint": "sha256:e032141c395dcd7a97a66e58092acb4611714094e0ded1ce6a6ac0004696b512",

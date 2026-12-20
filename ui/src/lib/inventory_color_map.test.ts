@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { formatSpoolReference } from "./display_format";
 import type { InventorySpool } from "./inventory_list_model";
-import { complementaryShades, nearestShades, stockShades } from "./inventory_color_map";
+import { complementaryShades, emptyShade, nearestShades, printFinish, stockShades } from "./inventory_color_map";
 import { paletteIdeas } from "./inventory_palette_ideas";
 
 function roll(hexColor: string, overrides: Partial<InventorySpool> = {}): InventorySpool {
@@ -10,6 +10,42 @@ function roll(hexColor: string, overrides: Partial<InventorySpool> = {}): Invent
     colorName: "Blue", ownershipType: "OWNED", status: "IN_STOCK", initialWeightGrams: 1000,
     remainingGrams: 150, hexColor, ...overrides };
 }
+
+test("print finishes use product and material terms, including the combined Silk Metal series", () => {
+  for (const [filamentName, expected] of [
+    ["PLA Silk+", "silk"], ["PLA-Silk Magic", "silk"], ["SilkPLA", "silk"], ["PLA silke", "silk"],
+    ["PLA Matte", "matte"], ["PETG-Matte Refilament", "matte"], ["PLA_MATT", "matte"],
+    ["PLA Metal", "metallic"], ["Metal Silver", "metallic"], ["PETG-METALLIC", "metallic"],
+    ["PLA-Silk Metal", "silk-metal"], ["PLA Silk Multi-Color", "silk"],
+    ["PLA Basic", "standard"], ["Silver", "standard"], ["Matter", "standard"], ["Metallica", "standard"],
+  ]) {
+    assert.equal(printFinish(roll("#fff", { filamentName, vendor: "Silk", colorName: "Matte Metallic" })),
+      expected, filamentName);
+  }
+  assert.equal(printFinish(roll("#fff", { material: "PLA Metallisk" })), "metallic");
+});
+
+test("one swatch retains its colour, total and distinct on-hand finishes across filters", () => {
+  const rows = [
+    roll("#abc", { filamentName: "PLA Silk+" }),
+    roll("#AABBCC", { material: "PETG", filamentName: "PETG-Matte" }),
+    roll("#abc", { filamentName: "eSilk-PLA", remainingGrams: 100 }),
+    roll("#abc", { filamentName: "PLA Metal", status: "EMPTY" }),
+  ];
+  const groups = stockShades(rows);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].key, "#AABBCC");
+  assert.equal(groups[0].grams, 400);
+  assert.deepEqual(groups[0].finishes, ["matte", "silk"]);
+  assert.deepEqual(stockShades([...rows].reverse())[0].finishes, groups[0].finishes);
+  assert.deepEqual(stockShades(rows, "silk")[0].finishes, ["silk"]);
+  assert.deepEqual(stockShades(rows, "", "PETG")[0].finishes, ["matte"]);
+  assert.deepEqual(emptyShade("#AABBCC").finishes, []);
+  assert.deepEqual(stockShades([roll("invalid", { filamentName: "Silk" })])[0].finishes, []);
+  const multi = stockShades([roll("multi(#abc,#def)", { filamentName: "PLA-Silk Magic" })])[0];
+  assert.deepEqual(multi.finishes, ["silk"]);
+  assert.equal(multi.point, null);
+});
 
 test("map combines exact swatches across on-hand products and respects material and search", () => {
   const rows = [roll("#03f"), roll("0033FF", { material: "PETG", status: "ASSIGNED", remainingGrams: 25 }),

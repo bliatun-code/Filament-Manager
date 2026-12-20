@@ -19,7 +19,7 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
   const base = fixture.spoolRows[0];
   fixture.spoolRows = ["#224477", "#145DCA", "#145DCA"].map((hex_color, i) => ({
     master: { ...base.master, hex_color, id: "color" + i, material: i === 2 ? "PLA" : "PETG",
-      filament_name: "Basic", color_name: i ? "Ocean" : "Navy" },
+      filament_name: ["PETG Metallic", "PETG-Matte", "PLA Silk+"][i], color_name: i ? "Ocean" : "Navy" },
     spool: { ...base.spool, id: "roll-" + i, master_id: "color" + i, remaining_g: 150 + i, purchase_price: 200, initial_weight_g: 1000, purchase_currency: "NOK", status: "IN_STOCK" },
   }));
   const server = await createUiViteServer({ configFile: resolve("ui/vite.config.ts"), root: resolve("ui"),
@@ -102,12 +102,71 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
   const map = page.getByRole("dialog", { name: "Fargekart" });
   await map.locator('button[aria-pressed][title*="#145DCA"]').click();
   assert.match(await map.innerText(), /303 g/);
+  const texture = map.getByRole("button", { name: "Printstruktur", exact: true });
+  const ocean = map.locator('button[aria-pressed="true"][title*="#145DCA"] .color-map-swatch');
+  const surface = () => ocean.evaluate(el => ({
+    fill: getComputedStyle(el).backgroundColor, lines: getComputedStyle(el, "::after").backgroundImage,
+  }));
+  const flat = await surface();
+  assert.equal(flat.lines, "none");
+  const layers = map.locator('button[aria-pressed][title*="#145DCA"] .color-map-finishes');
+  assert.equal(await layers.isVisible(), false);
+  assert.equal(await texture.getAttribute("aria-pressed"), "false");
+  await texture.press("Space");
+  assert.equal(await texture.getAttribute("aria-pressed"), "true");
+  assert.equal((await surface()).fill, flat.fill);
+  assert.match((await surface()).lines, /repeating-linear-gradient/);
+  assert.ok(await layers.isVisible());
+  const samples = map.locator("section .color-map-sample");
+  assert.deepEqual(await map.locator("section ul li").allTextContents(), ["Matt", "Silke"]);
+  const surfaces = await samples.evaluateAll(chips => chips.map(el => ({
+    fill: getComputedStyle(el).backgroundColor, finish: getComputedStyle(el, "::before").backgroundImage,
+    lines: getComputedStyle(el, "::after").backgroundImage,
+  })));
+  assert.equal(surfaces.length, 2);
+  assert.ok(surfaces.every(chip => chip.fill === flat.fill && chip.lines !== "none"));
+  assert.notEqual(surfaces[0].finish, surfaces[1].finish);
+  const silk = map.locator("section .color-map-sample.print-silk");
+  const highlight = () => silk.evaluate(el => getComputedStyle(el, "::before").backgroundPosition);
+  const resting = await highlight();
+  await silk.hover();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(await highlight(), resting);
+  assert.equal(await silk.evaluate(el => el.getAnimations({ subtree: true }).length), 0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  assert.equal(await map.locator("section .font-mono span").evaluate(el => getComputedStyle(el).backgroundColor), flat.fill);
+  assert.match(await map.innerText(), /303 g/);
+  assert.ok(await map.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await map.getByRole("combobox").selectOption("PLA");
+  assert.equal(await samples.count(), 1);
+  assert.equal(await samples.evaluate(el => getComputedStyle(el, "::before").backgroundImage), surfaces[1].finish);
+  assert.equal(await layers.count(), 0);
+  const selectedSize = () => map.locator("section [aria-live=polite] .color-map-swatch")
+    .evaluate(el => {
+      const { width, height } = el.getBoundingClientRect();
+      return [width, height];
+    });
+  for (const [width, size] of [[1280, 112], [390, 80]]) {
+    await page.setViewportSize({ width, height: 760 });
+    assert.deepEqual(await selectedSize(), [size, size]);
+    await texture.click();
+    assert.deepEqual(await selectedSize(), [size, size]);
+    await texture.click();
+  }
+  await map.getByRole("combobox").selectOption("");
+  assert.equal(await samples.count(), 2);
   await map.getByRole("button", { name: /Navy/ }).last().click();
   assert.match(await map.locator("h3").innerText(), /Navy/);
+  const metal = await samples.evaluate(el => getComputedStyle(el, "::before").backgroundImage);
+  assert.ok(surfaces.every(chip => chip.finish !== metal));
   const toggle = map.getByRole("button", { name: "Palett", exact: true });
   await toggle.click();
   const chosen = map.locator("ol button");
   assert.equal(await chosen.first().getAttribute("title"), "#224477");
+  assert.equal(await chosen.first().locator(".color-map-swatch").evaluate(el =>
+    getComputedStyle(el, "::before").backgroundImage), metal);
+  assert.notEqual(await chosen.first().locator(".color-map-swatch").evaluate(el =>
+    getComputedStyle(el, "::after").backgroundImage), "none");
   const inspire = map.getByRole("button", { name: "Inspirer meg" });
   await inspire.click();
   assert.equal(await chosen.count(), 1);
@@ -257,6 +316,12 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
   assert.ok(await save.isDisabled());
   await map.getByRole("button", { name: "Lukk" }).click();
   await page.getByRole("button", { name: "Fargekart" }).click();
+  assert.equal(await texture.getAttribute("aria-pressed"), "true");
+  await texture.click();
+  await map.locator('button[aria-pressed][title*="#145DCA"]').click();
+  assert.deepEqual(await surface(), flat);
+  assert.equal(await samples.count(), 0);
+  assert.equal(await layers.isVisible(), false);
   await toggle.click();
   const gallery = map.getByRole("button", { name: /Mine paletter/ });
   await gallery.click();

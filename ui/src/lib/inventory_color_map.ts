@@ -1,6 +1,33 @@
 import { normalizeSwatchValue, parseSwatchSpec } from "./color_utils";
+import type { I18nContextValue } from "./i18n_types";
 import { isSpoolStatusOnHand } from "./inventory_domain";
 import type { InventorySpool } from "./inventory_list_model";
+
+const finishOrder = ["standard", "matte", "silk", "metallic", "silk-metal"] as const;
+export type PrintFinish = typeof finishOrder[number];
+
+export function printFinishLabels(t: I18nContextValue["t"]) {
+  const silk = t("inventory.finishSilk", "Silk");
+  const metallic = t("inventory.finishMetallic", "Metallic");
+  return {
+    standard: t("inventory.finishStandard", "Standard"),
+    matte: t("inventory.finishMatte", "Matte"),
+    silk, metallic, "silk-metal": `${silk} + ${metallic}`,
+  } satisfies Record<PrintFinish, string>;
+}
+
+// A colour called Silver or Gold says nothing about the filament surface.
+// Match product terms, including forms such as PLA-Silk+, PLA_Matte and SilkPLA.
+export function printFinish({ filamentName, material }: Pick<InventorySpool, "filamentName" | "material">): PrintFinish {
+  const tokens = `${filamentName} ${material}`.normalize("NFKC").toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u).map(token => token.replace(/^(?:pla|petg)|(?:pla|petg)$/g, ""));
+  const silk = tokens.some(token => /^(?:silk|silke|esilk)$/.test(token));
+  const metal = tokens.some(token => /^(?:metal|metallic|metall|metallisk)$/.test(token));
+  if (silk && metal) return "silk-metal";
+  if (tokens.includes("matte") || tokens.includes("matt")) return "matte";
+  if (silk) return "silk";
+  return metal ? "metallic" : "standard";
+}
 
 // Convert sRGB to OKLab. Distance in this space approximates perceived
 // differences better than distance between encoded RGB channels.
@@ -22,12 +49,13 @@ export function colorCoordinates(hex: string) {
 export type StockShade = {
   key: string;
   rolls: InventorySpool[];
+  finishes: PrintFinish[];
   grams: number | null;
   point: ReturnType<typeof colorCoordinates> | null;
 };
 
 export function emptyShade(key: string): StockShade {
-  return { key, rolls: [], grams: 0, point: key && parseSwatchSpec(key).kind === "solid" ? colorCoordinates(key) : null };
+  return { key, rolls: [], finishes: [], grams: 0, point: key && parseSwatchSpec(key).kind === "solid" ? colorCoordinates(key) : null };
 }
 
 export function stockShades(spools: readonly InventorySpool[], search = "", material = "") {
@@ -45,6 +73,13 @@ export function stockShades(spools: readonly InventorySpool[], search = "", mate
       groups.set(key, group);
     }
     group.rolls.push(roll);
+    if (key) {
+      const finish = printFinish(roll);
+      if (!group.finishes.includes(finish)) {
+        group.finishes.push(finish);
+        group.finishes.sort((a, b) => finishOrder.indexOf(a) - finishOrder.indexOf(b));
+      }
+    }
     const weight = roll.remainingGrams;
     group.grams = group.grams !== null && weight != null && Number.isFinite(weight) && weight >= 0
       ? group.grams + weight : null;

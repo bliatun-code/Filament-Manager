@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">
+  <filter id="grain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency=".71" numOctaves="2" seed="12" stitchTiles="stitch"/>
+    <!-- Use one noise channel for neutral grain at a constant opacity. -->
+    <feColorMatrix values="3 0 0 0 -1
+                           3 0 0 0 -1
+                           3 0 0 0 -1
+                           0 0 0 0 .12"/>
+  </filter>
+  <rect width="100%" height="100%" filter="url(#grain)"/>
+</svg>
