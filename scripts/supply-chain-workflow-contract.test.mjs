@@ -211,7 +211,7 @@ test("Dependabot surfaces majors except for explicit UI compatibility holds", ()
   assert.equal(uiPackageManifest.engines.node, ">=26 <27");
   assert.match(uiPackageManifest.devDependencies["@types/node"], /^\^26\./);
   assert.match(uiPackageManifest.devDependencies.typescript, /^npm:@typescript\/typescript6@~6\.0\./);
-  assert.match(uiPackageManifest.devDependencies.typescript7, /^npm:typescript@~7\.0\./);
+  assert.match(uiPackageManifest.devDependencies.typescript7, /^npm:typescript@~7\.1\./);
   assert.match(uiPackageManifest.scripts.build, /node_modules\/typescript7\/bin\/tsc -b/);
   assert.equal(
     uiPackageManifest.devDependencies["@typescript/native"],
