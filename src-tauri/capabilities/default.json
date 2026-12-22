@@ -3,5 +3,13 @@
   "identifier": "default",
   "description": "Default capability for the main window.",
   "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-set-title"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-title",
+    "core:path:deny-resolve-external-bin",
+    "core:tray:deny-set-icon-templated",
+    "core:tray:deny-set-native-icon",
+    "core:tray:deny-set-show-menu-on-right-click",
+    "core:tray:deny-show-menu"
+  ]
 }

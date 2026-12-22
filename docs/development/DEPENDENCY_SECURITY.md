@@ -15,9 +15,9 @@ verify the downloaded v0.28 fixture on Windows. The fixture generators use the
 native SQLite binaries bundled with the locked packages.
 
 The reviewed Rust release has one version source, `rust-toolchain.toml`, monitored by
-Dependabot's Rust-toolchain ecosystem. Both Cargo packages declare Rust 1.90 as
+Dependabot's Rust-toolchain ecosystem. Both Cargo packages declare Rust 1.92 as
 their minimum supported version. Both required smoke jobs compile the complete
-workspace with Rust 1.90 on their supported desktop platform before running
+workspace with Rust 1.92 on their supported desktop platform before running
 ordinary verification with the exact pinned release. Both compilers are installed
 before restoring the [native CI dependency cache](CI_CACHE.md), so its key includes
 both compiler identities. Each CI, release and audit
@@ -29,7 +29,13 @@ uses that output explicitly while retaining its required components and targets.
 Dependabot therefore updates only the version source; workflow and contract
 tests do not keep another copy of the release number. Every new toolchain still
 requires ordinary verification, including formatting, tests and Clippy; the
-Rust 1.90 lower bound and formatting style remain separate, explicit contracts.
+Rust 1.92 lower bound and formatting style remain separate, explicit contracts.
+
+When updating Tauri, check the generated `acl-manifests.json` for changes to
+`core:default` and the permission sets it includes. The
+[main window](../../src-tauri/capabilities/default.json) explicitly denies the
+external binary path lookup and four tray commands added to the defaults in
+Tauri 2.13. The desktop UI does not use them.
 
 Dependabot surfaces major npm and Cargo upgrades as focused pull requests
 instead of suppressing them with wildcard rules. The UI has two temporary,
@@ -88,7 +94,7 @@ review reason, and remain in active use.
 
 Install the same Rust tools used in CI with the pinned project toolchain.
 The license checker requires Rust 1.95 or later. The application build is
-still checked against Rust 1.90.
+still checked against Rust 1.92.
 
 ```bash
 cargo install --locked cargo-audit --version 0.23.0
@@ -114,8 +120,8 @@ Reproduce the declared Rust lower-bound check for the current host when changing
 Rust or Cargo dependencies:
 
 ```bash
-rustup toolchain install 1.90.0 --profile minimal
-cargo +1.90.0 check --workspace --all-targets --all-features --locked
+rustup toolchain install 1.92.0 --profile minimal
+cargo +1.92.0 check --workspace --all-targets --all-features --locked
 ```
 
 The npm and RustSec audits contact their public advisory services. A registry,

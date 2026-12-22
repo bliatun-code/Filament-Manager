@@ -8,7 +8,7 @@ changes to each subsystem, see [AGENTS.md](AGENTS.md).
 
 Development uses the Node.js major in `.nvmrc`, npm 10 or newer, and the
 Rust release in `rust-toolchain.toml`. The workspace also checks compatibility
-with Rust 1.90. On macOS, install Xcode and its command-line tools.
+with Rust 1.92. On macOS, install Xcode and its command-line tools.
 
 Run commands from the repository root. If you use nvm, run `nvm use` there
 first. Install the locked dependencies and the browser used by the test suite.

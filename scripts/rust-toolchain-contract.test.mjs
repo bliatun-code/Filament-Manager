@@ -46,12 +46,12 @@ function cachePaths(step) {
   return match[1].trim().split(/\n\s*/).sort();
 }
 
-test("Cargo packages declare the supported Rust 1.90 lower bound", () => {
+test("Cargo packages declare the supported Rust 1.92 lower bound", () => {
   for (const manifest of [rootManifest, tauriManifest]) {
     const packageSection = manifest
       .slice(manifest.indexOf("[package]"))
       .split(/^\[(?!package\])/m)[0];
-    assert.match(packageSection, /^rust-version = "1\.90"$/m);
+    assert.match(packageSection, /^rust-version = "1\.92"$/m);
   }
 });
 
@@ -129,7 +129,7 @@ test("every Rust setup reads the sole release pin after Node 26 is installed", (
   }
 });
 
-test("both native jobs check Rust 1.90 before running the Rust tests", () => {
+test("both native jobs check Rust 1.92 before running the Rust tests", () => {
   const ciWorkflow = workflows[0][1];
   for (const jobName of ["macos-smoke", "windows-smoke"]) {
     const job = workflowJob(ciWorkflow, jobName);
@@ -140,11 +140,11 @@ test("both native jobs check Rust 1.90 before running the Rust tests", () => {
     );
     assert.match(
       job,
-      /- name: Setup Rust MSRV\s+uses: dtolnay\/rust-toolchain@[0-9a-f]{40} # master\s+with:\s+toolchain: 1\.90\.0/,
+      /- name: Setup Rust MSRV\s+uses: dtolnay\/rust-toolchain@[0-9a-f]{40} # master\s+with:\s+toolchain: 1\.92\.0/,
     );
     assert.match(
       job,
-      /- name: Check Rust MSRV\s+env:\s+CARGO_TARGET_DIR: target\/msrv\s+run: cargo \+1\.90\.0 check --workspace --all-targets --all-features --locked/,
+      /- name: Check Rust MSRV\s+env:\s+CARGO_TARGET_DIR: target\/msrv\s+run: cargo \+1\.92\.0 check --workspace --all-targets --all-features --locked/,
     );
     const msrvSetupIndex = job.indexOf("- name: Setup Rust MSRV");
     const msrvCheckIndex = job.indexOf("- name: Check Rust MSRV");
@@ -270,7 +270,7 @@ test("native Rust caches save only after an authorized budget and successful wor
   const expectedCommands = [
     `cargo clean --locked --offline ${packageFlags} --target-dir target`,
     `cargo clean --locked --offline ${packageFlags} --target-dir target --release`,
-    `cargo +1.90.0 clean --locked --offline ${packageFlags} --target-dir target/msrv`,
+    `cargo +1.92.0 clean --locked --offline ${packageFlags} --target-dir target/msrv`,
   ];
   const cleanupCondition = "${{ success() && steps.rust-cache-budget.outputs.can-save == 'true' && steps.rust-cache-markers.outcome == 'success' }}";
   const saveCondition = "${{ success() && steps.rust-cache-budget.outputs.can-save == 'true' && steps.rust-cache-clean.outcome == 'success' }}";
