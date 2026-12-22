@@ -10,6 +10,7 @@ import type { Project } from "../lib/inventory_ams_projects";
 import { planKey } from "../lib/inventory_plate_plan";
 import { saveModelTags } from "../lib/project_tags";
 import { ProjectSummary } from "./inventory_project_editor";
+import { LiveProjectPlate } from "./printer_job_details";
 import { PaletteArtwork } from "./inventory_palette_preview";
 import { EditTags, ProjectTags } from "./project_tags";
 import ProjectHistoryGrid, { ProjectArtwork, ProjectGrid } from "./project_history_grid";
@@ -75,10 +76,10 @@ export default function ProjectCards({ scope, db, visible, visibleAms, albums, l
           <ProjectTags tags={item.tags} />
           {live.map((job, i) => <span key={i} data-testid="round-live" className="w-full rounded-xl bg-sky-500/10 px-3 py-2 text-xs">
             <span className="flex flex-wrap justify-between gap-2 font-semibold">
-              <span>{job.printer} · {t("printers.jobPlate", "Build plate")} {job.plate}</span>
+              <span>{t("settings.bambuLiveTitle", "Bambu Live")} · {job.printer}</span>
               {job.progress != null && <span>{job.progress}%</span>}
             </span>
-            {t("settings.bambuLiveTitle", "Bambu Live")} · {t("inventory.threeMatch", "Possible match")}
+            <LiveProjectPlate phase={job.phase} index={job.plate} />
           </span>)}
           {!historical && !row.archived && reviews?.some(r => r.digest === project.digest) && <strong className="rounded-lg bg-sky-500/10 px-2 py-1">{t("inventory.reviewPrint", "Review print")}</strong>}
           <ProjectTotals item={item} id={planKey(scope, digest)!} live={live} />

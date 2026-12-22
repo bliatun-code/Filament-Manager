@@ -987,6 +987,8 @@
 .printer-project.is-due progress { accent-color: #d97706; }
 .printer-project b { margin-inline-start: auto; }
 .printer-project progress { width: 100%; height: 0.4rem; accent-color: #159970; }
+.printer-project-wait { display: flex; align-items: center; gap: 0.35rem; }
+.printer-project-wait svg { flex: none; width: 1em; height: 1em; }
 .printer-project i {
   display: inline-block;
   width: 0.9em;

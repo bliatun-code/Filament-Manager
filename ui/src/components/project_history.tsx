@@ -4,7 +4,7 @@ import { CheckCheck, History, Layers, PenLine, Printer, Weight } from "lucide-re
 import { formatStatisticsMoney } from "../lib/statistics_value_cost_model";
 import { useState } from "react";
 import { useI18n } from "../lib/i18n";
-import { formatDisplayGrams } from "../lib/number_display";
+import { formatDisplayGrams, formatDisplayInteger } from "../lib/number_display";
 import type { projectHistory } from "../lib/project_history";
 import type { productionTargets } from "../lib/inventory_plate_targets";
 
@@ -19,9 +19,9 @@ export function ProjectStats({ plan, next, history }: { next?: number; plan: Ret
   const jobs = t("printers.jobs", "Jobs");
   return <dl data-testid="project-stats" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
     <div className={tile + " !grid grid-cols-[minmax(0,1fr)_auto] content-center !gap-x-1 !gap-y-1"}>
-      <dt className="max-sm:col-span-full">{t("dashboard.printerPrintProgress", "Print progress")}</dt>
+      <dt className="max-sm:col-span-full">{t("inventory.projectCompleted", "Completed")}</dt>
       <dd className="contents">
-        <strong className="text-base">{covered}/{required}</strong>
+        <strong className="text-base">{formatDisplayInteger(covered, locale)}/{formatDisplayInteger(required, locale)}</strong>
         <span className="relative grid size-9 shrink-0 place-items-center font-semibold sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:size-12">
           <svg viewBox="0 0 40 40" aria-hidden="true" className="absolute inset-0 size-full -rotate-90 fill-none stroke-[4]">
             <circle cx="20" cy="20" r="17" className="stroke-slate-400/25" />

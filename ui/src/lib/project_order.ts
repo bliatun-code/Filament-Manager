@@ -18,7 +18,7 @@ export function saveOrder(key: string | null, value: number[], storage?: LocalPr
 type Plan = ReturnType<typeof productionTargets>;
 type Supply = ReturnType<typeof projectMaterials>;
 type Job = { index: number; pending: number; lines: PlateSupply["lines"] };
-type Hold = { index: number; count: number; reason: "waiting" | "partial" | "missing" | "review" };
+type Hold = { index: number; count: number; reason: "waiting" | "partial" | "missing" | "review" | "inUse" };
 
 // A 3MF material ID isn't a slot number. Favor consecutive jobs sharing
 // rolls without inventing a tray layout or predicting exact slot changes.
@@ -57,7 +57,7 @@ export function plateOrder(plan: Plan, supply: Supply, preference: number[]) {
     const pending = plan.rows.get(index)!.pending;
     const stage = plan.stage(index);
     const reason = stage === "waiting" || stage === "partial" ? stage :
-      state === "missing" || state === "review" ? state : null;
+      state === "ready" || state === "load" ? null : state;
     if (reason) held.push({ index, count: pending, reason });
     else eligible.push({ index, pending, lines });
   }

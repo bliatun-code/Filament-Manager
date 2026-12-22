@@ -1,7 +1,7 @@
-import { AlertTriangle, CheckCircle2, CircleHelp, RefreshCw, Repeat2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleHelp, Clock3, RefreshCw, Repeat2 } from "lucide-react";
 import { formatSpoolReference } from "../lib/display_format";
 import { useI18n } from "../lib/i18n";
-import { formatDisplayGrams } from "../lib/number_display";
+import { formatDisplayGrams, formatDisplayInteger } from "../lib/number_display";
 import type { projectMaterials, PlateSupply, Readiness } from "../lib/project_materials";
 import { InventorySwatchChip } from "./inventory_swatch_chip";
 
@@ -14,14 +14,15 @@ function useMaterialLabels() {
   const states = {
     ready: [t("inventory.projectReady", "Ready to print"), CheckCircle2, "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"],
     load: [t("inventory.queueLoads", "Roll loads"), Repeat2, "bg-sky-500/10 text-sky-800 dark:text-sky-300"],
+    inUse: [t("inventory.waitingForPrint", "Waiting for current print"), Clock3, "bg-sky-500/10 text-sky-800 dark:text-sky-300"],
     review: [t("inventory.queueReview", "Needs review"), CircleHelp, "bg-amber-500/10 text-amber-900 dark:text-amber-300"],
     missing: [t("inventory.plateWaiting", "Waiting for filament"), AlertTriangle, "bg-rose-500/10 text-rose-800 dark:text-rose-300"],
   } as const;
-  return { states, short, grams, t };
+  return { states, short, grams, t, locale };
 }
 
 export function MaterialSummary({ supply, refresh }: { supply?: Supply | null; refresh: () => void }) {
-  const { t, states, short, grams } = useMaterialLabels();
+  const { t, states, short, grams, locale } = useMaterialLabels();
   const shortage = supply?.totals.every(line => line.shortage != null)
     ? supply.totals.reduce((sum, line) => sum + (line.shortage ?? 0), 0) : null;
   return <div data-testid="material-summary" className="flex items-start gap-2 rounded-xl border border-[var(--app-theme-subtle-border)] p-2">
@@ -29,7 +30,7 @@ export function MaterialSummary({ supply, refresh }: { supply?: Supply | null; r
       <summary className="cursor-pointer p-2 text-sm font-semibold">
         {t("inventory.projectDemand", "Upcoming needs")}
         {(Object.keys(states) as Readiness[]).map(key => {
-          const plates = [...supply.byPlate].filter(([, row]) => row.state === key).map(([index]) => index);
+          const plates = [...supply.byPlate].filter(([, row]) => row.state === key).map(([index]) => formatDisplayInteger(index, locale));
           const [label, Icon, tone] = states[key];
           return plates.length > 0 && <span key={key} className={"ml-2 inline-flex max-w-full items-center gap-1 rounded-lg px-2 py-1 align-middle text-xs " + tone}>
             <Icon className="shrink-0" size={14} aria-hidden="true" /><span>{label} · {t("printers.jobPlate", "Build plate")} {plates.join(", ")}</span>

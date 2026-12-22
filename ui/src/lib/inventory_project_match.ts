@@ -58,8 +58,12 @@ export function plateMatcher(project: SelectedProject) {
   };
 }
 
+export function isProjectPhase(state: PrinterLiveTelemetry["state"]) {
+  return state === "printing" || state === "paused" || state === "preparing";
+}
+
 export function possiblePlate(project: SelectedProject | null, live: Pick<PrinterLiveTelemetry, "state" | "jobDetails" | "jobName"> | null) {
-  if (!project || !live || (live.state !== "printing" && live.state !== "paused" && live.state !== "preparing")) return null;
+  if (!project || !live || !isProjectPhase(live.state)) return null;
   const details = live.jobDetails;
   if (!details?.plate_index) return null;
   return plateMatcher(project)({

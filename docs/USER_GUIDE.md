@@ -248,6 +248,11 @@ Inside a project, the file update buttons are at the top. Open **…** for **Man
 
 Save the 3MF in Bambu Studio after moving or removing parts. Import it in **Projects**, select your printer and attach the G-code for per-plate estimates.
 
+On the Dashboard and in **Projects**, **Printing plate 1** shows which plate is running. The percentage next to the printer tracks that plate. In a three-plate project, **Completed** stays at 0/3 until the first print is recorded.
+
+- **Waiting for current print** means upcoming plates share filament with the current print and the loaded rolls have enough for the planned copies. No action is needed while you wait.
+- **Check upcoming plates** means you should open **Upcoming needs** and **Suggested order** in the project before starting the next plate. Check the estimates, available filament and loaded rolls. You can leave the current print running.
+
 **Automatically link confirmed print matches** is on by default. You can turn it off in **Project settings** on the Host or standalone desktop. This setting is independent of automatic history for unplanned prints.
 
 Keep Filament Manager running on the Host while you print. After following a successful job, the app can count one outstanding copy on a planned plate. The name, plate number and sliced filament estimate must identify a single project. If the app recorded the colors used, they must also match.

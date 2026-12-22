@@ -244,6 +244,11 @@ Når du åpner et prosjekt, finner du filoppdateringene øverst. **…** åpner 
 
 Lagre 3MF-filen i Bambu Studio etter at du har flyttet eller fjernet deler. Importer den i **Prosjekter**, velg skriveren og legg til G-koden for å få anslag per brett.
 
+I **Oversikt** og **Prosjekter** viser **Skriver ut brett 1** hvilket brett som er i gang. Prosenttallet ved skriveren gjelder dette brettet. I et prosjekt med tre brett står **Fullført** på 0/3 til den første utskriften er registrert.
+
+- **Venter til utskriften er ferdig** betyr at kommende brett bruker samme filament som brettet som skrives ut, og at rullene i skriveren har nok til de planlagte kopiene. Du trenger ikke gjøre noe mens du venter.
+- **Sjekk kommende brett** betyr at du bør åpne **Kommende behov** og **Foreslått rekkefølge** i prosjektet før neste brett. Sjekk estimatene, lagerbeholdningen og hvilke ruller som står i skriveren. Utskriften som pågår, kan fortsette.
+
 **Koble sikre utskriftstreff automatisk** er på som standard. Du kan slå det av under **Prosjektinnstillinger** på verten eller den frittstående maskinen. Dette valget er uavhengig av historikken for uplanlagte utskrifter.
 
 La Filament Manager kjøre på verten mens du skriver ut. Når appen har fulgt en vellykket jobb, kan den telle én manglende kopi på et planlagt brett. Navn, brettnummer og anslått filamentforbruk fra G-koden må peke på ett prosjekt. Hvis appen har registrert fargene som ble brukt, må også de stemme.

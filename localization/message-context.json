@@ -603,12 +603,6 @@
     },
     {
       "surface": "companion",
-      "key": "printers.queueReview",
-      "meaning": "Queue needs review on the host.",
-      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
-    },
-    {
-      "surface": "companion",
       "key": "printers.queueLoads",
       "meaning": "Spools to load for the next plate.",
       "screenshot": "docs/images/v0.39.0/companion-mobile.png"
@@ -627,8 +621,32 @@
     },
     {
       "surface": "companion",
-      "key": "printers.threeMatch",
-      "meaning": "Possible match to a saved project.",
+      "key": "printers.printingPlate",
+      "meaning": "Live status of the numbered build plate on the printer. Completion is recorded separately after the job ends.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.preparingPlate",
+      "meaning": "The printer is preparing this build plate, for example during preheating. The number identifies the plate.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.pausedPlate",
+      "meaning": "The printer paused the job on this numbered build plate. The job has not finished.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.waitingForPrint",
+      "meaning": "Neutral status for upcoming plates that use filament already in use by the current print. No review is needed for this wait.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.checkUpcomingPlates",
+      "meaning": "Ask the user to check the next plates in Projects. This prompt concerns the queue, not approval of the running print.",
       "screenshot": "docs/images/v0.39.0/companion-mobile.png"
     },
     {
@@ -1902,9 +1920,39 @@
     },
     {
       "surface": "desktop",
+      "key": "inventory.printingPlate",
+      "meaning": "Live status of the numbered build plate on the printer. Completion is recorded separately after the job ends.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.preparingPlate",
+      "meaning": "The printer is preparing this build plate, for example during preheating. The number identifies the plate.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.pausedPlate",
+      "meaning": "The printer paused the job on this numbered build plate. The job has not finished.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.waitingForPrint",
+      "meaning": "Neutral status for upcoming plates that use filament already in use by the current print. No review is needed for this wait.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.checkUpcomingPlates",
+      "meaning": "Ask the user to check the next plates in Projects. This prompt concerns the queue, not approval of the running print.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
       "key": "inventory.threeMatch",
-      "meaning": "Filename and plate number suggest an active print, without confirming it.",
-      "screenshot": "docs/images/v0.40.0/inventory.png"
+      "meaning": "A past job may belong to this project. Review the details before linking it.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
     },
     {
       "surface": "desktop",

@@ -28,9 +28,26 @@ pub(crate) struct StatusUpdate {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ProjectPhase {
+    Preparing,
+    Printing,
+    Paused,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ProjectHold {
+    CurrentPrint,
+    Review,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 struct ProjectStatus {
     #[serde(skip_deserializing)]
     expires_at: u64,
+    phase: Option<ProjectPhase>,
+    hold: Option<ProjectHold>,
     covered: u64,
     required: u64,
     next: Option<u32>,
@@ -181,6 +198,23 @@ pub(crate) fn browser_printers(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_status_only_transports_known_phases_and_holds() {
+        let mut status = serde_json::json!({
+            "covered":0,"required":3,"next":null,"rolls":[],
+            "phase":"printing","hold":"current_print"
+        });
+        let parsed: ProjectStatus = serde_json::from_value(status.clone()).unwrap();
+        let sent = serde_json::to_value(parsed).unwrap();
+        assert_eq!(sent["phase"], "printing");
+        assert_eq!(sent["hold"], "current_print");
+        status["hold"] = "unknown".into();
+        assert!(serde_json::from_value::<ProjectStatus>(status.clone()).is_err());
+        status["hold"] = "review".into();
+        status["phase"] = "finished".into();
+        assert!(serde_json::from_value::<ProjectStatus>(status).is_err());
+    }
 
     #[test]
     fn project_status_requires_same_printer_job_and_plate_and_hides_keys() {

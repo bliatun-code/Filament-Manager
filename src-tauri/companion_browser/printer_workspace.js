@@ -165,7 +165,7 @@ function buildPrinterLiveTelemetry(activePrinter, locale) {
   };
 }
 
-function renderProject(project, locale, escapeHtml) {
+function renderProject(project, plateIndex, locale, escapeHtml) {
   if (!project) return "";
   const { expires_at, required, covered, next, change_at, rolls } = project;
   if (!Number.isSafeInteger(expires_at) || expires_at <= Date.now() || expires_at > Date.now() + 60_000 ||
@@ -173,6 +173,12 @@ function renderProject(project, locale, escapeHtml) {
       covered < 0 || covered > required || !Array.isArray(rolls)) return "";
   const title = escapeHtml(t(locale, "printers.projects", "Projects"));
   const number = value => escapeHtml(formatLocaleNumber(value, locale));
+  const plate = Number.isSafeInteger(plateIndex) && plateIndex > 0 ? formatLocaleNumber(plateIndex, locale) : null;
+  const activity = !plate ? ""
+    : project.phase === "printing" ? t(locale, "printers.printingPlate", "Printing plate {plate}", { plate })
+    : project.phase === "preparing" ? t(locale, "printers.preparingPlate", "Preparing plate {plate}", { plate })
+    : project.phase === "paused" ? t(locale, "printers.pausedPlate", "Plate {plate} paused", { plate })
+    : "";
   const time = Number.isSafeInteger(change_at) && change_at > Date.now() && change_at <= 8.64e15
     ? new Intl.DateTimeFormat(locale, { weekday: "short", hour: "2-digit", minute: "2-digit" }).format(change_at) : "";
   const upcoming = Number.isSafeInteger(next) && next > 0
@@ -184,13 +190,17 @@ function renderProject(project, locale, escapeHtml) {
         const label = roll.load ? t(locale, "printers.queueLoads", "Roll loads") : t(locale, "printers.loaded", "Loaded");
         return `<span>${escapeHtml(label)} <i style="background:${roll.color}"></i> ${escapeHtml(roll.reference)}</span>`;
       }).join("")}`
-    : required - covered > 1 ? escapeHtml(t(locale, "printers.queueReview", "Needs review")) : "";
+    : "";
+  const hold = project.hold === "review"
+    ? `<strong>${escapeHtml(t(locale, "printers.checkUpcomingPlates", "Check upcoming plates"))}</strong>`
+    : project.hold === "current_print" && !upcoming
+      ? `<span class="printer-project-wait">${companionIcon("clock")} ${escapeHtml(t(locale, "printers.plateNext", "Next plate"))} · ${escapeHtml(t(locale, "printers.waitingForPrint", "Waiting for current print"))}</span>` : "";
   const reminder = time && next > 0 && project.reminder === true;
   return `<section class="printer-project${reminder ? " is-due" : ""}" data-project-expires-at="${expires_at}">
-    ${reminder ? companionIcon("clock") : ""}<strong>${title} · ${escapeHtml(t(locale, "printers.threeMatch", "Possible match"))}</strong>
+    ${reminder ? companionIcon("clock") : ""}<strong>${title}${activity ? " · " + escapeHtml(activity) : ""}</strong>
     <b>${number(covered)}/${number(required)}</b>
     <progress aria-label="${title}" max="${required}" value="${covered}"></progress>
-    ${upcoming}
+    ${upcoming}${hold}
   </section>`;
 }
 
@@ -218,7 +228,7 @@ function renderActivePrinterJob(job, locale, escapeHtml, project) {
   return `<div class="printer-active-job" data-job-expires-at="${activityAt + 5 * 60_000}">
     ${job.name ? `<strong>${escapeHtml(job.name)}</strong>` : ""}
     ${fields.length ? `<dl>${fields.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}
-    ${renderProject(project, locale, escapeHtml)}
+    ${renderProject(project, job.plate_index, locale, escapeHtml)}
   </div>`;
 }
 
