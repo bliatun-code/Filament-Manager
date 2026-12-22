@@ -220,6 +220,26 @@ test("Dependabot surfaces majors except for explicit UI compatibility holds", ()
   );
 });
 
+test("weekly grouped Cargo updates exclude the duplicate workspace alias", () => {
+  const cargoBlocks = dependabot
+    .split(/^  - package-ecosystem: /m)
+    .filter((block) => block.startsWith('"cargo"\n'));
+  assert.equal(cargoBlocks.length, 1);
+  const [cargo] = cargoBlocks;
+  assert.match(cargo, /^    directory: "\/"$/m);
+  assert.match(cargo, /^      interval: "weekly"$/m);
+  assert.match(cargo, /^    allow:\n      - dependency-type: "all"$/m);
+  assert.match(
+    cargo,
+    /^    groups:\n      rust-patches:\n        update-types:\n          - "patch"\n          - "minor"$/m,
+  );
+
+  // Temporary workaround for dependabot/dependabot-core#17352. Keep the
+  // exclusion narrow so the workspace and its members remain discoverable.
+  const exclusions = cargo.match(/^    exclude-paths:\n((?:      - .+\n)+)/m);
+  assert.equal(exclusions?.[1].trim(), '- ".?/Cargo.toml"');
+});
+
 test("Dependabot ignore policy parser accepts either YAML quote style", () => {
   const singleQuoted = dependabot
     .replace('dependency-name: "@types/node"', "dependency-name: '@types/node'")
