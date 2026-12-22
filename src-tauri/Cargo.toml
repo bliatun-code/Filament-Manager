@@ -40,6 +40,9 @@ mdns-sd = "0.23.0"
 plist = "1.10.0"
 png = "0.18.1"
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.7", features = ["fs"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"
 block2 = "0.6.2"

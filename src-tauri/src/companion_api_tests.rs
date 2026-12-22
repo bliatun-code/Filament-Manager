@@ -33,6 +33,9 @@ use tower::ServiceExt;
 #[path = "companion_server_lifecycle_tests.rs"]
 mod companion_server_lifecycle_tests;
 
+#[path = "automatic_backup/http_tests.rs"]
+mod automatic_backup_http_tests;
+
 #[path = "companion_borrowed_catalog_create_tests.rs"]
 mod companion_borrowed_catalog_create_tests;
 

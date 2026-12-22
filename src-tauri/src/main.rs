@@ -490,6 +490,8 @@ fn main() {
             document_commands::export_inventory_json,
             document_commands::recover_project,
             automatic_backup::automatic_backup,
+            automatic_backup::transport::manage_automatic_backup,
+            automatic_backup::transport::inspect_automatic_backup,
             document_commands::export_validated_backup,
             document_commands::import_full_backup_json,
             document_commands::import_data_file,

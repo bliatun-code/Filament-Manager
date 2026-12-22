@@ -22,6 +22,12 @@ struct DesktopBuild {
 pub(crate) struct ReportedBuilds(Arc<Mutex<BTreeMap<String, DesktopBuild>>>);
 
 impl ReportedBuilds {
+    /// Only used to filter the local device picker. Backup privileges require
+    /// an explicit, persisted grant bound to the authenticated pairing ID.
+    pub(crate) fn reported(&self, id: &str) -> bool {
+        self.0.lock().is_ok_and(|values| values.contains_key(id))
+    }
+
     pub(crate) fn note(&self, id: &str, headers: &HeaderMap) {
         let Some((version, number)) = headers
             .get("x-fm-desktop")

@@ -58,6 +58,7 @@ const ActivityTimeline = lazy(() => import("../components/dashboard_activity_tim
 const DashboardConsumptionPanel = lazy(() => import("./dashboard_consumption_panel"));
 
 const DashboardMemory = lazy(() => import("./dashboard_memory"));
+const DashboardBackupNotice = lazy(() => import("../components/dashboard_backup_notice"));
 
 type DashboardPageProps = {
   onOpenAlbum?: (link: AlbumLink) => void;
@@ -529,6 +530,12 @@ function DashboardContent({
       </div>
 
       {loadErrorBanner}
+
+      {tauri && libraryTarget && libraryTarget.mode === dashboardSyncMode && libraryTarget.library_id === libraryId &&
+        (dashboardSyncMode === "CLIENT" ? clientHostPaired && syncSource === "client-live" : syncSource === "local") &&
+        <Suspense fallback={null}>
+          <DashboardBackupNotice key={JSON.stringify(libraryTarget)} target={libraryTarget} open={onOpenCompanionSettings} />
+        </Suspense>}
 
       {priorityActionItems.length > 0 && followUp}
 

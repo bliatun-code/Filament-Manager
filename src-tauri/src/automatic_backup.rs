@@ -1,7 +1,12 @@
 //! Local scheduling policy never travels with the portable library.
+mod authority;
+mod management;
+mod overview;
+pub(crate) mod transport;
+
 use crate::{
     active_library_gateway::{require_reviewed_local_library_under_gate, LocalLibraryReview},
-    backend::{database_backup_import::PreparedFullBackup, filament_database::FilamentDatabase},
+    backend::filament_database::FilamentDatabase,
     library_sync_blocking_executor::run_library_sync_blocking,
     secure_credential_mutation::lock_secure_credential_mutation,
     state::AppState,
@@ -10,7 +15,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, BTreeSet, HashSet},
     fs,
     io::{Read, Write},
     path::Path,
@@ -42,6 +47,16 @@ struct Schedule {
     enabled: bool,
     failed: bool,
     copies: Vec<CopyRecord>,
+    // Existing 0.54 installations keep the active path and all their copies.
+    // Only the local desktop can add destinations or approve a paired client.
+    #[serde(default)]
+    other_folders: BTreeMap<String, Vec<CopyRecord>>,
+    #[serde(default)]
+    managers: BTreeSet<String>,
+    #[serde(default)]
+    version: String,
+    #[serde(default)]
+    library: String,
 }
 
 #[derive(Serialize)]
@@ -63,10 +78,7 @@ pub(crate) struct BackupSummary {
 pub(crate) fn summary_for_library(
     db: &FilamentDatabase,
 ) -> crate::backend::database_result::InventoryResult<Option<BackupSummary>> {
-    let policy = match db.get_setting(KEY)? {
-        Some(s) => serde_json::from_str::<Schedule>(&s).ok(),
-        None => Some(Schedule::default()),
-    };
+    let policy = parse_schedule(db.get_setting(KEY)?, &db.get_library_sync_library_id()?).ok();
     Ok(policy.map(|policy| BackupSummary {
         enabled: policy.enabled,
         failed: policy.failed,
@@ -75,16 +87,24 @@ pub(crate) fn summary_for_library(
 }
 
 fn load(state: &AppState) -> Result<Schedule, String> {
-    let raw = with_db(state, |db| db.get_setting(KEY))?;
-    Ok(match raw {
-        Some(s) => serde_json::from_str(&s).map_err(|_| "Invalid backup policy")?,
-        None => Schedule::default(),
-    })
+    let (raw, library) = with_db(state, |db| {
+        Ok((db.get_setting(KEY)?, db.get_library_sync_library_id()?))
+    })?;
+    parse_schedule(raw, &library)
 }
 
-fn store(state: &AppState, config: &Schedule) -> Result<(), String> {
-    let raw = serde_json::to_string(config).map_err(|_| "Invalid backup policy")?;
-    with_db(state, |db| db.set_setting(KEY, &raw))
+fn parse_schedule(raw: Option<String>, library: &str) -> Result<Schedule, String> {
+    let mut schedule: Schedule = match raw {
+        Some(s) => serde_json::from_str(&s).map_err(|_| "Invalid backup policy")?,
+        None => Schedule::default(),
+    };
+    // Never share a location, history or permissions with a different library.
+    // A pre-management policy has no grants and is adopted on the next write.
+    if !schedule.library.is_empty() && schedule.library != library {
+        schedule = Schedule::default();
+    }
+    schedule.library = library.into();
+    Ok(schedule)
 }
 
 fn status(config: Schedule) -> BackupStatus {
@@ -168,71 +188,15 @@ fn run(
     review: &LocalLibraryReview,
     change: Option<String>,
 ) -> Result<BackupStatus, String> {
-    let _run = RUN.lock().map_err(|_| "Backup unavailable")?;
-    let check = || {
-        require_reviewed_local_library_under_gate(
-            state,
-            &review.library_id,
-            review.target_generation,
-        )
+    let access = authority::Access::Local(state, review);
+    let job = match change {
+        Some(path) => management::Job::LocalFolder(path),
+        None => management::Job::Daily,
     };
-    let mut config = {
-        let _gate = lock_secure_credential_mutation()?;
-        check()?;
-        let mut config = load(state)?;
-        if let Some(folder) = &change {
-            if folder.is_empty() {
-                config.enabled = false;
-                config.failed = false;
-                store(state, &config)?;
-                return Ok(status(config));
-            }
-            if folder != &config.folder {
-                config = Schedule {
-                    folder: folder.clone(),
-                    ..Default::default()
-                };
-            }
-            config.enabled = true;
-        }
-        config
-    };
-    let now = time::OffsetDateTime::now_utc().unix_timestamp();
-    if change.is_none()
-        && (!config.enabled
-            || config
-                .copies
-                .first()
-                .is_some_and(|r| r.at / DAY == now / DAY))
-    {
-        return Ok(status(config));
-    }
-    let result = (|| -> Result<CopyRecord, String> {
-        let content = with_db(state, FilamentDatabase::export_full_backup_json)?;
-        PreparedFullBackup::from_json(&content).map_err(|_| "Invalid backup")?;
-        let _gate = lock_secure_credential_mutation()?;
-        check()?;
-        verified_copy(Path::new(&config.folder), &content, now)
-            .map_err(|_| "Backup write failed".into())
-    })();
-    match result {
-        Ok(copy) => {
-            config.copies.insert(0, copy);
-            config.failed = false;
-            {
-                let _gate = lock_secure_credential_mutation()?;
-                check()?;
-                store(state, &config)?;
-            }
-            rotate(&mut config);
-        }
-        Err(e) if change.is_some() => return Err(e),
-        Err(_) => config.failed = true,
-    }
-    let _gate = lock_secure_credential_mutation()?;
-    check()?;
-    store(state, &config)?;
-    Ok(status(config))
+    access
+        .execute(job)
+        .map(|(_, schedule)| status(schedule))
+        .map_err(authority::message)
 }
 
 #[tauri::command]
@@ -280,25 +244,26 @@ pub(crate) async fn watch(state: AppState, mut shutdown: tokio::sync::watch::Rec
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn automatic_backup_saves_once_on_authority_and_rejects_stale_reviews_and_clients() {
+
+    fn app(storage: &Path) -> AppState {
         use crate::state::{
             CompanionRuntimeState, TrustedLanCompanionRuntime, TRUSTED_LAN_DEFAULT_PORT,
         };
-        let storage = tempfile::tempdir().unwrap();
-        let folder = tempfile::tempdir().unwrap();
-        let state = AppState {
-            db_path: storage
-                .path()
-                .join("test.db")
-                .to_string_lossy()
-                .into_owned(),
+        AppState {
+            db_path: storage.join("test.db").to_string_lossy().into_owned(),
             companion: CompanionRuntimeState::new(TrustedLanCompanionRuntime::new(
                 TRUSTED_LAN_DEFAULT_PORT,
             )),
             credentials: crate::credential_store::CredentialStore::in_memory(),
             library_sync_auth: crate::library_sync_runtime_auth::LibrarySyncRuntimeAuth::new(),
-        };
+        }
+    }
+
+    #[test]
+    fn automatic_backup_saves_once_on_authority_and_rejects_stale_reviews_and_clients() {
+        let storage = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let state = app(storage.path());
         let db = FilamentDatabase::open(&state.db_path).unwrap();
         db.apply_schema().unwrap();
         db.set_project_capture(true).unwrap();
@@ -329,6 +294,73 @@ mod tests {
         review.target_generation = db.get_library_sync_page_status().unwrap().target_generation;
         assert!(run(&state, &review, path()).is_err());
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn automatic_backup_adopts_054_history_and_recovers_after_a_missing_drive() {
+        let storage = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let offline = storage.path().join("offline");
+        let state = app(storage.path());
+        let db = FilamentDatabase::open(&state.db_path).unwrap();
+        db.apply_schema().unwrap();
+        let target = db.get_library_sync_page_status().unwrap();
+        let review = LocalLibraryReview {
+            library_id: target.library_id,
+            target_generation: target.target_generation,
+        };
+        let data = db.export_full_backup_json().unwrap();
+        let old = verified_copy(
+            folder.path(),
+            &data,
+            time::OffsetDateTime::now_utc().unix_timestamp() - 3 * DAY,
+        )
+        .unwrap();
+        let previous = serde_json::json!({
+            "folder":folder.path(), "enabled":true, "failed":false, "copies":[old]
+        })
+        .to_string();
+        db.set_setting(KEY, &previous).unwrap();
+        let policy = load(&state).unwrap();
+        assert!(policy.enabled && policy.managers.is_empty() && policy.other_folders.is_empty());
+        assert_eq!(policy.copies[0].name(), old.name());
+        assert_eq!(db.get_setting(KEY).unwrap(), Some(previous));
+        fs::rename(folder.path(), &offline).unwrap();
+        let failure = run(&state, &review, None).unwrap();
+        assert!(failure.enabled && failure.failed);
+        assert_eq!(failure.last, Some(old.at));
+        assert!(summary_for_library(&db).unwrap().unwrap().failed);
+        fs::rename(&offline, folder.path()).unwrap();
+        let success = run(&state, &review, None).unwrap();
+        assert!(success.enabled && !success.failed);
+        assert!(success.last.unwrap() > old.at);
+        run(&state, &review, None).unwrap();
+        assert_eq!(load(&state).unwrap().copies.len(), 2);
+        assert!(matches_file(&folder.path().join(old.name()), &old).unwrap());
+
+        // Failed setup of a replacement destination cannot disable the current schedule.
+        assert!(run(&state, &review, Some(offline.display().to_string())).is_err());
+        let active = load(&state).unwrap();
+        assert!(active.enabled && !active.failed);
+        assert_eq!(Path::new(&active.folder), folder.path());
+        let different = parse_schedule(db.get_setting(KEY).unwrap(), "other").unwrap();
+        assert!(!different.enabled && different.folder.is_empty() && different.copies.is_empty());
+        let access = authority::Access::Local(&state, &review);
+        let (who, policy) = access.checked(|_, who, policy| Ok((who, policy))).unwrap();
+        let forget = |revision| {
+            management::Job::Edit(
+                revision,
+                management::LocalEdit::Forget {
+                    destination: management::destination_id(&active.folder),
+                },
+            )
+        };
+        assert!(access.execute(forget(policy.revision(&who))).is_err());
+        run(&state, &review, Some(String::new())).unwrap();
+        let disabled = load(&state).unwrap();
+        let (_, empty) = access.execute(forget(disabled.revision(&who))).unwrap();
+        assert_eq!(empty.folders().count(), 0);
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 2);
     }
 
     #[test]

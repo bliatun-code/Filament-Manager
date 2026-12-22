@@ -300,6 +300,29 @@ The Host and Client exchange [build identifiers](UPDATE_CHANNEL.md) for
 display. Clients check feature support separately and withhold live counts
 when verification fails.
 
+The Dashboard reads this summary for the current library and warns about
+failed or overdue automatic backups. A Client may keep one summary in memory
+for up to 24 hours, scoped to the exact Host URL, library and generation.
+Folder paths, permissions and backup contents stay out of that cache.
+
+Hosts advertising `backup-management-v1` support a separate desktop workflow
+at `/api/v1/library/automatic-backup`. It requires a session and matching
+device credential, plus CSRF validation on writes. Before local approval,
+the pairing receives only its comparison code and library ID. Only the native
+Host can grant or revoke access and register destinations. The grant belongs
+to a library and pairing ID. The reported build helps populate the picker.
+Remote changes select a registered destination by ID, stop the schedule or
+request a fresh copy. Each change requires the reviewed policy revision and
+returns the accepted request with the updated policy. An uncertain result
+requires a fresh read before another attempt.
+
+The scheduler and interactive operations share a lock and the same local
+policy. After full backup preflight the writer rechecks authority, pairing,
+grant and revision. Each folder has a separate history. Verification and
+download accept only an ID from this history and check the exact file size,
+digest, v2 restore preflight and library identity before returning a result.
+The portable backup excludes the local policy. Full restore stays local.
+
 New journal links store the printer ID alongside a name for offline display.
 Automatic history cards also retain the ID when a 3MF is attached. Each
 project changes page includes the current printer names, even if the page

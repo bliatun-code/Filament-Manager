@@ -254,6 +254,14 @@ late export must not download a file or publish validation in a new view,
 including after an A–B–A switch. The Host wire response remains compatible
 with earlier desktop clients.
 
+`cargo test -p bambu-filament-manager automatic_backup` exercises the
+existing schedule format, missing drives, rotation, paired loopback access,
+permission revocation, invalid CSRF, tampered copies, stale targets and
+ambiguous write responses. The browser test in
+`ui/src/pages/settings_backup_manager.browser.test.ts` checks both desktop
+roles, Dashboard navigation, limited access, history, downloads and the
+offline summary. Use synthetic folders and separate test libraries.
+
 Desktop file import captures the destination library ID and target generation
 at selection. Native preflight identifies a merge or a full restore. Both
 import commands check the reviewed target before preparation and again under
