@@ -49,6 +49,8 @@ Select **Check for updates** under **Settings → General → Updates**. If you 
 
 Check the device names and the last eight characters of the library ID before making major changes. The overview counts projects outside Trash, project photos, saved 3MF copies, archived plates and printers. It also shows automatic backup status. On the Host you can see the last reported build of each paired desktop Client that has identified itself since startup.
 
+If an automatic backup fails or 48 hours pass without a successful copy while the schedule is enabled, the Dashboard shows a warning. Select **Library status** to check the last copy and [manage backups](#automatic-backups). A healthy or disabled schedule stays quiet.
+
 ## Overview
 
 Check available rolls, loaded printers and low-stock reminders. Purchase suggestions stay collapsed until you need them.
@@ -477,7 +479,21 @@ Update the Host first, then the Clients. Make a new v2 backup and check the proj
 
 A v1 backup contains no project data. Restore it in a new, empty library before enabling automatic print history. Even when the project list is empty, enabled history, archived plates or projects in Trash can block a restore. If the project is still in Trash, use **Restore** there. Use a build that supports Trash when opening backups containing those projects.
 
-**Automatic backup** is optional on the Host or a standalone computer. Create a private folder on another drive or a mounted network share. Enter the absolute folder path and choose **Save**. The app creates an unencrypted copy immediately and then once per UTC day while running. It keeps seven daily copies and up to four older weekly copies. **Off** stops new backups. If you switch folders, manage the old copies separately.
+### Automatic backups
+
+Open **Settings → Library & web app → Library status → Manage backups**. The computer that owns the library runs the schedule. The Client can be closed. Update both desktops to use remote management. A folder already configured under App maintenance is available here too.
+
+1. **On the Host** or standalone computer, create a private folder, preferably on a separate drive. Under **Add a backup folder**, enter its full path and select **Add**. Skip this step if the folder is already listed.
+2. **On a paired desktop Client**, open **Manage backups** to see its code. On the Host, expand **Client access to backups**, compare the codes and choose **Allow access** only for the intended device. Confirm, then choose **Refresh status** on the Client. This grant lets the Client change the schedule and download full copies from the listed folders. The Host can revoke it at any time.
+3. **On either desktop**, select a folder and confirm **Use this folder**. A successful first copy activates the schedule. Check the latest time, size and free space on the destination drive.
+
+While running, Filament Manager creates an **unencrypted** copy once per UTC day and keeps seven daily copies and up to four older weekly copies. **Back up now** creates a fresh copy in the current folder, even with the schedule off. A new copy replaces the previous daily copy for the same UTC date. **Turn off** stops the schedule and keeps existing files.
+
+Under **Saved backups**, choose **Validate backup file** to check a copy on the Host or **Download copy** to save it on this desktop. Store downloads privately. Switching folders leaves existing files in place. Only the Host or standalone computer can add or remove folders. Removing a folder from the list leaves its files on disk.
+
+While offline, a paired Client may show a labelled summary from the current session. Reconnect to manage backups. If the Host does not confirm a change, use **Refresh status** and check the result before retrying.
+
+### Recovery
 
 **Restore a missing project** lists model filenames and short IDs for projects absent from this same library. Choose a v2 backup, select a project and press **Restore**. This recovers the project’s own records, photos and any saved 3MF. Inventory and shared printer history stay unchanged.
 

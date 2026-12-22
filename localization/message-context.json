@@ -370,7 +370,175 @@
     {
       "surface": "desktop",
       "key": "settings.dailyBackup",
-      "meaning": "Local authority schedule heading in program maintenance.",
+      "meaning": "Automatic backup status in Library status and App maintenance.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupFailed",
+      "meaning": "Dashboard and library warning for an enabled schedule after a failed attempt.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupOverdue",
+      "meaning": "Dashboard and library warning after 48 hours without a successful scheduled copy.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupCreated",
+      "meaning": "Confirmation after writing and checking a full backup on the authority.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupUnconfirmed",
+      "meaning": "An interrupted write may already have completed. Check the latest status before trying again.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupRejected",
+      "meaning": "Rejected change, for example stale settings or an inaccessible destination.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupUnavailable",
+      "meaning": "A selected history file could not be read or verified with current permissions.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.manageBackup",
+      "meaning": "Expand the automatic backup controls within Library status.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupUpgrade",
+      "meaning": "The configured Host lacks remote backup management.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupSchedule",
+      "meaning": "Daily UTC schedule and retention of unencrypted files in the active folder.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupApproval",
+      "meaning": "Compare the displayed device code with the paired desktop on the Host.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupFolder",
+      "meaning": "A destination registered on the computer that owns the library.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupFree",
+      "meaning": "Storage available at the selected backup destination, measured on the Host.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupStartConfirm",
+      "meaning": "Confirm starting the daily schedule and creating a first copy. Keep the path {folder} unchanged.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupStart",
+      "meaning": "Choose the selected destination and turn on the daily schedule.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupNow",
+      "meaning": "Create and verify a full copy in the current folder without enabling a paused schedule.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupStopConfirm",
+      "meaning": "Confirm disabling further daily copies while retaining existing files.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupStop",
+      "meaning": "Disable the daily schedule for the current library.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupForget",
+      "meaning": "Remove a destination from the Host list while keeping files on disk.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupHistory",
+      "meaning": "Recent automatic and on-demand backups in the selected folder.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupMissing",
+      "meaning": "A file from the saved history is absent or has changed size or type.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupDownload",
+      "meaning": "Save the verified unencrypted file on this computer.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupNoFolder",
+      "meaning": "Only the Host can register a backup destination.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupAdd",
+      "meaning": "Register an existing directory on the Host without selecting it yet.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupPrivate",
+      "meaning": "Host-only folder registration. Allowed clients gain access to this destination.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupAccess",
+      "meaning": "Host-only list of paired desktops and their backup permissions.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupPermissions",
+      "meaning": "Check the device code before granting management and download access.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupNoDevices",
+      "meaning": "Hint when no paired desktop has identified itself to the Host.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.backupPermissionConfirm",
+      "meaning": "Confirm granting or revoking access for a device. Preserve {code} exactly.",
       "screenshot": "docs/images/v0.40.0/settings.png"
     },
     {

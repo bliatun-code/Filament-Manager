@@ -54,6 +54,22 @@ impl PreparedFullBackup {
         Ok(Self(parsed, counts))
     }
 
+    /// Only a v2 backup from the selected library may be served from its history.
+    pub fn belongs_to_library(&self, library: &str) -> bool {
+        self.1.is_some()
+            && self
+                .0
+                .tables
+                .get("settings")
+                .into_iter()
+                .flatten()
+                .any(|r| {
+                    r.get("key").and_then(serde_json::Value::as_str)
+                        == Some("library_sync_library_id")
+                        && r.get("value").and_then(serde_json::Value::as_str) == Some(library)
+                })
+    }
+
     /// Preview missing projects, or restore one without replacing an existing project.
     /// Library-wide preferences, inventory and printer records are never merged.
     pub fn recover_project(
@@ -65,18 +81,7 @@ impl PreparedFullBackup {
         use rusqlite::OptionalExtension;
         use serde_json::Value;
         let library = db.get_library_sync_library_id()?;
-        if self.1.is_none()
-            || !self
-                .0
-                .tables
-                .get("settings")
-                .into_iter()
-                .flatten()
-                .any(|r| {
-                    r.get("key").and_then(Value::as_str) == Some("library_sync_library_id")
-                        && r.get("value").and_then(Value::as_str) == Some(library.as_str())
-                })
-        {
+        if !self.belongs_to_library(&library) {
             return Err(projects::invalid());
         }
         let mut available = std::collections::BTreeMap::new();

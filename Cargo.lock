@@ -352,6 +352,7 @@ dependencies = [
  "rand 0.10.5",
  "reqwest",
  "rusqlite",
+ "rustix",
  "rustls",
  "rustls-webpki",
  "security-framework",

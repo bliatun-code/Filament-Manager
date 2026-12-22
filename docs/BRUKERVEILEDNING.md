@@ -47,6 +47,8 @@ Velg **Se etter oppdateringer** under **Innstillinger → Generelt → Oppdateri
 
 Kontroller enhetsnavn og de siste åtte tegnene i bibliotek-ID-en før du gjør store endringer. Oversikten viser prosjekter utenom papirkurven, prosjektbilder, lagrede 3MF-kopier, arkiverte brett, printere og status for automatisk sikkerhetskopiering. På verten ser du også sist rapporterte byggnummer for tilkoblede skrivebordsklienter som har meldt det inn siden oppstart.
 
+Når automatisk sikkerhetskopiering er på, får du et varsel på **Oversikt** hvis en kopi mislykkes eller det har gått 48 timer uten en vellykket kopi. Velg **Bibliotekstatus** for å sjekke siste kopi og [administrere sikkerhetskopier](#automatiske-sikkerhetskopier). Når alt er i orden eller planen er slått av, vises ingen advarsel.
+
 ## Oversikt
 
 Se tilgjengelige ruller, lastede printere og lav beholdning samlet. Kjøpsforslagene er kollapset til du trenger dem.
@@ -473,7 +475,21 @@ Oppdater verten først og deretter klientene. Lag en ny v2-kopi og kontroller an
 
 En eldre v1-kopi mangler prosjektdata. Gjenopprett den i et nytt, tomt bibliotek før du slår på automatisk utskriftshistorikk. Selv om prosjektlisten er tom, kan aktiv historikk, arkiverte brett eller prosjekter i papirkurven hindre gjenoppretting. Bruk **Gjenopprett** i papirkurven hvis prosjektet fortsatt ligger der. Du trenger en versjon som støtter papirkurven for å lese en kopi med slike prosjekter.
 
-**Automatisk sikkerhetskopiering** er valgfritt på verten eller en frittstående maskin. Opprett en privat mappe på en annen disk eller en tilkoblet nettverksressurs. Lim inn hele mappestien og velg **Lagre**. Appen lager en ukryptert kopi straks og deretter én per UTC-døgn mens den kjører. Den beholder sju dagskopier og inntil fire eldre ukekopier. **Av** stopper nye kopier. Ved mappebytte må du selv ta vare på kopiene i den gamle mappen.
+### Automatiske sikkerhetskopier
+
+Åpne **Innstillinger → Bibliotek og webapp → Bibliotekstatus → Administrer sikkerhetskopier**. Maskinen som har biblioteket, tar kopiene. Klienten kan være slått av. Oppdater begge maskinene for å kunne styre planen fra klienten. Har du allerede valgt en mappe i Programvedlikehold, finner du den her også.
+
+1. **På verten** eller en frittstående maskin oppretter du en privat mappe, gjerne på en egen disk. Velg **Legg til mappe for sikkerhetskopier**, skriv inn hele stien og velg **Legg til**. Hopp over dette hvis mappen allerede står på listen.
+2. **På en paret skrivebordsklient** åpner du **Administrer sikkerhetskopier** for å se klientkoden. På verten åpner du **Klienttilgang til sikkerhetskopier**, sammenligner kodene og velger **Gi tilgang** for riktig enhet. Bekreft og velg deretter **Oppdater status** på klienten. Tilgangen lar klienten endre planen og laste ned hele kopier fra mappene på listen. Verten kan når som helst trekke tilbake tilgangen.
+3. **På valgfri maskin** velger du en mappe og bekrefter **Bruk denne mappen**. Når første kopi er lagret og kontrollert, er planen aktiv. Sjekk tidspunkt, størrelse og ledig plass på disken.
+
+Mens appen kjører, lager den en **ukryptert** kopi per UTC-døgn. Den beholder sju dagskopier og inntil fire eldre ukekopier. **Ta sikkerhetskopi nå** lagrer en ny kopi i den valgte mappen, også når planen er slått av. En ny kopi erstatter forrige dagskopi fra samme UTC-døgn. **Slå av** stopper planen og beholder filene.
+
+Under **Lagrede sikkerhetskopier** kan du velge **Valider sikkerhetskopi** for å kontrollere en kopi på verten eller **Last ned kopi** for å lagre den på denne maskinen. Oppbevar nedlastede kopier privat. Ved mappebytte blir filene liggende i den gamle mappen. Bare verten eller en frittstående maskin kan legge til og fjerne mapper. Filene blir liggende på disken selv om du fjerner mappen fra listen.
+
+Uten forbindelse til verten kan klienten vise en merket status fra samme økt. Koble til igjen for å gjøre endringer. Hvis verten ikke bekrefter en endring, velger du **Oppdater status** og sjekker resultatet før du prøver igjen.
+
+### Gjenoppretting
 
 **Gjenopprett et manglende prosjekt** viser modellfilnavn og kort ID for prosjekter som mangler i det samme biblioteket. Velg en v2-kopi, et prosjekt og **Gjenopprett**. Prosjektets egne data, bilder og eventuell lagret 3MF hentes tilbake uten å endre lageret eller felles skriverhistorikk.
 

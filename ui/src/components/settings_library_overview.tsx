@@ -7,6 +7,8 @@ import { settingsActionButtonClass } from "../lib/settings_ui_classes";
 import { formatDisplayInteger } from "../lib/number_display";
 import { useDesktopBuild } from "../lib/use_desktop_build";
 import { DesktopBuildBadge } from "./desktop_build_badge";
+import { BackupStatusLine, SettingsBackupManager } from "./settings_backup_manager";
+import { cachedBackup, rememberBackup } from "../lib/automatic_backup_health";
 import { getLibraryOverview, type LibraryOverview, type LibrarySyncHostValidationResult, type LibrarySyncSettings } from "../lib/tauri_library_sync_client";
 
 type Props = {
@@ -85,10 +87,18 @@ export function SettingsLibraryOverview(props: Props) {
         : busy ? t("common.loading", "Loading...")
         : t("settings.hostVersionUnverified", "The host app version is unavailable until the configured host is verified.")}
     </p>}
+    {client && !canRead && !busy && <PreviousBackup settings={settings} />}
   </section>;
 }
 
-function LibraryTotals({ settings, validation, locale, t }: Props) {
+function PreviousBackup({ settings }: Pick<Props, "settings">) {
+  const { mode, library_id, host_base_url, target_generation } = settings;
+  if (mode !== "CLIENT" || !settings.client_auth_paired || !host_base_url || target_generation == null) return null;
+  const backup = cachedBackup({ base_url: host_base_url, expected_library_id: library_id, target_generation });
+  return backup && <div className="mt-3"><BackupStatusLine backup={backup} cached /></div>;
+}
+
+function LibraryTotals({ settings, validation, locale, t, busy }: Props) {
   const [result, setResult] = useState<{ validation: Props["validation"]; data: LibraryOverview | null }>();
   // A new verification may share its timestamp and build with the previous one.
   const summary = result?.validation === validation ? result?.data : undefined;
@@ -97,18 +107,21 @@ function LibraryTotals({ settings, validation, locale, t }: Props) {
     let active = true;
     const client = mode === "CLIENT";
     if (target_generation == null || (client && !host_base_url)) return;
-    void getLibraryOverview({
-      base_url: client ? host_base_url! : null,
-      expected_library_id: library_id, target_generation,
-    }).then(data => {
-      if (active) setResult({ validation,
-        data: data?.library_id === library_id && data.mode === (client ? "HOST" : mode) ? data : null });
+    const target = { base_url: client ? host_base_url! : null, expected_library_id: library_id, target_generation };
+    void getLibraryOverview(target).then(data => {
+      if (!active) return;
+      const valid = data?.library_id === library_id && data.mode === (client ? "HOST" : mode);
+      rememberBackup(target, valid ? data.backup : null);
+      setResult({ validation, data: valid ? data : null });
     }).catch(() => { if (active) setResult({ validation, data: null }); });
     return () => { active = false; };
   }, [library_id, target_generation, mode, host_base_url, validation]);
 
-  if (!summary) return <p className="mt-3 text-sm" role="status">{summary === null
-    ? t("errors.requestFailed", "The request could not be completed.") : t("common.loading", "Loading...")}</p>;
+  if (!summary || target_generation == null) return <>
+    <p className="mt-3 text-sm" role="status">{summary === null
+      ? t("errors.requestFailed", "The request could not be completed.") : t("common.loading", "Loading...")}</p>
+    {summary === null && <PreviousBackup settings={settings} />}
+  </>;
   const { counts, backup } = summary;
   const entries = [
     [BookOpen, t("nav.projects", "Projects"), counts.projects],
@@ -124,11 +137,9 @@ function LibraryTotals({ settings, validation, locale, t }: Props) {
         <dd>{formatDisplayInteger(count, locale)}</dd>
       </div>)}
     </dl>
-    <div className="flex flex-wrap items-baseline gap-2 text-xs">
-      <span>{t("settings.dailyBackup", "Automatic backup")}</span>
-      <strong>{!backup ? t("common.unknown", "Unknown") : backup.failed ? t("printers.failed", "Failed")
-        : backup.enabled ? t("common.on", "On") : t("common.off", "Off")}</strong>
-      {backup?.last && <span>{t("settings.lastDailyCopy", "Last automatic copy")} · {new Date(backup.last * 1000).toLocaleString(locale)}</span>}
-    </div>
+    <SettingsBackupManager
+      target={{ base_url: mode === "CLIENT" ? host_base_url! : null, expected_library_id: library_id, target_generation }}
+      mode={mode} supported={mode !== "CLIENT" || !!validation?.capabilities?.includes("backup-management-v1")}
+      backup={backup} busy={busy} />
   </>;
 }

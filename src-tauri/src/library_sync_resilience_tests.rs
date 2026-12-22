@@ -1,3 +1,5 @@
+mod backup;
+
 use crate::active_library_gateway::ActiveLibraryGateway;
 use crate::backend::filament_database::{FilamentDatabase, SpoolWithMasterRow};
 use crate::backend::inventory_engine::{

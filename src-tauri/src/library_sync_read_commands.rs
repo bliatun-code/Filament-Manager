@@ -730,6 +730,7 @@ mod tests {
     }
 
     mod backup_export;
+    mod backup_management;
     mod default_purchase_currency;
     mod loan_picker;
     mod loan_workspace;
