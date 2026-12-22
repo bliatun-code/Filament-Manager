@@ -31,7 +31,7 @@ time = { workspace = true }
 url = "2.5.9"
 flate2 = "1.1.9"
 quick-xml = "0.42.0"
-zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2"] }
+zip = { version = "=9.10.0", default-features = false, features = ["deflate-flate2"] }
 semver = "1.0.28"
 zeroize = "1.9.1"
 socket2 = "0.6.7"
