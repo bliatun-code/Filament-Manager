@@ -50,6 +50,10 @@ updates:
 
   - package-ecosystem: "cargo"
     directory: "/"
+    # The updater duplicates Cargo.toml as ../Cargo.toml and GitHub drops literal
+    # ".." filters. Remove this glob after dependabot/dependabot-core#17352 is fixed.
+    exclude-paths:
+      - ".?/Cargo.toml"
     schedule:
       interval: "weekly"
       day: "monday"
