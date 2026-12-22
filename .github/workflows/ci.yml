@@ -208,7 +208,7 @@ jobs:
       - name: Setup Rust MSRV
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
-          toolchain: 1.90.0
+          toolchain: 1.92.0
 
       - name: Read Rust toolchain
         id: rust-toolchain
@@ -244,7 +244,7 @@ jobs:
       - name: Check Rust MSRV
         env:
           CARGO_TARGET_DIR: target/msrv
-        run: cargo +1.90.0 check --workspace --all-targets --all-features --locked
+        run: cargo +1.92.0 check --workspace --all-targets --all-features --locked
 
       - name: Install root dependencies
         run: npm ci
@@ -367,7 +367,7 @@ jobs:
         run: |
           cargo clean --locked --offline --package filament-manager-core --package bambu-filament-manager --target-dir target
           cargo clean --locked --offline --package filament-manager-core --package bambu-filament-manager --target-dir target --release
-          cargo +1.90.0 clean --locked --offline --package filament-manager-core --package bambu-filament-manager --target-dir target/msrv
+          cargo +1.92.0 clean --locked --offline --package filament-manager-core --package bambu-filament-manager --target-dir target/msrv
 
       - name: Save Rust dependencies
         id: rust-cache-save
@@ -451,7 +451,7 @@ jobs:
       - name: Setup Rust MSRV
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
-          toolchain: 1.90.0
+          toolchain: 1.92.0
 
       - name: Read Rust toolchain
         id: rust-toolchain
@@ -487,7 +487,7 @@ jobs:
       - name: Check Rust MSRV
         env:
           CARGO_TARGET_DIR: target/msrv
-        run: cargo +1.90.0 check --workspace --all-targets --all-features --locked
+        run: cargo +1.92.0 check --workspace --all-targets --all-features --locked
 
       - name: Install root dependencies
         run: npm ci
@@ -637,7 +637,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo clean --locked --offline --package filament-manager-core --package bambu-filament-manager --target-dir target --release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo +1.90.0 clean --locked --offline --package filament-manager-core --package bambu-filament-manager --target-dir target/msrv
+          cargo +1.92.0 clean --locked --offline --package filament-manager-core --package bambu-filament-manager --target-dir target/msrv
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Save Rust dependencies

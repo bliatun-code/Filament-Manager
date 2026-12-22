@@ -9,7 +9,7 @@ check waits for both jobs to succeed.
 
 ## Scope and keys
 
-Each native job installs Rust 1.90.0 and the reviewed compiler from
+Each native job installs Rust 1.92.0 and the reviewed compiler from
 `rust-toolchain.toml` before restoring its cache. The MSRV check uses `target/msrv`;
 ordinary verification uses the normal target directory. Cache paths cover both
 directories while keeping their compiler output separate.
@@ -32,7 +32,7 @@ if needed. See GitHub's
 
 The path allowlist includes Cargo registry index/cache/source and git
 database/checkouts. Cargo 1.100 places compiled dependencies and fingerprints
-under `build` in the ordinary debug and release profiles. The Rust 1.90 MSRV
+under `build` in the ordinary debug and release profiles. The Rust 1.92 MSRV
 debug profile uses the separate `deps`, `build`, and `.fingerprint` paths.
 Cargo-installed binaries,
 incremental compilation, target-root files, and Tauri bundles are excluded.
@@ -46,7 +46,7 @@ pull requests only restore it. Saving happens after every smoke gate and log
 upload. On a cache miss, package-scoped `cargo clean` removes both workspace
 packages from debug, release, and MSRV output before saving the allowlisted
 directories. Each cleanup uses the matching compiler; explicit package names
-also work with Rust 1.90. Bash's fail-fast execution on macOS and explicit
+also work with Rust 1.92. Bash's fail-fast execution on macOS and explicit
 PowerShell exit-code checks on Windows stop on any failed cleanup. Saving requires
 the cleanup step's actual `outcome` to be `success`, even though cache maintenance
 errors are tolerated. Existing cache hits are not overwritten.
