@@ -104,7 +104,7 @@ test("project navigation keeps a short library readable and calendar browsing re
   assert.deepEqual(errors, []);
 });
 
-async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "difference" | "automatic" | "disabled") {
+async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "difference" | "automatic" | "disabled" | "shared") {
   const { page, errors, address, fixture } = await projectsPage(t);
   const printer = fixture.printerRows[0];
   fixture.printerRows = [{ ...printer, printer: { ...printer.printer, name: "Brutus", model: "Bambu Lab P1S" } }];
@@ -114,10 +114,18 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
   const now = Date.now();
   const archived = scenario === "archived";
   const automatic = scenario === "automatic" || scenario === "disabled";
-  const materials = automatic ? [{ id: 1, color: "#224477", material: "PLA", grams: 21.57 }] : [];
+  const shared = scenario === "shared";
+  const slot = printer.slots[0];
+  if (shared) Object.assign(slot, {
+    live_loaded: true, live_mqtt_connected: true, live_printer_last_seen_at: new Date(now).toISOString(),
+    live_matched_inventory_mode: "exact_rfid", live_match_status: "clear_match",
+    live_matched_inventory_spool_id: slot.spool_id, live_color_hex: slot.spool_hex_color, live_filament_type: "PLA",
+  });
+  const materials = automatic || shared ? [{ id: 1, color: shared ? slot.spool_hex_color : "#224477", material: "PLA", grams: 21.57 }] : [];
   const plate = { index: 1, name: "Roll clip", grams: null, seconds: null, exportKey: id, materials };
-  const project = { digest: id, filename: "Paper.3mf", printer: "P1S", plates: [plate] };
-  const sliced = (grams: number) => JSON.stringify({ version: 1, value: [{ ...plate, grams, seconds: 600 }] });
+  const plates = shared ? [plate, ...[2, 3].map(index => ({ ...plate, index, name: "Clip " + index, exportKey: String(index).repeat(64) }))] : [plate];
+  const project = { digest: id, filename: "Paper.3mf", printer: "P1S", plates };
+  const sliced = (grams: number) => JSON.stringify({ version: 1, value: plates.map(p => ({ ...p, grams, seconds: 600 })) });
   const estimate = sliced(21.57);
   const row = { id, model: JSON.stringify({ project, archived, saved: now - 600000 }),
     revision: 1, preferences: JSON.stringify({ [key + ":estimates"]: estimate }), album: null, has_original: false, deleted: false };
@@ -139,7 +147,7 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
       preferences: JSON.stringify({ ["plates:" + peerId + ":1"]: JSON.stringify({ version: 1, value }) }) });
   }
   row.revision = rows.length;
-  const watched = scenario === "live" || automatic;
+  const watched = scenario === "live" || automatic || shared;
   const activityAt = new Date(now - (automatic ? 30000 : 120000)).toISOString();
   let printing = watched;
   const published: { plate: number }[][] = [];
@@ -177,7 +185,7 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
     await page.getByRole("navigation").first().getByRole("button", { name: automatic ? "Projects" : "Prosjekter", exact: true }).click();
   };
   await page.goto(`http://127.0.0.1:${address.port}/?bfm_locale=${automatic ? "en" : "nb"}`);
-  await openLibrary();
+  if (!shared) await openLibrary();
   const finish = async () => {
     printing = false;
     if (automatic) run.finished = new Date().toISOString();
@@ -198,6 +206,38 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
   }
   return { page, errors, printer, openLibrary, finish, published, id, peerId, row, run, older, key, estimate };
 }
+
+test("Dashboard and Projects distinguish an ongoing print from an actionable review", async t => {
+  const { page, errors, openLibrary, printer } = await reviewLibrary(t, "shared");
+  const dashboard = page.getByTestId("dashboard-project");
+  const waiting = "Venter til utskriften er ferdig";
+  await dashboard.waitFor();
+  assert.match(await dashboard.innerText(), /Skriver ut brett 1/);
+  assert.match(await dashboard.innerText(), /Fullført 0\/3/);
+  assert.ok((await dashboard.innerText()).includes("Neste brett · " + waiting));
+  assert.doesNotMatch(await dashboard.innerText(), /Mulig treff|Må sjekkes|Sjekk kommende brett/);
+  await openLibrary();
+  await page.getByTestId("project-card").click();
+  await page.getByTestId("possible-plate").getByText("Skriver ut brett 1").waitFor();
+  assert.match(await page.getByTestId("project-stats").innerText(), /Fullført\s+0\/3/);
+  const supply = page.getByTestId("material-summary");
+  const order = page.getByTestId("plate-order");
+  await supply.getByText(waiting, { exact: false }).first().waitFor();
+  assert.ok((await supply.innerText()).includes(waiting + " · Byggeplate 2, 3"));
+  assert.ok((await order.innerText()).includes(waiting + " (2)"));
+  await order.getByRole("button").first().click();
+  assert.equal(await order.getByRole("listitem").count(), 2);
+  assert.equal(await page.locator('[data-testid="plate-readiness"][data-state="inUse"]').count(), 2);
+  assert.doesNotMatch(await order.innerText(), /Må sjekkes/);
+  await page.setViewportSize({ width: 900, height: 600 });
+  for (const panel of [order, supply]) assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  printer.slots[0].live_mqtt_connected = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("fm-models-changed")));
+  await page.getByRole("navigation").first().getByRole("button", { name: "Oversikt", exact: true }).click();
+  await dashboard.getByText("Sjekk kommende brett").waitFor();
+  assert.ok(!(await dashboard.innerText()).includes(waiting));
+  assert.deepEqual(errors, []);
+});
 
 test("disabling automatic links during a print leaves the job for review and persists on reload", async t => {
   const { page, errors, openLibrary, row } = await reviewLibrary(t, "disabled");
@@ -277,6 +317,7 @@ test("only the matching G-code revision tracks the live job and offers review af
   const { page, id, peerId, row, published, finish, errors } = await reviewLibrary(t, "live");
   const card = (digest: string) => page.getByTestId("project-card").and(page.locator('[data-project-link="' + digest + ':0"]'));
   await card(id).getByTestId("round-live").waitFor();
+  assert.match(await card(id).getByTestId("round-live").innerText(), /Skriver ut brett 1/);
   assert.equal(await card(peerId).getByTestId("round-live").count(), 0);
   assert.deepEqual(published.at(-1)?.map(item => item.plate), [1]);
   await finish();

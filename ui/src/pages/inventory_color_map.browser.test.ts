@@ -246,6 +246,7 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
   const selectArchive = (name: string) => picker.setInputFiles({ name, mimeType: "application/octet-stream", buffer: Buffer.from("test") });
   await selectArchive("Test.3mf");
   await live.getByTestId("possible-plate").waitFor();
+  assert.equal(await live.getByTestId("possible-plate").innerText(), "Skriver ut brett 2");
   await production.getByRole("button", { name: "Lagre prosjekt", exact: true }).click();
   await production.getByText("Lagret i Prosjekter").waitFor();
   const preview = production.getByTestId("project-plates");

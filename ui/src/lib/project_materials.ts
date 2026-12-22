@@ -13,7 +13,7 @@ export type MaterialStock = {
   reservations: ReadonlyMap<string, number>;
   printerId?: string;
 };
-export type Readiness = "ready" | "load" | "review" | "missing";
+export type Readiness = "ready" | "load" | "inUse" | "review" | "missing";
 type Need = { key: string; color: string; material: string; amount: number | null };
 const units = (grams: number) => Math.round(grams * 100);
 
@@ -37,7 +37,7 @@ function requirements(plate: Plate) {
   return [...needs.values()];
 }
 
-function assess(need: Need, stock: MaterialStock, inUse: boolean) {
+function assess(need: Need, stock: MaterialStock, shared?: Need) {
   const { color, material, amount } = need;
   const valid = /^#[0-9A-F]{6}$/.test(color) && !!material;
   const rolls = valid ? stock.colors.get(color)?.rolls ?? [] : [];
@@ -70,26 +70,48 @@ function assess(need: Need, stock: MaterialStock, inUse: boolean) {
   const choice = candidates.find(c => c.state === "ready") ?? lastExact ??
     (amount == null && candidates.length > 1 ? undefined : candidates.find(c => c.state === "load") ?? candidates[0]);
   const shortage = !unknown && amount != null ? Math.max(0, amount - available) : null;
-  const state: Readiness = (shortage != null && shortage > 0) || (!unknown && !available) ? "missing"
-    : amount == null || inUse ? "review" : choice?.state ?? "review";
+  // Only call this a wait when the loaded roll can cover the current
+  // print and the remaining copies. A swap or an uncertain match needs attention.
+  let state: Readiness = choice?.state ?? "review";
+  if ((shortage != null && shortage > 0) || (!unknown && !available)) state = "missing";
+  else if (amount == null) state = "review";
+  else if (shared) {
+    state = choice?.state === "ready" && shared.amount != null && choice.free >= shared.amount ? "inUse" : "review";
+  }
   return { ...need, available: unknown ? null : available, shortage, choice, candidates, state };
 }
 
 export type PlateSupply = { state: Readiness; lines: ReturnType<typeof assess>[] };
 
+function plateReadiness(lines: PlateSupply["lines"], covered: Set<string>): Readiness {
+  const states = new Set(lines.map(line => line.state));
+  if (states.has("missing")) return "missing";
+  if (!lines.length || states.has("review")) return "review";
+  // A second color may cover one copy but run out before all waiting plates finish.
+  if (states.has("inUse")) return lines.every(line => covered.has(line.key)) ? "inUse" : "review";
+  return states.has("load") ? "load" : "ready";
+}
+
 export function projectMaterials(plates: Plate[], plan: ReturnType<typeof productionTargets>, stock: MaterialStock) {
   const totals = new Map<string, Need>();
   const byPlate = new Map<number, PlateSupply>();
   const inputs = plates.map(plate => ({ index: plate.index, needs: requirements(plate), row: plan.rows.get(plate.index)! }));
-  const inUse = new Set(inputs.filter(p => p.row.missing > p.row.pending).flatMap(p => p.needs.map(n => n.key)));
+  const shared = new Map<string, Need>();
+  for (const { needs, row } of inputs) {
+    for (const need of needs) {
+      if (row.pending) addNeed(totals, need, row.pending);
+      if (row.missing > row.pending) addNeed(shared, need, row.missing - row.pending);
+    }
+  }
+  // Upcoming totals exclude the active copy, even for a repeat of the same plate.
+  for (const need of totals.values()) if (shared.has(need.key)) addNeed(shared, need, 1);
+  const check = (need: Need) => assess(need, stock, shared.get(need.key));
+  const totalLines = [...totals.values()].map(check);
+  const covered = new Set(totalLines.filter(line => line.state === "ready" || line.state === "inUse").map(line => line.key));
   for (const { index, needs, row } of inputs) {
     if (!row.pending) continue;
-    for (const need of needs) addNeed(totals, need, row.pending);
-    const lines = needs.map(need => assess(need, stock, inUse.has(need.key)));
-    const states = new Set(lines.map(line => line.state));
-    const state = states.has("missing") ? "missing" : !lines.length || states.has("review") ? "review"
-      : states.has("load") ? "load" : "ready";
-    byPlate.set(index, { state, lines });
+    const lines = needs.map(check);
+    byPlate.set(index, { state: plateReadiness(lines, covered), lines });
   }
-  return { byPlate, totals: [...totals.values()].map(need => assess(need, stock, inUse.has(need.key))) };
+  return { byPlate, totals: totalLines };
 }

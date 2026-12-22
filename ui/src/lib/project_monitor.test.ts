@@ -58,8 +58,29 @@ test("live and completed matches use each revision's attached G-code before chec
 
 test("without stock, show progress but never guess a roll or change time", () => {
   const update = projectUpdate(model, "printer", job, Date.now() + 60000, null);
-  assert.deepEqual(update?.status, { covered: 0, required: 2, next: null, rolls: [], change_at: null });
+  assert.deepEqual(update?.status, { phase: "printing", hold: "review", covered: 0, required: 2, next: null, rolls: [], change_at: null });
   assert.equal(update?.plate, 2);
+});
+
+test("four loaded colors shared across three plates wait without a reminder or a review prompt", () => {
+  const colors = ["#000000", "#FFFFFF", "#3F8E43", "#C12E1F"];
+  const amounts = [[53.61, 16.34, 11.76, 3.27], [61.78, 18.51, 12.64, 4.03], [20.93, 5.92, 4.35, 0.75]];
+  const plates = amounts.map((grams, i) => ({ ...model.project.plates[0], index: i + 1, grams: [84.98, 96.96, 31.96][i],
+    materials: colors.map((color, id) => ({ id: id + 1, color, material: "PLA", grams: grams[id] })) }));
+  const active = { ...job, jobName: "Demo_plate_1", jobDetails: { ...job.jobDetails, planned_weight_g: 84.98, plate_index: 1 } };
+  const stock = {
+    printerId: "p", reservations: new Map(),
+    colors: new Map(colors.map((color, i) => [color, { rolls: [{ id: color, material: "PLA", remainingGrams: [500, 270, 910, 760][i] }] }])),
+    assigned: new Map(colors.map(color => [color, { printerId: "p", slotId: color, liveExactMatch: true, liveLoaded: true,
+      liveMqttConnected: true, livePrinterLastSeenAt: new Date().toISOString(), liveMatchedInventorySpoolId: color }])),
+  };
+  const status = () => projectUpdate({ ...model, project: { ...model.project, plates } }, "p", active, Date.now() + 600000, stock)?.status;
+  assert.deepEqual(status(), { phase: "printing", hold: "current_print", covered: 0, required: 3, next: null, rolls: [], change_at: null });
+  // A single conflicting line on one plate must win over a passive wait on another.
+  plates[2].materials[0].color = "#010101";
+  assert.equal(status()?.hold, "review");
+  plates.splice(1);
+  assert.equal(status()?.hold, null);
 });
 
 test("preparing a specific plate is a candidate, not a finished copy or a reliable ETA", () => {
@@ -72,9 +93,14 @@ test("preparing a specific plate is a candidate, not a finished copy or a reliab
   const finish = Date.now() + 600000;
   const preparing = projectUpdate({ ...model, project }, "printer", warm, finish, stock);
   assert.equal(preparing?.plate, 2);
+  assert.equal(preparing?.status.phase, "preparing");
+  assert.equal(preparing?.status.hold, null);
   assert.equal(preparing?.status.covered, 0);
   assert.equal(preparing?.status.next, 1);
   assert.equal(preparing?.status.change_at, null);
   assert.equal(projectUpdate({ ...model, project }, "printer", job, finish, stock)?.status.change_at, finish);
+  const paused = projectUpdate({ ...model, project }, "printer", { ...job, state: "paused" }, finish, stock);
+  assert.equal(paused?.status.phase, "paused");
+  assert.equal(paused?.status.change_at, null);
   assert.equal(projectUpdate({ ...model, project }, "printer", { ...job, state: "idle" }, finish, stock), null);
 });

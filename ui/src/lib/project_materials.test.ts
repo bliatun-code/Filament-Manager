@@ -61,6 +61,50 @@ test("each next copy and total demand use different quantities, excluding comple
   assert.equal(pending.totals[0].shortage, 1000);
 });
 
+test("waiting for the current print must be the only obstacle, including shared copies and reservations", () => {
+  const plates = [plate, { ...plate, index: 2 }, { ...plate, index: 3 }];
+  const plan = productionTargets(plates, {}, 1, singleSet);
+  const colors = new Map([[red, { rolls: [{ ...roll, remainingGrams: 60 }] }]]);
+  const state = (changes: Partial<MaterialStock> = {}) => projectMaterials(plates, plan, { ...stock, colors, ...changes }).byPlate.get(2)?.state;
+  assert.equal(state(), "inUse");
+  assert.equal(state({ reservations: new Map([["one", 0.01]]) }), "review");
+  assert.equal(state({ colors: new Map() }), "missing");
+  assert.equal(state({ assigned: new Map() }), "review");
+  for (const change of [{ liveLoaded: false }, { liveExactMatch: false }, { liveMqttConnected: false },
+    { liveMatchedInventorySpoolId: "other" }, { livePrinterLastSeenAt: "2000-01-01T00:00:00Z" }]) {
+    assert.equal(state({ assigned: new Map([["one", { ...slot, ...change }]]) }), "review");
+  }
+  const unsliced = { ...plate, grams: null, materials: [{ ...material, grams: null }] };
+  for (const index of [1, 2]) {
+    const unknown = plates.map(p => p.index === index ? { ...unsliced, index } : p);
+    assert.equal(projectMaterials(unknown, plan, { ...stock, colors }).byPlate.get(2)?.state, "review");
+  }
+  const repeat = productionTargets([plate], {}, 1, { sets: 3, perSet: {} });
+  const supply = projectMaterials([plate], repeat, { ...stock, colors });
+  assert.equal(supply.byPlate.get(1)?.state, "inUse");
+  assert.equal(supply.totals[0].amount, 4000);
+});
+
+test("a passive wait requires the other colors to cover all upcoming copies too", () => {
+  const blue = "#0000FF";
+  const materials = [material, { ...material, id: 2, color: blue }];
+  const plates = [plate, ...[2, 3].map(index => ({ ...plate, index, materials, grams: 40 }))];
+  const plan = productionTargets(plates, {}, 1, singleSet);
+  const state = (remainingGrams: number, loaded = true) => {
+    const colors = new Map([
+      [red, { rolls: [{ ...roll, remainingGrams: 60 }] }],
+      [blue, { rolls: [{ ...roll, id: "two", remainingGrams }] }],
+    ]);
+    const assigned = new Map(stock.assigned);
+    if (loaded) assigned.set("two", { ...slot, slotId: "A2", liveMatchedInventorySpoolId: "two" });
+    return projectMaterials(plates, plan, { ...stock, colors, assigned }).byPlate.get(2)?.state;
+  };
+  assert.equal(state(40), "inUse");
+  assert.equal(state(40, false), "review");
+  assert.equal(state(39.99), "review");
+  assert.equal(state(19.99), "missing");
+});
+
 test("white PLA follows the selected printer's exact roll even when the model lacks sliced grams", () => {
   const white = "#FFFFFF";
   const jade = { ...roll, id: "basic", remainingGrams: 330 };

@@ -46,6 +46,21 @@ test("manual waits, partial, active, finished, unavailable and unknown jobs stay
   assert.deepEqual(order.held.map(row => row.reason), ["waiting", "partial", "review", "missing"]);
 });
 
+test("a shared roll blocks scheduling only until completion, with explicit decisions kept separate", () => {
+  const plates = [plate(1, black), plate(2, black), plate(3, red)];
+  const order = (finished: boolean) => {
+    const plan = productionTargets(plates, finished ? { 1: [{ stage: "completed", at: 1 }] } : {}, finished ? null : 1, singleSet);
+    return plateOrder(plan, projectMaterials(plates, plan, stock), []);
+  };
+  assert.deepEqual(order(false).held, [{ index: 2, count: 1, reason: "inUse" }]);
+  assert.equal(order(false).next, 3);
+  assert.equal(order(true).next, 2);
+  assert.deepEqual(order(true).held, []);
+  const manual = productionTargets(plates, { 2: [{ stage: "waiting", at: 1 }] }, 1, singleSet);
+  assert.deepEqual(plateOrder(manual, projectMaterials(plates, manual, stock), []).held,
+    [{ index: 2, count: 1, reason: "waiting" }]);
+});
+
 test("large production goals use whole copies on each roll after reservations", () => {
   const plates = [plate(1, red)];
   const plan = productionTargets(plates, {}, null, { sets: 9999, perSet: {1: 9999} });

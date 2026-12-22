@@ -31,6 +31,8 @@ export type ProjectUpdate = {
   name: string | null;
   file: string | null;
   status: {
+    phase: "printing" | "preparing" | "paused";
+    hold: "current_print" | "review" | null;
     reminder?: boolean; covered: number; required: number; next: number | null; change_at: number | null;
     rolls: { reference: string; color: string; load: boolean }[];
   };

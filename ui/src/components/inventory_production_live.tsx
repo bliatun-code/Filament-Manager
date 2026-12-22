@@ -3,7 +3,7 @@ import type { SelectedProject } from "../lib/tauri_project_client";
 import { Clock3, Heater, Radio, Thermometer } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { buildDashboardPrinterPresentation } from "../lib/dashboard_printer_overview";
-import { PrinterJobDetails } from "./printer_job_details";
+import { LiveProjectPlate, PrinterJobDetails } from "./printer_job_details";
 import { parseDateTimeMs } from "../lib/date_time";
 import { localMinute } from "../lib/inventory_print_calendar";
 import { useI18n } from "../lib/i18n";
@@ -127,8 +127,8 @@ function LiveReadings({ renderPlan, project, row, source, gap, onStart }: LiveOp
           <strong className="min-w-0 text-sm">{jobName || t("dashboard.currentJob", "Current print")}</strong>
           {progressPercent != null && <strong className="shrink-0 text-base">{telemetry?.progressLabel}</strong>}
         </div>
-        {candidate && <div data-testid="possible-plate" className="my-1 font-semibold text-sky-800 dark:text-sky-300">
-          {t("inventory.threeMatch", "Possible match")} · {t("printers.jobPlate", "Build plate")} {candidate}
+        {candidate && telemetry && <div data-testid="possible-plate" className="my-1 font-semibold text-sky-800 dark:text-sky-300">
+          <LiveProjectPlate phase={telemetry.state} index={candidate} />
         </div>}
         {progressPercent != null && <div role="progressbar" aria-label={t("dashboard.printerPrintProgress", "Print progress")}
           aria-valuenow={progressPercent} aria-valuemin={0} aria-valuemax={100}
@@ -138,7 +138,9 @@ function LiveReadings({ renderPlan, project, row, source, gap, onStart }: LiveOp
         {telemetry?.remainingLabel && <p className="mt-1.5 flex items-center gap-1.5">
           <Clock3 size={14} aria-hidden="true" />{t("dashboard.printerRemaining", "{time} remaining", { time: telemetry.remainingLabel })}
         </p>}
-        {telemetry?.jobDetails && <PrinterJobDetails details={{ ...telemetry.jobDetails, gcode_file: null }} />}
+        {telemetry?.jobDetails && <PrinterJobDetails details={{
+          ...telemetry.jobDetails, gcode_file: null, plate_index: candidate ? null : telemetry.jobDetails.plate_index,
+        }} />}
       </div>}
       {metrics.some(([, , value]) => value) && <dl className="flex min-w-0 flex-wrap gap-2">
         {metrics.map(([Icon, name, value]) => value && <div key={name}

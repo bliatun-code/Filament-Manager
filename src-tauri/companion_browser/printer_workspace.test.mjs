@@ -1280,8 +1280,8 @@ test("an expired unknown RFID stays in its review flow without offering a weight
 
 test("project summary expires independently and only shows safe roll colors", () => {
   const board = patch => renderBoard({
-    activePrinter: { ...createPrinterRow(), active_job: { last_seen_at: new Date().toISOString(), name: "Demo_plate_2" },
-      project: { expires_at: Date.now() + 50000, covered: 1, required: 4, next: 3,
+    activePrinter: { ...createPrinterRow(), active_job: { last_seen_at: new Date().toISOString(), name: "Demo_plate_2", plate_index: 2 },
+      project: { expires_at: Date.now() + 50000, phase: "printing", covered: 1, required: 4, next: 3,
         rolls: [{ reference: "<roll>", color: "#aabbcc", load: true }, { reference: "bad", color: "#fff;display:none", load: false }],
         ...patch },
     },
@@ -1292,7 +1292,15 @@ test("project summary expires independently and only shows safe roll colors", ()
   assert.doesNotMatch(board({}), /display:none/);
   assert.doesNotMatch(board({ expires_at: Date.now() - 1 }), /printer-project/);
   assert.doesNotMatch(board({ covered: 5 }), /printer-project/);
-  assert.match(board({ next: null }), /Needs review/);
+  assert.match(board({}), /Projects · Printing plate 2/);
+  assert.match(board({ phase: "paused" }), /Plate 2 paused/);
+  assert.match(board({ phase: "preparing" }), /Preparing plate 2/);
+  const waiting = board({ next: null, hold: "current_print" });
+  assert.match(waiting, /Next plate · Waiting for current print/);
+  assert.doesNotMatch(waiting, /Possible match|review|Check upcoming plates|Next plate · 3/);
+  assert.match(board({ next: null, hold: "review" }), /Check upcoming plates/);
+  assert.doesNotMatch(board({ next: null }), /Check upcoming plates|Waiting for current print/);
+  assert.doesNotMatch(board({ phase: "<unknown>", hold: "current_print" }), /<unknown>|Waiting for current print/);
 });
 
 test("AMS 3P and 3H keep empty positions, separate EXT and target the original numbered cards", () => {

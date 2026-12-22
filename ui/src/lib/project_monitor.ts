@@ -11,7 +11,7 @@ import { planKey, readJournal } from "./inventory_plate_plan";
 import { productionTargets, readTargets } from "./inventory_plate_targets";
 import { withEstimates } from "./inventory_plate_revision";
 import { projectDemand } from "./inventory_project_demand";
-import { possiblePlate } from "./inventory_project_match";
+import { isProjectPhase, possiblePlate } from "./inventory_project_match";
 import { loadLibrarySyncPageState } from "./library_sync_state";
 import { resolveClientHostCacheTarget } from "./host_write_target";
 import { fetchLibrarySyncPrinterSettings } from "./tauri_library_sync_client";
@@ -40,20 +40,24 @@ export function projectUpdate(model: SavedModel, printerId: string, job: Job, fi
   stock: MaterialStock | null): ProjectUpdate | null {
   const project = withEstimates(model.scope, model.project);
   const active = possiblePlate(project, job);
-  if (active == null || model.archived) return null;
+  if (active == null || model.archived || !isProjectPhase(job.state)) return null;
   const key = planKey(model.scope, project.digest);
   const journal = readJournal(journalKey(key, closedRounds(key).length), project.plates.map(p => p.index));
   const plan = productionTargets(project.plates, journal, active, readTargets(key));
   const required = [...plan.rows.values()].reduce((sum, row) => sum + row.target, 0);
   const order = stock && plateOrder(plan, projectMaterials(project.plates, plan, stock), readOrder(key));
   const next = order?.jobs.find(row => row.count > 0);
+  // An empty queue alone cannot tell the UI why a plate is on hold.
+  const hold = !plan.future ? null
+    : !order || order.held.some(row => row.reason !== "inUse") ? "review"
+    : !next && order.held.length ? "current_print" : null;
   const timing = readTiming(key);
   const change = order && next && job.state === "printing" && finish && finish > Date.now()
     ? projectSchedule(order, project.plates, finish, Number(timing.gap), true, timing.avoid ? timing : null, 1)?.entries[0]?.change
     : null;
   return {
     printer_id: printerId, plate: active, name: job.jobName, file: job.jobDetails?.gcode_file ?? null,
-    status: { required, covered: required - plan.outstanding, next: next?.index ?? null, change_at: change ?? null,
+    status: { phase: job.state, hold, required, covered: required - plan.outstanding, next: next?.index ?? null, change_at: change ?? null,
       rolls: next?.rolls.filter(r => !r.offset).map(r => ({
         reference: formatSpoolReference(r.id), color: r.color, load: !r.loaded,
       })) ?? [] },
@@ -61,7 +65,7 @@ export function projectUpdate(model: SavedModel, printerId: string, job: Job, fi
 }
 
 type Reminder = { printer: string; token: number; status: ProjectUpdate["status"] };
-type Activity = { digest?: string; plate: number; printer: string; progress: number | null };
+type Activity = { digest?: string; plate: number; printer: string; progress: number | null; phase: ProjectUpdate["status"]["phase"] };
 type Snapshot = { scope: string; generation: number; rows: ProjectUpdate[]; reminders: Reminder[]; activity: Activity[]; reviews: RunReview[] };
 let current: Snapshot | null = null;
 const listeners = new Set<() => void>();
@@ -147,7 +151,7 @@ export function startProjectMonitor() {
       const candidates = matches.flatMap(({ model, printerId, telemetry, finish, observed, progressPercent, printerName }) => {
         const update = projectUpdate(model, printerId, telemetry, finish, stock && reservations ?
           { colors: stock.colors, assigned, reservations, printerId } : null);
-        return update ? [{ update, model, observed, progressPercent, printerName, state: telemetry.state }] : [];
+        return update ? [{ update, model, observed, progressPercent, printerName }] : [];
       });
       if (version !== changed) return;
       const check = await loadLibrarySyncPageState();
@@ -160,13 +164,13 @@ export function startProjectMonitor() {
       if (version !== changed) return;
       const reviews = completed.filter(item => !linked.has(item.run.id));
       const automatic = !client && autoLinkSetting(scope).enabled;
-      const rows = candidates.map(({ update, model, observed, progressPercent, printerName, state }) => {
+      const rows = candidates.map(({ update, model, observed, progressPercent, printerName }) => {
         const { status, printer_id, plate } = update;
         const seen = Date.parse(observed?.job_activity_at ?? "");
         const age = now - seen;
-        const live = automatic && state === "printing" && observed?.online && observed.mqtt_connected && Math.abs(age) < 90000;
+        const live = automatic && status.phase === "printing" && observed?.online && observed.mqtt_connected && Math.abs(age) < 90000;
         tracker.observe(model, generation, printer_id, printerName, plate, seen, live ? observedAt : undefined);
-        activity.push({ digest: model.project.digest, plate, printer: printerName, progress: progressPercent });
+        activity.push({ digest: model.project.digest, plate, printer: printerName, progress: progressPercent, phase: status.phase });
         const timing = readTiming(planKey(scope, model.project.digest));
         status.reminder = status.next != null && Math.abs(age) < 90000 && reminderDue(timing, status.change_at, now);
         const identity = JSON.stringify([scope, generation, model.project.digest, plate, observed?.subtask_id ?? null]);
