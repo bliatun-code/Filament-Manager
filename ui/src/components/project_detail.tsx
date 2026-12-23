@@ -156,6 +156,7 @@ export default function ProjectDetail({ source, db, selected, current, closed, r
             restart,
             materials: stock === null ? null : stock && reservations && overview ? {
               reservations, slotLabels: slots.slotLabelById, printerId: overview.source === "LIVE" ? printerId : undefined,
+              printerModel: printers.find(row => row.printer.id === printerId)?.printer.model,
             } : undefined,
             refresh: materials.refresh,
             cost: grams => <Suspense fallback={loading}><ProjectPrice afterCurrent={active != null} id={key} grams={grams} currency={currency} /></Suspense> }} />} />

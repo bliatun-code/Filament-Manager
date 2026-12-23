@@ -137,7 +137,7 @@ export function startProjectMonitor() {
         const minutes = observed?.remaining_minutes;
         const finish = minutes && minutes > 0 && minutes < 60000
           ? Math.ceil(Date.parse(observed?.last_seen_at ?? "") / 60000 + minutes) * 60000 : null;
-        return [{ model, printerId, telemetry, finish, observed, progressPercent, printerName: printer.printer.name }];
+        return [{ model, printerId, telemetry, finish, observed, progressPercent, printerName: printer.printer.name, printerModel: printer.printer.model }];
       });
       const completed = await tracker.reviews(models, generation, checkHistory, async printerId => {
         const config = await readProductionLive({ ...source, client, printerSourceLive: true }, printerId, undefined, true);
@@ -148,9 +148,9 @@ export function startProjectMonitor() {
       const stock = matches.length ? await loadStock(source).catch(() => null) : null;
       const assigned = new Map(inventorySlotOptions(overview.printers).flatMap(slot => slot.spoolId ? [[slot.spoolId, slot] as const] : []));
       const reservations = stock && projectDemand(readProjects(scope), stock.colors).reservations;
-      const candidates = matches.flatMap(({ model, printerId, telemetry, finish, observed, progressPercent, printerName }) => {
+      const candidates = matches.flatMap(({ model, printerId, printerModel, telemetry, finish, observed, progressPercent, printerName }) => {
         const update = projectUpdate(model, printerId, telemetry, finish, stock && reservations ?
-          { colors: stock.colors, assigned, reservations, printerId } : null);
+          { colors: stock.colors, assigned, reservations, printerId, printerModel } : null);
         return update ? [{ update, model, observed, progressPercent, printerName }] : [];
       });
       if (version !== changed) return;

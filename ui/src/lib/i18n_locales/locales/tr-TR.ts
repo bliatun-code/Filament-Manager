@@ -429,6 +429,8 @@ export const trTRDictionary: DictionaryNode = {
     threeHint: "Dosya renkleri AMS yuvalarını belirtmez.",
     plateHistory: "Tabla geçmişi",
     plateWaiting: "Filament bekleniyor",
+    tpuWideFeed: "Yazıcının {diameter} çapında TPU desteklediğini doğrulayın.",
+    tpuExternalFeed: "Bu yazıcıda yumuşak TPU için EXT yuvasını kullanın.",
     platePartial: "Kısmen basıldı",
     plateNext: "Sonraki tabla",
     plateLink: "Tamamlandı olarak bağla",

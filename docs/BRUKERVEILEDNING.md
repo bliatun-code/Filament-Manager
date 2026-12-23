@@ -177,6 +177,7 @@ Hvis flere ruller passer, kan appen velge en påbegynt rull når alle kandidaten
 | --- | --- |
 | Generic PLA (`GFL99`) | Appen kan velge eSUN PLA-Marble Grey automatisk. Hvis Metal Silver også passer til den rapporterte gråfargen, foreslås begge rullene. |
 | Generic PETG (`GFG99`) | En blå eSUN PETG+HS kan være kandidat sammen med vanlig PETG i den valgte fargen. |
+| Generic TPU (`GFU99`) | En svart TPU 95A kan passe. For samme farge i **Generic TPU for AMS** (`GFU98`) eller **Generic TPU (2,85 mm)** (`GFU97`) leter appen etter den tilsvarende varianten. |
 | Generic PETG HF (`GFG96`) | En rød eSUN PETG+HS passer til denne profilen. Appen vurderer PETG merket HF, High Flow, PETG+HS eller High Speed. En PETG-CF-rull i samme farge hører til profilen Generic PETG-CF (`GFG98`). |
 | Generic ABS (`GFB99`) | For Print With Smile ABS Matte Black med lagerfargen `#232323` er AMS-fargen `#000000` utenfor grensen, mens `#1A1A1A` er innenfor. Sjekk hvilken farge Live-diagnostikken har mottatt hvis en rull mangler blant forslagene. |
 | Generic PLA High Speed (`GFL95`) | Tre påbegynte, svarte eSUN PLA+HS-ruller med samme lagerfarge gir tre kandidater. Sporet venter på ditt valg selv om én rull har færre gram igjen enn de andre. |
@@ -250,6 +251,10 @@ I **Oversikt** og **Prosjekter** viser **Skriver ut brett 1** hvilket brett som 
 
 - **Venter til utskriften er ferdig** betyr at kommende brett bruker samme filament som brettet som skrives ut, og at rullene i skriveren har nok til de planlagte kopiene. Du trenger ikke gjøre noe mens du venter.
 - **Sjekk kommende brett** betyr at du bør åpne **Kommende behov** og **Foreslått rekkefølge** i prosjektet før neste brett. Sjekk estimatene, lagerbeholdningen og hvilke ruller som står i skriveren. Utskriften som pågår, kan fortsette.
+
+**TPU i prosjekter.** Filament Manager kjenner igjen `TPU-AMS` i filen som **TPU for AMS**. Vanlig TPU og TPU på 2,85 mm har hver sin beholdning, selv om alle tre har samme farge. På P3C og H3C velger du sporet der rullen står i det integrerte AMS-et, også når du bruker bypass. På P1S bruker du **EXT** for vanlig TPU og kan bruke AMS for **TPU for AMS**.
+
+Uten RFID viser en profil som **Generic TPU** hva sporet er satt opp for. Hvis brettet må sjekkes, se etter at riktig rull er tildelt sporet, og at skriveren rapporterer samme materiale og farge som prosjektet. Bare bekreftede RFID-treff får merket **RFID**.
 
 **Koble sikre utskriftstreff automatisk** er på som standard. Du kan slå det av under **Prosjektinnstillinger** på verten eller den frittstående maskinen. Dette valget er uavhengig av historikken for uplanlagte utskrifter.
 

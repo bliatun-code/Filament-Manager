@@ -508,6 +508,8 @@ export const frDictionary: DictionaryNode = {
     threeHint: "Les couleurs du fichier ne désignent pas les emplacements AMS.",
     plateHistory: "Historique du plateau",
     plateWaiting: "En attente de filament",
+    tpuWideFeed: "Vérifiez que l’imprimante accepte le TPU de {diameter}.",
+    tpuExternalFeed: "Sur cette imprimante, utilisez l’emplacement EXT pour le TPU souple.",
     platePartial: "Partiellement imprimé",
     plateNext: "Plateau suivant",
     plateLink: "Associer comme terminé",

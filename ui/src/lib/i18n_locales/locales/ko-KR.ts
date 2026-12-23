@@ -434,6 +434,8 @@ export const koKRDictionary: DictionaryNode = {
     threeHint: "파일 색상은 AMS 슬롯을 나타내지 않습니다.",
     plateHistory: "플레이트 기록",
     plateWaiting: "필라멘트 대기 중",
+    tpuWideFeed: "프린터가 지름 {diameter}의 TPU를 지원하는지 확인하세요.",
+    tpuExternalFeed: "이 프린터에서 부드러운 TPU를 사용할 때는 EXT 슬롯을 사용하세요.",
     platePartial: "일부 출력됨",
     plateNext: "다음 플레이트",
     plateLink: "완료로 연결",

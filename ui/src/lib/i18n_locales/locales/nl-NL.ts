@@ -429,6 +429,8 @@ export const nlNLDictionary: DictionaryNode = {
     threeHint: "Bestandskleuren geven geen AMS-posities aan.",
     plateHistory: "Plaatgeschiedenis",
     plateWaiting: "Wacht op filament",
+    tpuWideFeed: "Controleer of de printer TPU van {diameter} ondersteunt.",
+    tpuExternalFeed: "Gebruik op deze printer de EXT-sleuf voor zacht TPU.",
     platePartial: "Deels geprint",
     plateNext: "Volgende plaat",
     plateLink: "Koppelen als voltooid",

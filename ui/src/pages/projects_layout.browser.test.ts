@@ -27,6 +27,70 @@ async function projectsPage(t: TestContext) {
   return { page, errors, address, fixture };
 }
 
+test("project stock separates three black TPU products and shows RFID only on tagged slots", async t => {
+  const { page, errors, address, fixture } = await projectsPage(t);
+  const now = new Date().toISOString();
+  const color = "#000000";
+  const id = "f".repeat(64);
+  const [printer, other] = fixture.printerRows;
+  const products = [
+    { name: "TPU for AMS", material: "TPU-AMS", profile: "GFU02", remaining: 810 },
+    { name: "TPU", material: "TPU", profile: "GFU99", remaining: 150 },
+    { name: "TPU 75A (2.85mm)", material: "TPU", profile: "GFU06", remaining: 250 },
+  ];
+  const plates = products.map(({ material, profile }, n) => ({
+    index: n + 1, grams: 23.76, seconds: 600, parts: 1, materials: [{ id: 1, color, grams: 23.76, material,
+      ...(n === 2 ? { profileId: profile, diameterMm: 2.85 } : {}) }],
+  }));
+  const project = { digest: id, filename: "Flexible parts.3mf", printer: "Bambu Lab P3C", plates };
+  const row = { id, revision: 1, model: JSON.stringify({ project, saved: Date.now(), archived: false }),
+    preferences: "{}", album: null, has_original: false, deleted: false };
+  fixture.spoolRows = products.map(({ name, remaining }, n) => {
+    const { master, spool } = fixture.spoolRows[n];
+    return {
+      master: { ...master, vendor: n === 1 ? "Generic" : "Bambu", filament_name: name, material: "TPU", color_name: "Black", hex_color: color },
+      spool: { ...spool, status: "ASSIGNED", remaining_g: remaining, rfid_tag: n === 1 ? null : "tag-" + n },
+    };
+  });
+  const slots = products.map(({ name, material, profile, remaining }, n) => {
+    const { id, rfid_tag } = fixture.spoolRows[n].spool;
+    return { ...printer.slots[n], ams_id: printer.printer.id + "_ams_34", slot_index: n + 1, spool_id: id,
+      spool_material: "TPU", spool_filament_name: name, spool_hex_color: color, spool_color_name: "Black", spool_remaining_g: remaining,
+      spool_rfid_tag: rfid_tag, live_loaded: true, live_mqtt_connected: true, live_printer_last_seen_at: now, live_last_metadata_seen_at: now,
+      live_matched_inventory_mode: rfid_tag ? "exact_rfid" : "configured_metadata", live_match_status: "clear_match",
+      live_observed_rfid_tag: rfid_tag, live_matched_inventory_spool_id: id, live_color_hex: color, live_filament_type: material,
+      live_tray_info_idx: profile };
+  });
+  fixture.printerRows = [
+    { ...printer, printer: { ...printer.printer, model: "Bambu Lab P3C" }, slots },
+    { ...other, printer: { ...other.printer, model: "Bambu Lab P1S" }, slots: [] },
+  ];
+  await installTauriFixtureBridge(page, fixture, [], (data, command, payload) => {
+    if (command === "get_project_capture") return false;
+    if (command === "project_library_exchange") return { rows: (payload as { request: { after: number } }).request.after ? [] : [row],
+      more: false, revisions: { [id]: 1 }, original: null };
+    return resolveUiBrowserPerformanceInvoke(data, command, payload);
+  });
+  await page.goto(`http://127.0.0.1:${address.port}/?bfm_locale=nb`);
+  await page.getByRole("navigation").first().getByRole("button", { name: "Prosjekter", exact: true }).click();
+  await page.getByTestId("project-card").click();
+  const supply = page.getByTestId("material-summary");
+  await supply.locator("summary").click();
+  const platesShown = page.getByTestId("plate-readiness");
+  await platesShown.nth(2).waitFor();
+  assert.deepEqual(await platesShown.evaluateAll(rows => rows.map(el => el.getAttribute("data-state"))), ["ready", "ready", "ready"]);
+  assert.equal((await supply.innerText()).match(/RFID/g)?.length, 2);
+  assert.match(await platesShown.nth(1).innerText(), /Lastet/);
+  assert.doesNotMatch(await platesShown.nth(1).innerText(), /RFID|EXT/);
+  assert.match(await supply.innerText(), /TPU \(2,85\s*mm\)/);
+  await page.getByRole("combobox", { name: "Konfigurerte printere", exact: true }).selectOption(other.printer.id);
+  await supply.getByText(/Sjekk at skriveren støtter/).waitFor();
+  assert.equal(await platesShown.nth(2).getAttribute("data-state"), "review");
+  await page.setViewportSize({ width: 360, height: 740 });
+  assert.ok(await supply.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  assert.deepEqual(errors, []);
+});
+
 test("project navigation keeps a short library readable and calendar browsing read-only", async t => {
   const { page, errors, address, fixture } = await projectsPage(t);
   const attempts: string[] = [];

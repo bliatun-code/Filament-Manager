@@ -331,6 +331,52 @@ fn gfl95_does_not_count_a_full_weight_roll_with_recorded_use_as_unused() {
 }
 
 #[test]
+fn untagged_tpu_presets_keep_their_integrated_ams_slot_and_diameter() {
+    for (model, unit, slots) in [("Bambu Lab P3C", 33, 7), ("Bambu Lab H3C", 32, 9)] {
+        for (preset, expected) in [("GFU99", "soft"), ("GFU97", "wide"), ("GFU98", "ams")] {
+            let db = FilamentDatabase::open(":memory:").unwrap();
+            db.apply_schema().unwrap();
+            db.upsert_printer_with_ams(PRINTER, model, "Studio test", 1, slots)
+                .unwrap();
+            insert_rolls(
+                &db,
+                [
+                    stock_roll("soft", "TPU", "TPU 95A", "#929398"),
+                    stock_roll("wide", "TPU", "TPU 75A (2.85mm)", "#929398"),
+                    stock_roll("ams", "TPU", "TPU for AMS", "#929398"),
+                ],
+            );
+            let mut row = report(preset, "TPU");
+            row["id"] = json!((slots - 1).to_string());
+            let mut state = BambuLiveObservedStateRow {
+                online: true,
+                mqtt_connected: true,
+                last_seen_at: Some(seconds_ago(2)),
+                ..default_offline_state()
+            };
+            let packet = json!({"print":{"ams":{"ams":[{"id":unit.to_string(),"tray":[row]}]}}});
+            assert!(merge_poll_payload(&mut state, &packet, None));
+            let matched =
+                crate::bambu_live_sync::enrich_with_match_status(&db, PRINTER, state).unwrap();
+            let slot = format!("{PRINTER}_ams_{}_slot_{slots}", unit + 1);
+            assert_eq!(
+                slot_spool(&db, &slot).as_deref(),
+                Some(expected),
+                "{model} {preset}"
+            );
+            let tray = &matched.trays[0];
+            assert_eq!(
+                tray.matched_inventory_mode.as_deref(),
+                Some("configured_metadata")
+            );
+            assert_eq!(tray.match_status.as_deref(), Some("clear_match"));
+            assert_eq!(tray.matched_inventory_spool_id.as_deref(), Some(expected));
+            assert!(tray.physical_rfids().next().is_none());
+        }
+    }
+}
+
+#[test]
 fn every_bundled_generic_preset_can_assign_a_matching_spool_through_mqtt() {
     #[derive(serde::Deserialize)]
     struct CatalogProfile<'a> {

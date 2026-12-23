@@ -429,6 +429,8 @@ export const csCZDictionary: DictionaryNode = {
     threeHint: "Barvy v souboru neurčují pozice AMS.",
     plateHistory: "Historie podložky",
     plateWaiting: "Čeká na filament",
+    tpuWideFeed: "Ověřte, že tiskárna podporuje TPU o průměru {diameter}.",
+    tpuExternalFeed: "U této tiskárny použijte pro měkké TPU pozici EXT.",
     platePartial: "Částečně vytištěno",
     plateNext: "Další podložka",
     plateLink: "Propojit jako dokončené",

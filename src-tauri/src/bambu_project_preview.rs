@@ -174,6 +174,61 @@ fn model(bytes: &[u8]) -> Result<(Vec<ModelPlate>, ObjectMaterials), String> {
     Ok((plates, objects))
 }
 
+fn preview_material(settings: &Value, id: i64, line: Option<&BambuPrintPlateFilament>) -> Value {
+    let position = (id - 1) as usize;
+    let get = |key: &str| settings[key].get(position)?.as_str().and_then(safe_text);
+    let material = line
+        .and_then(|f| f.material.clone())
+        .or_else(|| get("filament_type"));
+    let swatch = line
+        .and_then(|f| f.color.clone())
+        .or_else(|| get("filament_colour").as_deref().and_then(color));
+    let mut row =
+        json!({"id":id, "material":material, "color":swatch, "grams":line.map(|f|f.used_g)});
+    if !material
+        .as_deref()
+        .is_some_and(|m| m.to_ascii_uppercase().starts_with("TPU"))
+    {
+        return row;
+    }
+
+    // Both TPU diameters can be exported as "TPU". Use the one-based
+    // filament palette, never the plate position or the nozzle diameter.
+    let sliced = line.and_then(|f| f.profile_id.as_deref());
+    let preset = get("filament_ids");
+    if sliced
+        .zip(preset.as_deref())
+        .is_some_and(|(a, b)| !a.eq_ignore_ascii_case(b))
+    {
+        // Inconsistent slice and palette metadata cannot establish a grade.
+        row["material"] = Value::Null;
+        return row;
+    }
+    if let Some(code) = sliced
+        .or(preset.as_deref())
+        .map(str::to_ascii_uppercase)
+        .filter(|s| {
+            s.len() == 5 && s.starts_with("GFU") && s[3..].bytes().all(|b| b.is_ascii_digit())
+        })
+    {
+        row["profileId"] = json!(code);
+    }
+    if let Some(value) = settings["filament_diameter"]
+        .get(position)
+        .filter(|v| !v.is_null())
+    {
+        let mm = value
+            .as_f64()
+            .or_else(|| value.as_str()?.trim().parse().ok());
+        if let Some(mm) = mm.filter(|n| n.is_finite() && *n > 0.0) {
+            row["diameterMm"] = json!(mm);
+        } else {
+            row["material"] = Value::Null;
+        }
+    }
+    row
+}
+
 fn inspect(bytes: &[u8]) -> Result<Value, String> {
     let mut archive = checked_archive(bytes)?;
     let (plates, mut objects) = model(&read_member(
@@ -233,18 +288,10 @@ fn inspect(bytes: &[u8]) -> Result<Value, String> {
         }
         let mut materials = Vec::new();
         for id in ids {
-            let get = |key: &str| {
-                settings[key]
-                    .get((id - 1) as usize)
-                    .and_then(Value::as_str)
-                    .and_then(safe_text)
-            };
             let line = sliced
                 .as_ref()
                 .and_then(|s| s.filaments.iter().find(|f| f.filament_id == id));
-            materials.push(json!({"id":id,"material":line.and_then(|f|f.material.clone()).or_else(||get("filament_type")),
-                "color":line.and_then(|f|f.color.clone()).or_else(||get("filament_colour").as_deref().and_then(color)),
-                "grams":line.map(|f|f.used_g)}));
+            materials.push(preview_material(&settings, id, line));
         }
         let image = if result.len() < 32 && budget > 0 {
             read_member(
@@ -314,6 +361,16 @@ mod tests {
     }
 
     fn project_with_mesh(xml: &str, toolpath: bool, mesh: &str) -> Vec<u8> {
+        fixture(
+            xml,
+            toolpath,
+            mesh,
+            r##"{"filament_type":["PLA","PETG","PLA","PLA","PLA"],"filament_colour":["#FF00FF","#FFFFFF","#C12E1F","#FF6A13","#00FF00"]}"##,
+            r#"<filament id="1" used_g="7.68" type="ABS"/>"#,
+        )
+    }
+
+    fn fixture(xml: &str, toolpath: bool, mesh: &str, settings: &str, filament: &str) -> Vec<u8> {
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         let mut add = |name: &str, data: &str| {
             zip.start_file(name, SimpleFileOptions::default()).unwrap();
@@ -325,13 +382,12 @@ mod tests {
             r#"<model><object id="8"><components><component p:path="/3D/Objects/a.model" objectid="7"/></components></object><build><item objectid="8" printable="1"/></build></model>"#,
         );
         add("3D/Objects/a.model", mesh);
-        add(
-            "Metadata/project_settings.config",
-            r##"{"filament_type":["PLA","PETG","PLA","PLA","PLA"],"filament_colour":["#FF00FF","#FFFFFF","#C12E1F","#FF6A13","#00FF00"]}"##,
-        );
+        add("Metadata/project_settings.config", settings);
         add(
             "Metadata/slice_info.config",
-            r#"<config><plate><metadata key="index" value="2"/><metadata key="weight" value="7.68"/><metadata key="prediction" value="3668"/><filament id="1" used_g="7.68" type="ABS"/></plate></config>"#,
+            &format!(
+                r#"<config><plate><metadata key="index" value="2"/><metadata key="weight" value="7.68"/><metadata key="prediction" value="3668"/>{filament}</plate></config>"#
+            ),
         );
         if toolpath {
             add("Metadata/plate_2.gcode", "; sliced test")
@@ -366,6 +422,32 @@ mod tests {
     }
 
     const MODEL: &str = r#"<config><object id="8"><metadata key="extruder" value="2"/></object><plate><metadata key="plater_id" value="2"/><model_instance><metadata key="object_id" value="8"/></model_instance></plate></config>"#;
+
+    #[test]
+    fn tpu_preview_uses_palette_position_and_sliced_profile_for_both_file_types() {
+        let settings = r##"{"filament_type":["TPU-AMS","TPU"],"filament_ids":["GFU02","GFU06"],
+            "filament_diameter":[1.75,"2.85"],"filament_colour":["#000000","#000000"]}"##;
+        let filament = r#"<filament id="2" type="TPU" tray_info_idx="GFU06" nozzle_diameter="0.4" used_g="7.68"/>"#;
+        let preview = |settings, filament, sliced| {
+            let bytes = fixture(MODEL, sliced, "<model/>", settings, filament);
+            inspect(&bytes).unwrap()["plates"][0]["materials"][0].clone()
+        };
+        for sliced in [false, true] {
+            let row = preview(settings, filament, sliced);
+            assert_eq!(row["id"], 2);
+            assert_eq!(row["material"], "TPU");
+            assert_eq!(row["diameterMm"], 2.85);
+            assert_eq!(row["profileId"], "GFU06");
+            assert_eq!(row["grams"].is_number(), sliced);
+        }
+        let ams = r#"<filament id="1" type="TPU-AMS" tray_info_idx="GFU02" used_g="7.68"/>"#;
+        assert_eq!(preview(settings, ams, true)["diameterMm"], 1.75);
+        assert_eq!(preview("{}", ams, true)["profileId"], "GFU02");
+        let mismatch = settings.replace("GFU06", "GFU02");
+        assert!(preview(&mismatch, filament, true)["material"].is_null());
+        let invalid = settings.replace("2.85", "NaN");
+        assert!(preview(&invalid, filament, false)["material"].is_null());
+    }
 
     #[test]
     fn revision_ignores_transient_identifiers_but_tracks_material_and_geometry() {

@@ -938,6 +938,8 @@ export const huHUDictionary: DictionaryNode = {
     threeHint: "A fájl színei nem jelzik az AMS-helyeket.",
     plateHistory: "Tálcaelőzmények",
     plateWaiting: "Filamentre vár",
+    tpuWideFeed: "Ellenőrizze, hogy a nyomtató támogatja-e a {diameter} átmérőjű TPU-t.",
+    tpuExternalFeed: "Ennél a nyomtatónál a puha TPU-hoz az EXT helyet használja.",
     platePartial: "Részben kinyomtatva",
     plateNext: "Következő tálca",
     plateLink: "Társítás kész állapotban",

@@ -429,6 +429,8 @@ export const plPLDictionary: DictionaryNode = {
     threeHint: "Kolory w pliku nie wskazują gniazd AMS.",
     plateHistory: "Historia płyty",
     plateWaiting: "Czeka na filament",
+    tpuWideFeed: "Sprawdź, czy drukarka obsługuje TPU o średnicy {diameter}.",
+    tpuExternalFeed: "W tej drukarce użyj gniazda EXT do miękkiego TPU.",
     platePartial: "Częściowy wydruk",
     plateNext: "Następna płyta",
     plateLink: "Powiąż jako ukończoną",

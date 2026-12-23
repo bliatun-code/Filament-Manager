@@ -434,6 +434,8 @@ export const ukUADictionary: DictionaryNode = {
     threeHint: "Кольори у файлі не вказують слоти AMS.",
     plateHistory: "Історія пластини",
     plateWaiting: "Очікування філаменту",
+    tpuWideFeed: "Перевірте, чи підтримує принтер TPU діаметром {diameter}.",
+    tpuExternalFeed: "На цьому принтері використовуйте слот EXT для м’якого TPU.",
     platePartial: "Надруковано частково",
     plateNext: "Наступна пластина",
     plateLink: "Пов’язати як завершену",

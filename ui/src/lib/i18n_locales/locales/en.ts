@@ -498,6 +498,8 @@ export const enDictionary: DictionaryNode = {
       threeHint: "File colors do not indicate AMS slots.",
       plateHistory: "Plate history",
       plateWaiting: "Waiting for filament",
+      tpuWideFeed: "Check that the printer supports {diameter} TPU.",
+      tpuExternalFeed: "Use the EXT slot for soft TPU on this printer.",
       platePartial: "Partially printed",
       plateNext: "Next plate",
       plateLink: "Link as completed",

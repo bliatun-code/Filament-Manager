@@ -1,17 +1,21 @@
 import type { InventorySpool } from "./inventory_list_model";
 import type { productionTargets } from "./inventory_plate_targets";
 import { isOlderThanMinutes } from "./printer_live_display";
+import { normalizeCapturedHexColor, normalizeCapturedRfidTag } from "./inventory_rfid_payload";
+import { projectMaterialType, WIDE_TPU } from "./project_filament";
+import { integratedAmsForModel, isExternalSlotId } from "./printer_profiles";
 import type { ProjectPreview } from "./tauri_project_client";
 import type { InventoryPrinterSlotOption } from "./use_inventory_printer_slots";
 
 type Plate = ProjectPreview["plates"][number];
-type Slot = Pick<InventoryPrinterSlotOption, "printerId" | "slotId" | "liveLoaded" | "liveMqttConnected" |
-  "spoolFilamentName" | "spoolColorName" | "livePrinterLastSeenAt" | "liveExactMatch" | "liveMatchedInventorySpoolId" | "liveFilamentType" | "liveColorHex">;
+type Slot = Pick<InventoryPrinterSlotOption, "printerId" | "slotId"> & Partial<InventoryPrinterSlotOption>;
+type Roll = Pick<InventorySpool, "id" | "material" | "remainingGrams"> & Partial<Pick<InventorySpool, "filamentName" | "vendor" | "rfidTag">>;
 export type MaterialStock = {
-  colors: ReadonlyMap<string, { rolls: Pick<InventorySpool, "id" | "material" | "remainingGrams">[] }>;
+  colors: ReadonlyMap<string, { rolls: Roll[] }>;
   assigned: ReadonlyMap<string, Slot>;
   reservations: ReadonlyMap<string, number>;
   printerId?: string;
+  printerModel?: string;
 };
 export type Readiness = "ready" | "load" | "inUse" | "review" | "missing";
 type Need = { key: string; color: string; material: string; amount: number | null };
@@ -29,12 +33,41 @@ function requirements(plate: Plate) {
   const needs = new Map<string, Need>();
   for (const m of plate.materials) {
     const color = m.color?.slice(0, 7).toUpperCase() ?? "";
-    const material = m.material?.trim().toUpperCase() ?? "";
+    const material = projectMaterialType(m);
     const grams = plate.materials.length === 1 ? plate.grams ?? m.grams : m.grams;
     const amount = grams != null && Number.isFinite(grams) && units(grams) > 0 ? units(grams) : null;
     addNeed(needs, { color, material, key: JSON.stringify([color, material]), amount }, 1);
   }
   return [...needs.values()];
+}
+
+// The integrated AMS on P3C/H3C reads the spool in its usual slot even
+// when the filament takes the bypass. It needs no extra confirmation.
+function feedCheck(material: string, model?: string, slot?: Slot) {
+  if (material !== "TPU" && material !== WIDE_TPU) return null;
+  const printer = model ?? slot?.printerModel;
+  if (printer && integratedAmsForModel(printer)) return null;
+  if (material === WIDE_TPU) return "diameter";
+  if (slot?.amsId && !isExternalSlotId(slot.amsId)) return "external";
+  return null;
+}
+
+function slotMatch(slot: Slot, roll: Roll, need: Need) {
+  if (!slot.liveLoaded || slot.liveMatchedInventorySpoolId !== roll.id) return null;
+  // Keep the tray evidence independent of the inventory description.
+  // A broad TPU report can identify TPU for AMS via its preset or name.
+  const type = projectMaterialType({ material: slot.liveFilamentType || need.material,
+    profileId: slot.liveTrayInfoIdx, filamentName: slot.liveFilamentName });
+  if (type !== need.material) return null;
+  const color = normalizeCapturedHexColor(slot.liveColorHex);
+  if (slot.liveExactMatch) return !slot.liveColorHex || color === need.color ? "rfid" : null;
+
+  // A generic TPU preset describes the contents of an already assigned
+  // slot. It never selects a spool by itself or substitutes for a missing tag.
+  if (type !== "TPU" && type !== WIDE_TPU && type !== "TPU-AMS") return null;
+  return slot.liveUntaggedMatch && slot.spoolId === roll.id && !normalizeCapturedRfidTag(roll.rfidTag)
+    && slot.amsId && slot.liveFilamentType?.trim() && color === need.color
+    && !isOlderThanMinutes(slot.liveLastMetadataSeenAt, 10) ? "profile" : null;
 }
 
 function assess(need: Need, stock: MaterialStock, shared?: Need) {
@@ -43,10 +76,11 @@ function assess(need: Need, stock: MaterialStock, shared?: Need) {
   const rolls = valid ? stock.colors.get(color)?.rolls ?? [] : [];
   let available = 0;
   let unknown = !valid;
-  const candidates: { id: string; slot?: Slot; state: Readiness; free: number }[] = [];
+  type Candidate = { id: string; slot?: Slot; state: Readiness; free: number; feedCheck: ReturnType<typeof feedCheck> };
+  const candidates: Candidate[] = [];
   let lastExact: typeof candidates[number] | undefined;
   for (const roll of rolls) {
-    if (roll.material.trim().toUpperCase() !== material) continue;
+    if (projectMaterialType(roll) !== material) continue;
     if (roll.remainingGrams == null || !Number.isFinite(roll.remainingGrams)) {
       unknown = true;
       continue;
@@ -56,15 +90,18 @@ function assess(need: Need, stock: MaterialStock, shared?: Need) {
     if (!free || (amount != null && free < amount)) continue;
     const slot = stock.assigned.get(roll.id);
     const here = !!stock.printerId && slot?.printerId === stock.printerId;
-    const exact = here && slot?.liveLoaded && slot.liveExactMatch && slot.liveMatchedInventorySpoolId === roll.id
-      && (!slot.liveFilamentType || slot.liveFilamentType.toUpperCase() === material)
-      && (!slot.liveColorHex || slot.liveColorHex.replace(/^#/, "").slice(0, 6).toUpperCase() === color.slice(1));
-    const loaded = exact && slot.liveMqttConnected && !isOlderThanMinutes(slot.livePrinterLastSeenAt, 2);
-    const state: Readiness = loaded ? "ready" : here || !stock.printerId ? "review" : "load";
-    const candidate = { id: roll.id, slot, state, free } as const;
+    const match = here && slot && slotMatch(slot, roll, need);
+    const loaded = match && slot.liveMqttConnected && !isOlderThanMinutes(slot.livePrinterLastSeenAt, 2);
+    const check = feedCheck(material, stock.printerModel, here ? slot : undefined);
+    const state: Readiness = check ? "review"
+      : loaded ? "ready" : here || !stock.printerId ? "review" : "load";
+    const candidate: Candidate = { id: roll.id, slot, state, free, feedCheck: check };
     candidates.push(candidate);
-    if (exact) lastExact ??= candidate;
+    if (match === "rfid") lastExact ??= candidate;
   }
+  // Keep both the summary and the copy allocator in RFID-first order.
+  const readyTag = (c: Candidate) => Number(c.state === "ready" && !!c.slot?.liveExactMatch);
+  if (lastExact) candidates.sort((a, b) => readyTag(b) - readyTag(a));
   // A stale RFID match can identify a roll to check, never prove readiness.
   // With no estimate, do not pick an arbitrary roll among same-color variants.
   const choice = candidates.find(c => c.state === "ready") ?? lastExact ??

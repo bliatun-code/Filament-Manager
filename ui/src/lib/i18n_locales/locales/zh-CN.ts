@@ -434,6 +434,8 @@ export const zhCNDictionary: DictionaryNode = {
     threeHint: "文件中的颜色不代表 AMS 槽位。",
     plateHistory: "打印板历史",
     plateWaiting: "等待耗材",
+    tpuWideFeed: "请确认打印机支持直径为 {diameter} 的 TPU。",
+    tpuExternalFeed: "在此打印机上，请使用 EXT 槽位装载软质 TPU。",
     platePartial: "部分已打印",
     plateNext: "下一块板",
     plateLink: "关联为已完成",

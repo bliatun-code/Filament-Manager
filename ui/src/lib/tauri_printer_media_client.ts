@@ -18,7 +18,7 @@ export type PrinterMedia = {
     prediction_seconds: number | null;
     weight_g: number;
     objects: { name: string | null }[];
-    filaments: { filament_id: number; material: string | null; color: string | null; used_g: number }[];
+    filaments: { filament_id: number; material: string | null; profile_id?: string | null; color: string | null; used_g: number }[];
   };
   data_url: string | null;
   captured_at: string | null;

@@ -13,7 +13,8 @@ export type ProjectPreview = {
     image: string | null;
     seconds: number | null;
     grams: number | null;
-    materials: { id: number; color: string | null; material: string | null; grams: number | null }[];
+    materials: { id: number; color: string | null; material: string | null; grams: number | null;
+      profileId?: string | null; diameterMm?: number | null }[];
   }[];
 };
 

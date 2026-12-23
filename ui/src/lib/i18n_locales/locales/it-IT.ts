@@ -476,6 +476,8 @@ export const itITDictionary: DictionaryNode = {
     threeHint: "I colori del file non indicano gli slot AMS.",
     plateHistory: "Cronologia del piatto",
     plateWaiting: "In attesa di filamento",
+    tpuWideFeed: "Controlla che la stampante supporti il TPU da {diameter}.",
+    tpuExternalFeed: "Su questa stampante usa lo slot EXT per il TPU morbido.",
     platePartial: "Stampa parziale",
     plateNext: "Prossimo piatto",
     plateLink: "Collega come completato",
