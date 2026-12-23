@@ -104,6 +104,7 @@ export async function historyModel(run: ProjectRun, printer: string, media?: Pri
     preview.grams ??= plate.weight_g;
     if (plate.filaments.length) preview.materials = plate.filaments.map(item => ({
       id: item.filament_id, color: item.color?.slice(0, 7) ?? null, material: item.material, grams: item.used_g,
+      ...(item.profile_id && /^GFU\d{2}$/i.test(item.profile_id) ? { profileId: item.profile_id.toUpperCase() } : {}),
     }));
   }
   return { project, event, index };

@@ -938,6 +938,8 @@ export const daDKDictionary: DictionaryNode = {
     threeHint: "Filens farver angiver ikke AMS-pladser.",
     plateHistory: "Pladehistorik",
     plateWaiting: "Venter på filament",
+    tpuWideFeed: "Kontrollér, at printeren understøtter TPU på {diameter}.",
+    tpuExternalFeed: "Brug EXT-pladsen til blød TPU på denne printer.",
     platePartial: "Delvist udskrevet",
     plateNext: "Næste plade",
     plateLink: "Tilknyt som fuldført",

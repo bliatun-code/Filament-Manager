@@ -102,6 +102,27 @@ test("a different part count cannot be attached or adopted even with the same fi
   assert.equal(withEstimates("scope", base, storage), base);
 });
 
+test("TPU diameter and profile survive attached estimates and constrain alternative exports", () => {
+  const storage = memory();
+  const material = { id: 1, color: "#000000", material: "TPU", diameterMm: 2.85, profileId: "GFU06", grams: null };
+  const base = { ...model, plates: [{ ...plate, parts: 1, materials: [material] }] };
+  const code = { ...sliced, plates: [{ ...sliced.plates[0], parts: 1, image: "image",
+    materials: [{ ...material, grams: 39.65 }] }] };
+  assert.ok(attachEstimates("scope", base, code, storage));
+  assert.deepEqual(withEstimates("scope", base, storage).plates[0].materials, code.plates[0].materials);
+  const alternate = { ...code, plates: [{ ...code.plates[0], exportKey: "1".repeat(64) }] };
+  assert.ok(alternativePlate("scope", base, alternate, storage));
+  const ordinary = { ...code.plates[0].materials[0], diameterMm: 1.75, profileId: "GFU00" };
+  assert.equal(alternativePlate("scope", base, { ...code, plates: [{ ...alternate.plates[0], materials: [ordinary] }] }, storage), null);
+  const legacy = { id: 1, color: "#000000FF", material: "TPU", grams: 39.65 };
+  const exportWith = (fields: Partial<typeof ordinary>) => ({ ...code, plates: [{ ...code.plates[0], materials: [{ ...legacy, ...fields }] }] });
+  assert.ok(attachEstimates("scope", base, exportWith({}), storage));
+  for (const patch of [ordinary, { diameterMm: 1.75 }, { profileId: "GFU02" }, { profileId: "not a preset" }, { color: "#FFFFFF" }]) {
+    assert.equal(attachEstimates("scope", base, exportWith(patch), storage), null);
+  }
+  assert.deepEqual(withEstimates("scope", base, storage).plates[0].materials, [{ ...material, ...legacy }]);
+});
+
 test("profile changes need explicit review of an unstarted plate and preserve the project key", () => {
   const storage = memory();
   const base = { ...painted, plates: [{ ...painted.plates[0], parts: 1 }] };

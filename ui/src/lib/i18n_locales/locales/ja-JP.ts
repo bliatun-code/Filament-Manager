@@ -434,6 +434,8 @@ export const jaJPDictionary: DictionaryNode = {
     threeHint: "ファイルの色は AMS スロットを示すものではありません。",
     plateHistory: "プレート履歴",
     plateWaiting: "フィラメント待ち",
+    tpuWideFeed: "プリンターが直径 {diameter} の TPU に対応していることを確認してください。",
+    tpuExternalFeed: "このプリンターでは、柔らかい TPU には EXT スロットを使用してください。",
     platePartial: "一部印刷済み",
     plateNext: "次のプレート",
     plateLink: "完了として関連付け",

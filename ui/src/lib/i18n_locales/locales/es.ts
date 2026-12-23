@@ -515,6 +515,8 @@ export const esDictionary: DictionaryNode = {
     threeHint: "Los colores del archivo no indican las ranuras AMS.",
     plateHistory: "Historial de la placa",
     plateWaiting: "Esperando filamento",
+    tpuWideFeed: "Comprueba que la impresora admita TPU de {diameter}.",
+    tpuExternalFeed: "En esta impresora, usa la ranura EXT para el TPU blando.",
     platePartial: "Impresión parcial",
     plateNext: "Siguiente placa",
     plateLink: "Vincular como completada",

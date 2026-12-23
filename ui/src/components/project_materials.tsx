@@ -2,10 +2,12 @@ import { AlertTriangle, CheckCircle2, CircleHelp, Clock3, RefreshCw, Repeat2 } f
 import { formatSpoolReference } from "../lib/display_format";
 import { useI18n } from "../lib/i18n";
 import { formatDisplayGrams, formatDisplayInteger } from "../lib/number_display";
+import { materialLabel, wideDiameterLabel } from "../lib/project_filament";
 import type { projectMaterials, PlateSupply, Readiness } from "../lib/project_materials";
 import { InventorySwatchChip } from "./inventory_swatch_chip";
 
 type Supply = ReturnType<typeof projectMaterials>;
+type FeedCheck = NonNullable<PlateSupply["lines"][number]["choice"]>["feedCheck"];
 
 function useMaterialLabels() {
   const { locale, t } = useI18n();
@@ -18,11 +20,17 @@ function useMaterialLabels() {
     review: [t("inventory.queueReview", "Needs review"), CircleHelp, "bg-amber-500/10 text-amber-900 dark:text-amber-300"],
     missing: [t("inventory.plateWaiting", "Waiting for filament"), AlertTriangle, "bg-rose-500/10 text-rose-800 dark:text-rose-300"],
   } as const;
-  return { states, short, grams, t, locale };
+  function feedHint(check: FeedCheck) {
+    if (check === "diameter") return t("inventory.tpuWideFeed", "Check that the printer supports {diameter} TPU.",
+      { diameter: wideDiameterLabel(locale) });
+    if (check === "external") return t("inventory.tpuExternalFeed", "Use the EXT slot for soft TPU on this printer.");
+    return null;
+  }
+  return { states, short, grams, t, locale, feedHint };
 }
 
 export function MaterialSummary({ supply, refresh }: { supply?: Supply | null; refresh: () => void }) {
-  const { t, states, short, grams, locale } = useMaterialLabels();
+  const { t, states, short, grams, locale, feedHint } = useMaterialLabels();
   const shortage = supply?.totals.every(line => line.shortage != null)
     ? supply.totals.reduce((sum, line) => sum + (line.shortage ?? 0), 0) : null;
   return <div data-testid="material-summary" className="flex items-start gap-2 rounded-xl border border-[var(--app-theme-subtle-border)] p-2">
@@ -44,15 +52,16 @@ export function MaterialSummary({ supply, refresh }: { supply?: Supply | null; r
         {supply.totals.map(line => <div key={line.key} className="rounded-lg bg-[var(--app-theme-subtle-background)] p-3">
           <div className="flex flex-wrap items-center gap-2 font-semibold">
             <InventorySwatchChip className="size-4 rounded-full border" swatchColor={line.color} />
-            {line.material} {line.color}
+            {materialLabel(line.material, locale) || t("common.unknown", "Unknown")} {line.color}
           </div>
           {line.choice?.state === "ready" && <div className="mt-2 font-medium text-emerald-800 dark:text-emerald-300">
-            <p>{t("inventory.rfidSlotLoaded", "Loaded")} · {t("inventory.rfidButton", "RFID")} · {formatSpoolReference(line.choice.id)}</p>
+            <p>{t("inventory.rfidSlotLoaded", "Loaded")}{line.choice.slot?.liveExactMatch && <> · {t("inventory.rfidButton", "RFID")}</>} · {formatSpoolReference(line.choice.id)}</p>
             <p>{line.choice.slot?.spoolFilamentName} {line.choice.slot?.spoolColorName} · {grams(line.choice.free)}</p>
           </div>}
           <p className="mt-2">{line.amount == null ? t("inventory.threeUnsliced", "No sliced estimates")
             : <>{t("inventory.remaining", "Remaining")} · {grams(line.amount)}</>}</p>
           <p>{t("inventory.statusInStock", "In stock")} · {grams(line.available)}</p>
+          {line.choice?.feedCheck && <p className="mt-2 text-amber-900 dark:text-amber-300">{feedHint(line.choice.feedCheck)}</p>}
           {!!line.shortage && <strong className="text-rose-800 dark:text-rose-300">{short(line.shortage)}</strong>}
         </div>)}
       </div>
@@ -66,7 +75,7 @@ export function MaterialSummary({ supply, refresh }: { supply?: Supply | null; r
 }
 
 export function PlateReadiness({ result, slots }: { result: PlateSupply; slots: ReadonlyMap<string, string> }) {
-  const { states, short, t } = useMaterialLabels();
+  const { states, short, t, feedHint } = useMaterialLabels();
   const [label, Icon, tone] = states[result.state];
   const needsEstimate = result.state === "review" && result.lines.some(line => line.amount == null);
   return <div data-testid="plate-readiness" data-state={result.state} className={"space-y-1 rounded-lg p-2 " + tone}>
@@ -77,12 +86,13 @@ export function PlateReadiness({ result, slots }: { result: PlateSupply; slots: 
       {result.lines.length > 1 && <InventorySwatchChip className="size-3.5 rounded-full border" swatchColor={color} />}
       {choice ? <>
         {choice.state === "ready" && <span className="font-semibold text-emerald-800 dark:text-emerald-300">
-          {t("inventory.rfidSlotLoaded", "Loaded")} · {t("inventory.rfidButton", "RFID")}
+          {t("inventory.rfidSlotLoaded", "Loaded")}{choice.slot?.liveExactMatch && <> · {t("inventory.rfidButton", "RFID")}</>}
         </span>}
         <span>{formatSpoolReference(choice.id)} {choice.slot?.spoolFilamentName} {choice.slot?.spoolColorName}</span>
         <span>{choice.slot ? slots.get(choice.slot.slotId) ?? t("inventory.statusAssigned", "Assigned")
           : t("inventory.statusInStock", "In stock")}</span>
       </> : shortage ? short(shortage) : states[state][0]}
+      {choice?.feedCheck && <span className="basis-full">{feedHint(choice.feedCheck)}</span>}
     </div>)}
   </div>;
 }

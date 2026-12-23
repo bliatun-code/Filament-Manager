@@ -8,6 +8,7 @@ import { ProjectSchedule } from "./project_schedule";
 import { ProjectOrder } from "./project_order";
 import { plateOrder, readOrder, saveOrder } from "../lib/project_order";
 import { projectMaterials } from "../lib/project_materials";
+import { materialLabel, projectMaterialType } from "../lib/project_filament";
 import { MaterialSummary, PlateReadiness } from "./project_materials";
 import { ZoomIn, ZoomOut } from "lucide-react";
 import { projectPrinters, subscribeJournal } from "../lib/project_preferences";
@@ -38,7 +39,7 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
     restart: (round: number) => Promise<void>;
     busyUntil?: number | null;
     cost: (grams: number | null) => React.ReactNode;
-    materials?: { reservations: ReadonlyMap<string, number>; slotLabels: StudioAssignments["slotLabels"]; printerId?: string } | null;
+    materials?: { reservations: ReadonlyMap<string, number>; slotLabels: StudioAssignments["slotLabels"]; printerId?: string; printerModel?: string } | null;
     refresh: () => void;
   };
   project: SelectedProject; onRemove?: () => void; scope: string | null;
@@ -239,12 +240,13 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
           <div className="min-w-0 space-y-2">
           {readiness && detail?.materials && <PlateReadiness result={readiness} slots={detail.materials.slotLabels} />}
           {plate.materials.map(m => {
+            const material = projectMaterialType(m);
             const rolls = stock.get(m.color?.slice(0, 7).toUpperCase() ?? "")?.rolls.filter(roll =>
-              m.color && m.material && roll.material.toUpperCase() === m.material.toUpperCase() && (roll.remainingGrams ?? 0) > 0);
+              m.color && material && projectMaterialType(roll) === material && (roll.remainingGrams ?? 0) > 0);
             const slot = rolls?.map(roll => assigned.get(roll.id)).find(Boolean);
             return <div className="flex flex-wrap items-center gap-2" key={m.id}>
               <InventorySwatchChip className="size-4 shrink-0 rounded-full border" swatchColor={m.color} title={m.color ?? undefined} />
-              <span>#{m.id} · {m.material || t("common.unknown", "Unknown")}</span>
+              <span>#{m.id} · {materialLabel(material, locale, m.material) || t("common.unknown", "Unknown")}</span>
               {m.grams != null && plate.materials.length > 1 && <span>{grams(m.grams)}</span>}
               {!detail && !!rolls?.length && <span className="ml-auto">{slot ? t("inventory.statusAssigned", "Assigned") + " · " + slot.printerName : t("inventory.statusInStock", "In stock")}</span>}
             </div>;

@@ -504,6 +504,8 @@ export const deDictionary: DictionaryNode = {
     threeHint: "Die Dateifarben geben keine AMS-Plätze an.",
     plateHistory: "Plattenverlauf",
     plateWaiting: "Wartet auf Filament",
+    tpuWideFeed: "Prüfe, ob der Drucker TPU mit {diameter} Durchmesser unterstützt.",
+    tpuExternalFeed: "Verwende bei diesem Drucker den EXT-Steckplatz für weiches TPU.",
     platePartial: "Teilweise gedruckt",
     plateNext: "Nächste Platte",
     plateLink: "Als abgeschlossen verknüpfen",

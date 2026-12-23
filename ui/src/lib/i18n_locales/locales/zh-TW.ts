@@ -434,6 +434,8 @@ export const zhTWDictionary: DictionaryNode = {
     threeHint: "檔案中的顏色不代表 AMS 槽位。",
     plateHistory: "列印板歷程",
     plateWaiting: "等待耗材",
+    tpuWideFeed: "請確認印表機支援直徑為 {diameter} 的 TPU。",
+    tpuExternalFeed: "在這台印表機上，請使用 EXT 槽位裝入軟質 TPU。",
     platePartial: "部分已列印",
     plateNext: "下一塊板",
     plateLink: "連結為已完成",

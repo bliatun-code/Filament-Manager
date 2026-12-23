@@ -434,6 +434,8 @@ export const fiFIDictionary: DictionaryNode = {
     threeHint: "Tiedoston värit eivät osoita AMS-paikkoja.",
     plateHistory: "Levyn historia",
     plateWaiting: "Odottaa filamenttia",
+    tpuWideFeed: "Tarkista, että tulostin tukee {diameter} TPU-filamenttia.",
+    tpuExternalFeed: "Käytä tässä tulostimessa pehmeälle TPU:lle EXT-paikkaa.",
     platePartial: "Osittain tulostettu",
     plateNext: "Seuraava levy",
     plateLink: "Yhdistä valmiina",

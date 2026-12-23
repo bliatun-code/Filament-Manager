@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { formatPrinterSlotLabelForModel } from "./printer_profiles";
 import type { useI18n } from "./i18n";
 import type { RfidCapturePrinterSlotLike } from "./inventory_rfid_capture";
+import { normalizeCapturedRfidTag } from "./inventory_rfid_payload";
 import type { PrinterOverviewRow } from "./tauri_client";
 
 export type InventoryPrinterSlotOption = RfidCapturePrinterSlotLike & {
@@ -15,6 +16,8 @@ export type InventoryPrinterSlotOption = RfidCapturePrinterSlotLike & {
   spoolHexColor?: string | null;
   liveIsActive?: boolean | null;
   liveExactMatch?: boolean;
+  liveUntaggedMatch?: boolean;
+  liveLastMetadataSeenAt?: string | null;
   liveMatchedInventorySpoolId?: string | null;
   liveMqttConnected?: boolean | null;
 };
@@ -39,6 +42,9 @@ export function inventorySlotOptions(printerOverview: PrinterOverviewRow[]) {
         liveIsActive: slot.live_is_active ?? null,
         liveLoaded: slot.live_loaded ?? null,
         liveExactMatch: slot.live_matched_inventory_mode === "exact_rfid" && slot.live_match_status === "clear_match",
+        liveUntaggedMatch: slot.live_matched_inventory_mode === "configured_metadata" && slot.live_match_status === "clear_match" &&
+          ![slot.spool_rfid_tag, slot.live_observed_rfid_tag, slot.live_tray_uuid].some(normalizeCapturedRfidTag),
+        liveLastMetadataSeenAt: slot.live_last_metadata_seen_at ?? null,
         liveMatchedInventorySpoolId: slot.live_matched_inventory_spool_id ?? null,
         liveObservedRfidTag: slot.live_observed_rfid_tag ?? null,
         liveTrayUuid: slot.live_tray_uuid ?? null,

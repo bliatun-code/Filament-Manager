@@ -179,6 +179,7 @@ If several rolls match, the app can choose a partly used roll when all candidate
 | --- | --- |
 | Generic PLA (`GFL99`) | eSUN PLA-Marble Grey can be selected automatically. If Metal Silver also matches the reported grey, both rolls are offered. |
 | Generic PETG (`GFG99`) | A blue eSUN PETG+HS roll is eligible alongside ordinary PETG in the selected colour. |
+| Generic TPU (`GFU99`) | A black TPU 95A roll can match. For the same colour in **Generic TPU for AMS** (`GFU98`) or **Generic TPU (2.85 mm)** (`GFU97`), the app looks for the corresponding variant. |
 | Generic PETG HF (`GFG96`) | A red eSUN PETG+HS roll matches this preset. Eligible PETG grades include HF, High Flow, PETG+HS and High Speed. A PETG-CF roll of the same colour belongs to the Generic PETG-CF (`GFG98`) preset. |
 | Generic ABS (`GFB99`) | For Print With Smile ABS Matte Black stored as `#232323`, an AMS report of `#000000` is outside the colour limit. A report of `#1A1A1A` falls within it. Check the colour received in Live diagnostics if a roll is missing from the suggestions. |
 | Generic PLA High Speed (`GFL95`) | Three partly used black eSUN PLA+HS rolls with the same swatch produce three candidates. The slot waits for your choice even if one roll has fewer grams left than the others. |
@@ -254,6 +255,10 @@ On the Dashboard and in **Projects**, **Printing plate 1** shows which plate is 
 
 - **Waiting for current print** means upcoming plates share filament with the current print and the loaded rolls have enough for the planned copies. No action is needed while you wait.
 - **Check upcoming plates** means you should open **Upcoming needs** and **Suggested order** in the project before starting the next plate. Check the estimates, available filament and loaded rolls. You can leave the current print running.
+
+**TPU in projects.** Filament Manager recognises `TPU-AMS` in the file as **TPU for AMS**. It counts standard TPU and 2.85 mm TPU separately, even when all three have the same colour. On the P3C and H3C, select the slot holding the roll in the integrated AMS, including when you use the bypass. On the P1S, use **EXT** for standard TPU. **TPU for AMS** can use the AMS.
+
+For rolls without RFID, a profile such as **Generic TPU** tells you how the slot is configured. If a plate needs review, check that the correct roll is assigned to the slot and that the printer reports the same material and colour as the project. Only confirmed RFID matches show the **RFID** label.
 
 **Automatically link confirmed print matches** is on by default. You can turn it off in **Project settings** on the Host or standalone desktop. This setting is independent of automatic history for unplanned prints.
 

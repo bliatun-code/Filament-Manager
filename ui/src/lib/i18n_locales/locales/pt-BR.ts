@@ -510,6 +510,8 @@ export const ptBRDictionary: DictionaryNode = {
     threeHint: "As cores do arquivo não indicam os slots AMS.",
     plateHistory: "Histórico da mesa",
     plateWaiting: "Aguardando filamento",
+    tpuWideFeed: "Verifique se a impressora aceita TPU de {diameter}.",
+    tpuExternalFeed: "Nesta impressora, use o slot EXT para TPU flexível.",
     platePartial: "Impressão parcial",
     plateNext: "Próxima mesa",
     plateLink: "Vincular como concluída",

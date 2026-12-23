@@ -62,6 +62,27 @@ test("without stock, show progress but never guess a roll or change time", () =>
   assert.equal(update?.plate, 2);
 });
 
+test("the dashboard uses the selected printer's feed for an assigned generic TPU roll", () => {
+  const color = "#000000";
+  const next = { ...model.project.plates[0], materials: [{ id: 1, color, material: "TPU", grams: 10 }] };
+  const project = { ...model.project, plates: [next, model.project.plates[1]] };
+  const now = new Date().toISOString();
+  const roll = { id: "generic", material: "TPU", remainingGrams: 100 };
+  const status = (printerModel: string, amsId: string) => projectUpdate({ ...model, project }, "p", job, null, {
+    printerId: "p", printerModel, reservations: new Map(), colors: new Map([[color, { rolls: [roll] }]]),
+    assigned: new Map([[roll.id, { printerId: "p", slotId: "slot", amsId, spoolId: roll.id, liveUntaggedMatch: true,
+      liveLoaded: true, liveMqttConnected: true, livePrinterLastSeenAt: now, liveLastMetadataSeenAt: now,
+      liveMatchedInventorySpoolId: roll.id, liveFilamentType: "TPU", liveTrayInfoIdx: "GFU99", liveColorHex: color }]]),
+  })!.status;
+  for (const [model, unit] of [["Bambu Lab P3C", "p_ams_34"], ["Bambu Lab H3C", "p_ams_33"], ["Bambu Lab P1S", "p_ext"]]) {
+    const result = status(model, unit);
+    assert.equal(result.next, 1);
+    assert.equal(result.rolls[0].load, false);
+    assert.equal(result.hold, null);
+  }
+  assert.equal(status("Bambu Lab P1S", "p_ams_1").hold, "review");
+});
+
 test("four loaded colors shared across three plates wait without a reminder or a review prompt", () => {
   const colors = ["#000000", "#FFFFFF", "#3F8E43", "#C12E1F"];
   const amounts = [[53.61, 16.34, 11.76, 3.27], [61.78, 18.51, 12.64, 4.03], [20.93, 5.92, 4.35, 0.75]];

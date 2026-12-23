@@ -499,6 +499,8 @@ export const nbDictionary: DictionaryNode = {
       threeHint: "Fargene i filen angir ikke AMS-plasser.",
       plateHistory: "Bretthistorikk",
       plateWaiting: "Venter på filament",
+      tpuWideFeed: "Sjekk at skriveren støtter TPU på {diameter}.",
+      tpuExternalFeed: "Bruk EXT-sporet for myk TPU på denne skriveren.",
       platePartial: "Delvis skrevet ut",
       plateNext: "Neste brett",
       plateLink: "Koble til som fullført",

@@ -1,6 +1,7 @@
 import { closedRounds, journalKey } from "./project_rounds";
 import { planKey, readJournal, type Change } from "./inventory_plate_plan";
 import { stem } from "./inventory_project_match";
+import { projectMaterialType } from "./project_filament";
 import { MAX_LOCAL_PREFERENCE_LENGTH, readVersionedLocalPreference, writeVersionedLocalPreference,
   type LocalPreferenceStorage } from "./local_preference_storage";
 import type { SelectedProject } from "./tauri_project_client";
@@ -49,12 +50,35 @@ function validMaterials(rows: unknown): rows is Plate["materials"] {
     m && Number.isSafeInteger(m.id) && m.id > 0 && m.id <= 256 &&
     (m.color === null || (typeof m.color === "string" && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(m.color))) &&
     (m.material === null || (typeof m.material === "string" && m.material.trim() && m.material.length <= 512)) &&
+    (m.profileId == null || (typeof m.profileId === "string" && /^GFU\d{2}$/.test(m.profileId))) &&
+    (m.diameterMm == null || (Number.isFinite(m.diameterMm) && m.diameterMm > 0)) &&
     Number.isFinite(m.grams) && m.grams >= 0) && new Set(rows.map(m => m.id)).size === rows.length;
 }
 
 function validEstimates(data: unknown): Estimate[] | null {
   return Array.isArray(data) && data.length > 0 && data.every(p => p && hash(p.exportKey) && Number.isSafeInteger(p.index)
     && (p.materials === undefined || validMaterials(p.materials)) && Number.isFinite(p.grams) && p.grams > 0 && Number.isSafeInteger(p.seconds) && p.seconds > 0) ? data : null;
+}
+
+// An older G-code attachment can have the right weights and just "TPU".
+// Only the same export and palette entry may supply the missing details.
+function estimateMaterials(plate: Plate, estimate: Estimate) {
+  if (!estimate.materials?.length) return plate.materials;
+  const rows: Plate["materials"] = [];
+  for (const row of estimate.materials) {
+    const base = plate.materials.find(m => m.id === row.id);
+    if (!row.material || !base?.material || (!base.profileId && base.diameterMm == null)) {
+      rows.push(row);
+      continue;
+    }
+    if (base.color?.slice(0, 7).toUpperCase() !== row.color?.slice(0, 7).toUpperCase() ||
+        (base.profileId && row.profileId && base.profileId !== row.profileId) ||
+        (base.diameterMm != null && row.diameterMm != null && base.diameterMm !== row.diameterMm)) return null;
+    const merged = { ...base, ...row, profileId: row.profileId ?? base.profileId, diameterMm: row.diameterMm ?? base.diameterMm };
+    if (!projectMaterialType(merged) || projectMaterialType(merged) !== projectMaterialType(base)) return null;
+    rows.push(merged);
+  }
+  return rows;
 }
 
 function merge(project: SelectedProject, values: Estimate[]) {
@@ -64,8 +88,9 @@ function merge(project: SelectedProject, values: Estimate[]) {
   for (const plate of project.plates) {
     const estimate = estimates.get(plate.index);
     if (!estimate || !plate.exportKey || plate.exportKey !== estimate.exportKey) return null;
-    plates.push({ ...plate, seconds: estimate.seconds, grams: estimate.grams,
-      materials: estimate.materials?.length ? estimate.materials : plate.materials });
+    const materials = estimateMaterials(plate, estimate);
+    if (!materials) return null;
+    plates.push({ ...plate, seconds: estimate.seconds, grams: estimate.grams, materials });
   }
   return { ...project, plates, enriched: true };
 }
@@ -107,8 +132,9 @@ export function alternativePlate(scope: string | null, project: SelectedProject,
       stem(project.filename) !== stem(source.filename) || project.plates.length !== 1 || source.plates.length !== 1 ||
       base.grams != null || plate.index !== base.index || base.exportKey === plate.exportKey ||
       !base.parts || plate.parts !== base.parts || !plate.image || !base.materials.length || !validMaterials(plate.materials) || !validEstimates([plate]) ||
-      !base.materials.every(m => m.color && m.material && plate.materials.some(other =>
-        other.id === m.id && other.color?.slice(0, 7) === m.color?.slice(0, 7) && other.material === m.material)) ||
+      !base.materials.every(m => m.color && m.material && projectMaterialType(m) && plate.materials.some(other =>
+        other.id === m.id && other.color?.slice(0, 7) === m.color?.slice(0, 7) && other.material === m.material &&
+        projectMaterialType(other) === projectMaterialType(m))) ||
       closedRounds(key, storage).length || readJournal(key, [base.index], storage)[base.index]?.length) return null;
   return { ...source, filename: project.filename, digest: project.digest, modelDigest: project.modelDigest, historyRun: project.historyRun,
     historyPrinterId: project.historyPrinterId, historyName: project.historyName, slicedDigest: source.digest };

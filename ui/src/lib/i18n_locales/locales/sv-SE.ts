@@ -938,6 +938,8 @@ export const svSEDictionary: DictionaryNode = {
     threeHint: "Filens färger anger inte AMS-platser.",
     plateHistory: "Platthistorik",
     plateWaiting: "Väntar på filament",
+    tpuWideFeed: "Kontrollera att skrivaren stöder TPU på {diameter}.",
+    tpuExternalFeed: "Använd EXT-platsen för mjuk TPU på den här skrivaren.",
     platePartial: "Delvis utskriven",
     plateNext: "Nästa platta",
     plateLink: "Koppla som slutförd",

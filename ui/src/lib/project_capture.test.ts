@@ -54,6 +54,9 @@ test("host snapshot enriches only the verified execution and keeps estimates sep
   assert.equal(preview.seconds, 700);
   assert.equal(preview.grams, 22);
   assert.deepEqual(preview.materials, [{ id: 2, color: "#FFFFFF", material: "PLA", grams: 22 }]);
+  const tpu = await historyModel(job, "Printer", { ...media, plate: { ...media.plate,
+    filaments: [{ ...media.plate.filaments[0], material: "TPU", profile_id: "GFU06" }] } });
+  assert.equal(tpu?.project.plates[0].materials[0].profileId, "GFU06");
   assert.equal(entry.event.run?.grams, 21);
   assert.equal(entry.event.run?.seconds, 600);
   for (const other of [{ ...media, label: "another" }, { ...media, plate: { ...media.plate, plate_index: 1 } }]) {

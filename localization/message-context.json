@@ -2172,6 +2172,18 @@
     },
     {
       "surface": "desktop",
+      "key": "inventory.tpuWideFeed",
+      "meaning": "A wide TPU spool is available, but support on the selected printer is unconfirmed. The diameter includes mm.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.tpuExternalFeed",
+      "meaning": "Soft TPU is in an AMS slot on a printer requiring external feed. Keep the external slot code EXT. This excludes TPU for AMS.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
       "key": "inventory.plateHistory",
       "meaning": "Local build plate status changes and linked prints.",
       "screenshot": "docs/images/v0.40.0/inventory.png"

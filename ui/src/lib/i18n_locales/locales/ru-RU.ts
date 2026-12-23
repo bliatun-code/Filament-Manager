@@ -938,6 +938,8 @@ export const ruRUDictionary: DictionaryNode = {
     threeHint: "Цвета в файле не указывают слоты AMS.",
     plateHistory: "История пластины",
     plateWaiting: "Ожидание филамента",
+    tpuWideFeed: "Убедитесь, что принтер поддерживает TPU диаметром {diameter}.",
+    tpuExternalFeed: "На этом принтере используйте слот EXT для мягкого TPU.",
     platePartial: "Напечатано частично",
     plateNext: "Следующая пластина",
     plateLink: "Связать как завершённую",
