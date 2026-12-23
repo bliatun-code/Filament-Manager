@@ -178,6 +178,25 @@ fn toolpath(index: usize, layers: i64) -> (String, Vec<u8>) {
     (format!("Metadata/plate_{index}.gcode"), header.into_bytes())
 }
 
+pub(crate) fn sliced_example() -> Vec<u8> {
+    archive_with_members(
+        &format!("<config>{PLATE}</config>"),
+        Value::Null,
+        &[toolpath(1, 240)],
+    )
+}
+
+#[test]
+fn inferred_archive_requires_the_reported_toolpath_and_matching_layer_count() {
+    let data = sliced_example();
+    let read =
+        |index, layers| read_checked_plate("boat.3mf", Some(index), layers, &data, true, true);
+    assert_eq!(read(1, Some(240)).unwrap().0.weight_g, 11.39);
+    assert!(read(1, None).is_err());
+    assert!(read(1, Some(239)).is_err());
+    assert!(read(2, Some(240)).is_err());
+}
+
 #[test]
 fn unique_bambu_header_matches_tripod_plate_and_explicit_index_takes_priority() {
     let second = indexed_plate(2).replace("11.39", "7.68");

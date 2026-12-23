@@ -3,14 +3,98 @@
   "messages": [
     {
       "surface": "desktop",
+      "key": "printers.recordUsage",
+      "meaning": "Button in Printers. Add missing material use to the history of a completed print. This action never debits inventory.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.recordUsageHint",
+      "meaning": "The user must pick the sliced file originally used for this print. Preserve the .gcode.3mf extension.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.usageUpload",
+      "meaning": "Only shown on a paired desktop Client before sending the file to its Host.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.noMissingUsage",
+      "meaning": "The selected printer has no recent eligible jobs. This does not imply that all older jobs have usage.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.usageMismatch",
+      "meaning": "File identity, plate or historical feeder evidence could not be verified. Preserve the file extension.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.usageRecovered",
+      "meaning": "A confirmed history entry leaves each roll at its previous remaining weight.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
       "key": "printers.autoSelected",
       "meaning": "The app inferred this slot's roll from the material and colour. The user can correct this estimate. No RFID was confirmed.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.printToolDocked",
+      "meaning": "The PrintTool is parked in the rack assigned to this AMS slot.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.printToolMounted",
+      "meaning": "The PrintTool is on the print head. The active filament can be different.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.printToolMissing",
+      "meaning": "There is no PrintTool at this rack address. Keep the product name PrintTool.",
+      "screenshot": "docs/images/v0.40.0/printers.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "printers.printToolWear",
+      "meaning": "The raw nozzle wear reading reported by the printer. No unit is inferred.",
       "screenshot": "docs/images/v0.40.0/printers.png"
     },
     {
       "surface": "companion",
       "key": "printers.autoSelected",
       "meaning": "Short label on the slot card for an inferred roll assignment that can be corrected. It does not refer to automatic printing.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.printToolDocked",
+      "meaning": "The PrintTool is parked in the rack assigned to this AMS slot.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.printToolMounted",
+      "meaning": "The PrintTool is on the print head. The active filament can be different.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.printToolMissing",
+      "meaning": "There is no PrintTool at this rack address. Keep the product name PrintTool.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "printers.printToolWear",
+      "meaning": "The raw nozzle wear reading reported by the printer. No unit is inferred.",
       "screenshot": "docs/images/v0.39.0/companion-mobile.png"
     },
     {
@@ -635,6 +719,18 @@
       "surface": "desktop",
       "key": "dashboard.cameraFormat",
       "meaning": "The video cannot be played. Keep the H.264 codec name unchanged.",
+      "screenshot": "docs/images/v0.39.0/overview-camera.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.cameraStreamError",
+      "meaning": "A camera protocol step failed before playback. The stage placeholder contains a short technical name such as RTSP PLAY.",
+      "screenshot": "docs/images/v0.39.0/overview-camera.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.cameraCodec",
+      "meaning": "The camera did not offer a supported H.264 stream. This is separate from playback support on the viewing device.",
       "screenshot": "docs/images/v0.39.0/overview-camera.png"
     },
     {

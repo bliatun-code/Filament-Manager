@@ -52,6 +52,8 @@ pub struct ProjectPatch {
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct ProjectResponse {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded_usage: Option<String>,
     #[serde(default)]
     pub trash_supported: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

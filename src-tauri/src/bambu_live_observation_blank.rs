@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 const INTERVALS: &str = "blank_profiles";
 
-fn no_identity(value: Option<&Value>) -> bool {
+pub(super) fn no_identity(value: Option<&Value>) -> bool {
     value.is_none_or(|v| {
         v.is_null()
             || v.as_str()

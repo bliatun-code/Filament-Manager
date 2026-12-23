@@ -20,6 +20,7 @@ use crate::backend::inventory_engine::{
 };
 use crate::backend::printer_slot_live_mapping::{
     bambu_live_active_tray_matches_slot, bambu_live_slot_matches_tray, is_external_slot_id,
+    parse_internal_ams_unit_index,
 };
 use crate::backend::statistics::InventoryOverview;
 use crate::catalog_commands::{
@@ -630,7 +631,8 @@ fn printer_active_job(
     Some(PrinterActiveJobRow {
         planned_weight_g: details
             .and_then(|job| job.print_plate.as_ref())
-            .map(|plate| plate.weight_g),
+            .map(|plate| plate.weight_g)
+            .or_else(|| details?.planned_weight_g),
         last_seen_at: observed.job_activity_at.clone()?,
         name: observed.subtask_name.clone(),
         gcode_file: details.and_then(|job| job.gcode_file.clone()),
@@ -721,8 +723,32 @@ fn apply_live_tray_to_slot(
     slot.live_remaining_minutes = observed_state.and_then(|state| state.remaining_minutes);
     slot.live_nozzle_temp_c = observed_state.and_then(|state| state.nozzle_temp_c);
     slot.live_bed_temp_c = observed_state.and_then(|state| state.bed_temp_c);
-    slot.live_ams_humidity_index = observed_state.and_then(|state| state.ams_humidity_index);
-    slot.live_ams_temperature_c = observed_state.and_then(|state| state.ams_temperature_c);
+    let unit = parse_internal_ams_unit_index(&slot.ams_id).map(|id| id - 1);
+    let index = slot.slot_index - 1;
+    slot.live_print_tool = observed_state.and_then(|state| {
+        state
+            .print_tools
+            .iter()
+            .find(|t| Some(t.ams_index) == unit && t.tray_index == index)
+            .cloned()
+    });
+    let zone = observed_state.and_then(|state| {
+        state
+            .ams_zones
+            .iter()
+            .filter(|z| Some(z.ams_index) == unit && z.slots.contains(&index))
+            .min_by_key(|z| (z.zone_id.is_none(), z.slots.len()))
+    });
+    let legacy = observed_state.filter(|state| state.ams_zones.is_empty());
+    slot.live_ams_humidity_index = zone
+        .and_then(|z| z.humidity_index)
+        .or_else(|| legacy.and_then(|state| state.ams_humidity_index));
+    slot.live_ams_humidity_percent = zone
+        .and_then(|z| z.humidity_percent)
+        .or_else(|| legacy.and_then(|state| state.ams_humidity_percent));
+    slot.live_ams_temperature_c = zone
+        .and_then(|z| z.temperature_c)
+        .or_else(|| legacy.and_then(|state| state.ams_temperature_c));
     slot.live_printer_last_seen_at = observed_state.and_then(|state| state.last_seen_at.clone());
     slot.live_mqtt_connected = observed_state.map(|state| state.mqtt_connected);
     slot.live_ams_exist_bits = observed_state.and_then(|state| state.ams_exist_bits.clone());

@@ -75,6 +75,15 @@
 .ams-map-copy { display: grid; min-width: 0; flex: 1; gap: .16rem; font-size: .78rem; }
 .ams-map-copy > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ams-map-copy > span { font-size: .74rem; }
+.ams-map-copy > .ams-map-tool {
+  color: inherit;
+  font-size: .7rem;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.ams-map-tool[data-tool="mounted"] { font-weight: 700; }
+.printer-tool-detail { text-wrap: pretty; overflow-wrap: anywhere; }
 .ams-map [data-stale] .ams-map-cell { border-style: dashed; }
 .ams-map [data-feeding] .ams-map-cell,
 .ams-map .ams-map-cell[aria-pressed="true"] {

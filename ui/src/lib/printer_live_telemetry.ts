@@ -30,6 +30,7 @@ export type PrinterLiveTelemetry = {
   nozzleTempLabel: string | null;
   bedTempLabel: string | null;
   humidity: PrinterLiveHumidityTelemetry | null;
+  humidityPercentLabel: string | null;
   amsTempLabel: string | null;
 };
 
@@ -53,12 +54,13 @@ function formatTemperature(
 function formatAmsTemperature(
   value: number | null | undefined,
   locale: NumberDisplayLocale,
+  precise: boolean,
 ): string | null {
   const parsed = finiteNumber(value);
   if (parsed == null || parsed < -20 || parsed > 80) {
     return null;
   }
-  return formatTemperature(parsed, locale);
+  return formatDisplayCelsius(parsed, locale, precise ? 1 : 0);
 }
 
 function formatPercent(
@@ -225,6 +227,9 @@ export function buildPrinterLiveTelemetry(
   const showProgressDetails = state !== "idle" && state !== "unknown";
   const showJob = showProgressDetails && liveConfig.tls_trust_state === "TRUSTED" &&
     observed.online && observed.mqtt_connected;
+  const percent = finiteNumber(observed.ams_humidity_percent);
+  const humidityPercentLabel = percent != null && percent >= 0 && percent <= 100
+    ? formatDisplayPercent(percent, locale) : null;
   const telemetry: PrinterLiveTelemetry = {
     state,
     stateLabel: stateLabel(state, t),
@@ -239,7 +244,8 @@ export function buildPrinterLiveTelemetry(
     nozzleTempLabel: formatTemperature(observed.nozzle_temp_c, locale),
     bedTempLabel: formatTemperature(observed.bed_temp_c, locale),
     humidity: buildHumidityTelemetry(observed.ams_humidity_index, t),
-    amsTempLabel: formatAmsTemperature(observed.ams_temperature_c, locale),
+    humidityPercentLabel,
+    amsTempLabel: formatAmsTemperature(observed.ams_temperature_c, locale, humidityPercentLabel != null),
   };
 
   const hasLiveDetails =
@@ -247,6 +253,7 @@ export function buildPrinterLiveTelemetry(
     telemetry.nozzleTempLabel != null ||
     telemetry.bedTempLabel != null ||
     telemetry.humidity != null ||
+    telemetry.humidityPercentLabel != null ||
     telemetry.amsTempLabel != null;
 
   return hasLiveDetails ? telemetry : null;

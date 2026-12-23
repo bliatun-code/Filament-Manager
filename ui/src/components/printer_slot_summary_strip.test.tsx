@@ -77,6 +77,42 @@ test("collapsed printer summary shows manually assigned filament without live da
   assert.doesNotMatch(html, /live/i);
 });
 
+test("the P3C rack keeps two vacant positions and only shows fresh tools for the matching unit and slot", () => {
+  const now = new Date().toISOString();
+  const slots: PrinterAmsSlotRow[] = Array.from({ length: 7 }, (_, i) => ({
+    slot_id: "slot-" + i, ams_id: "printer_ams_34", slot_index: i + 1,
+    spool_id: i < 5 ? "roll-" + i : null, spool_material: "PLA", spool_hex_color: "#000000",
+    live_mqtt_connected: true, live_printer_last_seen_at: now, live_loaded: i < 5,
+    live_print_tool: {
+      ams_index: 33, tray_index: i, status: i >= 5 ? "missing" : i === 0 ? "mounted" : "docked",
+      diameter_mm: i < 5 ? 0.4 : null, wear: i < 5 ? 0 : null,
+    },
+  }));
+  const rack = (showTools = true) => renderToStaticMarkup(
+    <I18nContext.Provider value={i18nValue}>
+      <PrinterSlotSummaryStrip detailed showTools={showTools} model="Bambu Lab P3C" slots={slots}
+        findSpoolById={() => null} />
+    </I18nContext.Provider>,
+  );
+  const html = rack();
+  assert.match(html, />5 \/ 7</);
+  assert.equal(html.match(/data-tool="docked"/g)?.length, 4);
+  assert.equal(html.match(/data-tool="mounted"/g)?.length, 1);
+  assert.equal(html.match(/data-tool="missing"/g)?.length, 2);
+  assert.match(html, /Slot 6 · Empty slot · No PrintTool/);
+  assert.match(html, /Slot 7 · Empty slot · No PrintTool/);
+  assert.match(html, /PrintTool · Mounted · 0\.4\s*mm · Wear 0"/);
+  assert.doesNotMatch(rack(false), /PrintTool|data-tool=/);
+  slots[0].live_printer_last_seen_at = "2000-01-01T00:00:00Z";
+  slots[1].live_print_tool!.ams_index = 32;
+  slots[2].live_print_tool!.tray_index = 5;
+  slots[3].live_mqtt_connected = false;
+  const partial = rack();
+  assert.doesNotMatch(partial, /Mounted/);
+  assert.equal(partial.match(/data-tool="docked"/g)?.length, 1);
+  assert.match(partial, />5 \/ 7</);
+});
+
 test("rack groups physical units, preserves unassigned positions and identifies the feeder", () => {
   const slots = [
     { slot_id: "c", ams_id: "p_ams_2", slot_index: 1, spool_id: "green" },

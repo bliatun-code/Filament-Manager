@@ -36,17 +36,39 @@ pub(crate) enum Error {
     Disabled,
     Trust,
     Protocol,
+    Describe,
+    Sdp,
+    Setup,
+    Play,
+    Rtp,
+    H264,
     Codec,
 }
 
 impl Error {
+    // Name the failed operation without forwarding a URI, server reply or credentials.
+    fn at(self, stage: Self) -> Self {
+        if self == Self::Protocol {
+            stage
+        } else {
+            self
+        }
+    }
+
     pub(crate) fn status(self) -> &'static str {
         match self {
             Self::Unavailable => "unavailable",
             Self::Disabled => "disabled",
             Self::Auth => "camera_auth",
             Self::Trust => "camera_tls",
-            Self::Protocol | Self::Codec => "camera_format",
+            Self::Describe => "camera_describe",
+            Self::Sdp => "camera_sdp",
+            Self::Setup => "camera_setup",
+            Self::Play => "camera_play",
+            Self::Rtp => "camera_rtp",
+            Self::H264 => "camera_h264",
+            Self::Codec => "camera_codec",
+            Self::Protocol => "camera_format",
         }
     }
 }
@@ -310,7 +332,7 @@ impl Feed {
         loop {
             match tokio::time::timeout(FRAME_TIMEOUT, camera.next_frame()).await {
                 Ok(Ok(frame)) => self.state.send_modify(|state| state.push(frame)),
-                Ok(Err(err)) => return err,
+                Ok(Err(err)) => return err.at(Error::Rtp),
                 Err(_) => return Error::Unavailable,
             }
         }

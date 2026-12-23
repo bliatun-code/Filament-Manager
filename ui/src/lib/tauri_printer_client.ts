@@ -73,7 +73,9 @@ export type PrinterAmsSlotRow = {
   live_nozzle_temp_c?: number | null;
   live_bed_temp_c?: number | null;
   live_ams_humidity_index?: number | null;
+  live_ams_humidity_percent?: number | null;
   live_ams_temperature_c?: number | null;
+  live_print_tool?: import("../../../src-tauri/companion_browser/printer_print_tool.js").PrintTool | null;
   live_printer_last_seen_at?: string | null;
   live_mqtt_connected?: boolean | null;
   live_ams_exist_bits?: string | null;
@@ -146,6 +148,7 @@ export type BambuLiveObservedState = {
   nozzle_temp_c?: number | null;
   bed_temp_c?: number | null;
   ams_humidity_index?: number | null;
+  ams_humidity_percent?: number | null;
   ams_temperature_c?: number | null;
   ams_reading_bits?: string | null;
   ams_exist_bits?: string | null;
@@ -195,6 +198,7 @@ export type ProjectRun = {
   plate: number | null;
   finished: string;
   archived_plate?: boolean;
+  recovery_layers?: number;
   planned_grams?: number | null;
   grams: number | null;
   success: boolean;

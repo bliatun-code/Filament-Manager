@@ -5,7 +5,7 @@ use crate::backend::database_printer_usage_sessions::live_usage_session_key_pref
 use crate::backend::database_result::{InventoryError, InventoryResult};
 use crate::backend::database_settings::{delete_setting, get_setting, set_setting};
 use crate::backend::filament_database::FilamentDatabase;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use time::Duration;
 
@@ -27,6 +27,8 @@ struct Series {
     nominal: i64,
     first: Sample,
     first_for_run: Option<Sample>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    relative_floor: Option<Sample>,
     latest: Sample,
     min: i64,
     max: i64,
@@ -55,6 +57,7 @@ impl Series {
             nominal,
             first: sample(),
             first_for_run: session.is_some().then(sample),
+            relative_floor: None,
             latest: sample(),
             min: input.observed_g,
             max: input.observed_g,
@@ -163,6 +166,91 @@ fn feeder_session(
 }
 
 impl FilamentDatabase {
+    /// The AMS can count down while still above the user's inventory balance.
+    /// Count only new lows for this exact feeder in one open run. Keep the
+    /// absolute instrument reading separate from the relative inventory change.
+    pub fn apply_live_ams_relative_drop(
+        &self,
+        input: &LiveAmsInventoryCorrection<'_>,
+    ) -> InventoryResult<Option<i64>> {
+        let apply = |conn: &Connection| {
+            let (Some(id), Some(stock)) = (input.session_id, input.previous_g) else {
+                return Ok(None);
+            };
+            if stock <= 0
+                || input.observed_g <= stock
+                || !matches_physical_target(conn, input)?
+                || get_setting(conn, &review_key(input.spool_id))?.as_deref()
+                    != Some(input.observed_at)
+            {
+                return Ok(None);
+            }
+            let Some(mut s) = read(conn, input.spool_id)?.filter(|s| {
+                s.slot == input.slot_id
+                    && s.tag.eq_ignore_ascii_case(input.matched_rfid.trim())
+                    && s.expected == stock
+                    && s.latest.at == input.observed_at
+                    && s.latest.g == input.observed_g
+                    && !s.confirmed
+                    && input.observed_g - stock <= (s.nominal / 50).max(1)
+            }) else {
+                return Ok(None);
+            };
+            let key: Option<String> = conn
+                .query_row(
+                    "SELECT session_key FROM printer_live_usage_sessions
+                 WHERE id=?1 AND printer_id=?2 AND status='RUNNING' AND finished_at IS NULL",
+                    params![id, input.printer_id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if feeder_session(conn, input, key.as_deref())?.as_deref() != Some(id) {
+                return Ok(None);
+            }
+            let previous = s
+                .relative_floor
+                .as_ref()
+                .filter(|p| p.session.as_deref() == Some(id));
+            if previous.is_some_and(|p| input.observed_g >= p.g) {
+                return Ok(None);
+            }
+            let drop = previous.map_or(0, |p| p.g - input.observed_g);
+            if drop > stock || drop > (s.nominal / 50).max(1) {
+                return Ok(None);
+            }
+            s.relative_floor = Some(Sample {
+                at: input.observed_at.into(),
+                g: input.observed_g,
+                session: Some(id.into()),
+            });
+            s.expected = stock - drop;
+            save(conn, input.spool_id, &s)?;
+            if drop == 0 {
+                return Ok(None);
+            }
+            crate::backend::database_spool_updates::set_spool_weight(
+                conn,
+                input.spool_id,
+                Some(s.expected),
+                Some(s.expected),
+                None,
+            )?;
+            super::record_live_ams_correction(
+                conn,
+                &LiveAmsInventoryCorrection {
+                    previous_g: Some(input.observed_g + drop),
+                    ..*input
+                },
+            )?;
+            Ok(Some(s.expected))
+        };
+        if self.connection().is_autocommit() {
+            self.with_inventory_transaction(apply)
+        } else {
+            apply(self.connection())
+        }
+    }
+
     /// The native caller already claimed this timestamp and verified that it is a fresh,
     /// settled hardware weight. A completed scan may precede or follow its tray payload.
     pub fn confirm_live_ams_discrepancy(
@@ -228,26 +316,29 @@ impl FilamentDatabase {
                     .zip(scan_start)
                     .is_some_and(|(measured, start)| measured < start)
             };
-            let series = previous.filter(|s| {
+            let same_roll = previous.filter(|s| {
                 s.slot == input.slot_id
                     && s.tag.eq_ignore_ascii_case(input.matched_rfid.trim())
                     && s.nominal == nominal_g
                     && s.expected == expected
-                    // A verified neutral baseline is an independent reading for a later physical
-                    // scan. Routine status samples still need previous evidence in the same direction.
-                    && ((s.latest.g - expected).signum() == (input.observed_g - expected).signum()
-                        || (s.latest.g == expected && before_scan(&s.latest)))
                     && timestamp(&s.first.at).is_some_and(|first| at - first <= MAX_AGE)
+            });
+            let continuing = same_roll.as_ref().is_some_and(|s| {
+                // A verified neutral baseline is an independent reading for a later physical
+                // scan. Routine status samples still need previous evidence in the same direction.
+                ((s.latest.g - expected).signum() == (input.observed_g - expected).signum()
+                    || (s.latest.g == expected && before_scan(&s.latest)))
                     && s.max.max(input.observed_g) - s.min.min(input.observed_g) <= tolerance
             });
-            let Some(mut s) = series else {
-                save(
-                    conn,
-                    input.spool_id,
-                    &Series::new(input, expected, nominal_g, session.as_deref()),
-                )?;
+            if !continuing {
+                let mut next = Series::new(input, expected, nominal_g, session.as_deref());
+                // An outlier restarts discrepancy confirmation, but must not
+                // turn a rebound into another debit for the same execution.
+                next.relative_floor = same_roll.and_then(|s| s.relative_floor);
+                save(conn, input.spool_id, &next)?;
                 return Ok(false);
-            };
+            }
+            let mut s = same_roll.expect("continuing a known measurement series");
             if timestamp(&s.last_spaced_at).is_some_and(|prior| at - prior >= SAMPLE_INTERVAL) {
                 s.spaced_count = s.spaced_count.saturating_add(1);
                 s.last_spaced_at = input.observed_at.into();

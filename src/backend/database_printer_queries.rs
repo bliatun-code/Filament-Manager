@@ -256,6 +256,8 @@ fn build_printer_overview(
             live_nozzle_temp_c: None,
             live_bed_temp_c: None,
             live_ams_humidity_index: None,
+            live_ams_humidity_percent: None,
+            live_print_tool: None,
             live_ams_temperature_c: None,
             live_printer_last_seen_at: None,
             live_mqtt_connected: None,

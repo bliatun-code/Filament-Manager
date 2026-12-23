@@ -228,7 +228,7 @@ async fn challenge(listener: TcpListener) -> (Server, String) {
     (socket, uri)
 }
 
-async fn play(listener: TcpListener) -> Server {
+async fn until_play(listener: TcpListener) -> Server {
     let (mut socket, uri) = challenge(listener).await;
     let request = expect(&mut socket, 2, "DESCRIBE", &uri).await;
     assert!(request.contains("Accept: application/sdp"));
@@ -239,12 +239,86 @@ async fn play(listener: TcpListener) -> Server {
     send(&mut socket,b"RTSP/1.0 200 OK\r\nCSeq: 3\r\nTransport: RTP/AVP/TCP;unicast;interleaved=0-1\r\nSession: abc123;timeout=60\r\n\r\n").await;
     let request = expect(&mut socket, 4, "PLAY", &uri).await;
     assert!(request.contains("Session: abc123\r\n"));
-    send(
-        &mut socket,
-        b"RTSP/1.0 200 OK\r\nCSeq: 4\r\nSession: abc123\r\n\r\n",
-    )
-    .await;
     socket
+}
+
+const PLAY_OK: &[u8] = b"RTSP/1.0 200 OK\r\nCSeq: 4\r\nSession: abc123\r\n\r\n";
+
+async fn send_early_sender_report(socket: &mut Server) {
+    // Model the P3C's 44-byte RTCP packet on channel 1 before PLAY 200.
+    let mut sr = vec![0x80, 200, 0, 6, 16, 16, 16, 16];
+    sr.resize(28, 0);
+    sr.extend([
+        0x81, 202, 0, 3, 16, 16, 16, 16, 1, 2, b'f', b'm', 0, 0, 0, 0,
+    ]);
+    interleaved(socket, 1, &sr).await;
+}
+
+async fn play(listener: TcpListener) -> Server {
+    let mut socket = until_play(listener).await;
+    send(&mut socket, PLAY_OK).await;
+    socket
+}
+
+#[tokio::test]
+async fn p3c_accepts_sender_report_before_play_and_preserves_early_video_in_order() {
+    let (_dir, owner) = fixture();
+    for early in [0, 3, 4] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let mut socket = until_play(listener).await;
+            send_early_sender_report(&mut socket).await;
+            let data = sample(0);
+            let fragments = key_packets(2, 0);
+            let video = [
+                packet(1, 0, false, &data[4..20]),
+                packet(2, 0, false, &data[24..28]),
+                fragments[1].clone(),
+                fragments[2].clone(),
+            ];
+            for raw in &video[..early] {
+                interleaved(&mut socket, 0, raw).await;
+            }
+            send(&mut socket, PLAY_OK).await;
+            for raw in &video[early..] {
+                interleaved(&mut socket, 0, raw).await;
+            }
+        });
+        let mut camera = control::connect(&owner, port).await.unwrap();
+        let frame = camera.next_frame().await.unwrap();
+        assert!(frame.key && h264::valid_sample(&frame.data, true, frame.dimensions));
+        assert_eq!(frame.data, sample(0));
+        server.await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn early_video_cannot_bypass_play_auth_or_session_checks() {
+    let (_dir, owner) = fixture();
+    for (reply, error) in [
+        ("RTSP/1.0 403 Forbidden\r\nCSeq: 4\r\n\r\n", Error::Auth),
+        (
+            "RTSP/1.0 200 OK\r\nCSeq: 4\r\nSession: wrong\r\n\r\n",
+            Error::Play,
+        ),
+        (
+            "RTSP/1.0 200 OK\r\nCSeq: 3\r\nSession: abc123\r\n\r\n",
+            Error::Play,
+        ),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let mut socket = until_play(listener).await;
+            for raw in key_packets(1, 0) {
+                interleaved(&mut socket, 0, &raw).await;
+            }
+            send(&mut socket, reply.as_bytes()).await;
+        });
+        assert_eq!(control::connect(&owner, port).await.err(), Some(error));
+        server.await.unwrap();
+    }
 }
 
 #[tokio::test]
@@ -410,7 +484,9 @@ async fn paired_host_route_rechecks_the_device_after_waiting_for_video() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let (feed, _receiver) = Feed::open(&owner, port).unwrap();
-    let mut socket = play(listener).await;
+    let mut socket = until_play(listener).await;
+    send_early_sender_report(&mut socket).await;
+    send(&mut socket, PLAY_OK).await;
     let wait_for_viewer = || async {
         tokio::time::timeout(Duration::from_secs(5), async {
             while feed.state.receiver_count() < 2 {

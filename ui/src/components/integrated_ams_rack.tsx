@@ -10,6 +10,7 @@ export type RackSlot = {
   color?: string | null;
   material?: string;
   detail?: string;
+  tool?: { status: string; compact: string } | null;
   feeding?: boolean;
   stale?: boolean;
   disabled?: boolean;
@@ -69,6 +70,7 @@ export function IntegratedAmsRack({ rack, slots, onSelect, selectedId, printerNa
             <span className="ams-map-copy">
               <strong>{slot.material || "—"}</strong>
               {slot.detail && <span>{slot.detail}</span>}
+              {slot.tool && <span className="ams-map-tool" data-tool={slot.tool.status}>{slot.tool.compact}</span>}
             </span>
           </>;
           return <li key={slot.id} data-ams-slot={slot.index}

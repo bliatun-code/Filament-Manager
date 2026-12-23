@@ -24,15 +24,7 @@ const MAX_GCODE_HEADER_BYTES: usize = 8 * 1024;
 // At most 512 KiB of toolpath data may be inflated to disambiguate one archive.
 const MAX_LAYER_CANDIDATES: usize = 64;
 
-pub(super) fn valid_file_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 255
-        && name.trim() == name
-        && !name.starts_with('.')
-        && name.to_ascii_lowercase().ends_with(".3mf")
-        && !name.contains(['/', '\\', ':', '?', '#', '*'])
-        && !name.chars().any(char::is_control)
-}
+pub(super) use crate::backend::bambu_print_plate::valid_file_name;
 
 fn read_member(
     archive: &mut ZipArchive<Cursor<&[u8]>>,
@@ -91,6 +83,19 @@ pub(super) fn read_plate(
     bytes: &[u8],
     with_preview: bool,
 ) -> Result<(BambuPrintPlate, Option<Vec<u8>>), String> {
+    read_checked_plate(name, index, total_layers, bytes, with_preview, false)
+}
+
+/// When a file is identified by the task name, verify the execution's layer
+/// count even for a single toolpath or a plate selected by its explicit index.
+pub(crate) fn read_checked_plate(
+    name: &str,
+    index: Option<i64>,
+    total_layers: Option<i64>,
+    bytes: &[u8],
+    with_preview: bool,
+    verify_layers: bool,
+) -> Result<(BambuPrintPlate, Option<Vec<u8>>), String> {
     if !valid_file_name(name) || bytes.len() > MAX_ARCHIVE_BYTES || index.is_some_and(|i| i < 1) {
         return Err("invalid printer plate request".into());
     }
@@ -103,6 +108,18 @@ pub(super) fn read_plate(
         .is_none()
     {
         return Err("the selected plate has no sliced toolpath".into());
+    }
+    if verify_layers {
+        let expected = total_layers
+            .filter(|n| *n > 0)
+            .ok_or("missing layer count")?;
+        let mut toolpath = archive
+            .by_name(&format!("Metadata/plate_{}.gcode", plate.plate_index))
+            .map_err(|_| "could not read sliced toolpath header")?;
+        let size = toolpath.size();
+        if header_layer_count(&mut toolpath, size)? != expected {
+            return Err("wrong layer count for this print".into());
+        }
     }
     let settings = "Metadata/project_settings.config";
     if archive.index_for_name(settings).is_some() {
@@ -470,4 +487,4 @@ impl Plate {
 
 #[cfg(test)]
 #[path = "bambu_plate_archive_tests.rs"]
-mod tests;
+pub(crate) mod tests;

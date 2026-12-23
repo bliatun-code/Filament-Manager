@@ -77,6 +77,7 @@ type SettingsBambuLiveSummarySource = {
   activeAmsIndex?: number | null;
   activeTrayIndex?: number | null;
   amsHumidityIndex?: number | null;
+  amsHumidityPercent?: number | null;
   amsStatusCode?: number | null;
   amsStatusMain?: number | null;
   amsStatusSub?: number | null;
@@ -134,13 +135,12 @@ function buildSettingsBambuLiveSummaryParts(
       ),
     );
   }
-  if (source.amsHumidityIndex != null) {
-    parts.push(
-      `${t("settings.bambuLiveSummaryAmsHumidity", "AMS humidity")} ${formatDisplayInteger(
-        source.amsHumidityIndex,
-        locale,
-      )}`,
-    );
+  const percent = source.amsHumidityPercent;
+  const humidity = percent != null && percent >= 0 && percent <= 100
+    ? formatDisplayPercent(percent, locale)
+    : source.amsHumidityIndex != null ? formatDisplayInteger(source.amsHumidityIndex, locale) : null;
+  if (humidity) {
+    parts.push(`${t("settings.bambuLiveSummaryAmsHumidity", "AMS humidity")} ${humidity}`);
   }
   if (source.jobStateCode != null || source.gcodeState) {
     parts.push(
@@ -171,6 +171,7 @@ export function buildSettingsBambuLiveFallbackSummaryParts(
       activeTrayIndex: fallbackSummary.activeTrayIndex,
       activeAmsIndex: fallbackSummary.activeAmsIndex,
       amsHumidityIndex: fallbackSummary.amsHumidityIndex,
+      amsHumidityPercent: fallbackSummary.amsHumidityPercent,
       amsStatusCode: fallbackSummary.amsStatusCode,
       amsStatusMain: fallbackSummary.amsStatusMain,
       amsStatusSub: fallbackSummary.amsStatusSub,
@@ -194,6 +195,7 @@ export function buildSettingsBambuLiveObservedSummaryParts(
       activeTrayIndex: observedState?.active_tray_index,
       activeAmsIndex: observedState?.active_ams_index,
       amsHumidityIndex: observedState?.ams_humidity_index,
+      amsHumidityPercent: observedState?.ams_humidity_percent,
       amsStatusCode: observedState?.ams_status_code,
       amsStatusMain: observedState?.ams_status_main,
       amsStatusSub: observedState?.ams_status_sub,

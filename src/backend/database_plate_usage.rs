@@ -18,6 +18,9 @@ mod ams_corrections;
 pub(crate) use ams_corrections::discrepancy as ams_discrepancy;
 pub(crate) use ams_corrections::record_live_ams_correction;
 pub use ams_corrections::LiveAmsInventoryCorrection;
+#[path = "database_plate_history.rs"]
+mod history;
+pub(crate) use history::recovery_layers;
 
 #[derive(Default)]
 pub struct LivePlateObservation<'a> {
@@ -94,6 +97,8 @@ struct Evidence {
     ams_net_decrease_g: BTreeMap<String, i64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     file_usage_settled: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    history_only: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     feeder_history_from_start: bool,
     progress: Option<(i64, String)>,

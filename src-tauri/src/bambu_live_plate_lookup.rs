@@ -1,5 +1,7 @@
 use super::{fetch_print_plate, PrinterObserver};
-use crate::backend::bambu_print_plate::{BambuPrintPlate, BambuPrintPlateFilament};
+use crate::backend::bambu_print_plate::{
+    member_index, task_archive_name, valid_file_name, BambuPrintPlate, BambuPrintPlateFilament,
+};
 use crate::backend::database_printer_models::{
     BambuLiveFileFilament, BambuLiveJobDetails, BambuLiveJobTrayKind, BambuLiveObservedStateRow,
     BambuLiveObservedTrayRow,
@@ -11,20 +13,47 @@ use std::time::Duration;
 use tokio::{sync::watch, task::JoinHandle, time::Instant};
 
 #[derive(Clone, PartialEq)]
-struct PlateRequest {
-    name: String,
-    index: Option<i64>,
-    total_layers: Option<i64>,
+pub(super) struct PlateRequest {
+    pub(super) name: String,
+    pub(super) index: Option<i64>,
+    pub(super) total_layers: Option<i64>,
+    pub(super) inferred: bool,
 }
 
 impl PlateRequest {
-    fn from_job(job: &BambuLiveJobDetails) -> Option<Self> {
-        let name = job.gcode_file.as_deref()?;
-        name.to_ascii_lowercase().ends_with(".3mf").then(|| Self {
-            name: name.to_owned(),
-            index: job.plate_index,
-            total_layers: job.total_layers.filter(|_| job.plate_index.is_none()),
+    pub(super) fn from_job(job: &BambuLiveJobDetails, label: Option<&str>) -> Option<Self> {
+        let file = job.gcode_file.as_deref()?;
+        if valid_file_name(file) {
+            return Some(Self {
+                name: file.to_owned(),
+                index: job.plate_index,
+                total_layers: job.total_layers.filter(|_| job.plate_index.is_none()),
+                inferred: false,
+            });
+        }
+        let index = member_index(file)?;
+        if job.plate_index.is_some_and(|i| i != index) {
+            return None;
+        }
+        Some(Self {
+            name: task_archive_name(label?)?,
+            index: Some(index),
+            total_layers: Some(job.total_layers.filter(|n| *n > 0)?),
+            inferred: true,
         })
+    }
+
+    pub(super) fn alternate(&self) -> Option<String> {
+        if !self.inferred || self.name.to_ascii_lowercase().ends_with(".gcode.3mf") {
+            return None;
+        }
+        let name = format!("{}.gcode.3mf", self.name.strip_suffix(".3mf")?);
+        valid_file_name(&name).then_some(name)
+    }
+
+    pub(super) fn matches(&self, plate: &BambuPrintPlate) -> bool {
+        self.index.is_none_or(|i| i == plate.plate_index)
+            && (plate.file_name == self.name || self.alternate().as_ref() == Some(&plate.file_name))
     }
 }
 
@@ -57,6 +86,7 @@ impl PlateLookup {
                 name: file_name.to_owned(),
                 index: None,
                 total_layers,
+                inferred: false,
             }),
             download: Some(download),
             retry_at: None,
@@ -73,7 +103,10 @@ impl PlateLookup {
         observer: &PrinterObserver,
         stop: &mut watch::Receiver<bool>,
     ) {
-        let file = state.job_details.as_ref().and_then(PlateRequest::from_job);
+        let file = state
+            .job_details
+            .as_ref()
+            .and_then(|job| PlateRequest::from_job(job, state.subtask_name.as_deref()));
         let running = is_live_print_running(state);
         let phase = state.gcode_state.as_deref();
         let terminal =
@@ -142,7 +175,14 @@ impl PlateLookup {
             if !reset && details.print_plate.is_none() {
                 details.print_plate = previous
                     .and_then(|old| old.job_details.as_ref())
-                    .filter(|old| PlateRequest::from_job(old).as_ref() == Some(&request))
+                    .filter(|old| {
+                        PlateRequest::from_job(
+                            old,
+                            previous.and_then(|p| p.subtask_name.as_deref()),
+                        )
+                        .as_ref()
+                            == Some(&request)
+                    })
                     .and_then(|old| old.print_plate.clone());
             }
             if details.print_plate.is_none()
@@ -154,14 +194,7 @@ impl PlateLookup {
                 let context = observer.clone();
                 let cancel = stop.clone();
                 self.download = Some(tokio::spawn(async move {
-                    fetch_print_plate(
-                        &context,
-                        &request.name,
-                        request.index,
-                        request.total_layers,
-                        cancel,
-                    )
-                    .await
+                    fetch_print_plate(&context, &request, cancel).await
                 }));
             }
             // Most jobs finish long after the background read. A fast cancellation
@@ -254,7 +287,8 @@ fn active_slot_filament<'a>(
         || state.active_tray_index != Some(tray.tray_index)
         || !observed_field_is_fresh(state, "active_tray_index_at")
         || !is_live_print_running(state)
-        || details.gcode_file.as_deref() != Some(&plate.file_name)
+        || !PlateRequest::from_job(details, state.subtask_name.as_deref())
+            .is_some_and(|r| r.matches(plate))
     {
         return None;
     }

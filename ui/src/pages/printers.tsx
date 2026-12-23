@@ -17,6 +17,7 @@ import { PageDataFallbackBanner } from "../components/page_data_fallback_banner"
 import { PageHeaderButton } from "../components/page_header_button";
 import { PageLoadErrorBanner } from "../components/page_load_error_banner";
 import { PrinterOverviewCard } from "../components/printer_overview_card";
+import { PrinterUsageRecovery } from "../components/printer_usage_recovery";
 import { RfidOverrideModal } from "../components/rfid_override_modal";
 import { SlotCatalogOnboardingModal } from "../components/slot_catalog_onboarding_modal";
 import { useInventoryPrinterSlots } from "../lib/use_inventory_printer_slots";
@@ -728,6 +729,15 @@ export default function PrintersPage({ onOpenInventory }: { onOpenInventory?: ()
             "Track printer slot placement and printer-linked material consumption.",
           )}
         </div>
+        {tauri && librarySyncReady && !librarySyncError && !loadError && clientLibraryId &&
+          clientTargetGeneration != null && clientPrinterSource === "LIVE" &&
+          (!clientReadOnly || (clientHostBaseUrl && clientHostWritePaired)) &&
+          <PrinterUsageRecovery
+            key={JSON.stringify([clientReadOnly, clientHostBaseUrl, clientLibraryId, clientTargetGeneration])}
+            target={{ base_url: clientReadOnly ? clientHostBaseUrl : null,
+              expected_library_id: clientLibraryId, target_generation: clientTargetGeneration }}
+            printers={displayedPrinters.map(row => row.printer).filter(p => bambuLiveIntegrations[p.id]?.enabled)}
+            disabled={busy} changed={() => void reloadData()} />}
         <PageHeaderButton
           variant="primary"
           responsive={false}

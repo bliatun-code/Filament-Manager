@@ -96,6 +96,7 @@ export type DiagnosticFallbackSummary = {
   activeAmsIndex: number | null;
   activeTrayIndex: number | null;
   amsHumidityIndex: number | null;
+  amsHumidityPercent: number | null;
   jobStateCode: number | null;
   amsStatusCode: number | null;
   amsStatusMain: number | null;
@@ -155,6 +156,7 @@ function buildObservedStateDiagnosticFields(
   pushObservedDiagnosticField(fields, "_bfm_job.nozzle_temp_c", observedState.nozzle_temp_c);
   pushObservedDiagnosticField(fields, "_bfm_job.bed_temp_c", observedState.bed_temp_c);
   pushObservedDiagnosticField(fields, "_bfm_ams_status.ams_humidity_index", observedState.ams_humidity_index);
+  pushObservedDiagnosticField(fields, "_bfm_ams_status.ams_humidity_percent", observedState.ams_humidity_percent);
   pushObservedDiagnosticField(fields, "_bfm_ams_status.ams_temperature_c", observedState.ams_temperature_c);
   pushObservedDiagnosticField(fields, "_bfm_ams_status.ams_status_code", observedState.ams_status_code);
   pushObservedDiagnosticField(fields, "_bfm_ams_status.ams_status_main", observedState.ams_status_main);
@@ -174,6 +176,10 @@ function buildObservedStateDiagnosticFields(
     }
     const amsIndex = Number.isFinite(tray.ams_index ?? 0) ? (tray.ams_index ?? 0) : 0;
     const prefix = `ams.ams[${amsIndex}].tray[${tray.tray_index}]`;
+    if (integratedAmsForUnit(amsIndex)) {
+      // Retain the Host's interpretation alongside the original presence mask.
+      pushObservedDiagnosticField(fields, `${prefix}._bfm_loaded`, tray.loaded);
+    }
     pushObservedDiagnosticField(fields, `${prefix}.tag_uid`, tray.observed_rfid_tag);
     pushObservedDiagnosticField(fields, `${prefix}.tray_uuid`, tray.tray_uuid);
     pushObservedDiagnosticField(fields, `${prefix}.tray_info_idx`, tray.tray_info_idx);
@@ -706,6 +712,7 @@ export function buildDiagnosticFallbackSummary(fields: DiagnosticCaptureField[])
       diagnosticFieldNumber(fields, "ams.ams[0].humidity") ??
       diagnosticFieldNumber(fields, "humidity") ??
       diagnosticFieldNumber(fields, "_bfm_ams_status.ams_humidity_index"),
+    amsHumidityPercent: diagnosticFieldNumber(fields, "_bfm_ams_status.ams_humidity_percent"),
     jobStateCode: firstDiagnosticFieldNumber(fields, [
       "_bfm_job.job_state_code",
       "job.job_state",

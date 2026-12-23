@@ -24,7 +24,8 @@ export type PrinterMedia = {
   captured_at: string | null;
   label: string | null;
   status: "ready" | "unavailable" | "unsupported" | "offline" | "disabled"
-    | "camera_tls" | "camera_auth" | "camera_format";
+    | "camera_tls" | "camera_auth" | "camera_format" | "camera_decode" | "camera_codec"
+    | "camera_describe" | "camera_sdp" | "camera_setup" | "camera_play" | "camera_rtp" | "camera_h264";
 };
 
 export async function getPrinterMedia(

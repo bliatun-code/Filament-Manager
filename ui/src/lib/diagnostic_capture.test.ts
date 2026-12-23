@@ -113,6 +113,7 @@ test("buildDiagnosticCaptureSession seeds backend observed state annotations wit
     activeAmsIndex: 0,
     activeTrayIndex: 2,
     amsHumidityIndex: 4,
+    amsHumidityPercent: null,
     jobStateCode: 4,
     amsStatusCode: 769,
     amsStatusMain: 3,
@@ -228,6 +229,31 @@ test("sparse AMS 3P captures keep the Host's feeder, slot, masks and CSV label t
   assert.equal(summary.activeAmsIndex, 33);
   assert.equal(summary.activeTrayIndex, 6);
   assert.match(exportDiagnosticCaptureSessionCsv(session), /AMS 3P tray 7/);
+});
+
+test("AMS 3P captures distinguish actual occupancy from the firmware's full mask", () => {
+  const state = {
+    online: true, mqtt_connected: true, last_seen_at: "2026-12-23T10:00:00Z",
+    ams_humidity_index: 2, ams_humidity_percent: 31, ams_exist_bits: "fe000000000",
+    trays: [
+      { ams_index: 33, tray_index: 4, loaded: true, color_hex: "#000000" },
+      { ams_index: 33, tray_index: 5, loaded: false },
+    ],
+  };
+  for (const raw_payload_json of [null, {
+    ams: { tray_exist_bits: "fe000000000", ams: [{ id: 33, tray: [
+      { id: 4, tray_color: "000000FF" }, { id: 5, tray_color: "00000000" },
+    ] }] },
+  }]) {
+    const session = buildDiagnosticCaptureSession({ ...state, raw_payload_json });
+    const [black, vacant] = extractDiagnosticTraySnapshots(session.fields);
+    assert.ok(black.loaded && black.colorHex === "#000000");
+    assert.equal(vacant.loaded, false);
+    assert.equal(vacant.trayPresentInAms, true);
+    assert.equal(vacant.colorHex, null);
+    assert.equal(buildDiagnosticFallbackSummary(session.fields).amsHumidityPercent, 31);
+    assert.equal(buildDiagnosticDisplayTrays([], session.fields)[1]?.loaded, false);
+  }
 });
 
 test("raw AMS 3H captures accept local and packed tray numbers and unknown grams", () => {
@@ -671,6 +697,7 @@ test("diagnostic fallback decodes packed Bambu active tray coordinates", () => {
     activeAmsIndex: 1,
     activeTrayIndex: 0,
     amsHumidityIndex: null,
+    amsHumidityPercent: null,
     jobStateCode: null,
     amsStatusCode: null,
     amsStatusMain: null,

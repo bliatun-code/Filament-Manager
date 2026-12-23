@@ -26,6 +26,8 @@ pub struct ProjectRun {
     #[serde(default)]
     pub archived_plate: bool,
     pub planned_grams: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_layers: Option<i64>,
 }
 
 fn basename(value: Option<String>) -> Option<String> {
@@ -151,7 +153,11 @@ impl FilamentDatabase {
                     plate_estimated_mg IS NOT NULL, file_mg IS NOT NULL,
                     EXISTS(SELECT 1 FROM project_plate_archive a WHERE a.printer_id=?1
                            AND a.digest=json_extract(plate_evidence_json,'$.plan.sha256')
-                           AND a.plate=json_extract(plate_evidence_json,'$.plan.plate'))
+                           AND a.plate=json_extract(plate_evidence_json,'$.plan.plate')),
+                    CASE WHEN success=1 AND source='BAMBU_LIVE' AND total_used_g=0
+                         AND plate_usage_source IS NULL AND plate_estimated_mg IS NULL
+                         AND NOT EXISTS(SELECT 1 FROM printer_live_usage_session_spools us WHERE us.session_id=live_jobs.id)
+                         THEN plate_evidence_json END
              FROM live_jobs
              WHERE printer_id = ?1 AND ((status='COMPLETED' AND success=1) OR (status='FAILED' AND success=0))
                AND julianday(finished_at) IS NOT NULL
@@ -183,6 +189,25 @@ impl FilamentDatabase {
                     filaments.insert(label);
                 }
             }
+            let raw_name: Option<String> = r.get(1)?;
+            let recovery_layers = super::database_plate_usage::recovery_layers(
+                self.connection(),
+                raw_name.as_deref(),
+                r.get::<_, Option<String>>(12)?.as_deref(),
+            )?;
+            let name = basename(raw_name);
+            let mut file = basename(r.get(2)?);
+            let plate: Option<i64> = r.get(3)?;
+            if file_mass
+                && plate.is_some()
+                && file
+                    .as_deref()
+                    .and_then(super::bambu_print_plate::member_index)
+                    == plate
+            {
+                // The internal member is not independent filename evidence.
+                file = None;
+            }
             Ok(ProjectRun {
                 colors: colors.into_iter().take(16).collect(),
                 filaments: filaments.into_iter().take(64).collect(),
@@ -190,14 +215,15 @@ impl FilamentDatabase {
                 cost,
                 estimated: r.get(9)?,
                 seconds: r.get::<_, Option<i64>>(8)?.filter(|s| *s > 0),
-                name: basename(r.get(1)?),
-                file: basename(r.get(2)?),
-                plate: r.get(3)?,
+                name,
+                file,
+                plate,
                 finished: r.get(4)?,
                 grams,
                 success: r.get(6)?,
                 planned_grams: r.get(7)?,
                 archived_plate: r.get(11)?,
+                recovery_layers,
             })
         })?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)

@@ -4,6 +4,7 @@ import { CircleDashed } from "lucide-react";
 import { FilamentSpoolVisual } from "./filament_spool_visual";
 import { formatPrinterSlotLabelForModel, integratedAmsForModel, isExternalSlotId, isIntegratedAmsUnit, sortPrinterSlotsExtLast } from "../lib/printer_profiles";
 import { IntegratedAmsRack } from "./integrated_ams_rack";
+import { describePrintTool } from "../../../src-tauri/companion_browser/printer_print_tool.js";
 import { formatDateTime } from "../lib/printer_live_display";
 import type { observedPrinterSlots } from "../lib/printer_slot_display";
 import type { PrinterAmsSlotRow, SpoolWithMasterRow } from "../lib/tauri_client";
@@ -14,6 +15,7 @@ type PrinterSlotSummaryStripProps = {
   slots: PrinterAmsSlotRow[];
   observations?: ReturnType<typeof observedPrinterSlots>;
   detailed?: boolean;
+  showTools?: boolean;
   activeSlotIds?: ReadonlySet<string>;
   onSelectSlot?: (slotId: string) => void;
   findSpoolById: (spoolId?: string | null) => SpoolWithMasterRow | null;
@@ -40,6 +42,7 @@ function SlotGroup({
   slots,
   observations,
   detailed = false,
+  showTools = false,
   activeSlotIds,
   onSelectSlot,
   findSpoolById,
@@ -81,14 +84,18 @@ function SlotGroup({
   const rack = detailed && integratedAmsForModel(model);
   if (rack && isIntegratedAmsUnit(rack, slots[0].ams_id) && slots.every(slot => slot.slot_index >= 1 && slot.slot_index <= rack.slots)) {
     return <IntegratedAmsRack rack={rack} onSelect={onSelectSlot}
-      slots={visibleSlots.map(({ slot, title, material, colorName, swatchColor, stale }) => {
+      slots={visibleSlots.map(({ slot, slotLabel, title, material, colorName, swatchColor, stale }) => {
         const feeding = activeSlotIds?.has(slot.slot_id);
+        const tool = showTools ? describePrintTool(slot, rack, locale, t) : null;
+        const empty = !slot.spool_id && !observations?.has(slot.slot_id);
+        const vacant = empty && tool && slot.live_loaded === false;
+        const display = vacant ? t("printers.emptySlot", "Empty slot") : material;
         const detail = feeding ? t("inventory.statusInUse", "In use")
           : stale ? t("printers.lastKnownLive", "Last live update") : colorName;
         return {
-          id: slot.slot_id, index: slot.slot_index, color: swatchColor, material, detail, feeding, stale,
-          title: feeding ? `${title} · ${detail}` : title,
-          empty: !slot.spool_id && !observations?.has(slot.slot_id),
+          id: slot.slot_id, index: slot.slot_index, color: swatchColor, material: display, detail, feeding, stale,
+          title: [vacant ? `${slotLabel} · ${display}` : title, feeding && detail, tool?.label].filter(Boolean).join(" · "),
+          empty, tool,
         };
       })}
     />;

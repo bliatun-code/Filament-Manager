@@ -68,6 +68,7 @@ export function sanitizeDashboardBambuLiveIntegrations(
           bed_temp_c: observed.bed_temp_c,
           ams_temperature_c: observed.ams_temperature_c,
           ams_humidity_index: observed.ams_humidity_index,
+          ams_humidity_percent: observed.ams_humidity_percent,
           trays: [],
         } : null,
       },

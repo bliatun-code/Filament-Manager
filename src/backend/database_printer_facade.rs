@@ -44,10 +44,75 @@ pub struct CompletedPrintPreview {
     pub file: Option<String>,
     pub sha256: Option<String>,
     pub plate: Option<i64>,
+    pub layers: Option<i64>,
     pub started: Option<i64>,
 }
 
+/// Display data only. Never replay this as fresh printer or feeder evidence.
+pub struct RunningPrintPlate {
+    pub file: String,
+    pub inferred: bool,
+    pub sha256: String,
+    pub plate: i64,
+    pub layers: Option<i64>,
+    pub grams: f64,
+}
+
 impl FilamentDatabase {
+    pub fn running_print_plate(
+        &self,
+        input: LiveUsageSessionInput<'_>,
+        witness: super::database_printer_usage_sessions::LiveExecutionWitness<'_>,
+    ) -> InventoryResult<Option<RunningPrintPlate>> {
+        use super::bambu_print_plate::{member_index, task_archive_name, valid_file_name};
+        use rusqlite::{params, OptionalExtension};
+        let (Some(at), Some(name)) = (input.observed_at, input.job_name.filter(|n| !n.is_empty()))
+        else {
+            return Ok(None);
+        };
+        let printer = input.printer_id;
+        let Some(run) = self.current_live_execution(input, witness)? else {
+            return Ok(None);
+        };
+        let row = self.connection().query_row(
+            "SELECT json_extract(plate_evidence_json, '$.execution.file'),
+                    json_extract(plate_evidence_json, '$.plan.sha256'),
+                    json_extract(plate_evidence_json, '$.plan.plate'),
+                    json_extract(plate_evidence_json, '$.execution.layers'),
+                    json_extract(plate_evidence_json, '$.plan.total_mg') / 1000.0
+               FROM printer_live_usage_sessions
+              WHERE printer_id=?1 AND id=?2 AND job_name=?3 AND status='RUNNING' AND finished_at IS NULL
+                AND unixepoch(?4)-unixepoch(last_seen_at) BETWEEN 0 AND 180
+                AND NOT coalesce(json_extract(plate_evidence_json, '$.conflict'),0)
+                AND length(json_extract(plate_evidence_json, '$.plan.sha256')) > 0
+                AND json_extract(plate_evidence_json, '$.plan.total_mg') > 0
+                AND json_extract(plate_evidence_json, '$.execution.file') IS NOT NULL
+                AND coalesce(json_extract(plate_evidence_json, '$.execution.plate')
+                          = json_extract(plate_evidence_json, '$.plan.plate'),1)",
+            params![printer,run.id,name,at], |r| Ok(RunningPrintPlate {
+                file: r.get(0)?, inferred: false, sha256: r.get(1)?, plate: r.get(2)?, layers: r.get(3)?, grams: r.get(4)?,
+            }),
+        ).optional()?;
+        let Some(mut row) = row else { return Ok(None) };
+        if witness.file_name.is_some_and(|f| f != row.file)
+            || witness.plate.is_some_and(|p| p != row.plate)
+            || witness
+                .total_layers
+                .zip(row.layers)
+                .is_some_and(|(a, b)| a != b)
+        {
+            return Ok(None);
+        }
+        if member_index(&row.file) == Some(row.plate) {
+            let Some(archive) = task_archive_name(name) else {
+                return Ok(None);
+            };
+            row.file = archive;
+            row.inferred = true;
+        }
+        Ok(valid_file_name(&row.file).then_some(row))
+    }
+
     pub fn latest_completed_print_preview(
         &self,
         printer: &str,
@@ -58,13 +123,14 @@ impl FilamentDatabase {
                     CASE WHEN NOT coalesce(json_extract(plate_evidence_json,'$.conflict'),0)
                          THEN json_extract(plate_evidence_json, '$.plan.sha256') END,
                     json_extract(plate_evidence_json, '$.plan.plate'),
-                    json_extract(plate_evidence_json, '$.start_time')
+                    json_extract(plate_evidence_json, '$.start_time'),
+                    json_extract(plate_evidence_json, '$.execution.layers')
                FROM printer_live_usage_sessions
               WHERE printer_id = ?1 AND status = 'COMPLETED' AND success = 1 AND finished_at IS NOT NULL
               ORDER BY julianday(finished_at) DESC, rowid DESC LIMIT 1",
             [printer], |r| Ok(CompletedPrintPreview {
                 id: r.get(0)?, name: r.get(1)?, file: r.get(2)?,
-                sha256: r.get(3)?, plate: r.get(4)?, started: r.get(5)?
+                sha256: r.get(3)?, plate: r.get(4)?, started: r.get(5)?, layers: r.get(6)?
             })
         ).optional()?)
     }

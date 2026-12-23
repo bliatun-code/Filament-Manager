@@ -45,6 +45,7 @@ function TelemetrySegment({
 export function PrinterLiveTelemetryStrip({ telemetry }: PrinterLiveTelemetryStripProps) {
   const { t } = useI18n();
   const printing = telemetry.state === "printing";
+  const humidity = telemetry.humidityPercentLabel ?? telemetry.humidity?.letter;
   const progressDetails = [telemetry.progressLabel, telemetry.remainingLabel]
     .filter(Boolean)
     .join(" · ");
@@ -88,32 +89,39 @@ export function PrinterLiveTelemetryStrip({ telemetry }: PrinterLiveTelemetryStr
         </TelemetrySegment>
       ) : null}
 
-      {telemetry.humidity ? (
+      {humidity || telemetry.amsTempLabel ? (
         <TelemetrySegment
-          icon={<DropletIcon />}
-          label={t("printers.liveTelemetryAmsHumidity", "AMS humidity")}
+          icon={humidity ? <DropletIcon /> : <NozzleIcon />}
+          label={humidity ? t("printers.liveTelemetryAmsHumidity", "AMS humidity")
+            : t("printers.liveTelemetryAmsHumidityShort", "AMS")}
         >
           <span className="uppercase tracking-[0.14em] text-slate-600 dark:text-slate-300">
             {t("printers.liveTelemetryAmsHumidityShort", "AMS")}
           </span>
-          <span className="ml-1 font-semibold text-slate-800 dark:text-slate-100">
-            {telemetry.humidity.letter}
-          </span>
-          <span className="ml-1 text-slate-500 dark:text-slate-400">
-            {telemetry.humidity.toneLabel}
-          </span>
-          <span aria-hidden="true" className="ml-1.5 inline-flex items-center gap-0.5">
-            {telemetry.humidity.scale.map((step) => (
-              <span
-                key={step.letter}
-                className={`h-1 w-3 rounded-full ${
-                  step.active
-                    ? "bg-slate-600/70 dark:bg-slate-200/80"
-                    : "bg-slate-300/55 dark:bg-slate-700"
-                }`}
-              />
-            ))}
-          </span>
+          {humidity && (
+            <span className="ml-1 font-semibold text-slate-800 dark:text-slate-100">
+              {humidity}
+            </span>
+          )}
+          {telemetry.humidity && !telemetry.humidityPercentLabel && (
+            <>
+              <span className="ml-1 text-slate-500 dark:text-slate-400">
+                {telemetry.humidity.toneLabel}
+              </span>
+              <span aria-hidden="true" className="ml-1.5 inline-flex items-center gap-0.5">
+                {telemetry.humidity.scale.map((step) => (
+                  <span
+                    key={step.letter}
+                    className={`h-1 w-3 rounded-full ${
+                      step.active
+                        ? "bg-slate-600/70 dark:bg-slate-200/80"
+                        : "bg-slate-300/55 dark:bg-slate-700"
+                    }`}
+                  />
+                ))}
+              </span>
+            </>
+          )}
           {telemetry.amsTempLabel ? (
             <span className="ml-1.5 text-slate-500 dark:text-slate-400">
               {telemetry.amsTempLabel}

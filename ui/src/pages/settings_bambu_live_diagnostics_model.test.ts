@@ -381,6 +381,8 @@ test("Bambu live summary builders keep display order and omit missing values", (
     ["42\u00a0%", "18 min", "Tray 1", "AMS humidity 3", "Job state: Unknown", "AMS status 3/1"],
   );
   assert.deepEqual(buildSettingsBambuLiveObservedSummaryParts(null, t), []);
+  const rack = { ...liveConfig.observed_state!, ams_humidity_percent: 31 };
+  assert.ok(buildSettingsBambuLiveObservedSummaryParts(rack, t, "nb").includes("AMS humidity 31\u00a0%"));
 
   const indexedLiveConfig = createLiveConfig();
   if (indexedLiveConfig.observed_state) {

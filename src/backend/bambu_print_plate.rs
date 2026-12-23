@@ -1,5 +1,36 @@
 use serde::{Deserialize, Serialize};
 
+/// Some printers report the sliced member inside the archive as the job file.
+/// It identifies one plate, never the archive or the design.
+pub fn member_index(file: &str) -> Option<i64> {
+    let number = file.strip_prefix("plate_")?.strip_suffix(".gcode")?;
+    let index: i64 = number.parse().ok()?;
+    (index > 0 && index.to_string() == number).then_some(index)
+}
+
+pub fn valid_file_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 255
+        && name.trim() == name
+        && !name.starts_with('.')
+        && name.to_ascii_lowercase().ends_with(".3mf")
+        && !name.contains(['/', '\\', ':', '?', '#', '*'])
+        && !name.chars().any(char::is_control)
+}
+
+/// An exact, flat task name is the only alternate source of an archive name.
+pub fn task_archive_name(label: &str) -> Option<String> {
+    if label.is_empty() || label.trim() != label || label.to_ascii_lowercase().ends_with(".gcode") {
+        return None;
+    }
+    let name = if label.to_ascii_lowercase().ends_with(".3mf") {
+        label.to_owned()
+    } else {
+        format!("{label}.3mf")
+    };
+    valid_file_name(&name).then_some(name)
+}
+
 /// Slicer estimates for a specific plate in a specific version of the printer file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BambuPrintPlate {

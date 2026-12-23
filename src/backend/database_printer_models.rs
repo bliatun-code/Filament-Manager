@@ -89,7 +89,11 @@ pub struct PrinterAmsSlotRow {
     pub live_nozzle_temp_c: Option<f64>,
     pub live_bed_temp_c: Option<f64>,
     pub live_ams_humidity_index: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_ams_humidity_percent: Option<i64>,
     pub live_ams_temperature_c: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_print_tool: Option<BambuLivePrintTool>,
     pub live_printer_last_seen_at: Option<String>,
     pub live_mqtt_connected: Option<bool>,
     pub live_ams_exist_bits: Option<String>,
@@ -229,6 +233,37 @@ pub enum BambuLiveJobTrayKind {
     Unknown,
 }
 
+/// Local firmware coordinates, independent of the order of the AMS reports.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct BambuLiveAmsZone {
+    pub ams_index: i64,
+    /// None denotes readings reported directly on the AMS unit.
+    pub zone_id: Option<i64>,
+    pub slots: Vec<i64>,
+    pub temperature_c: Option<f64>,
+    pub humidity_index: Option<i64>,
+    pub humidity_percent: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PrintToolStatus {
+    Docked,
+    Mounted,
+    Missing,
+}
+
+/// No serial number, firmware identity or raw nozzle data is sent to viewers.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct BambuLivePrintTool {
+    pub ams_index: i64,
+    pub tray_index: i64,
+    pub status: PrintToolStatus,
+    pub diameter_mm: Option<f64>,
+    /// Printer-reported wear value. The firmware does not specify a percentage.
+    pub wear: Option<f64>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct BambuLiveObservedStateRow {
     pub online: bool,
@@ -264,7 +299,13 @@ pub struct BambuLiveObservedStateRow {
     pub nozzle_temp_c: Option<f64>,
     pub bed_temp_c: Option<f64>,
     pub ams_humidity_index: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ams_humidity_percent: Option<i64>,
     pub ams_temperature_c: Option<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ams_zones: Vec<BambuLiveAmsZone>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub print_tools: Vec<BambuLivePrintTool>,
     pub ams_reading_bits: Option<String>,
     pub ams_exist_bits: Option<String>,
     pub ams_read_done_bits: Option<String>,

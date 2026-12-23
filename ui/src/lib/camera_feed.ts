@@ -28,7 +28,7 @@ export function watchCamera(
 
   function failed() {
     stop();
-    publish({ result: { status: "camera_format", data_url: null, label: null, captured_at: null } });
+    publish({ result: { status: "camera_decode", data_url: null, label: null, captured_at: null } });
   }
 
   const player = new CameraPlayer((source, width, height) => {

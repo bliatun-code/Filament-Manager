@@ -192,17 +192,21 @@ export function extractDiagnosticTraySnapshots(
         .filter((value): value is string => Boolean(value))
         .sort((left, right) => Date.parse(right) - Date.parse(left))[0] ?? null;
 
+    const observed = rack ? fieldFor("_bfm_loaded") : null;
+    const hostLoaded = observed && (!lastSeenAt || Date.parse(observed.lastSeenAt) >= Date.parse(lastSeenAt))
+      ? observed.valueText === "true" ? true : observed.valueText === "false" ? false : null
+      : null;
     return {
       amsIndex,
       trayIndex,
-      loaded: presence.set ?? Boolean(
+      loaded: hostLoaded ?? presence.set ?? Boolean(
         (filamentType && filamentType.trim()) ||
           (filamentName && filamentName.trim()) ||
           hasIdentity,
       ),
       filamentType,
       filamentName,
-      colorHex: normalizeDiagnosticHexColor(colorRaw),
+      colorHex: rack && colorRaw === "00000000" ? null : normalizeDiagnosticHexColor(colorRaw),
       trayWeightG,
       remainingPercent,
       remainingGrams,

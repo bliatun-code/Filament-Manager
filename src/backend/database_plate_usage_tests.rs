@@ -5,6 +5,8 @@ use std::path::Path;
 
 #[path = "database_interrupted_plate_tests.rs"]
 mod interrupted;
+#[path = "database_plate_history_tests.rs"]
+mod missing_usage;
 #[path = "database_plate_usage_rounding_tests.rs"]
 mod rounding;
 
@@ -885,6 +887,66 @@ fn confirm_sample(
     assert!(db.claim_live_ams_sample(&weight).unwrap());
     db.confirm_live_ams_discrepancy(&weight, scan, key, 1000)
         .unwrap()
+}
+
+#[test]
+fn falling_ams_above_stock_debits_only_new_lows_and_covers_the_plate_once() {
+    let db = tagged_database();
+    db.update_spool_weight("a", Some(330), Some(330)).unwrap();
+    let id = touch(&db);
+    observe(&db, &plate(&[6.35]), 1, Some(15), 1);
+    for (second, grams, expected) in [
+        (5, 340, None),
+        (10, 337, Some(327)),
+        (15, 337, None),
+        (20, 339, None),
+        (25, 337, None),
+        (30, 333, Some(323)),
+        (35, 405, None),
+        (40, 340, None),
+        (45, 333, None),
+    ] {
+        let at = format!("2026-12-03T00:30:{second:02}Z");
+        let input = correction(Some(&id), "a", Some(weight(&db, "a")), grams, &at);
+        // The printer can update this feeder just after switching to another tool.
+        assert!(!confirm_sample(
+            &db,
+            input,
+            None,
+            (second != 30).then_some(RUN)
+        ));
+        assert_eq!(db.apply_live_ams_relative_drop(&input).unwrap(), expected);
+        assert!(db.apply_live_ams_relative_drop(&input).unwrap().is_none());
+        assert!(!db.claim_live_ams_sample(&input).unwrap());
+    }
+    assert_eq!(balance(&db, "a"), (323, 0));
+    finish(&db, END, true).unwrap();
+    assert_eq!(balance(&db, "a"), (323, 0));
+    assert_eq!(allocation(&db, &id, "a"), (6, 6350));
+    assert_eq!(settlement(&db, &id)["inventory_debited_g"], 0);
+    assert_eq!(settlement(&db, &id)["covered_by_ams_g"], 6);
+}
+
+#[test]
+fn relative_ams_drop_requires_a_confirmed_feeder_and_a_continuous_balance() {
+    let db = tagged_database();
+    db.update_spool_weight("a", Some(330), Some(330)).unwrap();
+    let id = touch(&db);
+    observe(&db, &plate(&[0.0, 2.0]), 2, Some(20), 1);
+    let attempt = |previous, grams, at| {
+        let input = correction(Some(&id), "a", Some(previous), grams, at);
+        assert!(!confirm_sample(&db, input, None, Some(RUN)));
+        assert!(db.apply_live_ams_relative_drop(&input).unwrap().is_none());
+    };
+    attempt(330, 340, READING);
+    attempt(330, 338, "2026-12-03T00:30:24Z");
+    observe(&db, &plate(&[0.0, 2.0]), 1, Some(30), 1);
+    attempt(330, 337, "2026-12-03T00:30:26Z");
+    db.update_spool_weight("a", Some(329), Some(329)).unwrap();
+    attempt(329, 333, "2026-12-03T00:30:32Z");
+    finish(&db, END, true).unwrap();
+    attempt(329, 332, POST_FINISH);
+    assert_eq!(balance(&db, "a"), (329, 0));
 }
 
 #[test]

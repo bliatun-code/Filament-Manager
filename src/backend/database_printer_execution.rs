@@ -33,9 +33,9 @@ pub struct TrackedLiveExecution {
 
 #[derive(Default, Clone, PartialEq, Serialize, Deserialize)]
 pub(in crate::backend) struct StoredExecution {
-    file: Option<String>,
-    plate: Option<i64>,
-    layers: Option<i64>,
+    pub(in crate::backend) file: Option<String>,
+    pub(in crate::backend) plate: Option<i64>,
+    pub(in crate::backend) layers: Option<i64>,
     progress: Option<i64>,
 }
 

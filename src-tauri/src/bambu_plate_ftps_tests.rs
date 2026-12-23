@@ -65,7 +65,7 @@ async fn fixture_server(
     listener: TcpListener,
     bad_control: bool,
     bad_data: bool,
-    body: &'static [u8],
+    body: &[u8],
     size: usize,
 ) -> Vec<String> {
     let (tcp, _) = listener.accept().await.unwrap();
@@ -90,13 +90,15 @@ async fn fixture_server(
             "PASS fixture-only" => "230 ok\r\n".into(),
             "PBSZ 0" | "PROT P" | "TYPE I" => "200 ok\r\n".into(),
             "SIZE /cache/Boat.3mf" => format!("213 {size}\r\n"),
+            "SIZE /cache/Boat v2.324.3mf" | "SIZE /Boat v2.324.3mf" => "550 missing\r\n".into(),
+            "SIZE /cache/Boat v2.324.gcode.3mf" => format!("213 {size}\r\n"),
             "EPSV" => "500 unsupported\r\n".into(),
             "PASV" => format!(
                 "227 Passive (192,0,2,45,{},{})\r\n",
                 data_port >> 8,
                 data_port & 255
             ),
-            "RETR /cache/Boat.3mf" => {
+            "RETR /cache/Boat.3mf" | "RETR /cache/Boat v2.324.gcode.3mf" => {
                 send(socket.get_mut(), b"150 opening\r\n").await;
                 let (tcp, _) = passive.accept().await.unwrap();
                 let data_tls = if bad_data {
@@ -120,6 +122,51 @@ async fn fixture_server(
 }
 
 #[tokio::test]
+async fn inferred_task_checks_only_exact_paths_and_validates_layers_over_pinned_ftps() {
+    let (_dir, observer) = printer();
+    let (_tx, stop) = watch::channel(false);
+    for (inferred, layers, accepted) in [(true, 240, true), (true, 239, false), (false, 240, false)]
+    {
+        let req = PlateRequest {
+            name: "Boat v2.324.3mf".into(),
+            index: Some(1),
+            total_layers: Some(layers),
+            inferred,
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let data = super::super::plate_archive::tests::sliced_example();
+        let (result, transcript) = timeout(Duration::from_secs(10), async {
+            tokio::join!(
+                fetch_archive_at(&observer, &req, stop.clone(), port, false),
+                fixture_server(listener, false, false, &data, data.len())
+            )
+        })
+        .await
+        .unwrap();
+        assert_eq!(result.is_ok(), accepted, "{result:?}");
+        if let Ok((plate, _)) = result {
+            assert_eq!(plate.file_name, "Boat v2.324.gcode.3mf");
+            assert_eq!(plate.weight_g, 11.39);
+            assert!(req.matches(&plate));
+        }
+        let paths: Vec<_> = transcript
+            .iter()
+            .filter(|cmd| cmd.starts_with("SIZE ") || cmd.starts_with("RETR "))
+            .map(String::as_str)
+            .collect();
+        let mut expected = vec!["SIZE /cache/Boat v2.324.3mf", "SIZE /Boat v2.324.3mf"];
+        if inferred {
+            expected.extend([
+                "SIZE /cache/Boat v2.324.gcode.3mf",
+                "RETR /cache/Boat v2.324.gcode.3mf",
+            ]);
+        }
+        assert_eq!(paths, expected);
+    }
+}
+
+#[tokio::test]
 async fn protected_ftps_reads_only_the_requested_file_and_rejects_other_channel_identities_or_short_transfers(
 ) {
     let (_dir, observer) = printer();
@@ -139,16 +186,22 @@ async fn protected_ftps_reads_only_the_requested_file_and_rejects_other_channel_
             b"3mf",
             size,
         ));
+        let request = PlateRequest {
+            name: "Boat.3mf".into(),
+            index: Some(1),
+            total_layers: None,
+            inferred: false,
+        };
         let result = timeout(
             Duration::from_secs(10),
-            download(&observer, "Boat.3mf", stop.clone(), port, false),
+            download(&observer, &request, stop.clone(), port, false),
         )
         .await
         .unwrap();
         let transcript = server.await.unwrap();
         assert_eq!(result.is_ok(), ok, "{result:?}");
         if ok {
-            assert_eq!(result.unwrap(), b"3mf");
+            assert_eq!(result.unwrap().1, b"3mf");
         }
         if wrong_control {
             assert!(transcript.is_empty());
