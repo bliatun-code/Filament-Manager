@@ -118,8 +118,12 @@ test("library status compares verified builds and discards stale or unavailable 
   await page.setViewportSize({ width: 360, height: 790 });
   assert.ok(await overview.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
   assert.ok(await versions.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+  // The current Host supports totals but already shows a backup upgrade hint.
+  const backupUpgrade = overview.getByText(/Oppdater verten for å administrere sikkerhetskopier/);
+  await backupUpgrade.waitFor();
   await refresh("older");
-  await overview.getByText(/Oppdater verten/).waitFor();
+  await overview.getByRole("status").filter({ hasText: /Oppdater verten for å se innhold/ }).waitFor();
+  assert.equal(await backupUpgrade.count(), 0);
   assert.equal(await counts.count(), 0);
   const before = seen.length;
   await refresh("stale");
