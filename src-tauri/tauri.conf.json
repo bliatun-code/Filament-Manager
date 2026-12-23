@@ -7,7 +7,7 @@
     "frontendDist": "../ui/dist"
   },
   "productName": "Filament Manager",
-  "version": "0.54.0",
+  "version": "0.55.0",
   "identifier": "no.bliatun.filamentmanager",
   "app": {
     "windows": [
