@@ -4,7 +4,8 @@ import { useI18n } from "../lib/i18n";
 import {
   findLiveTrayForSlot as resolveLiveTrayForSlot,
 } from "../lib/printer_live_display";
-import { formatPrinterSlotLabelForModel } from "../lib/printer_profiles";
+import { formatPrinterSlotLabelForModel, integratedAmsForModel } from "../lib/printer_profiles";
+import { describePrintTool } from "../../../src-tauri/companion_browser/printer_print_tool.js";
 import { formatFilamentDisplayTitle, formatSpoolReference } from "../lib/display_format";
 import { formatDateTime, formatGrams, liveTrayDisagreesWithTag, liveTrayIdentity } from "../lib/printer_live_display";
 import { formatDisplayPercent } from "../lib/number_display";
@@ -151,6 +152,8 @@ export function PrinterSlotCard({
     slot_index: slot.slot_index,
   });
   const current = findSpoolById(slot.spool_id);
+  const printTool = clientPrinterSource === "LIVE" && liveConfig?.enabled && liveConfig.tls_trust_state === "TRUSTED"
+    ? describePrintTool(slot, integratedAmsForModel(printer.printer.model), locale, t) : null;
   const physical = observedSlotFilament(slot, slotDisplay.effectiveLiveTray, liveConfig, clientPrinterSource === "LIVE");
   const observed = physical?.tray;
   const conflict = Boolean(observed && slot.spool_id);
@@ -232,6 +235,7 @@ export function PrinterSlotCard({
               </div>
               <div className="printer-secondary">{observedLabel ?? (slot.spool_id && savedSetup
                 ? t("inventory.slotAssignment", "Slot assignment") : current?.master.vendor)}</div>
+              {printTool && <div className="printer-secondary printer-tool-detail">{printTool.label}</div>}
             </div>
           </div>
         </td>

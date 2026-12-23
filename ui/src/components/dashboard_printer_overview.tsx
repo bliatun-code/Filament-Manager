@@ -95,7 +95,7 @@ function ControlRoom({
   const metrics = ([
     [Thermometer, t("printers.liveTelemetryNozzle", "Nozzle"), telemetry?.nozzleTempLabel],
     [Heater, t("printers.liveTelemetryBed", "Bed"), telemetry?.bedTempLabel],
-    [Droplet, t("printers.liveTelemetryAmsHumidityShort", "AMS"), [telemetry?.amsTempLabel, telemetry?.humidity?.toneLabel].filter(Boolean).join(" · ")],
+    [Droplet, t("printers.liveTelemetryAmsHumidityShort", "AMS"), [telemetry?.amsTempLabel, telemetry?.humidityPercentLabel ?? telemetry?.humidity?.toneLabel].filter(Boolean).join(" · ")],
   ] as const).filter(([, , value]) => value);
   const select = (printerId: string) => {
     setPreferred(printerId);
@@ -174,7 +174,7 @@ function ControlRoom({
         <section className="fm-filament-slots">
           <h4 className="fm-control-label">{observations.size ? t("printers.loadedSlots", "Loaded slots") : t("dashboard.printerAssignedFilament", "Assigned filament")}</h4>
           {assignedSlots.length > 0 || (integratedAmsForModel(printer.model) && hasConfiguredMultiMaterial(slots)) ?
-            <PrinterSlotSummaryStrip detailed activeSlotIds={activeSlotIds} model={printer.model} slots={slots} observations={observations} findSpoolById={() => null} /> :
+            <PrinterSlotSummaryStrip detailed showTools={trusted && !!liveConfig?.enabled} activeSlotIds={activeSlotIds} model={printer.model} slots={slots} observations={observations} findSpoolById={() => null} /> :
             <p className={`text-xs ${dashboardOverviewStyles.subtle}`}>{t("dashboard.printerNoAssignedFilament", "No rolls assigned")}</p>}
         </section>
       </article>

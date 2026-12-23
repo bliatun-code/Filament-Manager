@@ -15,6 +15,8 @@ struct FinishedModel {
     index: Option<i64>,
     layers: Option<i64>,
     execution: String,
+    #[serde(default)]
+    inferred: bool,
 }
 
 fn integer(v: &Value, key: &str) -> Option<i64> {
@@ -41,13 +43,25 @@ impl FinishedModel {
         if name.is_empty() || name.len() > 255 || name.chars().any(char::is_control) {
             return None;
         }
-        let file = archive_name(print.get("gcode_file").and_then(Value::as_str), Some(name))?;
+        let raw = print.get("gcode_file").and_then(Value::as_str);
+        let index = integer(print, "plate_idx").filter(|n| *n > 0);
+        let layers = integer(print, "total_layer_num").filter(|n| *n > 0);
+        let member = raw.and_then(super::member_index);
+        let file = if let Some(i) = member {
+            if index.is_some_and(|v| v != i) || layers.is_none() {
+                return None;
+            }
+            super::task_archive_name(name)?
+        } else {
+            archive_name(raw, Some(name))?
+        };
         Some(Self {
             file,
             name: name.into(),
             subtask_id: subtask_id(print),
-            index: integer(print, "plate_idx").filter(|n| *n > 0),
-            layers: integer(print, "total_layer_num").filter(|n| *n > 0),
+            index: index.or(member),
+            layers,
+            inferred: member.is_some(),
             execution: integer(print, "gcode_start_time")
                 .filter(|n| *n > 0)
                 .map(|n| format!("start:{n}"))
@@ -129,5 +143,6 @@ pub(super) fn remembered(state: &BambuLiveObservedStateRow) -> Option<Target> {
         execution: Some(model.execution),
         sha: None,
         finished: true,
+        inferred: model.inferred,
     })
 }

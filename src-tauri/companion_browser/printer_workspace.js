@@ -27,6 +27,7 @@ import {
 } from "./companion_live_rfid_candidates.js";
 import { formatPrinterSlotLabelForModel } from "./printer_slot_labels.js";
 import { integratedAmsForModel, isIntegratedAmsUnit } from "./printer_ams_catalog.js";
+import { describePrintTool } from "./printer_print_tool.js";
 import {
   renderCompanionActionButton,
   renderCompanionStateCard,
@@ -55,12 +56,13 @@ function formatTemperature(value) {
   return parsed == null ? "" : `${Math.round(parsed)} °C`;
 }
 
-function formatAmsTemperature(value) {
+function formatAmsTemperature(value, locale, precise) {
   const parsed = finiteNumber(value);
   if (parsed == null || parsed < -20 || parsed > 80) {
     return "";
   }
-  return formatTemperature(parsed);
+  return precise ? formatLocaleNumber(parsed, locale, { style: "unit", unit: "celsius", maximumFractionDigits: 1 })
+    : formatTemperature(parsed);
 }
 
 function formatRemainingMinutes(value, locale) {
@@ -137,8 +139,14 @@ function buildPrinterLiveTelemetry(activePrinter, locale) {
   const remaining = showJobTiming ? formatRemainingMinutes(source?.live_remaining_minutes, locale) : "";
   const nozzle = formatTemperature(source?.live_nozzle_temp_c);
   const bed = formatTemperature(source?.live_bed_temp_c);
-  const amsTemp = formatAmsTemperature(source?.live_ams_temperature_c);
-  const humidity = buildAmsHumidityTelemetry(source?.live_ams_humidity_index, locale);
+  const hasClimate = slot => slot?.live_ams_temperature_c != null || slot?.live_ams_humidity_index != null ||
+    slot?.live_ams_humidity_percent != null;
+  const climate = hasClimate(source) ? source : liveSlots.find(hasClimate);
+  const percent = finiteNumber(climate?.live_ams_humidity_percent);
+  const humidityPercent = percent !== null && percent >= 0 && percent <= 100
+    ? formatLocaleNumber(percent / 100, locale, { style: "percent" }) : "";
+  const amsTemp = formatAmsTemperature(climate?.live_ams_temperature_c, locale, !!humidityPercent);
+  const humidity = humidityPercent ? null : buildAmsHumidityTelemetry(climate?.live_ams_humidity_index, locale);
   const hasTelemetry =
     showJobTiming ||
     Boolean(progress) ||
@@ -146,6 +154,7 @@ function buildPrinterLiveTelemetry(activePrinter, locale) {
     Boolean(nozzle) ||
     Boolean(bed) ||
     Boolean(amsTemp) ||
+    Boolean(humidityPercent) ||
     Boolean(humidity);
   if (!hasTelemetry) {
     return null;
@@ -158,6 +167,7 @@ function buildPrinterLiveTelemetry(activePrinter, locale) {
     amsTemp,
     bed,
     humidity,
+    humidityPercent,
     nozzle,
     progress,
     remaining,
@@ -282,15 +292,16 @@ function renderPrinterLiveTelemetry(telemetry, locale, escapeHtml) {
         )
         .join("")}
       ${
-        telemetry.humidity
+        telemetry.humidity || telemetry.humidityPercent || telemetry.amsTemp
           ? `
             <span class="printer-live-divider" aria-hidden="true"></span>
             <span class="printer-live-metric printer-live-humidity">
               <span class="printer-live-icon" aria-hidden="true">${companionIcon("humidity")}</span>
               <span class="printer-live-label">${escapeHtml(t(locale, "printers.liveTelemetryAmsHumidityShort", "AMS"))}</span>
-              <strong>${escapeHtml(telemetry.humidity.letter)}</strong>
+              ${telemetry.humidityPercent ? `<strong>${escapeHtml(telemetry.humidityPercent)}</strong>` : ""}
+              ${telemetry.humidity ? `<strong>${escapeHtml(telemetry.humidity.letter)}</strong>
               <span class="printer-live-muted">${escapeHtml(telemetry.humidity.tone)}</span>
-              <span class="printer-live-humidity-scale">${humidityScale}</span>
+              <span class="printer-live-humidity-scale">${humidityScale}</span>` : ""}
               ${telemetry.amsTemp ? `<span class="printer-live-muted">${escapeHtml(telemetry.amsTemp)}</span>` : ""}
             </span>
           `
@@ -657,7 +668,7 @@ function renderAmsMap(rack, cells, escapeHtml) {
     <div class="ams-map-heading"><strong>${escapeHtml(rack.name)}</strong>
       <span>${ordered.filter(s => s.loaded).length} / ${ordered.length}</span></div>
     <ol aria-label="${escapeHtml(rack.name)}">
-      ${ordered.map(({index, title, color, material, detail, loaded, feeding}) => `
+      ${ordered.map(({index, title, color, material, detail, loaded, feeding, tool}) => `
         <li data-ams-slot="${index}" ${loaded ? "" : "data-empty"} ${feeding ? "data-feeding" : ""}
             style="grid-column:${index} / span 2; grid-row:${index % 2 + 1}">
           <button type="button" class="ams-map-cell" data-action="focus-printer-slot"
@@ -666,6 +677,7 @@ function renderAmsMap(rack, cells, escapeHtml) {
             ${loaded ? renderFilamentSpool(color) : '<span class="ams-map-vacancy" aria-hidden="true"></span>'}
             <span class="ams-map-copy"><strong>${escapeHtml(material || "—")}</strong>
               ${detail ? `<span>${escapeHtml(detail)}</span>` : ""}
+              ${tool ? `<span class="ams-map-tool" data-tool="${escapeHtml(tool.status)}">${escapeHtml(tool.compact)}</span>` : ""}
             </span>
           </button>
         </li>`).join("")}
@@ -701,6 +713,7 @@ function renderSlotCards(options) {
         Boolean(state.pendingPrinterSlotTarget) &&
         String(state.pendingPrinterSlotTarget.slotId || "") === String(slot.slot_id || "");
       const observedLoaded = observedTrayLoaded(slot);
+      const tool = describePrintTool(slot, rack, locale, (key, fallback) => t(locale, key, fallback));
       const loaded = observedLoaded ?? Boolean(slot.spool_id);
       const now = Date.now();
       const observedAt = Math.max(...[slot.live_last_identity_seen_at, slot.live_last_metadata_seen_at]
@@ -763,7 +776,7 @@ function renderSlotCards(options) {
               .join(" · ")
         : slotIsPendingTarget
           ? t(locale, "printers.chooseBelow", "Choose filament below.")
-          : t(locale, "printers.loadHere", "Load a spool here.");
+          : tool?.status === "missing" ? "" : t(locale, "printers.loadHere", "Load a spool here.");
       const candidateRows = observedLoaded && !conflicts ? renderLiveInventoryCandidateRows(
         slot,
         printerSpoolOptions,
@@ -783,7 +796,8 @@ function renderSlotCards(options) {
       if (mapped) {
         cells.push({
           index,
-          title: [slotLabel, slotContentTitle, slotMeta].filter(Boolean).join(" · "),
+          title: [slotLabel, slotContentTitle, slotMeta, tool?.label].filter(Boolean).join(" · "),
+          tool,
           loaded, feeding: Boolean(activeSlotLabel), color: slotSwatch,
           material: loaded ? (showAssigned ? slot.spool_material : slot.live_filament_type) : slotStateLabel,
           detail: activeSlotLabel || (loaded && showAssigned ? slot.spool_color_name : ""),
@@ -817,7 +831,8 @@ function renderSlotCards(options) {
             <span>${escapeHtml(slotContentTitle)}</span>
           </div>` : ""}
           ${slotUsesSwatchSurface || slotIsPendingTarget ? `<div class="muted slot-card-subtitle">${escapeHtml(slotSummary)}</div>` : ""}
-          <div class="meta-line slot-card-meta">${escapeHtml(slotMeta)}</div>
+          ${slotMeta ? `<div class="meta-line slot-card-meta">${escapeHtml(slotMeta)}</div>` : ""}
+          ${tool ? `<div class="meta-line slot-card-meta printer-tool-detail">${escapeHtml(tool.label)}</div>` : ""}
           ${conflicts ? `<div class="muted slot-card-subtitle">${escapeHtml([
             t(locale, "format.assigned", "Assigned"), materialBits, formatRollReference({ id: slot.spool_id }, locale),
           ].filter(Boolean).join(" · "))}</div>` : ""}

@@ -3,6 +3,10 @@
 use crate::bambu_live::tls_identity::sha256_hex;
 use crate::{
     backend::database_project_library::{ProjectRequest, ProjectResponse},
+    backend::{
+        bambu_print_plate::BambuPrintPlate, database_result::InventoryResult,
+        filament_database::FilamentDatabase,
+    },
     companion_error::CompanionApiError as Error,
     companion_state::CompanionApiState,
     library_sync_command_support::{
@@ -47,7 +51,131 @@ pub(crate) fn read_response<T: serde::de::DeserializeOwned>(
 #[derive(Serialize, Deserialize)]
 struct Envelope {
     library: String,
-    request: ProjectRequest,
+    request: ExchangeRequest,
+}
+// Keep the public project protocol compatible with older desktops. An older
+// Host rejects the new operation instead of treating it as a project save.
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum ExchangeRequest {
+    Projects(ProjectRequest),
+    Usage(UsageRequest),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum UsageRequest {
+    RecordPrintUsage {
+        printer: String,
+        session: String,
+        plate: i64,
+        layers: i64,
+        digest: String,
+        source: String,
+    },
+}
+
+enum Prepared {
+    Projects(ProjectRequest),
+    Usage {
+        printer: String,
+        session: String,
+        layers: i64,
+        plate: BambuPrintPlate,
+        picture: Option<Vec<u8>>,
+    },
+}
+
+impl ExchangeRequest {
+    fn is_write(&self) -> bool {
+        matches!(
+            self,
+            Self::Usage(_) | Self::Projects(ProjectRequest::Save { .. })
+        )
+    }
+
+    // Only the authority parses the submitted file, before acquiring the
+    // database gate. The desktop sends neither stock deltas nor roll IDs.
+    fn prepare(self) -> Option<Prepared> {
+        match self {
+            Self::Projects(request) => {
+                valid_sources(&request).then_some(Prepared::Projects(request))
+            }
+            Self::Usage(UsageRequest::RecordPrintUsage {
+                printer,
+                session,
+                plate,
+                layers,
+                digest,
+                source,
+            }) => {
+                let file = serde_json::from_str::<Original>(&source).ok()?;
+                if printer.is_empty()
+                    || session.is_empty()
+                    || layers <= 0
+                    || plate <= 0
+                    || !file.name.to_ascii_lowercase().ends_with(".gcode.3mf")
+                    || file.bytes.len() > 89_478_488
+                {
+                    return None;
+                }
+                let bytes = STANDARD.decode(file.bytes).ok()?;
+                let (plate, picture) = crate::bambu_live::plate_archive::read_checked_plate(
+                    &file.name,
+                    Some(plate),
+                    Some(layers),
+                    &bytes,
+                    true,
+                    true,
+                )
+                .ok()?;
+                if plate.content_sha256 != digest {
+                    return None;
+                }
+                Some(Prepared::Usage {
+                    printer,
+                    session,
+                    layers,
+                    plate,
+                    picture,
+                })
+            }
+        }
+    }
+}
+
+impl Prepared {
+    fn apply(self, db: &FilamentDatabase, path: &str) -> InventoryResult<ProjectResponse> {
+        match self {
+            Self::Projects(request) => db.project_library(&request),
+            Self::Usage {
+                printer,
+                session,
+                layers,
+                plate,
+                picture,
+            } => {
+                let recorded = db.record_missing_print_usage(
+                    &printer,
+                    &session,
+                    &plate,
+                    layers,
+                    picture.as_deref(),
+                )?;
+                // A preview cache is optional. Never turn a committed history
+                // write into an unconfirmed write because the cache is unavailable.
+                if recorded && let Some(png) = picture {
+                    let _ = crate::bambu_live::plate_preview::cache_recovered_plate(
+                        path, db, &printer, &session, &plate, &png,
+                    );
+                }
+                Ok(ProjectResponse {
+                    recorded_usage: Some(session),
+                    ..Default::default()
+                })
+            }
+        }
+    }
 }
 #[derive(Deserialize)]
 struct Original<'a> {
@@ -122,11 +250,13 @@ pub(crate) async fn exchange(
         .run_blocking("project library", move |state| {
             let input: Envelope = serde_json::from_slice(&bytes)
                 .map_err(|_| Error::CodedBadRequest("common.invalid_request"))?;
-            if write != matches!(input.request, ProjectRequest::Save { .. })
-                || !valid_sources(&input.request)
-            {
+            if write != input.request.is_write() {
                 return Err(Error::CodedBadRequest("common.invalid_request"));
             }
+            let request = input
+                .request
+                .prepare()
+                .ok_or(Error::CodedBadRequest("common.invalid_request"))?;
             state.with_authoritative_db(|db| {
                 crate::companion_session::require_paired_desktop(
                     &state.sessions,
@@ -137,7 +267,7 @@ pub(crate) async fn exchange(
                 if status.mode != "HOST" || status.library_id != input.library {
                     return Err(Error::Conflict);
                 }
-                match db.project_library(&input.request) {
+                match request.apply(db, &state.db_path) {
                     Err(crate::backend::database_result::InventoryError::InvalidOperation {
                         code: "project.conflict",
                         ..
@@ -153,7 +283,7 @@ pub(crate) async fn exchange(
 pub(crate) async fn project_library_exchange(
     state: tauri::State<'_, AppState>,
     target: LibraryReadTarget,
-    request: ProjectRequest,
+    request: ExchangeRequest,
 ) -> Result<ProjectResponse, String> {
     let state = state.inner().clone();
     crate::library_sync_blocking_executor::run_library_sync_blocking(move || {
@@ -161,16 +291,14 @@ pub(crate) async fn project_library_exchange(
             return Err("Missing library".into());
         }
         let Some(base) = &target.base_url else {
-            if !valid_sources(&request) {
-                return Err("Invalid project file".into());
-            }
+            let request = request.prepare().ok_or("Invalid project file")?;
             let _gate = crate::secure_credential_mutation::lock_secure_credential_mutation()?;
             crate::active_library_gateway::require_reviewed_local_library_under_gate(
                 &state,
                 &target.expected_library_id,
                 target.target_generation,
             )?;
-            return crate::with_db(&state, |db| db.project_library(&request));
+            return crate::with_db(&state, |db| request.apply(db, &state.db_path));
         };
         let host = library_sync_host_input(base, Some(&target.expected_library_id));
         let (_, _, guard) = prepare_library_sync_host_write_for_generation(
@@ -178,7 +306,7 @@ pub(crate) async fn project_library_exchange(
             &host,
             Some(target.target_generation),
         )?;
-        let write = matches!(request, ProjectRequest::Save { .. });
+        let write = request.is_write();
         let data = Envelope {
             library: target.expected_library_id,
             request,

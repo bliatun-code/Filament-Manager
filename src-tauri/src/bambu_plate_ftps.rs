@@ -1,7 +1,8 @@
 use super::{
     database_work,
     live_security::bambu_client_config,
-    plate_archive::{read_plate, valid_file_name, MAX_ARCHIVE_BYTES},
+    plate_archive::{read_checked_plate, read_plate, valid_file_name, MAX_ARCHIVE_BYTES},
+    plate_lookup::PlateRequest,
     subscription_cancelled,
     tls_identity::{assess_trust, identity_from_leaf_der, BambuTlsPin, BambuTlsTrustDecision},
     trusted_pin_from_config, CredentialKey, PrinterObserver,
@@ -27,16 +28,14 @@ type Socket = TlsStream<TcpStream>;
 type Control = BufReader<Socket>;
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(8);
 static PLATE_READERS: Semaphore = Semaphore::const_new(2);
+const FILE_NOT_FOUND: &str = "the reported print archive is not available on the printer";
 
-pub(crate) async fn fetch_print_plate(
+pub(super) async fn fetch_print_plate(
     observer: &PrinterObserver,
-    file_name: &str,
-    plate_index: Option<i64>,
-    total_layers: Option<i64>,
+    request: &PlateRequest,
     stop: watch::Receiver<bool>,
 ) -> Result<BambuPrintPlate, String> {
-    let (plate, png) =
-        fetch_archive(observer, file_name, plate_index, total_layers, stop, false).await?;
+    let (plate, png) = fetch_archive(observer, request, stop, false).await?;
     {
         // A cache or disk failure must never interrupt usage accounting.
         let observer = observer.clone();
@@ -50,13 +49,21 @@ pub(crate) async fn fetch_print_plate(
 
 pub(super) async fn fetch_archive(
     observer: &PrinterObserver,
-    file_name: &str,
-    plate_index: Option<i64>,
-    total_layers: Option<i64>,
-    mut stop: watch::Receiver<bool>,
+    request: &PlateRequest,
+    stop: watch::Receiver<bool>,
     media_only: bool,
 ) -> Result<(BambuPrintPlate, Option<Vec<u8>>), String> {
-    if !valid_file_name(file_name) || plate_index.is_some_and(|i| i <= 0) {
+    fetch_archive_at(observer, request, stop, 990, media_only).await
+}
+
+async fn fetch_archive_at(
+    observer: &PrinterObserver,
+    request: &PlateRequest,
+    mut stop: watch::Receiver<bool>,
+    port: u16,
+    media_only: bool,
+) -> Result<(BambuPrintPlate, Option<Vec<u8>>), String> {
+    if !valid_file_name(&request.name) || request.index.is_some_and(|i| i <= 0) {
         return Err("invalid print plate selection".into());
     }
     if subscription_cancelled(&stop) {
@@ -68,8 +75,8 @@ pub(super) async fn fetch_archive(
         _ = stop.changed() => Err("plate read cancelled".into()),
         result = timeout(Duration::from_secs(100), async {
             let permit = PLATE_READERS.acquire().await.map_err(|_| "plate reader closed")?;
-            let bytes = download(observer, file_name, stopped, 990, media_only).await?;
-            let file_name = file_name.to_owned();
+            let (file_name, bytes) = download(observer, request, stopped, port, media_only).await?;
+            let PlateRequest { index: plate_index, total_layers, inferred, .. } = *request;
             let observer = observer.clone();
             // The permit remains with a bounded parse even if the observer is cancelled.
             tokio::task::spawn_blocking(move || {
@@ -77,7 +84,11 @@ pub(super) async fn fetch_archive(
                 // The long-lived MQTT worker may predate a media preference change.
                 // Config and cache failures must not change the outcome for accounting.
                 let preview = media_only || observer.with_media_binding(|_, _| Ok(())).ok().flatten().is_some();
-                read_plate(&file_name, plate_index, total_layers, &bytes, preview)
+                if inferred {
+                    read_checked_plate(&file_name, plate_index, total_layers, &bytes, preview, true)
+                } else {
+                    read_plate(&file_name, plate_index, total_layers, &bytes, preview)
+                }
             }).await.map_err(|_| "plate parser stopped")?
         }) => result.map_err(|_| "plate read timed out".to_owned())?,
     }
@@ -297,11 +308,11 @@ fn passive_port(line: &str, extended: bool) -> Option<u16> {
 
 async fn download(
     observer: &PrinterObserver,
-    name: &str,
+    request: &PlateRequest,
     stop: watch::Receiver<bool>,
     port: u16,
     media_only: bool,
-) -> Result<Vec<u8>, String> {
+) -> Result<(String, Vec<u8>), String> {
     let binding = observer.clone();
     if database_work(move || {
         if media_only {
@@ -334,7 +345,13 @@ async fn download(
     for op in ["PBSZ 0", "PROT P", "TYPE I"] {
         expect(command(&mut control, op).await?, &[200])?;
     }
-    for path in [format!("/cache/{name}"), format!("/{name}")] {
+    // Try the Studio export suffix on the same pinned connection only when
+    // both exact paths returned 550. Never retry on a pin or archive error.
+    let alternate = request.alternate();
+    let names = std::iter::once(&request.name).chain(alternate.as_ref());
+    for (name, path) in
+        names.flat_map(|name| [(name, format!("/cache/{name}")), (name, format!("/{name}"))])
+    {
         let size_reply = command(&mut control, &format!("SIZE {path}")).await?;
         let size = match size_reply.code {
             550 => continue,
@@ -403,9 +420,9 @@ async fn download(
         }
         drop(data);
         expect(reply(&mut control).await?, &[226, 250])?;
-        return Ok(bytes);
+        return Ok((name.clone(), bytes));
     }
-    Err("the reported print archive is not available on the printer".into())
+    Err(FILE_NOT_FOUND.into())
 }
 
 #[cfg(test)]

@@ -100,6 +100,8 @@ A paired desktop Client receives pictures and video from its Host. The printer a
 - **The image panel is missing.** Check that **Model image** or **Model and camera** is enabled for the selected printer. If you use a Client, check its connection to the Host and verify the setting on the Host.
 - **No model preview.** On newer printers, some firmware versions require external storage to share the print file. Insert a compatible SD card or USB drive and enable **Print Options → Store Sent Files on External Storage** if available. This may also affect access to the estimated filament weight and bed type.
 - **No camera image.** For local video, check **LAN Only Liveview** and confirm that the Host can reach the printer on the local network. Select **Camera → Refresh**. If login fails, check the printer access code on the Host. If asked to check the printer identity, verify the printer before trusting it.
+- **The app cannot read the camera stream.** `RTSP PLAY` indicates a problem starting the stream on the Host. `RTP` indicates a problem reading the video packets. Try **Camera → Refresh**. If the problem persists, report the text in parentheses, the printer model and the app versions on the Host and Client. Keep the access code private.
+- **The app asks you to check H.264 support.** Check playback on the device where you opened the camera. If the Host can play the video, check the Client and its connection to the Host.
 
 #### Do you also use Home Assistant?
 
@@ -135,6 +137,12 @@ Look at the AMS from the front. **Printers** and Companion show the same two row
 | --- | --- | --- |
 | P3C with AMS 3P | 2 · 4 · 6 | 1 · 3 · 5 · 7 |
 | H3C with AMS 3H | 2 · 4 · 6 · 8 | 1 · 3 · 5 · 7 · 9 |
+
+With Bambu Live, you can see whether each **PrintTool** is docked or mounted on the print head. Open a slot to see nozzle diameter and wear when available. The app shows the wear value as reported by the printer.
+
+**No PrintTool** describes the tool. A roll with a filament profile can still appear without RFID. If you have five rolls and two empty positions without tools, the rack shows **5 / 7**. Missing tool data alone never clears an assigned roll.
+
+When the AMS reports relative humidity, the app shows it as a percentage alongside the temperature. Units that report only a humidity level still show the level.
 
 ### Load or identify a roll
 
@@ -200,6 +208,8 @@ When the file has a generic or unrecognized filament profile, a more specific pr
 
 For a multi-plate file, the printer’s plate number takes priority. If it reports only the total layer count, the app can select the plate when exactly one plate matches. With several possible matches, the plate and its planned grams remain unknown.
 
+Some printers report an internal name such as `plate_1.gcode`. Filament Manager looks for the archive with the exact job name and checks the plate and layer count. If later updates omit the filename or plate, the preview and project view can use verified details from the same ongoing print.
+
 During warm-up, the printer may still show the previous roll. For example, if it switches from A2 to A3 before the first layer and then prints with the registered roll in A3, the app charges only A3 for the plate. A roll that stays in the feeder as printing starts can count even when the printer reports the first layer and the slot in separate messages.
 
 On completion, the job records the selected plate’s full planned weight. If the file is unavailable or its plate remains ambiguous, the gram estimate stays unknown. On a confirmed stop or failure, the app uses the latest progress reported within three minutes of the stop. For example, 50% of an 11.39 g plate gives a 5.695 g estimate. A confirmed stop at 0% can give 0 g. With no usable plate or progress for an interrupted print, usage stays unknown. Reconnecting or reopening the app preserves a recorded settlement. A confirmed reprint is a separate job.
@@ -217,9 +227,21 @@ When all planned slots have fed, the app divides the estimated consumption in pr
 
 The next time each roll feeds a print, the app adds its signed remainder before rounding that roll’s stock deduction. If the app connects halfway through a multi-color print and sees only one slot feed, the estimated job consumption stays unallocated.
 
+### Record missing usage for a completed print
+
+On the desktop, open **Printers → Record missing usage**. Choose the printer and the completed print. The list only includes recent successful Bambu Live prints with missing usage and enough information about the rolls that fed the printer.
+
+1. Select **G-code file** and choose the original sliced `.gcode.3mf` export. A newly sliced copy can have different estimates.
+2. Check the finish time, plate, layers and estimated grams. With a shared library, **Save** sends the file to the paired Host for verification.
+3. Select **Save** once. If the Host does not confirm the result, refresh the list and check the print history before trying again.
+
+The app fills in the existing job using the rolls recorded during that print, even if you have moved them. The remaining weight on each roll stays unchanged. Check a roll separately if its current weight also needs correcting.
+
 ### Check remaining weight
 
 Plausible AMS readings can correct a roll’s remaining weight independently of print history. At the end of a print the app records the plate estimate once and deducts only the part still due on each identified roll. For example, a 7.68 g plate counts as 7.68 g for the job. If the roll starts without a rounding remainder and an AMS correction has already deducted 5 g during this print, the remaining stock deduction is 3 g.
+
+An AMS that reports grams directly may be slightly above the inventory balance. Once the same RFID roll has fed the print, a fall from 340 g to 333 g can reduce a 330 g balance to 323 g. Repeated readings and rebounds do not count as additional use. The plate calculation credits the decrease already recorded on that roll.
 
 Inventory shows whole grams. The app carries the rounding remainder forward on the same physical roll. Ten new prints that use 0.40 g each from one identified roll reduce its remaining weight by 4 g in total. Each job keeps its own 0.40 g estimate in history. Statistics add the file estimates before rounding the displayed total to whole grams. The stock remainder starts with prints settled after the update. Earlier prints and stock deductions stay as recorded.
 

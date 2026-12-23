@@ -34,6 +34,21 @@ test("AMS humidity indexes map to Bambu Studio A-E levels", () => {
   assert.equal(normalizeAmsHumidityIndex(6), null);
 });
 
+test("AMS shows measured humidity separately from the legacy index and keeps zone temperature precision", () => {
+  const climate = (percent: number) => buildPrinterLiveTelemetry(liveConfig({
+    ams_temperature_c: 29.4,
+    ams_humidity_index: 2,
+    ams_humidity_percent: percent,
+  }), t, "nb");
+  assert.equal(climate(31)?.humidityPercentLabel, "31\u00a0%");
+  assert.equal(climate(31)?.amsTempLabel, "29,4 °C");
+  assert.equal(climate(0)?.humidityPercentLabel, "0\u00a0%");
+  for (const invalid of [-1, 101, Number.NaN]) {
+    assert.equal(climate(invalid)?.humidityPercentLabel, null);
+    assert.equal(climate(invalid)?.humidity?.letter, "D");
+  }
+});
+
 test("printer live telemetry formats active print state and machine temperatures", () => {
   const telemetry = buildPrinterLiveTelemetry(
     liveConfig({

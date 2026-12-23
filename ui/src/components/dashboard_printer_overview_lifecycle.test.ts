@@ -154,10 +154,16 @@ test("dashboard live cards expire without data reloads and retain their navigati
         await monitor.getByText(/access code/).waitFor();
         await page.clock.runFor(31_000);
         assert.equal(await page.evaluate("cardsUI.cameraCalls().filter(call=>call.kind==='camera').length"), 2);
-        for (const [status, text] of [["camera_tls","printer identity"],["unsupported","on the host"],["camera_format","H.264"]]) {
+        for (const [status, text] of [
+          ["camera_tls","printer identity"], ["unsupported","on the host"], ["camera_format","RTSPS / H.264"],
+          ["camera_describe","RTSP DESCRIBE"], ["camera_sdp","SDP"], ["camera_setup","RTSP SETUP"],
+          ["camera_play","RTSP PLAY"], ["camera_rtp","(RTP)"], ["camera_h264","RTP / H.264"],
+          ["camera_codec","supported H.264 stream"], ["camera_decode","H.264 support on this device"],
+        ]) {
           await monitor.getByRole("button",{name:"Refresh",exact:true}).click();
           await page.evaluate(`cardsUI.finishCamera({status:'${status}'})`);
           await monitor.getByText(text, {exact:false}).waitFor();
+          assert.equal(await monitor.getByText(/on this device/).count(), status === "camera_decode" ? 1 : 0);
         }
         assert.equal(await monitor.locator("canvas").count(), 0);
       } finally { await page.close(); }

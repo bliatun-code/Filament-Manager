@@ -1,10 +1,10 @@
 //! Live preview cache and optional durable capture of verified active plates.
 use super::{
     database_work, plate_archive::valid_file_name, plate_ftps::fetch_archive,
-    tls_identity::sha256_hex, PrinterObserver,
+    plate_lookup::PlateRequest, tls_identity::sha256_hex, PrinterObserver,
 };
 use crate::backend::{
-    bambu_print_plate::BambuPrintPlate,
+    bambu_print_plate::{member_index, task_archive_name, BambuPrintPlate},
     database_printer_facade::CompletedPrintPreview,
     database_printer_models::{BambuLiveIntegrationRow, BambuLiveObservedStateRow},
     filament_database::FilamentDatabase,
@@ -20,6 +20,14 @@ pub(crate) type PlatePreview = (Vec<u8>, String, String);
 mod completion;
 pub(super) use completion::observe as observe_reported_completion;
 
+fn media_enabled(cfg: &BambuLiveIntegrationRow) -> bool {
+    cfg.enabled
+        && cfg.media_enabled
+        && cfg.access_code_configured
+        && cfg.access_code_binding_id.is_some()
+        && crate::printer_settings_commands::tls_trust_state(cfg.tls_identity.as_ref()) == "TRUSTED"
+}
+
 impl PrinterObserver {
     /// A media preference can change independently of incoming observations.
     pub(crate) fn with_media_binding<T>(
@@ -30,14 +38,7 @@ impl PrinterObserver {
             let cfg = db
                 .get_bambu_live_integration(&self.entry.printer_id)
                 .map_err(|e| e.to_string())?;
-            let Some(cfg) = cfg.filter(|c| {
-                c.enabled
-                    && c.media_enabled
-                    && c.access_code_configured
-                    && c.access_code_binding_id.is_some()
-                    && crate::printer_settings_commands::tls_trust_state(c.tls_identity.as_ref())
-                        == "TRUSTED"
-            }) else {
+            let Some(cfg) = cfg.filter(media_enabled) else {
                 return Ok(None);
             };
             work(db, &cfg).map(Some)
@@ -55,22 +56,14 @@ struct Target {
     execution: Option<String>,
     label: String,
     finished: bool,
+    inferred: bool,
 }
 
 fn archive_name(file: Option<&str>, subtask: Option<&str>) -> Option<String> {
     if let Some(file) = file.filter(|f| !f.is_empty()) {
         return valid_file_name(file).then(|| file.to_owned());
     }
-    let label = subtask?;
-    if label.is_empty() || label.trim() != label {
-        return None;
-    }
-    let name = if label.to_ascii_lowercase().ends_with(".3mf") {
-        label.to_owned()
-    } else {
-        format!("{label}.3mf")
-    };
-    valid_file_name(&name).then_some(name)
+    task_archive_name(subtask?)
 }
 
 fn from_observation(
@@ -84,34 +77,53 @@ fn from_observation(
     }
     let job = state.job_details.as_ref();
     let label = state.subtask_name.as_deref().filter(|s| !s.is_empty());
-    let file = archive_name(
-        job.and_then(|j| j.gcode_file.as_deref()),
-        finished.then_some(label).flatten(),
-    )?;
+    let request = job.and_then(|j| PlateRequest::from_job(j, label));
+    let file = request.as_ref().map(|r| r.name.clone()).or_else(|| {
+        archive_name(
+            job.and_then(|j| j.gcode_file.as_deref()),
+            finished.then_some(label).flatten(),
+        )
+    })?;
     let plan = job.and_then(|j| j.print_plate.as_ref()).filter(|p| {
-        p.file_name == file
-            && job
-                .and_then(|j| j.plate_index)
-                .is_none_or(|i| i == p.plate_index)
+        request.as_ref().map_or_else(
+            || {
+                p.file_name == file
+                    && job
+                        .and_then(|j| j.plate_index)
+                        .is_none_or(|i| i == p.plate_index)
+            },
+            |r| r.matches(p),
+        )
     });
     let started = job.and_then(|j| j.gcode_start_time).filter(|t| *t > 0);
+    let layers = job.and_then(|j| j.total_layers);
+    let index = plan
+        .map(|p| p.plate_index)
+        .or_else(|| request.as_ref().and_then(|r| r.index))
+        .or(job.and_then(|j| j.plate_index));
     // Use a ledger identity only when the execution itself is corroborated. Filenames
     // are reusable, even for jobs with entirely different contents on the same printer.
     let ledger = last.filter(|r| {
         finished
             && started.is_some()
             && r.started == started
-            && r.file.as_ref().is_none_or(|f| *f == file)
+            && r.plate.zip(index).is_none_or(|(a, b)| a == b)
+            && r.layers.zip(layers).is_none_or(|(a, b)| a == b)
+            && r.name.as_deref().zip(label).is_none_or(|(a, b)| a == b)
+            && r.file.as_ref().is_none_or(|f| {
+                *f == file
+                    || (member_index(f).is_some_and(|i| r.plate == Some(i) && index == Some(i))
+                        && r.name.as_deref() == label
+                        && label
+                            .is_some_and(|name| task_archive_name(name).as_ref() == Some(&file)))
+            })
     });
     // A printer-history reprint can reuse a task/subtask ID. Without a start
     // time or verified digest an explicitly requested online image must be reread.
     let execution = started.map(|n| format!("start:{n}"));
     Some(Target {
-        index: plan
-            .map(|p| p.plate_index)
-            .or(job.and_then(|j| j.plate_index))
-            .or_else(|| ledger.and_then(|r| r.plate)),
-        layers: job.and_then(|j| j.total_layers),
+        index: index.or_else(|| ledger.and_then(|r| r.plate)),
+        layers,
         sha: plan
             .map(|p| p.content_sha256.clone())
             .or_else(|| ledger.and_then(|r| r.sha256.clone())),
@@ -119,20 +131,26 @@ fn from_observation(
         label: label.unwrap_or(&file).to_owned(),
         file,
         finished,
+        inferred: request.is_some_and(|r| r.inferred),
     })
 }
 
 fn from_ledger(row: &CompletedPrintPreview) -> Option<Target> {
     let sha = row.sha256.as_ref()?;
-    let file = archive_name(row.file.as_deref(), row.name.as_deref())?;
+    let member = row.file.as_deref().and_then(member_index);
+    let file = match member {
+        Some(i) if Some(i) == row.plate => task_archive_name(row.name.as_deref()?)?,
+        _ => archive_name(row.file.as_deref(), row.name.as_deref())?,
+    };
     Some(Target {
         index: Some(row.plate?),
-        layers: None,
+        layers: row.layers,
         sha: Some(sha.clone()),
         execution: Some(row.id.clone()),
         label: row.name.clone().unwrap_or_else(|| file.clone()),
         file,
         finished: true,
+        inferred: member.is_some(),
     })
 }
 
@@ -145,9 +163,27 @@ fn cache_error(_: rusqlite::Error) -> String {
 }
 impl Cache {
     fn open(observer: &PrinterObserver, db: &FilamentDatabase) -> Result<Self, String> {
+        Self::for_binding(
+            &observer.db_path,
+            db,
+            &observer.entry.printer_id,
+            &observer.entry.config,
+            &observer.authority.library_id,
+            observer.authority.target_generation,
+        )
+    }
+
+    fn for_binding(
+        path: &str,
+        db: &FilamentDatabase,
+        printer: &str,
+        config: &BambuLiveIntegrationRow,
+        library: &str,
+        generation: u64,
+    ) -> Result<Self, String> {
         // SQLite NOFOLLOW rejects symlinks in parent directories as well. Resolve the
         // already-open library (e.g. macOS /var -> /private/var), but never the sidecar.
-        let mut path = std::fs::canonicalize(&observer.db_path)
+        let mut path = std::fs::canonicalize(path)
             .map_err(|_| "plate preview library unavailable")?
             .into_os_string();
         path.push(".plate-previews.sqlite");
@@ -174,14 +210,13 @@ impl Cache {
             .map_err(cache_error)?;
         conn.execute_batch("CREATE TABLE IF NOT EXISTS pictures(scope TEXT NOT NULL,sha TEXT NOT NULL,plate INTEGER NOT NULL,created TEXT NOT NULL,png BLOB NOT NULL,PRIMARY KEY(scope,sha,plate));
             CREATE TABLE IF NOT EXISTS completed(scope TEXT PRIMARY KEY,execution TEXT,file TEXT NOT NULL,label TEXT NOT NULL,sha TEXT NOT NULL,plate INTEGER NOT NULL,layers INTEGER,ledger_id TEXT);").map_err(cache_error)?;
-        let config = &observer.entry.config;
         let scope = sha256_hex(
             &serde_json::to_vec(&(
-                &observer.authority.library_id,
-                observer.authority.target_generation,
+                library,
+                generation,
                 db.get_or_create_credential_store_profile_id()
                     .map_err(|e| e.to_string())?,
-                &observer.entry.printer_id,
+                printer,
                 &config.host,
                 &config.printer_serial,
                 &config.access_code_binding_id,
@@ -235,6 +270,7 @@ impl Cache {
                         index: r.get(4)?,
                         layers: r.get(5)?,
                         finished: true,
+                        inferred: false,
                     })
                 },
             )
@@ -273,17 +309,23 @@ impl Cache {
         ledger_id: Option<&str>,
     ) -> Result<Option<PlatePreview>, String> {
         let saved = self.completed(ledger_id)?;
-        let identity = target.sha.as_deref().zip(target.index).or_else(|| {
-            let known = saved.as_ref()?;
-            // No archive digest yet. A filename alone cannot identify a reprint.
-            (target.finished
-                && target.execution.is_some()
+        // The inferred suffix is a download hint, not a cached identity. A
+        // heartbeat without a digest must still identify the exact execution.
+        let same = saved.as_ref().filter(|known| {
+            target.finished
                 && target.execution == known.execution
                 && target.file == known.file
+                && target.label == known.label
                 && target.index.is_none_or(|i| Some(i) == known.index)
-                && target.layers == known.layers)
-                .then(|| known.sha.as_deref().zip(known.index))
-                .flatten()
+                && target.layers == known.layers
+                && target
+                    .sha
+                    .as_ref()
+                    .is_none_or(|s| known.sha.as_ref() == Some(s))
+        });
+        let identity = target.sha.as_deref().zip(target.index).or_else(|| {
+            let known = same.filter(|_| target.execution.is_some())?;
+            known.sha.as_deref().zip(known.index)
         });
         let Some((sha, index)) = identity else {
             return Ok(None);
@@ -303,11 +345,58 @@ impl Cache {
             )
             .optional()
             .map_err(cache_error)?;
-        if target.finished && image.is_some() && saved.as_ref() != Some(target) {
+        if target.finished && image.is_some() && same.is_none() {
             self.mark_completed(target, sha, index, ledger_id)?;
         }
         Ok(image)
     }
+}
+
+/// Called under the same authority gate as the user's verified history write.
+/// Only cache the submitted image for the most recent success in this binding.
+/// Never import a cover from a different printer connection or restored library.
+pub(crate) fn cache_recovered_plate(
+    path: &str,
+    db: &FilamentDatabase,
+    printer: &str,
+    session: &str,
+    plate: &BambuPrintPlate,
+    png: &[u8],
+) -> Result<(), String> {
+    let status = db
+        .get_library_sync_page_status()
+        .map_err(|e| e.to_string())?;
+    if !matches!(status.mode.as_str(), "HOST" | "STANDALONE") {
+        return Ok(());
+    }
+    let Some(config) = db
+        .get_bambu_live_integration(printer)
+        .map_err(|e| e.to_string())?
+        .filter(media_enabled)
+    else {
+        return Ok(());
+    };
+    let Some(latest) = db
+        .latest_completed_print_preview(printer)
+        .map_err(|e| e.to_string())?
+    else {
+        return Ok(());
+    };
+    if latest.id == session
+        && latest.plate == Some(plate.plate_index)
+        && latest.sha256.as_ref() == Some(&plate.content_sha256)
+    {
+        Cache::for_binding(
+            path,
+            db,
+            printer,
+            &config,
+            status.library_id.trim(),
+            status.target_generation,
+        )?
+        .save(plate, png, Some(&latest))?;
+    }
+    Ok(())
 }
 
 pub(super) async fn cache_active_plate(
@@ -344,13 +433,15 @@ fn target_for(
 ) -> Result<Option<Target>, String> {
     if let Some(state) = &config.observed_state {
         if !is_live_print_running(state)
-            && let Some(remembered) = completion::remembered(state)
+            && let Some(mut remembered) = completion::remembered(state)
         {
             // Prefer the accounting worker's verified digest where available.
             let direct = from_observation(state, last).filter(|t| {
                 t.finished
                     && t.sha.is_some()
                     && t.file == remembered.file
+                    && t.label == remembered.label
+                    && t.layers.zip(remembered.layers).is_none_or(|(a, b)| a == b)
                     && remembered.index.is_none_or(|p| t.index == Some(p))
                     && remembered
                         .execution
@@ -358,6 +449,23 @@ fn target_for(
                         .filter(|e| e.starts_with("start:"))
                         .is_none_or(|e| t.execution.as_deref() == Some(e))
             });
+            // After FINISH a temperature packet can clear job_details before
+            // the first image read. Reuse a verified plate only on an exact
+            // start, task, archive, plate and layer match, never name alone.
+            if direct.is_none()
+                && remembered.inferred
+                && state.job_details.is_none()
+                && let Some(row) = last
+                && let Some(start) = row.started.filter(|n| *n > 0)
+                && remembered.execution == Some(format!("start:{start}"))
+                && let Some(done) = from_ledger(row)
+                && done.label == remembered.label
+                && done.file == remembered.file
+                && done.index == remembered.index
+                && done.layers == remembered.layers
+            {
+                remembered.sha = done.sha;
+            }
             return Ok(Some(direct.unwrap_or(remembered)));
         }
         if let Some(t) = from_observation(state, last) {
@@ -435,6 +543,34 @@ pub(crate) fn completed_picture(
         .map(Option::flatten)
 }
 
+fn current_target(
+    db: &FilamentDatabase,
+    printer: &str,
+    config: &BambuLiveIntegrationRow,
+    last: Option<&CompletedPrintPreview>,
+    cache: &Cache,
+) -> Result<Option<Target>, String> {
+    if let Some(state) = config.observed_state.as_ref()
+        && let Some(plate) = crate::bambu_live_usage::running_display_plate(db, printer, state)
+            .map_err(|e| e.to_string())?
+    {
+        return Ok(Some(Target {
+            label: state
+                .subtask_name
+                .clone()
+                .unwrap_or_else(|| plate.file.clone()),
+            file: plate.file,
+            index: Some(plate.plate),
+            layers: plate.layers,
+            sha: Some(plate.sha256),
+            execution: None,
+            finished: false,
+            inferred: plate.inferred,
+        }));
+    }
+    target_for(config, last, cache)
+}
+
 pub(crate) async fn get_plate_preview(
     observer: &PrinterObserver,
 ) -> Result<Option<PlatePreview>, String> {
@@ -446,7 +582,9 @@ pub(crate) async fn get_plate_preview(
                 let last = db
                     .latest_completed_print_preview(&context.entry.printer_id)
                     .map_err(|e| e.to_string())?;
-                let Some(target) = target_for(config, last.as_ref(), &cache)? else {
+                let Some(target) =
+                    current_target(db, &context.entry.printer_id, config, last.as_ref(), &cache)?
+                else {
                     return Ok(None);
                 };
                 let image = cache.read(&target, last.as_ref().map(|r| r.id.as_str()))?;
@@ -473,9 +611,12 @@ pub(crate) async fn get_plate_preview(
     let (_cancel, stop) = watch::channel(false);
     let (plate, png) = fetch_archive(
         observer,
-        &target.file,
-        target.index,
-        target.layers,
+        &PlateRequest {
+            name: target.file.clone(),
+            index: target.index,
+            total_layers: target.layers,
+            inferred: target.inferred,
+        },
         stop,
         true,
     )
@@ -496,7 +637,10 @@ pub(crate) async fn get_plate_preview(
                 let last = db
                     .latest_completed_print_preview(&context.entry.printer_id)
                     .map_err(|e| e.to_string())?;
-                if target_for(config, last.as_ref(), &cache)?.as_ref() != Some(&target) {
+                if current_target(db, &context.entry.printer_id, config, last.as_ref(), &cache)?
+                    .as_ref()
+                    != Some(&target)
+                {
                     return Ok(None);
                 }
                 cache.save(&plate, &png, last.as_ref())?;

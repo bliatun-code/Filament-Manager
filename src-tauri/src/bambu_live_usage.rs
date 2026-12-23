@@ -237,6 +237,84 @@ fn execution_witness<'a>(
     }
 }
 
+pub(crate) fn project_display_plate(
+    db: &FilamentDatabase,
+    printer: &str,
+    observed: &mut BambuLiveObservedStateRow,
+) -> Result<(), InventoryError> {
+    // Keep the original MQTT snapshot, field clocks and session identity intact.
+    if let Some(plate) = running_display_plate(db, printer, observed)? {
+        let job = observed.job_details.get_or_insert_default();
+        job.gcode_file = Some(plate.file);
+        job.plate_index = Some(plate.plate);
+        job.total_layers = job.total_layers.or(plate.layers);
+        job.planned_weight_g = Some(plate.grams);
+    } else if let Some(job) = observed.job_details.as_mut()
+        && let Some(plate) = job.print_plate.as_ref()
+        && job
+            .gcode_file
+            .as_deref()
+            .and_then(crate::backend::bambu_print_plate::member_index)
+            == Some(plate.plate_index)
+    {
+        job.gcode_file = Some(plate.file_name.clone());
+    }
+    Ok(())
+}
+
+/// A running printer can stop repeating the immutable fields after the first
+/// full status. Only the same open run can fill gaps in a display snapshot.
+pub(crate) fn running_display_plate(
+    db: &FilamentDatabase,
+    printer_id: &str,
+    state: &BambuLiveObservedStateRow,
+) -> Result<Option<crate::backend::database_printer_facade::RunningPrintPlate>, InventoryError> {
+    if !state.online
+        || !state.mqtt_connected
+        || !matches!(
+            state.gcode_state.as_deref(),
+            Some("RUNNING" | "PAUSE" | "PAUSED")
+        )
+        || ![
+            "progress_percent_at",
+            "remaining_minutes_at",
+            "gcode_state_at",
+        ]
+        .iter()
+        .any(|key| observed_field_is_fresh(state, key))
+        || state
+            .job_details
+            .as_ref()
+            .is_some_and(|d| d.print_plate.is_some() || d.current_layer == Some(0))
+        || state
+            .progress_percent
+            .is_none_or(|p| !(1..100).contains(&p))
+    {
+        return Ok(None);
+    }
+    let Some(context) = live_print_usage_context(state) else {
+        return Ok(None);
+    };
+    let row = db.running_print_plate(
+        LiveUsageSessionInput {
+            printer_id,
+            session_key: &context.session_key,
+            job_name: context.job_name.as_deref(),
+            print_type: context.print_type.as_deref(),
+            observed_at: state.last_seen_at.as_deref(),
+        },
+        execution_witness(state, None),
+    )?;
+    Ok(row.filter(|p| {
+        !state
+            .job_details
+            .as_ref()
+            .and_then(|d| d.current_layer)
+            .zip(p.layers)
+            .is_some_and(|(current, total)| current > total)
+    }))
+}
+
 pub(crate) fn attach_existing_plate(
     db: &FilamentDatabase,
     overview: &PrinterOverviewRow,
@@ -279,6 +357,7 @@ pub(crate) fn attach_existing_plate(
 struct ExactTrayWeight<'a> {
     slot_id: &'a str,
     spool_id: &'a str,
+    direct_grams: bool,
     observed_g: i64,
     observed_at: &'a str,
     completed_read: Option<(&'a str, &'a str)>,
@@ -724,6 +803,7 @@ fn auto_sync_live_slots<'a>(
             updates.weights.push(ExactTrayWeight {
                 slot_id: &slot.slot_id,
                 spool_id,
+                direct_grams: crate::bambu_live_observation::has_direct_weight(observed, tray),
                 observed_g,
                 observed_at,
                 completed_read,
@@ -917,6 +997,7 @@ fn apply_live_weight(
         "progress_percent_fresh": context.map(|c| c.progress_percent_fresh),
         "remaining_minutes_fresh": context.map(|c| c.remaining_minutes_fresh),
     });
+    let mut relative_balance = None;
     let (spool_event, printer_event, accepted) = match decision {
         LiveWeightDecision::IgnoreUnchanged => {
             // Preserve this reading so its repetition cannot undo a subsequent plate debit.
@@ -960,6 +1041,18 @@ fn apply_live_weight(
                     "LIVE_AUTO_WEIGHT_REBASED",
                     "pre_usage_rebase",
                 )
+            } else if sample.direct_grams
+                && let Some(balance) = db.apply_live_ams_relative_drop(&correction)?
+            {
+                relative_balance = Some(balance);
+                event["reason"] = json!("same_run_ams_decrease");
+                event["remaining_grams"] = json!(balance);
+                event["current_grams"] = json!(balance);
+                (
+                    "WEIGHT_UPDATED",
+                    "LIVE_AUTO_WEIGHT_SYNC",
+                    "relative_decrease",
+                )
             } else {
                 let key = live_weight_ignored_dedupe_key(
                     sample.spool_id,
@@ -993,7 +1086,7 @@ fn apply_live_weight(
             return Ok(());
         }
     };
-    if db.apply_live_ams_inventory_correction(correction)? {
+    if relative_balance.is_some() || db.apply_live_ams_inventory_correction(correction)? {
         db.ensure_scale("bambu-ams", "Bambu AMS", "VIRTUAL")?;
         db.insert_weight_reading("bambu-ams", sample.spool_id, sample.observed_g, "BAMBU_AMS")?;
         event["accepted_decision"] = json!(accepted);
@@ -1004,7 +1097,8 @@ fn apply_live_weight(
                 event["rfid_read_completed_at"] = json!(end);
             }
         }
-        event["stock_delta_g"] = json!(current.map(|before| sample.observed_g - before));
+        event["stock_delta_g"] =
+            json!(current.map(|before| relative_balance.unwrap_or(sample.observed_g) - before));
         db.insert_spool_history_event(sample.spool_id, spool_event, &event.to_string())?;
         db.insert_printer_live_event(printer, printer_event, &event)?;
     }

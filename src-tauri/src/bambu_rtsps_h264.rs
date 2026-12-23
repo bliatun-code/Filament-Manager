@@ -256,7 +256,7 @@ impl Assembler {
             self.lose_sync();
         }
         self.timestamp = Some(pts);
-        self.payload(body)?;
+        self.payload(body).map_err(|e| e.at(Error::H264))?;
         if packet[1] & 128 == 0 {
             return Ok(None);
         }

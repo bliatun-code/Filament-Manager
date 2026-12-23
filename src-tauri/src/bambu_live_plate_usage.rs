@@ -387,6 +387,57 @@ mod tests {
     }
 
     #[test]
+    fn p3c_tool_detection_visits_all_five_colours_without_counting_them_as_printed() {
+        use crate::backend::database_printer_models::PrintToolStatus::{Docked, Missing, Mounted};
+        // The rack checks each tool before printing. The mounted tool changes
+        // position to 0, but its home address and filament source stay fixed.
+        let start = "2026-12-04T01:00:00Z";
+        let mut prior = None;
+        for (second, mounted) in [3, 4, 3, 2, 1, 0, 3].into_iter().enumerate() {
+            let at = format!("2026-12-04T01:00:{second:02}Z");
+            let tools: Vec<_> = (0..5)
+                .map(|slot| {
+                    let id = if slot == mounted { 0 } else { 16 + slot };
+                    json!({"addr_id":slot,"id":id,"snow":8448+slot,"diameter":"0.4","wear":0})
+                })
+                .collect();
+            let frame = feeder_frame(
+                &at,
+                json!({
+                    "gcode_state":"RUNNING","subtask_id":"10","layer_num":0,"total_layer_num":240,
+                    "mc_percent":0,"mapping":[8452,8451,8450,8449,8448],
+                    "ams":{"ams":[{"id":"33"}],"tray_now":mounted,"csl":[8448+mounted]},
+                    "device":{
+                        "extruder":{"state":1,"info":[{"id":0,"snow":8448+mounted,"info":1547}]},
+                        "nozzle":{"exist":(0x1f0000 ^ (1 << (16+mounted))) | 1,"hc":31,"info":tools}
+                    }
+                }),
+                prior.as_ref(),
+            );
+            assert_eq!(frame.active_ams_index, Some(33));
+            assert_eq!(frame.active_tray_index, Some(mounted));
+            assert_eq!(frame.print_tools.len(), 7);
+            for tool in &frame.print_tools {
+                let expected = match tool.tray_index {
+                    i if i == mounted => Mounted,
+                    0..=4 => Docked,
+                    _ => Missing,
+                };
+                assert_eq!(tool.status, expected);
+            }
+            assert!(!accepts_feeder(&frame, start));
+            prior = Some(frame);
+        }
+        let first_layer = feeder_frame(
+            "2026-12-04T01:00:08Z",
+            json!({"layer_num":1}),
+            prior.as_ref(),
+        );
+        assert!(accepts_feeder(&first_layer, start));
+        assert_eq!(first_layer.active_tray_index, Some(3));
+    }
+
+    #[test]
     fn positive_layer_requires_a_recent_feeder_in_the_same_execution_and_subscription() {
         let start = "2026-12-04T01:00:00Z";
         let warmup = feeder_frame(

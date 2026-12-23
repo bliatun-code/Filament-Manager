@@ -2,6 +2,8 @@ use super::*;
 
 #[path = "bambu_live_observation_blank_tests.rs"]
 mod blank_tests;
+#[path = "bambu_live_rack_tests.rs"]
+mod rack_tests;
 
 const FIRST: &str = "2026-11-30T15:00:00Z";
 const EMPTY: &str = "2026-11-30T15:00:20Z";

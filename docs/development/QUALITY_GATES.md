@@ -181,7 +181,10 @@ The same suite covers plate retries and sparse MQTT updates.
 
 The RTSPS tests use a loopback TLS endpoint and synthetic H.264 pictures.
 They check printer identity, Digest authentication, interleaved transport,
-fragmentation, playback, permission changes and bounded sharing. On Chromium
+fragmentation, playback, permission changes and bounded sharing. The P3C
+fixture sends an RTCP report before the PLAY reply. Test video fragments
+on both sides of that reply and reject early video if the response fails
+authentication, sequence or session checks. On Chromium
 with H.264 support the dashboard tests compare canvas pixels before and after
 a moving test pattern and exercise the expanded and manual views.
 
@@ -192,6 +195,20 @@ normal library updates, switch between printers and test manual refresh.
 Hide the windows and check that reads stop. Also check a JPEG model and
 verify that print-file previews work independently of the camera setting
 on the printer. Keep private footage and credentials out of test artifacts.
+
+### Integrated AMS and PrintTools
+
+Run `cargo test -p bambu-filament-manager rack_tests` for the P3C and H3C
+MQTT fixtures. Check that both desktop and Companion show five loaded
+positions in a seven-slot rack when the last two report placeholder data
+and have no tools. Confirm that an opaque black roll and an untagged TPU
+profile still count. A placeholder must preserve manual assignments,
+RFID, remaining weight and history.
+
+Check that a mounted tool keeps its home slot, that incomplete reports
+leave other tools alone and that an ambient zone takes precedence over
+a two-slot dryer in the AMS summary. Compare the humidity percentage
+with `humidity_raw` and the fallback level with `humidity`.
 
 ## Fixed workflow parity authority
 

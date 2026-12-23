@@ -23,6 +23,7 @@ pub(crate) fn printer_display_integrations(
             crate::bambu_live_observation::hide_finished_job_fields(observed, &finished_at);
         }
         crate::bambu_live_observation::project_job_activity(observed);
+        crate::bambu_live_usage::project_display_plate(db, &entry.printer_id, observed)?;
         crate::bambu_live_observation::project_tray_metadata_clocks(observed);
     }
     Ok(integrations)

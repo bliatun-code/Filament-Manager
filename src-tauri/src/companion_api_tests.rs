@@ -33,6 +33,9 @@ use tower::ServiceExt;
 #[path = "companion_server_lifecycle_tests.rs"]
 mod companion_server_lifecycle_tests;
 
+#[path = "project_usage_tests.rs"]
+mod project_usage_tests;
+
 #[path = "automatic_backup/http_tests.rs"]
 mod automatic_backup_http_tests;
 
@@ -6775,6 +6778,34 @@ async fn project_photo_requires_session_csrf_and_a_fresh_code() {
     );
 }
 
+fn paired_project_request(
+    route: &str,
+    request: serde_json::Value,
+    session_cookie: &str,
+    device: &str,
+    csrf: &str,
+    library: &str,
+) -> Request<Body> {
+    Request::builder()
+        .method("POST")
+        .uri(route)
+        .header("host", "127.0.0.1:4278")
+        .header("origin", "http://127.0.0.1:4278")
+        .header("content-type", "application/json")
+        .header(
+            "cookie",
+            format!(
+                "bfm_companion_session={}; bfm_trusted_lan_device={device}",
+                session_cookie
+            ),
+        )
+        .header(COMPANION_CSRF_HEADER, csrf)
+        .body(Body::from(
+            serde_json::json!({"request":request,"library":library}).to_string(),
+        ))
+        .unwrap()
+}
+
 #[tokio::test]
 async fn project_library_paired_host_exchanges_versions_and_rejects_stale_devices() {
     let dir = tempfile::tempdir().unwrap();
@@ -6788,26 +6819,14 @@ async fn project_library_paired_host_exchanges_versions_and_rejects_stale_device
     let (session, device_cookie) = pair_test_device(&router, &path).await.unwrap();
     let send =
         |route: &str, request: serde_json::Value, device: &str, csrf: &str, library: &str| {
-            router.clone().oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri(route)
-                    .header("host", "127.0.0.1:4278")
-                    .header("origin", "http://127.0.0.1:4278")
-                    .header("content-type", "application/json")
-                    .header(
-                        "cookie",
-                        format!(
-                            "bfm_companion_session={}; bfm_trusted_lan_device={device}",
-                            session.session_cookie
-                        ),
-                    )
-                    .header(COMPANION_CSRF_HEADER, csrf)
-                    .body(Body::from(
-                        serde_json::json!({"request":request,"library":library}).to_string(),
-                    ))
-                    .unwrap(),
-            )
+            router.clone().oneshot(paired_project_request(
+                route,
+                request,
+                &session.session_cookie,
+                device,
+                csrf,
+                library,
+            ))
         };
     use crate::project_library::{READ, WRITE};
     let csrf = &session.csrf_token;

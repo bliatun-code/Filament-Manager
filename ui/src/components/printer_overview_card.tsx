@@ -160,6 +160,7 @@ export function PrinterOverviewCard({
     });
   }
   const summary = (!showSlots || rack) && <PrinterSlotSummaryStrip detailed
+    showTools={clientPrinterSource === "LIVE" && printerLiveConfig?.enabled && printerLiveConfig.tls_trust_state === "TRUSTED"}
     activeSlotIds={activeSlotIds}
     model={printer.printer.model}
     slots={printer.slots}

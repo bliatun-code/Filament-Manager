@@ -107,7 +107,7 @@ function LiveReadings({ renderPlan, project, row, source, gap, onStart }: LiveOp
   const metrics = [
     [Thermometer, t("printers.liveTelemetryNozzle", "Nozzle"), telemetry?.nozzleTempLabel],
     [Heater, t("printers.liveTelemetryBed", "Bed"), telemetry?.bedTempLabel],
-    [Thermometer, t("printers.liveTelemetryAmsHumidityShort", "AMS"), telemetry?.amsTempLabel],
+    [Thermometer, t("printers.liveTelemetryAmsHumidityShort", "AMS"), [telemetry?.amsTempLabel, telemetry?.humidityPercentLabel].filter(Boolean).join(" · ") || null],
   ] as const;
   return (
     <>

@@ -6,6 +6,8 @@ use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap};
 use time::{format_description::well_known::Rfc3339, Duration as TimeDuration, OffsetDateTime};
 
+#[path = "bambu_live_ams_climate.rs"]
+mod ams_climate;
 #[path = "bambu_live_observation_blank.rs"]
 mod blank_profile;
 pub(crate) use blank_profile::{
@@ -13,6 +15,8 @@ pub(crate) use blank_profile::{
 };
 #[path = "bambu_live_job_details.rs"]
 mod job_details;
+#[path = "bambu_live_print_tools.rs"]
+mod print_tools;
 #[path = "bambu_live_rack.rs"]
 mod rack;
 #[path = "bambu_live_rfid_read.rs"]
@@ -59,6 +63,9 @@ pub(crate) fn default_offline_state() -> BambuLiveObservedStateRow {
         nozzle_temp_c: None,
         bed_temp_c: None,
         ams_humidity_index: None,
+        ams_humidity_percent: None,
+        ams_zones: Vec::new(),
+        print_tools: Vec::new(),
         ams_temperature_c: None,
         ams_reading_bits: None,
         ams_exist_bits: None,
@@ -153,9 +160,15 @@ pub(crate) fn merge_idle_observation(
     }
     next.nozzle_temp_c = next.nozzle_temp_c.or(previous.nozzle_temp_c);
     next.bed_temp_c = next.bed_temp_c.or(previous.bed_temp_c);
-    next.ams_humidity_index = next.ams_humidity_index.or(previous.ams_humidity_index);
-    next.ams_temperature_c = sanitize_ams_temperature_c(next.ams_temperature_c)
-        .or_else(|| sanitize_ams_temperature_c(previous.ams_temperature_c));
+    if next.ams_zones.is_empty() {
+        next.ams_humidity_index = next.ams_humidity_index.or(previous.ams_humidity_index);
+        next.ams_humidity_percent = next.ams_humidity_percent.or(previous.ams_humidity_percent);
+        next.ams_temperature_c = sanitize_ams_temperature_c(next.ams_temperature_c)
+            .or_else(|| sanitize_ams_temperature_c(previous.ams_temperature_c));
+        if next.online && next.mqtt_connected && next.raw_payload_json.is_none() {
+            next.ams_zones.clone_from(&previous.ams_zones);
+        }
+    }
     next.ams_reading_bits = next
         .ams_reading_bits
         .or_else(|| previous.ams_reading_bits.clone());
@@ -175,6 +188,7 @@ pub(crate) fn merge_idle_observation(
         // No MQTT report arrived in this poll. Retain the original observation time.
         if next.online && next.mqtt_connected {
             next.job_details = previous.job_details.clone();
+            next.print_tools.clone_from(&previous.print_tools);
         }
         next.raw_payload_json = previous.raw_payload_json.clone();
     } else if let Some(previous_fields) = previous
@@ -198,6 +212,7 @@ pub(crate) fn merge_idle_observation(
             }
         }
     }
+    print_tools::project_empty_slots(&mut next);
     next
 }
 
@@ -765,6 +780,9 @@ pub(crate) fn merge_poll_payload(
     );
     let has_printer_status = active_position.is_some()
         || print.get("ams").is_some()
+        || print
+            .pointer("/device/nozzle/info")
+            .is_some_and(Value::is_array)
         || print.get("hms").is_some_and(Value::is_array)
         || print.get("mc_percent").is_some()
         || print.get("mc_remaining_time").is_some()
@@ -791,6 +809,12 @@ pub(crate) fn merge_poll_payload(
         return false;
     }
 
+    if state.raw_payload_json.is_none()
+        && let Some(previous) = previous.filter(|p| p.online && p.mqtt_connected)
+    {
+        state.print_tools.clone_from(&previous.print_tools);
+        state.ams_zones.clone_from(&previous.ams_zones);
+    }
     let detail_clocks = job_details::merge(state, previous, print, details, anonymous_restart);
     let has_supported_live_fields = has_supported_live_fields && !detail_clocks.prestart_command;
     state.job_details_only =
@@ -837,6 +861,7 @@ pub(crate) fn merge_poll_payload(
     detail_clocks.apply(state);
     if !has_supported_live_fields {
         // Keep these diagnostics independent of legacy identity fallbacks and all weight evidence.
+        ams_climate::summarize(state);
         merge_raw_payload_snapshot(state, print, message, false, false);
         return true;
     }
@@ -873,11 +898,7 @@ pub(crate) fn merge_poll_payload(
     }
     state.nozzle_temp_c = as_f64(print.get("nozzle_temper")).or(state.nozzle_temp_c);
     state.bed_temp_c = as_f64(print.get("bed_temper")).or(state.bed_temp_c);
-    state.ams_humidity_index =
-        as_i64(print.pointer("/ams/ams/0/humidity")).or(state.ams_humidity_index);
-    if let Some(ams_temperature_c) = as_f64(print.pointer("/ams/ams/0/temp")) {
-        state.ams_temperature_c = sanitize_ams_temperature_c(Some(ams_temperature_c));
-    }
+    ams_climate::update(state, print);
     state.ams_reading_bits = as_string(print.pointer("/ams/tray_reading_bits"))
         .or_else(|| state.ams_reading_bits.clone());
     if let Some(mask) = as_string(print.pointer("/ams/tray_exist_bits"))
@@ -909,6 +930,8 @@ pub(crate) fn merge_poll_payload(
     if let Some(ams) = print.get("ams") {
         merge_ams_trays(state, ams, previous);
     }
+    print_tools::update(state, print);
+    print_tools::project_empty_slots(state);
     true
 }
 
@@ -1198,7 +1221,7 @@ fn merge_ams_trays(
             }
             continue;
         }
-        let tray = merge_tray_payload(
+        let (tray, direct_grams) = merge_tray_report(
             prior.as_ref(),
             Some(unit),
             slot,
@@ -1207,6 +1230,19 @@ fn merge_ams_trays(
             presence,
         );
         if let Some(fields) = observed_fields.as_deref_mut() {
+            // Keep the provenance on the weight clock. A partial MQTT report
+            // can carry an earlier weight across a nozzle change.
+            if direct_grams {
+                fields.insert(
+                    tray_absence_time_key(&tray, "direct_grams"),
+                    json!(observed_at),
+                );
+            } else if tray.last_weight_seen_at.is_none()
+                || tray.last_weight_seen_at.as_ref() == Some(&observed_at)
+            {
+                fields.remove(&tray_absence_time_key(&tray, "direct_grams"));
+            }
+            let placeholder = print_tools::record_placeholder(fields, unit, slot, report, presence);
             if let Some(row) = report {
                 let confirmed = blank_profile::record(fields, &tray, row, &observed_at);
                 if confirmed {
@@ -1238,7 +1274,7 @@ fn merge_ams_trays(
                 row.get("tray_type")
                     .and_then(Value::as_str)
                     .is_some_and(|m| !m.trim().is_empty())
-                    && normalize_color(as_string(row.get("tray_color"))).is_some()
+                    && reported_color(row, Some(unit)).is_some()
             }) {
                 fields.insert(metadata_key, Value::String(observed_at.clone()));
                 let explicit_no_tag = report.is_some_and(explicit_empty_rfid_aliases);
@@ -1287,7 +1323,7 @@ fn merge_ams_trays(
                 fields.insert(metadata_key, Value::Null);
             }
             for (field, reported) in [
-                ("unloaded", !tray.loaded),
+                ("unloaded", !tray.loaded && !placeholder),
                 ("absent", presence == Some(false)),
             ] {
                 let key = tray_absence_time_key(&tray, field);
@@ -1442,8 +1478,7 @@ pub(crate) fn current_untagged_preset_at<'a>(
             .get("tray_type")?
             .as_str()?
             .eq_ignore_ascii_case(tray.filament_type.as_deref()?)
-        && normalize_color(as_string(row.get("tray_color"))).as_deref()
-            == tray.color_hex.as_deref())
+        && reported_color(row, tray.ams_index).as_deref() == tray.color_hex.as_deref())
     .then_some(at)
 }
 
@@ -1814,6 +1849,22 @@ pub(crate) fn annotate_capture_poll_metadata(
     );
 }
 
+pub(crate) fn has_direct_weight(
+    state: &BambuLiveObservedStateRow,
+    tray: &BambuLiveObservedTrayRow,
+) -> bool {
+    tray.last_weight_seen_at.as_deref().is_some_and(|at| {
+        state
+            .raw_payload_json
+            .as_ref()
+            .and_then(|raw| raw.get("_bfm_observed_fields"))
+            .and_then(|fields| fields.get(tray_absence_time_key(tray, "direct_grams")))
+            .and_then(Value::as_str)
+            == Some(at)
+    })
+}
+
+#[cfg(test)]
 pub(crate) fn merge_tray_payload(
     previous: Option<&BambuLiveObservedTrayRow>,
     ams_index: Option<i64>,
@@ -1822,10 +1873,35 @@ pub(crate) fn merge_tray_payload(
     observed_at: &str,
     slot_present_from_exist_bits: Option<bool>,
 ) -> BambuLiveObservedTrayRow {
+    merge_tray_report(
+        previous,
+        ams_index,
+        tray_index,
+        tray,
+        observed_at,
+        slot_present_from_exist_bits,
+    )
+    .0
+}
+
+fn merge_tray_report(
+    previous: Option<&BambuLiveObservedTrayRow>,
+    ams_index: Option<i64>,
+    tray_index: i64,
+    tray: &Value,
+    observed_at: &str,
+    slot_present_from_exist_bits: Option<bool>,
+) -> (BambuLiveObservedTrayRow, bool) {
     // The transparent swatch is the printer's cleared-profile placeholder. Its
     // default temperatures, weight and colour do not describe the loaded roll.
     let blank = blank_profile::reported(tray);
-    let tray = if blank { &Value::Null } else { tray };
+    let placeholder =
+        ams_index.and_then(integrated_ams::for_unit).is_some() && print_tools::placeholder(tray);
+    let tray = if blank || placeholder {
+        &Value::Null
+    } else {
+        tray
+    };
     let substantive_fields = tray
         .as_object()
         .map(has_substantive_tray_fields)
@@ -1845,7 +1921,7 @@ pub(crate) fn merge_tray_payload(
     let nozzle_temp_max_c = normalize_nozzle_setting_temp(as_f64(tray.get("nozzle_temp_max")));
     let filament_type = as_string(tray.get("tray_type"));
     let filament_name = as_string(tray.get("tray_sub_brands"));
-    let color_hex = normalize_color(as_string(tray.get("tray_color")));
+    let color_hex = reported_color(tray, ams_index);
     let tray_weight_g = normalize_tray_weight(as_i64(tray.get("tray_weight")));
     let remaining_percent = normalize_remaining_percent(as_i64(tray.get("remain")));
     let has_rfid_identity_signal = tray_uuid.is_some() || observed_rfid_tag.is_some();
@@ -1858,6 +1934,7 @@ pub(crate) fn merge_tray_payload(
     let empty_by_exist_bits = slot_present_from_exist_bits == Some(false);
     let empty_observation = empty_by_exist_bits
         || (!blank
+            && !placeholder
             && !present_by_exist_bits
             && !substantive_fields
             && !has_live_observation_signal);
@@ -1914,7 +1991,7 @@ pub(crate) fn merge_tray_payload(
         previous_loaded
     };
 
-    BambuLiveObservedTrayRow {
+    let merged = BambuLiveObservedTrayRow {
         ams_index,
         tray_index,
         loaded,
@@ -2061,7 +2138,8 @@ pub(crate) fn merge_tray_payload(
         } else {
             previous.and_then(|value| value.match_note.clone())
         },
-    }
+    };
+    (merged, !empty_by_exist_bits && rack_grams.is_some())
 }
 
 fn substantive_tray_metadata_changed(
@@ -2248,11 +2326,16 @@ fn split_ams_status_code(status_code: i64) -> Option<(i64, i64)> {
     Some((status_code >> 8, status_code & 0xff))
 }
 
-fn normalize_color(value: Option<String>) -> Option<String> {
-    let value = value?;
+fn reported_color(row: &Value, unit: Option<i64>) -> Option<String> {
+    let value = as_string(row.get("tray_color"))?;
     let trimmed = value.trim().trim_start_matches('#');
+    // A generic profile can have a material but no colour yet. Only opaque
+    // black (000000FF) is evidence for a black roll on the integrated rack.
+    if trimmed == "00000000" && unit.and_then(integrated_ams::for_unit).is_some() {
+        return None;
+    }
     if trimmed.len() == 8 {
-        Some(format!("#{}", &trimmed[..6]).to_uppercase())
+        Some(format!("#{}", trimmed.get(..6)?).to_uppercase())
     } else if trimmed.len() == 6 {
         Some(format!("#{trimmed}").to_uppercase())
     } else {

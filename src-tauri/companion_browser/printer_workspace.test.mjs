@@ -1303,6 +1303,32 @@ test("project summary expires independently and only shows safe roll colors", ()
   assert.doesNotMatch(board({ phase: "<unknown>", hold: "current_print" }), /<unknown>|Waiting for current print/);
 });
 
+test("AMS 3P displays measured climate and tool details without assigning vacant positions", () => {
+  const now = new Date().toISOString();
+  const slots = Array.from({ length: 7 }, (_, i) => ({
+    slot_id: "slot-" + i, ams_id: "printer_ams_34", slot_index: i + 1,
+    spool_id: i < 5 ? "roll-" + i : null, spool_material: "PLA", spool_hex_color: "#000000",
+    live_mqtt_connected: true, live_printer_last_seen_at: now, live_loaded: i < 5,
+    live_ams_temperature_c: 29.4, live_ams_humidity_index: 2, live_ams_humidity_percent: 31,
+    live_print_tool: {
+      ams_index: 33, tray_index: i, status: i >= 5 ? "missing" : i === 4 ? "mounted" : "docked",
+      diameter_mm: i < 5 ? 0.4 : null, wear: i < 5 ? 0 : null,
+    },
+  }));
+  const activePrinter = createPrinterRow({ printer: { model: "Bambu Lab P3C" }, slots });
+  const board = () => renderBoard({ activePrinter, state: { printers: [activePrinter], locale: "nb" } });
+  const html = board();
+  assert.match(html, /5 \/ 7/);
+  assert.match(html, /29,4\s*°C/);
+  assert.match(html, /31\s*%/);
+  assert.match(html, /PrintTool · I skrivehodet · 0,4\s*mm · Slitasje 0/);
+  assert.match(html, /PrintTool · Parkert/);
+  for (const index of [6, 7]) assert.ok(html.includes('data-ams-slot="' + index + '" data-empty'));
+  assert.match(html, /Ingen PrintTool/);
+  for (const slot of slots) slot.live_printer_last_seen_at = "2000-01-01T00:00:00Z";
+  assert.doesNotMatch(board(), /PrintTool|Slitasje/);
+});
+
 test("AMS 3P and 3H keep empty positions, separate EXT and target the original numbered cards", () => {
   for (const [code, unit, label, count] of [["P3C", 34, "AMS 3P", 7], ["H3C", 33, "AMS 3H", 9]]) {
     const slots = Array.from({ length: count }, (_, i) => ({

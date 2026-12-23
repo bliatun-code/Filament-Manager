@@ -602,6 +602,28 @@ Absolute weight readings establish a fresh balance, while slot changes preserve 
 The job keeps its file-based quantity, including when its allocation across
 several rolls is unknown. An AMS weight update alone cannot create a job or
 change the usage of a completed job.
+
+For an internal `plate_N.gcode` member, require the exact safe job name, a
+consistent plate index and a matching G-code layer count. Only a 550 for
+both exact paths permits a second suffix on the same pinned FTPS connection.
+When later MQTT deltas omit file details, the display and preview may reuse
+the verified plan of the unique matching open execution. This projection
+never advances MQTT field clocks or supplies evidence for another execution.
+
+Direct integrated AMS gram readings carry a separate provenance clock. A
+small positive offset from inventory can still establish a per-execution
+low watermark after a physical RFID feeder is confirmed. Only further lows
+debit the roll. That change counts toward the existing per-roll settlement.
+
+The desktop can submit an original sliced export through the authenticated
+project exchange to fill missing usage on a successful Bambu Live session.
+The owning database checks the parsed file against the stored execution and
+historical feeder mapping in one transaction. The history-only receipt, plate
+estimate and allocations commit together. This operation leaves live stock,
+fractional balances and AMS receipts untouched. An identical request returns
+the existing receipt. A Client with an uncertain write refreshes history
+before offering another submission.
+
 A printer can leave filament loaded after a cancellation. During layer zero,
 Live keeps the reported AMS position visible. Once printing reaches a positive
 layer, a recent feeder reading from the same run can identify the spool even
@@ -694,6 +716,22 @@ Use [Bambu Studio’s tray offsets](https://github.com/bambulab/BambuStudio/blob
 for global bit masks and local slot numbers for per-unit masks. The front
 row contains odd positions. An empty slot or a missing update never shifts
 the remaining spools.
+
+On integrated racks, match each PrintTool to its home address (`addr_id`).
+Its current `id` changes when mounted. A partial nozzle report can update
+a tool, but only a complete inventory consistent with both `exist` and
+`hc` can establish a missing tool. Keep filament sources (`snow` and
+`ams.csl`) separate from tool positions. A P3C can set all seven tray
+presence bits with only five tools installed. Treat a tool-less position
+with a transparent black placeholder, negative weights and no roll
+evidence as visually empty. This correction must never synthesize an
+unload event or clear a manual assignment. Opaque black and a generic
+filament profile without an RFID remain valid.
+
+Merge `zone_info` readings by AMS and zone, using local `zone_slots`.
+Keep `humidity_raw` (relative humidity in percent) separate from
+`humidity` (the five-level index). Prefer unit or ambient readings for
+the overview. Keep the two-slot drying zone's readings with its slots.
 
 ### Printer setup for camera and plate previews
 
@@ -803,6 +841,13 @@ falls back to plaintext RTSP. The same connection carries interleaved
 [RTP/RTCP](https://www.rfc-editor.org/rfc/rfc3550) and
 [H.264 packets](https://www.rfc-editor.org/rfc/rfc6184). A sequence gap
 discards the incomplete picture and requires a new IDR.
+
+Some P3C cameras send an interleaved RTCP sender report before the PLAY
+reply. The reader queues up to 512 early packets totalling at most 1 MiB
+on the negotiated channels. It validates the response and session before
+processing those packets in order. The Client receives a fixed failure
+stage, never a raw protocol reply. Local playback errors are separate
+from transport, negotiation and packet errors.
 
 A live view supplies `camera_cursor=start` and then the cursor from its last
 response. The Host checks the paired device and session before a camera

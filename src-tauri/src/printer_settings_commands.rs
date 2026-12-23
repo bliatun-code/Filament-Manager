@@ -155,7 +155,11 @@ pub(crate) fn sanitized_bambu_live_integrations(
                     if let Some(job) = observed_state.job_details.as_mut() {
                         *job = crate::backend::database_printer_models::BambuLiveJobDetails {
                             gcode_file: job.gcode_file.take(),
-                            planned_weight_g: job.print_plate.as_ref().map(|plate| plate.weight_g),
+                            planned_weight_g: job
+                                .print_plate
+                                .as_ref()
+                                .map(|plate| plate.weight_g)
+                                .or(job.planned_weight_g),
                             plate_index: job
                                 .plate_index
                                 .or_else(|| job.print_plate.as_ref().map(|p| p.plate_index)),

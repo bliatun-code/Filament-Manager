@@ -192,6 +192,13 @@ const COMPANION_BROWSER_BASE_ASSETS: &[(&str, CompanionBrowserAsset)] = &[
         },
     ),
     (
+        "printer_print_tool.js",
+        CompanionBrowserAsset {
+            content_type: "application/javascript; charset=utf-8",
+            content: include_str!("../companion_browser/printer_print_tool.js"),
+        },
+    ),
+    (
         "printer_ams_catalog.js",
         CompanionBrowserAsset {
             content_type: "application/javascript; charset=utf-8",

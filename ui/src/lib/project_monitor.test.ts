@@ -5,6 +5,10 @@ import { attachEstimates } from "./inventory_plate_revision";
 import { paletteStorageKey } from "./inventory_palette_library";
 import { bindProjectPreferences } from "./project_preferences";
 import { completedRun } from "./project_completion";
+import { productionTargets, singleSet } from "./inventory_plate_targets";
+import { possiblePlate } from "./inventory_project_match";
+import { projectMaterials, type MaterialStock } from "./project_materials";
+import { autoMatchPlate } from "./project_auto_match";
 import type { SavedModel } from "./project_library";
 
 const model: SavedModel = { scope: "library", saved: 1, archived: false, project: {
@@ -19,6 +23,36 @@ test("only a unique, non-archived model can appear on the dashboard", () => {
   assert.equal(matchProject([model, { ...model, archived: true }], job), model);
   assert.equal(matchProject([model, { ...model }], job), null);
   assert.equal(matchProject([model], { ...job, state: "idle" }), null);
+});
+
+test("the active plate is not queued for a black roll on a second printer when the verified job is projected", () => {
+  const plate = { ...model.project.plates[0], grams: 106.55,
+    materials: [{ id: 1, material: "PLA", color: "#000000", grams: 106.55 }] };
+  const project = { ...model.project, plates: [plate] };
+  const stock: MaterialStock = {
+    printerId: "p1", reservations: new Map(),
+    colors: new Map([
+      ["#000000", { rolls: [{ id: "matte", material: "PLA", remainingGrams: 330 }] }],
+      ["#272729", { rolls: [{ id: "black", material: "PLA", remainingGrams: 188 }] }],
+    ]),
+    assigned: new Map([["matte", { printerId: "p2", slotId: "A5" }], ["black", { printerId: "p1", slotId: "A1" }]]),
+  };
+  const current = { state: "printing" as const, jobName: "Demo", jobDetails: {
+    gcode_file: "Demo.3mf", plate_index: 1, current_layer: 432, total_layers: 550, planned_weight_g: plate.grams,
+  } };
+  const active = possiblePlate(project, current);
+  assert.equal(active, 1);
+  const plan = productionTargets(project.plates, {}, active, singleSet);
+  assert.deepEqual(projectMaterials(project.plates, plan, stock).totals, []);
+  const update = projectUpdate({ ...model, project }, "p1", current, null, stock);
+  assert.equal(update?.status.phase, "printing");
+  assert.equal(update?.status.next, null);
+  assert.deepEqual(update?.status.rolls, []);
+  // A successful print with a different physical swatch still requires review.
+  const run = { id: "done", name: "Demo", file: "Demo.3mf", plate: 1, finished: "2026-01-03T13:00:00Z",
+    success: true, planned_grams: plate.grams, grams: plate.grams };
+  assert.equal(autoMatchPlate(project, { ...run, colors: ["#272729"] }), undefined);
+  assert.equal(autoMatchPlate(project, { ...run, colors: ["#000000"] }), 1);
 });
 
 test("live and completed matches use each revision's attached G-code before checking uniqueness", () => {

@@ -19,6 +19,13 @@ type MediaView = { kind: MediaKind; intervalMs: number };
 const mediaViews = new Map<string, MediaView>();
 const PLATE_RETRY_DELAYS = [5_000, 15_000, 45_000];
 type MediaResult = Awaited<ReturnType<typeof getPrinterMedia>>;
+const streamStages = new Map<MediaResult["status"], string>([
+  ["camera_describe", "RTSP DESCRIBE"], ["camera_sdp", "SDP"],
+  ["camera_setup", "RTSP SETUP"], ["camera_play", "RTSP PLAY"],
+  ["camera_rtp", "RTP"], ["camera_h264", "RTP / H.264"],
+  // Earlier Hosts used one status for both stream negotiation and video format.
+  ["camera_format", "RTSPS / H.264"],
+]);
 
 function useVisibleDocument() {
   const [visible, setVisible] = useState(() => typeof document !== "undefined" && !document.hidden);
@@ -133,10 +140,13 @@ export function DashboardPrinterMedia({ viewKey, rtsps, cameraSupported, mediaLa
   const timestamp = result?.captured_at ? new Date(result.captured_at) : null;
   const captured = timestamp && Number.isFinite(timestamp.getTime())
     ? timestamp.toLocaleString(dashboardSyncTimeLocale(locale), { dateStyle: "short", timeStyle: "medium" }) : null;
+  const stage = result && streamStages.get(result.status);
   const noImage = result?.status === "offline" ? t("dashboard.printerOffline", "Printer disconnected")
     : result?.status === "camera_auth" ? t("dashboard.cameraAuth", "Camera login failed. Check the printer access code.")
     : result?.status === "camera_tls" ? t("dashboard.cameraTls", "Could not verify the camera connection. Check the printer identity in Settings.")
-    : result?.status === "camera_format" ? t("dashboard.cameraFormat", "Could not play the camera video. Check H.264 support on this device.")
+    : stage ? t("dashboard.cameraStreamError", "Could not read the camera stream ({stage}).", { stage })
+    : result?.status === "camera_codec" ? t("dashboard.cameraCodec", "The printer did not provide a supported H.264 stream.")
+    : result?.status === "camera_decode" ? t("dashboard.cameraFormat", "Could not play the camera video. Check H.264 support on this device.")
     : result?.status === "unsupported" && rtsps && mode === "CLIENT"
       ? t("dashboard.cameraHost", "Update Filament Manager on the host to use this camera.")
     : result?.status === "unsupported" ? t("dashboard.mediaUnsupported", "Unavailable on this printer")

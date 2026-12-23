@@ -98,6 +98,8 @@ En paret skrivebordsklient henter video og bilder fra verten. Skriverens tilgang
 - **Bildevisningen mangler.** Sjekk at **Modellbilde** eller **Modell og kamera** er slått på for den valgte skriveren. Bruker du en klient, sjekk forbindelsen til verten og kontroller innstillingen på verten.
 - **Modellbildet mangler.** På nyere skrivere kan programvaren kreve ekstern lagring for å dele utskriftsfilen. Sett inn et SD-kort eller en USB-enhet som skriveren støtter. Slå på **Print Options → Store Sent Files on External Storage** hvis valget finnes. Innstillingen kan også påvirke tilgang til beregnet filamentforbruk og platetype.
 - **Kamerabildet mangler.** På en skriver med lokal video må **LAN Only Liveview** være på. Sjekk at verten når skriveren i lokalnettet. Velg **Kamera → Oppdater**. Ved innloggingsfeil må du kontrollere skriverens tilgangskode på verten. Hvis appen ber deg sjekke skriverens identitet, bekreft at du har riktig skriver før du godkjenner den.
+- **Appen kan ikke lese kamerastrømmen.** `RTSP PLAY` betyr at verten fikk problemer med å starte videoen. `RTP` betyr at appen fikk problemer med å lese videopakkene. Prøv **Kamera → Oppdater**. Oppgi teksten i parentes, skrivermodellen og appversjonen på vert og klient hvis feilen vedvarer. Hold tilgangskoden privat.
+- **Appen ber deg sjekke H.264-støtte.** Sjekk avspilling på enheten der du åpnet kameraet. Hvis verten kan vise videoen, men klienten ikke kan, har du avgrenset problemet til klienten eller forbindelsen til verten.
 
 #### Bruker du også Home Assistant?
 
@@ -133,6 +135,12 @@ Se på AMS-en forfra. **Printere** og Companion viser de samme to radene. Trykk 
 | --- | --- | --- |
 | P3C med AMS 3P | 2 · 4 · 6 | 1 · 3 · 5 · 7 |
 | H3C med AMS 3H | 2 · 4 · 6 · 8 | 1 · 3 · 5 · 7 · 9 |
+
+Med Bambu Live kan du se om hvert **PrintTool** er parkert eller sitter i skrivehodet. Åpne sporet for å se dysediameter og slitasje når skriveren rapporterer dem. Slitasje vises med verdien fra skriveren.
+
+**Ingen PrintTool** beskriver verktøyet. En rull med filamentprofil kan fortsatt vises uten RFID. Hvis du har fem ruller og to tomme spor uten verktøy, viser oversikten **5 / 7**. En manglende verktøyopplysning alene fjerner aldri en tildelt rull.
+
+Når AMS-en rapporterer relativ luftfuktighet, vises den i prosent sammen med temperaturen. På enheter som bare rapporterer et fuktighetsnivå, ser du fortsatt nivået.
 
 ### Sett inn eller identifiser en rull
 
@@ -198,6 +206,8 @@ Har filen en generell eller ukjent filamentprofil, kan en mer presis profil fra 
 
 For en fil med flere plater har skriverens platenummer forrang. Hvis skriveren bare oppgir totalt antall lag, kan appen velge platen når nøyaktig én har det lagantallet. Så lenge flere plater passer, står plate og planlagt gramforbruk som ukjent.
 
+Enkelte skrivere oppgir et internt filnavn som `plate_1.gcode`. Filament Manager leter da etter filen med samme navn som jobben og sjekker platenummer og antall lag. Hvis senere meldinger mangler filnavn eller plate, kan modellbildet og prosjektvisningen bruke bekreftede opplysninger fra samme pågående utskrift.
+
 Under oppvarming kan skriveren fortsatt vise den forrige rullen. Bytter den for eksempel fra A2 til A3 før første lag og bruker den registrerte rullen i A3 gjennom hele utskriften, føres plateforbruket på A3 alene. En rull som blir stående i materen når utskriften begynner, kan telle selv om skriveren melder første lag og aktivt spor i separate meldinger.
 
 Når utskriften fullføres, registreres hele den planlagte vekten for platen. Hvis filen er utilgjengelig eller flere plater fortsatt passer, står gramestimatet som ukjent. Ved bekreftet avbrudd eller feil bruker appen siste fremdrift meldt innen tre minutter før stopp. For eksempel gir 50 % av en plate på 11,39 g et estimat på 5,695 g. Et bekreftet avbrudd ved 0 % kan gi 0 g. Mangler platen eller en gyldig fremdriftsmelding ved avbrudd, står forbruket som ukjent. Et registrert forbruk beholdes ved ny tilkobling eller omstart av appen. En bekreftet ny utskrift av samme fil teller som en egen jobb.
@@ -215,7 +225,19 @@ Når alle planlagte spor har matet, fordeler appen det anslåtte forbruket i for
 
 Neste gang rullen brukes, regner appen med 0,248 g ekstra for A2 eller 0,237 g mindre for A3 før den avrunder lagertrekket. Hvis appen kobler seg til midt i en flerfargeutskrift og bare ser ett spor mate, står jobbens anslåtte forbruk ufordelt.
 
+### Etterregistrer forbruk for en fullført utskrift
+
+Åpne **Printere → Etterregistrer forbruk** i skrivebordsappen. Velg skriver og utskrift. Listen viser bare nylige, vellykkede Bambu Live-utskrifter som mangler forbruk og har nok opplysninger om hvilke ruller som matet skriveren.
+
+1. Velg **G-kodefil** og åpne den opprinnelige `.gcode.3mf`-filen. Hvis du slicer på nytt, kan estimatene bli annerledes.
+2. Sjekk sluttid, plate, antall lag og anslått gramforbruk. Med delt bibliotek sender appen filen til den sammenkoblede verten for kontroll når du lagrer.
+3. Trykk **Lagre** én gang. Hvis verten ikke bekrefter lagringen, oppdaterer du listen og sjekker utskriftshistorikken før du prøver igjen.
+
+Appen fyller ut den eksisterende jobben med rullene som ble registrert under utskriften, selv om du har flyttet dem siden. Restvekten på hver rull blir stående. Kontroller rullen separat hvis du også må korrigere vekten.
+
 ### Kontroller restvekten
+
+En AMS som rapporterer gram direkte, kan vise litt mer enn lageret. Når en RFID-merket rull har matet skriveren, kan et fall fra 340 g til 333 g redusere en lagervekt på 330 g til 323 g. Gjentatte målinger og svingninger opp igjen gir ingen ekstra trekk. Når jobben avsluttes, tar appen hensyn til det som allerede er trukket fra hver rull.
 
 Plausible AMS-avlesninger kan korrigere restvekten på en rull uavhengig av jobbhistorikken. Når utskriften avsluttes, registrerer appen plateforbruket én gang og trekker den delen som gjenstår på hver identifisert rull. En plate på 7,68 g gir dermed 7,68 g på jobben. Hvis rullen starter uten avrundingsrest og en AMS-korreksjon allerede har trukket 5 g under utskriften, gjenstår 3 g å trekke fra lageret.
 
