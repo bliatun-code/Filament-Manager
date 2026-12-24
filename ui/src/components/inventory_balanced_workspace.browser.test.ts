@@ -23,6 +23,8 @@ test("balanced inventory preserves per-roll weights, filtering, selection and co
    const context=await browser.newContext({viewport:{width,height:1050}});const page=await context.newPage();page.setDefaultTimeout(8000);
    const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
    try {
+    // The fixture and the Loans tab read today's date at different times. Keep them on the same day.
+    await page.clock.setFixedTime(new Date("2026-06-15T12:00:00Z"));
     await page.route("http://inventory-preview.local/**",r=>r.fulfill({contentType:"text/html",body:'<html><head><title>Inventory QA</title></head><body><div id="root"></div></body></html>'}));
     await page.goto("http://inventory-preview.local/");await page.addStyleTag({content:css});await page.addScriptTag({content:script.code});
     await page.evaluate(async ({locale,theme})=>{
