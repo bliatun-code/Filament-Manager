@@ -709,6 +709,9 @@ fn apply_live_tray_to_slot(
     slot.live_remaining_percent = tray.and_then(|value| value.remaining_percent);
     slot.live_remaining_grams = tray.and_then(|value| value.remaining_grams);
     slot.live_weight_seen_at = tray.and_then(|value| value.last_weight_seen_at.clone());
+    slot.live_weight_is_direct = tray
+        .zip(observed_state)
+        .is_some_and(|(t, state)| t.has_direct_weight(state));
     slot.live_last_identity_seen_at = tray.and_then(|value| value.last_identity_seen_at.clone());
     slot.live_last_metadata_seen_at = tray.and_then(|value| value.last_metadata_seen_at.clone());
     slot.live_match_status = tray.and_then(|value| value.match_status.clone());

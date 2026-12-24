@@ -36,7 +36,7 @@ pub(in crate::backend) struct StoredExecution {
     pub(in crate::backend) file: Option<String>,
     pub(in crate::backend) plate: Option<i64>,
     pub(in crate::backend) layers: Option<i64>,
-    progress: Option<i64>,
+    pub(in crate::backend) progress: Option<i64>,
 }
 
 struct Run {
@@ -50,7 +50,7 @@ struct Run {
     facts: StoredExecution,
 }
 
-fn time(raw: &str) -> Option<OffsetDateTime> {
+pub(in crate::backend) fn time(raw: &str) -> Option<OffsetDateTime> {
     OffsetDateTime::parse(raw, &Rfc3339).ok().or_else(|| {
         let sqlite = raw.replace(' ', "T") + "Z";
         OffsetDateTime::parse(&sqlite, &Rfc3339).ok()

@@ -65,6 +65,8 @@ async fn project_library_uses_only_the_paired_hosts_archive_parser_and_historica
         ("plate", json!(2)),
         ("digest", json!("changed")),
         ("grams", json!(44)),
+        ("spool_id", json!("spool_2")),
+        ("rfid_tag", json!("client-tag")),
         ("source", json!("invalid")),
         ("session", json!("other")),
     ] {
@@ -98,5 +100,87 @@ async fn project_library_uses_only_the_paired_hosts_archive_parser_and_historica
         assert_eq!(runs[0].grams, Some(11.39));
         assert_eq!(runs[0].recovery_layers, None);
         assert_eq!(snapshot(), weight);
+    }
+}
+
+#[tokio::test]
+async fn paired_usage_rechecks_registration_ownership_on_the_host() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("usage.db");
+    seed_db(&path).unwrap();
+    let db = FilamentDatabase::open(&path).unwrap();
+    let mut settings = db.get_library_sync_settings().unwrap();
+    settings.mode = "HOST".into();
+    let library = db.save_library_sync_settings(&settings).unwrap().library_id;
+    let router = build_router(test_state(&path));
+    let (session, device) = pair_test_device(&router, &path).await.unwrap();
+    let evidence = json!({
+        "execution":{"file":"plate_1.gcode","plate":1,"layers":240},
+        "feeders":{"printer_1_ams_1_slot_1":["temporary","spool_1"]},
+        "feeder_history_from_start":true
+    });
+    let conn = db.connection();
+    conn.execute("UPDATE filament_spools SET rfid_tag='sample-tag',created_at='2025-12-01 00:00:00' WHERE id='spool_1'",[]).unwrap();
+    conn.execute(
+        "INSERT INTO printer_live_usage_sessions (id,printer_id,session_key,started_at,last_seen_at,finished_at,status,success,source,job_name,plate_evidence_json)
+         VALUES ('relinked','printer_1','s2','2026-01-01T00:00:00Z','2026-01-01T01:00:00Z','2026-01-01T01:00:00Z','COMPLETED',1,'BAMBU_LIVE','Boat',?1)",
+         [evidence.to_string()]
+    ).unwrap();
+    for (roll, at) in [
+        ("temporary", "2026-01-01T00:01:00Z"),
+        ("spool_1", "2026-01-01T00:04:00Z"),
+    ] {
+        let event = json!({
+            "reason":"exact_rfid","observed_at":at,"slot_id":"printer_1_ams_1_slot_1",
+            "spool_id":roll,"observed_tag_uid":"sample-tag"
+        });
+        conn.execute(
+            "INSERT INTO printer_live_events(id,printer_id,event_type,payload_json,created_at)
+            VALUES(?1,'printer_1','LIVE_AUTO_SLOT_MATCHED',?2,datetime(?3))",
+            [roll, &event.to_string(), at],
+        )
+        .unwrap();
+    }
+    let run = serde_json::to_value(&db.recent_project_runs("printer_1").unwrap()[0]).unwrap();
+    assert_eq!(run["recovery_layers"], 240);
+    for private in ["sample-tag", "temporary", "spool_1"] {
+        assert!(!run.to_string().contains(private));
+    }
+    let bytes = crate::bambu_live::plate_archive::tests::sliced_example();
+    let request = json!({
+        "op":"record_print_usage","printer":"printer_1","session":"relinked","plate":1,"layers":240,
+        "digest":crate::bambu_live::tls_identity::sha256_hex(&bytes),
+        "source":json!({"name":"Boat.gcode.3mf","bytes":STANDARD.encode(bytes)}).to_string()
+    });
+    let send = || {
+        router.clone().oneshot(paired_project_request(
+            WRITE,
+            request.clone(),
+            &session.session_cookie,
+            &device,
+            &session.csrf_token,
+            &library,
+        ))
+    };
+    let grams = || db.get_spool_by_id("spool_1").unwrap().unwrap().remaining_g;
+    let before = grams();
+    conn.execute(
+        "UPDATE filament_spools SET rfid_tag='sample-tag' WHERE id='spool_2'",
+        [],
+    )
+    .unwrap();
+    assert_eq!(send().await.unwrap().status(), StatusCode::BAD_REQUEST);
+    conn.execute(
+        "UPDATE filament_spools SET rfid_tag=NULL WHERE id='spool_2'",
+        [],
+    )
+    .unwrap();
+    for _ in 0..2 {
+        assert_eq!(send().await.unwrap().status(), StatusCode::OK);
+        assert_eq!(grams(), before);
+        assert_eq!(
+            db.recent_project_runs("printer_1").unwrap()[0].grams,
+            Some(11.39)
+        );
     }
 }

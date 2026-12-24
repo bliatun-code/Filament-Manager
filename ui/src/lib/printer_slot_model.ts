@@ -23,10 +23,13 @@ import {
   type SpoolStatus,
 } from "./inventory_domain";
 import { isUnknownLiveRfid, liveTrayIdentity } from "./printer_live_display";
+import type { PrinterSnapshotSource } from "./printer_data_source";
 import { resolveSpoolTareWeight } from "./spool_weight";
 import { parsePositiveWeight } from "./weight_display";
 import {
   buildAcceptableAmsWeightEstimate,
+  canOfferAmsWeightEstimateFromSource,
+  freshAmsWeightReading,
   type AcceptableAmsWeightEstimate,
 } from "./printer_ams_weight_estimate";
 
@@ -349,7 +352,14 @@ export function buildSlotCatalogOnboardingPrompt(
   master: MasterCatalogRow,
   liveTray: BambuLiveObservedTray,
   liveConfig: BambuLiveIntegrationEntry["config"] | null,
+  source: PrinterSnapshotSource = "OFFLINE",
 ): SlotCatalogOnboardingPrompt {
+  const connected = liveConfig
+    ? canOfferAmsWeightEstimateFromSource(source, liveConfig)
+    : source === "LIVE" && slot.live_mqtt_connected;
+  const observedCapacity = connected && slot.live_weight_is_direct
+    ? freshAmsWeightReading(slot, liveTray)?.trayWeightG
+    : null;
   return {
     printerId: printer.printer.id,
     printerName: printer.printer.name,
@@ -358,7 +368,7 @@ export function buildSlotCatalogOnboardingPrompt(
     liveTray,
     master,
     observedAt: liveTray.last_identity_seen_at ?? liveConfig?.observed_state?.last_seen_at ?? null,
-    initialWeight: String(master.default_weight || 1000),
+    initialWeight: String(observedCapacity ?? (master.default_weight || 1000)),
     location: "",
     ownershipType: "OWNED",
     borrowedFromName: "",

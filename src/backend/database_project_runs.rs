@@ -192,6 +192,7 @@ impl FilamentDatabase {
             let raw_name: Option<String> = r.get(1)?;
             let recovery_layers = super::database_plate_usage::recovery_layers(
                 self.connection(),
+                &id,
                 raw_name.as_deref(),
                 r.get::<_, Option<String>>(12)?.as_deref(),
             )?;

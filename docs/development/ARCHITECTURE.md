@@ -624,6 +624,16 @@ fractional balances and AMS receipts untouched. An identical request returns
 the existing receipt. A Client with an uncertain write refreshes history
 before offering another submission.
 
+For recovery only, multiple feeder IDs in one slot can resolve to one surviving
+historical roll. Exact RFID observations from that printer and execution must
+agree across the registrations. A tray UUID and tag UID are aliases only when
+observed together. Without the start marker, this case also requires both
+progress records at 100%, a one-to-one filament mapping and an exact AMS
+weight sync for every registration in every slot, keyed to the execution and
+at or after first feed. The readings establish identity. The sliced plate
+supplies the grams. The Host resolves the IDs again on save, without replacing
+the original feeder evidence or changing live settlement.
+
 A printer can leave filament loaded after a cancellation. During layer zero,
 Live keeps the reported AMS position visible. Once printing reaches a positive
 layer, a recent feeder reading from the same run can identify the spool even

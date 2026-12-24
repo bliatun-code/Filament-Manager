@@ -608,6 +608,54 @@ fn ams_registration_replays_and_rejects_changed_identity_occupied_slot_and_late_
 }
 
 #[test]
+fn new_ams_sample_records_the_chosen_capacity_and_current_direct_grams_once() {
+    let library = TestLibrary::new();
+    let db = library.open();
+    db.upsert_printer_with_ams("p", "Bambu Lab P3C", "Printer", 1, 7)
+        .unwrap();
+    let now: String = db
+        .connection()
+        .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    db.save_bambu_live_integration(
+        "p",
+        &serde_json::from_value(json!({"enabled":true,
+        "observed_state":{"online":true,"mqtt_connected":true,
+            "raw_payload_json":{"_bfm_observed_fields":{"ams_33_tray_3_direct_grams_at":now}},
+            "trays":[{"ams_index":33,"tray_index":3,"loaded":true,"tray_uuid":"sample-tag",
+                "last_identity_seen_at":now,"last_weight_seen_at":now,
+                "tray_weight_g":250,"remaining_percent":24,"remaining_grams":247}]
+        }}))
+        .unwrap(),
+    )
+    .unwrap();
+    let mut request = input("sample-on-rack", "OWNED");
+    request.master_ids.truncate(1);
+    request.initial_weight_g = 250;
+    request.ams_assignment = Some(CatalogAmsAssignment {
+        printer_id: "p".into(),
+        slot_id: "p_ams_34_slot_4".into(),
+        observed_at: now,
+        rfid_tag: "sample-tag".into(),
+    });
+    let added = db
+        .create_catalog_spool_batch(request.clone())
+        .unwrap()
+        .spool_ids;
+    assert_eq!(
+        db.create_catalog_spool_batch(request).unwrap().spool_ids,
+        added
+    );
+    let roll = db.get_spool_by_id(&added[0]).unwrap().unwrap();
+    assert_eq!(roll.initial_weight_g, Some(250));
+    assert_eq!(roll.remaining_g, Some(247));
+    assert_eq!(count(&db, "filament_spools"), 1);
+    assert_eq!(count(&db, "print_jobs"), 0);
+}
+
+#[test]
 fn new_ams_roll_rejects_stale_identity_and_alias_collisions_and_ignores_old_weight() {
     let library = TestLibrary::new();
     let db = library.open();

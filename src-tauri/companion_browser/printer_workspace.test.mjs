@@ -1303,6 +1303,24 @@ test("project summary expires independently and only shows safe roll colors", ()
   assert.doesNotMatch(board({ phase: "<unknown>", hold: "current_print" }), /<unknown>|Waiting for current print/);
 });
 
+test("AMS 3P shows fresh grams for an unknown sample and hides its kilogram-based percentage", () => {
+  const seen = new Date().toISOString();
+  const slot = {
+    slot_id:"sample",ams_id:"printer_ams_34",slot_index:4,
+    live_mqtt_connected:true,live_loaded:true,live_tray_uuid:"TEST",
+    live_filament_type:"PLA-S",live_match_status:"unknown_rfid",
+    live_last_identity_seen_at:seen,live_weight_seen_at:seen,live_weight_is_direct:true,
+    live_remaining_grams:247,live_remaining_percent:24,live_tray_weight_g:250,
+  };
+  const board = () => renderBoard({activePrinter:createPrinterRow({
+    printer:{model:"Bambu Lab P3C"}, slots:[slot],
+  })});
+  assert.match(board(), /AMS estimate · 247 g/);
+  assert.doesNotMatch(board(), /24%/);
+  slot.live_weight_seen_at = "2000-01-01T00:00:00Z";
+  assert.doesNotMatch(board(), /247 g|24%/);
+});
+
 test("AMS 3P displays measured climate and tool details without assigning vacant positions", () => {
   const now = new Date().toISOString();
   const slots = Array.from({ length: 7 }, (_, i) => ({

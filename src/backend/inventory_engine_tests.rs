@@ -5630,6 +5630,84 @@ fn accept_bambu_live_weight_estimate_is_atomic_net_weight_correction_and_idempot
 }
 
 #[test]
+fn accept_bambu_live_weight_estimate_uses_only_verified_direct_grams_for_a_sample() {
+    let db_path = temp_db_path("direct-sample-ams-weight");
+    let (engine, mut input) =
+        setup_ams_weight_for_printer(&db_path, "Bambu Lab P3C", 33, 3).unwrap();
+    let mut integration = engine
+        .db
+        .list_bambu_live_integrations()
+        .unwrap()
+        .remove(0)
+        .config;
+    let save = |config: &BambuLiveIntegrationRow| {
+        engine
+            .db
+            .save_bambu_live_integration(&input.printer_id, config)
+            .unwrap();
+    };
+    let tray = &mut integration.observed_state.as_mut().unwrap().trays[0];
+    tray.tray_weight_g = Some(250);
+    tray.remaining_percent = Some(24);
+    tray.remaining_grams = Some(60);
+    input.expected_remaining_grams = 60;
+    save(&integration);
+    assert!(engine
+        .accept_bambu_live_weight_estimate(input.clone())
+        .is_err());
+
+    input.expected_remaining_grams = 247;
+    integration.observed_state.as_mut().unwrap().trays[0].remaining_grams = Some(247);
+    for fields in [
+        serde_json::json!({}),
+        serde_json::json!({"ams_33_tray_4_direct_grams_at":input.expected_weight_seen_at}),
+        serde_json::json!({"ams_33_tray_3_direct_grams_at":"2000-01-01T00:00:00Z"}),
+    ] {
+        integration
+            .observed_state
+            .as_mut()
+            .unwrap()
+            .raw_payload_json = Some(serde_json::json!({"_bfm_observed_fields":fields}));
+        save(&integration);
+        assert!(engine
+            .accept_bambu_live_weight_estimate(input.clone())
+            .is_err());
+    }
+    assert_no_accepted_ams_weight_side_effects(&engine, Some(1000)).unwrap();
+
+    integration
+        .observed_state
+        .as_mut()
+        .unwrap()
+        .raw_payload_json = Some(serde_json::json!({
+        "_bfm_observed_fields":{"ams_33_tray_3_direct_grams_at":input.expected_weight_seen_at}
+    }));
+    save(&integration);
+    engine
+        .accept_bambu_live_weight_estimate(input.clone())
+        .unwrap();
+    engine
+        .accept_bambu_live_weight_estimate(input.clone())
+        .unwrap();
+    let spool = engine.db.get_spool_by_id(&input.spool_id).unwrap().unwrap();
+    assert_eq!(spool.initial_weight_g, Some(1000));
+    assert_eq!(spool.remaining_g, Some(247));
+    let counts: (i64, i64) = engine
+        .db
+        .connection()
+        .query_row(
+            "SELECT (SELECT count(*) FROM weight_readings WHERE source='BAMBU_AMS_ACCEPTED'),
+                (SELECT count(*) FROM print_jobs)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(counts, (1, 0));
+    drop(engine);
+    let _ = std::fs::remove_file(db_path);
+}
+
+#[test]
 fn accepting_an_ams_estimate_during_a_print_only_offsets_the_final_stock_deduction() {
     use crate::backend::bambu_print_plate::{BambuPrintPlate, BambuPrintPlateFilament};
     use crate::backend::database_plate_usage::{LivePlateObservation, LivePlateTerminal};
@@ -6475,16 +6553,26 @@ fn assert_no_accepted_ams_weight_side_effects(
 fn setup_acceptable_bambu_live_weight(
     db_path: &std::path::Path,
 ) -> Result<(InventoryEngine, AcceptBambuLiveWeightEstimateInput), String> {
+    setup_ams_weight_for_printer(db_path, "P1S", 0, 0)
+}
+
+fn setup_ams_weight_for_printer(
+    db_path: &std::path::Path,
+    model: &str,
+    unit: i64,
+    tray: i64,
+) -> Result<(InventoryEngine, AcceptBambuLiveWeightEstimateInput), String> {
+    let slot_id = format!("ams_weight_printer_ams_{}_slot_{}", unit + 1, tray + 1);
     let db = FilamentDatabase::open(db_path).map_err(|error| error.to_string())?;
     db.apply_schema().map_err(|error| error.to_string())?;
     let engine = InventoryEngine::new(db);
     engine
         .create_printer(CreatePrinterInput {
             id: "ams_weight_printer".to_string(),
-            model: "P1S".to_string(),
+            model: model.to_string(),
             name: "AMS weight printer".to_string(),
             ams_units: Some(1),
-            slots_per_ams: Some(1),
+            slots_per_ams: Some(tray + 1),
         })
         .map_err(|error| error.to_string())?;
     engine
@@ -6517,7 +6605,7 @@ fn setup_acceptable_bambu_live_weight(
     engine
         .assign_printer_slot(AssignPrinterSlotInput {
             printer_id: "ams_weight_printer".to_string(),
-            slot_id: "ams_weight_printer_ams_1_slot_1".to_string(),
+            slot_id: slot_id.clone(),
             spool_id: Some("ams_weight_spool".to_string()),
             rfid_override_tray_uuid: None,
             rfid_override_color_hex: None,
@@ -6586,8 +6674,8 @@ fn setup_acceptable_bambu_live_weight(
                     raw_status_note: None,
                     raw_payload_json: None,
                     trays: vec![BambuLiveObservedTrayRow {
-                        ams_index: Some(0),
-                        tray_index: 0,
+                        ams_index: Some(unit),
+                        tray_index: tray,
                         loaded: true,
                         filament_type: Some("PLA".to_string()),
                         filament_name: Some("Basic".to_string()),
@@ -6623,7 +6711,7 @@ fn setup_acceptable_bambu_live_weight(
         engine,
         AcceptBambuLiveWeightEstimateInput {
             printer_id: "ams_weight_printer".to_string(),
-            slot_id: "ams_weight_printer_ams_1_slot_1".to_string(),
+            slot_id,
             spool_id: "ams_weight_spool".to_string(),
             expected_weight_seen_at: observed_at,
             expected_remaining_grams: 300,

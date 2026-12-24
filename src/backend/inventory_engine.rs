@@ -71,12 +71,12 @@ pub use crate::backend::database_wishlist::{
     validate_wishlist_receipt_quantity, validate_wishlist_receipt_request_id,
 };
 use crate::backend::filament_database::{
-    ActiveSpoolLoanRow, BambuLiveObservedTrayRow, CatalogResetStats, FilamentDatabase,
-    InventoryLocationRow, LibrarySyncCacheDomain, LibrarySyncCachedLocationListRow,
-    LibrarySyncCachedSnapshotRow, LibrarySyncSettingsRow, LoanUsageByPersonRow, ManualMasterInput,
-    MasterCatalogUpdateInput, PrinterOverviewRow, PrinterRow, SpoolHistoryEventRow,
-    SpoolLoanDetailsRow, SpoolLoanRow, SpoolRow, SpoolUsagePointRow, SpoolWithMasterRow,
-    WishlistItemRow, WishlistReceiptResult,
+    ActiveSpoolLoanRow, BambuLiveObservedStateRow, BambuLiveObservedTrayRow, CatalogResetStats,
+    FilamentDatabase, InventoryLocationRow, LibrarySyncCacheDomain,
+    LibrarySyncCachedLocationListRow, LibrarySyncCachedSnapshotRow, LibrarySyncSettingsRow,
+    LoanUsageByPersonRow, ManualMasterInput, MasterCatalogUpdateInput, PrinterOverviewRow,
+    PrinterRow, SpoolHistoryEventRow, SpoolLoanDetailsRow, SpoolLoanRow, SpoolRow,
+    SpoolUsagePointRow, SpoolWithMasterRow, WishlistItemRow, WishlistReceiptResult,
 };
 use crate::backend::filament_standards::PURCHASE_PRICE_SOURCE_MANUAL;
 pub use crate::backend::filament_standards::{
@@ -2324,8 +2324,19 @@ fn validated_ams_slot_weight(
     let (ams_id, slot_index, cleared_at) =
         assigned_slot_for_unload(conn, printer_id, slot_id, spool_id)?;
     let spool = get_spool_by_id_row(conn, spool_id)?.ok_or(InventoryError::NotFound)?;
-    let tray = fresh_ams_tray(conn, printer_id, &ams_id, slot_index)?;
-    validated_assigned_ams_weight(conn, &spool, &tray, cleared_at.as_deref())
+    let observed = fresh_ams_observation(conn, printer_id)?;
+    let tray = observed
+        .trays
+        .iter()
+        .find(|tray| {
+            bambu_live_slot_matches_tray(&ams_id, slot_index, tray.ams_index, tray.tray_index)
+        })
+        .ok_or_else(|| {
+            ams_weight_accept_rejected(
+                "The live AMS slot is unavailable. Refresh printer data and try again.",
+            )
+        })?;
+    validated_assigned_ams_weight(conn, &spool, tray, &observed, cleared_at.as_deref())
 }
 
 fn assigned_slot_for_unload(
@@ -2357,12 +2368,10 @@ fn assigned_slot_for_unload(
     Ok((ams_id, slot_index, live_cache_cleared_at))
 }
 
-fn fresh_ams_tray(
+fn fresh_ams_observation(
     conn: &rusqlite::Connection,
     printer_id: &str,
-    ams_id: &str,
-    slot_index: i64,
-) -> InventoryResult<BambuLiveObservedTrayRow> {
+) -> InventoryResult<BambuLiveObservedStateRow> {
     let setting = get_setting_row(conn, &bambu_live_integration_setting_key(printer_id))?
         .ok_or_else(|| {
             ams_weight_accept_rejected(
@@ -2404,23 +2413,14 @@ fn fresh_ams_tray(
             "The AMS is still reading its slots. Wait for live data to settle and try again.",
         ));
     }
-    observed
-        .trays
-        .into_iter()
-        .find(|tray| {
-            bambu_live_slot_matches_tray(ams_id, slot_index, tray.ams_index, tray.tray_index)
-        })
-        .ok_or_else(|| {
-            ams_weight_accept_rejected(
-                "The live AMS slot is unavailable. Refresh printer data and try again.",
-            )
-        })
+    Ok(observed)
 }
 
 fn validated_assigned_ams_weight(
     conn: &rusqlite::Connection,
     spool: &SpoolRow,
     tray: &BambuLiveObservedTrayRow,
+    observed: &BambuLiveObservedStateRow,
     live_cache_cleared_at: Option<&str>,
 ) -> InventoryResult<ValidatedAmsSlotWeight> {
     let spool_id = spool.id.as_str();
@@ -2483,7 +2483,7 @@ fn validated_assigned_ams_weight(
             "The live AMS snapshot predates a manual slot change. Refresh printer data and try again.",
         ));
     }
-    let derived_remaining_grams = tray.validated_remaining_grams().ok_or_else(|| {
+    let derived_remaining_grams = tray.validated_remaining_grams(observed).ok_or_else(|| {
         ams_weight_accept_rejected(
             "The AMS weight estimate is invalid. Refresh printer data and try again.",
         )

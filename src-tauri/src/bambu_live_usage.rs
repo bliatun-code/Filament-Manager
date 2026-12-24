@@ -803,7 +803,7 @@ fn auto_sync_live_slots<'a>(
             updates.weights.push(ExactTrayWeight {
                 slot_id: &slot.slot_id,
                 spool_id,
-                direct_grams: crate::bambu_live_observation::has_direct_weight(observed, tray),
+                direct_grams: tray.has_direct_weight(observed),
                 observed_g,
                 observed_at,
                 completed_read,

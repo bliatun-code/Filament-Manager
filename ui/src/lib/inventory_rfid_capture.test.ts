@@ -87,6 +87,18 @@ test("assessRfidCaptureMatch returns exact when normalized material and color ma
   assert.equal(assessRfidCaptureMatch(createSpool(), createSummary()), "EXACT");
 });
 
+test("PLA-S captures distinguish a white support sample from the new shade and regular PLA", () => {
+  const sample = createSpool({ material: "Support for PLA", hexColor: "#FFFFFF" });
+  for (const material of ["PLA-S", "Sup.PLA", "Bambu Support for PLA"]) {
+    const summary = createSummary({ material, colorHex: "#FFFFFF" });
+    assert.equal(assessRfidCaptureMatch(sample, summary), "EXACT");
+    assert.equal(assessRfidCaptureMatch({ ...sample, hexColor: "#F5F5F5" }, summary), "PARTIAL");
+    for (const other of ["PLA", "PLA-Silk", "Support for PLA/PETG"]) {
+      assert.equal(assessRfidCaptureMatch({ ...sample, material: other }, summary), "NONE");
+    }
+  }
+});
+
 test("assessRfidCaptureMatch allows near color matches as partial", () => {
   assert.equal(
     assessRfidCaptureMatch(createSpool(), createSummary({ colorHex: "#2563CC" })),

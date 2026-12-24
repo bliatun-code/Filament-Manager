@@ -105,6 +105,51 @@ test("exact fresh RFID match exposes a net AMS estimate and calculated total", (
   });
 });
 
+test("integrated AMS accepts a verified gram sample independently of the raw percentage", () => {
+  for (const unit of [32, 33]) {
+    const sample = slot({
+      ams_id: `printer_ams_${unit + 1}`, slot_index: 4,
+      live_weight_is_direct: true, live_remaining_grams: 247,
+      live_remaining_percent: 24, live_tray_weight_g: 250,
+    });
+    const observed = tray({
+      ams_index: unit, tray_index: 3, remaining_grams: 247, remaining_percent: 24,
+      tray_weight_g: 250, last_weight_seen_at: observedAt, last_identity_seen_at: observedAt,
+    });
+    const estimate = buildAcceptableAmsWeightEstimate(sample, row(), observed, nowMs);
+    assert.deepEqual(estimate, {
+      spoolId: "spool-1", remainingGrams: 247, remainingPercent: 98.8,
+      trayWeightG: 250, tareWeightG: 250, calculatedTotalWeightG: 497,
+      weightSeenAt: observedAt, expectedCurrentGrams: 1000,
+    });
+    assert.deepEqual(buildAcceptableAmsWeightEstimate(
+      { ...sample, live_remaining_percent: null }, row(),
+      { ...observed, remaining_percent: null }, nowMs,
+    ), estimate);
+    for (const change of [
+      { tray_index: 4 }, { ams_index: 0 }, { last_weight_seen_at: null },
+      { remaining_grams: 246 }, { tray_weight_g: 1000 }, { match_status: "ambiguous" },
+    ]) {
+      assert.equal(isCurrentAmsWeightEstimate(estimate, "LIVE", liveConfig(), sample,
+        row(), { ...observed, ...change }, nowMs), false);
+    }
+    for (const grams of [0, 251, 245.5]) {
+      assert.equal(buildAcceptableAmsWeightEstimate(
+        { ...sample, live_remaining_grams: grams }, row(),
+        { ...observed, remaining_grams: grams }, nowMs,
+      ), null);
+    }
+    assert.equal(buildAcceptableAmsWeightEstimate(
+      { ...sample, live_weight_is_direct: false, live_remaining_grams: 60 }, row(),
+      { ...observed, remaining_grams: 60 }, nowMs,
+    ), null);
+    assert.equal(buildAcceptableAmsWeightEstimate(sample, row(), observed,
+      nowMs + AMS_WEIGHT_ESTIMATE_MAX_AGE_MS), null);
+  }
+  assert.equal(buildAcceptableAmsWeightEstimate(slot({ live_weight_is_direct: true }),
+    row(), tray({ ams_index: 0, last_weight_seen_at: observedAt }), nowMs), null);
+});
+
 test("AMS acceptance is offered only from an explicitly live snapshot", () => {
   assert.equal(canOfferAmsWeightEstimateFromSource("LIVE", liveConfig()), true);
   assert.equal(canOfferAmsWeightEstimateFromSource("CACHED", liveConfig()), false);

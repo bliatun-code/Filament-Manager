@@ -238,6 +238,33 @@ test("buildSlotCatalogOnboardingPrompt prepares safe owned defaults from live ca
   assert.equal(prompt.borrowedFromName, "");
 });
 
+test("a fresh direct AMS sample suggests the capacity, never its remaining grams or a cached weight", () => {
+  const at = new Date().toISOString();
+  const printer = { printer: { id: "rack", model: "Bambu Lab P3C" } } as PrinterOverviewRow;
+  const master = { default_weight: 500 } as MasterCatalogRow;
+  const slot: PrinterAmsSlotRow = {
+    slot_id: "sample", ams_id: "rack_ams_34", slot_index: 4,
+    live_loaded: true, live_mqtt_connected: true, live_weight_is_direct: true,
+    live_remaining_grams: 247, live_tray_weight_g: 250, live_weight_seen_at: at,
+    live_last_identity_seen_at: at,
+  };
+  const tray: BambuLiveObservedTray = {
+    ams_index: 33, tray_index: 3, loaded: true, tray_uuid: "SAMPLE",
+    tray_weight_g: 250, remaining_percent: 24, remaining_grams: 247,
+    last_weight_seen_at: at, last_identity_seen_at: at,
+  };
+  assert.equal(buildSlotCatalogOnboardingPrompt(printer, slot, master, tray, null, "LIVE").initialWeight, "250");
+  assert.equal(buildSlotCatalogOnboardingPrompt(printer, slot, master, tray, null, "CACHED").initialWeight, "500");
+  for (const patch of [
+    { live_weight_is_direct: false }, { live_last_identity_seen_at: null },
+    { live_mqtt_connected: false }, { live_cache_cleared_at: at },
+  ]) {
+    assert.equal(buildSlotCatalogOnboardingPrompt(
+      printer, { ...slot, ...patch }, master, tray, null, "LIVE",
+    ).initialWeight, "500");
+  }
+});
+
 test("buildSlotCatalogOnboardingCreateRequest prepares owned and borrowed catalog writes", () => {
   const printer = {
     printer: {

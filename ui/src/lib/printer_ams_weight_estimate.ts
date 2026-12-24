@@ -1,10 +1,13 @@
+import { integratedAmsForUnit } from "../../../src-tauri/companion_browser/printer_ams_catalog.js";
 import {
+  amsDisplayPercent,
   deriveAmsRemainingGrams,
   saneAmsRemainingGrams,
   saneAmsRemainingPercent,
   saneAmsSpoolWeight,
 } from "./ams_weight_estimate";
 import { parseDateTimeMs } from "./date_time";
+import { liveTrayMatchesSlot } from "./printer_live_display";
 import { resolveSpoolTareWeight } from "./spool_weight";
 import type {
   BambuLiveIntegrationSettings,
@@ -53,8 +56,7 @@ export function buildAcceptableAmsWeightEstimate(
   if (
     !assignedSpoolId ||
     assignedSpoolId !== targetSpoolId ||
-    slot.live_loaded !== true ||
-    !tray?.loaded
+    !tray
   ) {
     return null;
   }
@@ -69,6 +71,29 @@ export function buildAcceptableAmsWeightEstimate(
     return null;
   }
 
+  const reading = freshAmsWeightReading(slot, tray, nowMs);
+  if (!reading) return null;
+  const tareWeightG = resolveSpoolTareWeight(
+    row.spool.spool_tare_weight_g,
+    row.master.vendor,
+  );
+  return {
+    spoolId: targetSpoolId,
+    ...reading,
+    tareWeightG,
+    calculatedTotalWeightG: reading.remainingGrams + tareWeightG,
+    expectedCurrentGrams: saneAmsRemainingGrams(slot.spool_remaining_g),
+  };
+}
+
+// A new roll can use the observed capacity as an editable default. Accepting
+// a correction for an existing roll additionally requires exact RFID above.
+export function freshAmsWeightReading(
+  slot: PrinterAmsSlotRow,
+  tray: BambuLiveObservedTray,
+  nowMs = Date.now(),
+) {
+  if (!slot.live_loaded || !tray.loaded || !liveTrayMatchesSlot(slot, tray)) return null;
   const remainingGrams = saneAmsRemainingGrams(slot.live_remaining_grams);
   const remainingPercent = saneAmsRemainingPercent(slot.live_remaining_percent);
   const trayWeightG = saneAmsSpoolWeight(slot.live_tray_weight_g);
@@ -83,7 +108,6 @@ export function buildAcceptableAmsWeightEstimate(
   const identityAgeMs = nowMs - identitySeenAtMs;
   if (
     remainingGrams == null ||
-    remainingPercent == null ||
     trayWeightG == null ||
     trayWeightG > AMS_WEIGHT_ESTIMATE_MAX_BASIS_G ||
     ageMs < -AMS_WEIGHT_ESTIMATE_FUTURE_SKEW_MS ||
@@ -98,32 +122,32 @@ export function buildAcceptableAmsWeightEstimate(
     return null;
   }
 
-  const derivedRemainingGrams = deriveAmsRemainingGrams(remainingPercent, trayWeightG);
-  if (derivedRemainingGrams !== remainingGrams) {
-    return null;
-  }
   if (
     saneAmsRemainingGrams(tray.remaining_grams) !== remainingGrams ||
-    saneAmsRemainingPercent(tray.remaining_percent) !== remainingPercent ||
     saneAmsSpoolWeight(tray.tray_weight_g) !== trayWeightG
   ) {
     return null;
   }
 
-  const tareWeightG = resolveSpoolTareWeight(
-    row.spool.spool_tare_weight_g,
-    row.master.vendor,
-  );
-  return {
-    spoolId: targetSpoolId,
-    remainingGrams,
-    remainingPercent,
-    trayWeightG,
-    tareWeightG,
-    calculatedTotalWeightG: remainingGrams + tareWeightG,
-    weightSeenAt,
-    expectedCurrentGrams: saneAmsRemainingGrams(slot.spool_remaining_g),
-  };
+  const rack = integratedAmsForUnit(tray.ams_index ?? -1);
+  if (slot.live_weight_is_direct) {
+    if (
+      !rack || tray.tray_index < 0 || tray.tray_index >= rack.slots ||
+      tray.last_weight_seen_at !== weightSeenAt ||
+      !Number.isSafeInteger(remainingGrams) || !Number.isSafeInteger(trayWeightG) ||
+      remainingGrams <= 0 || remainingGrams > trayWeightG
+    ) return null;
+    // AMS 3P/3H can send 24% and 247 g together for a 250 g sample.
+    const percentOfRoll = amsDisplayPercent(tray.ams_index, remainingGrams, trayWeightG, null);
+    if (percentOfRoll == null) return null;
+    return { remainingGrams, remainingPercent: percentOfRoll, trayWeightG, weightSeenAt };
+  }
+  if (
+    remainingPercent == null ||
+    saneAmsRemainingPercent(tray.remaining_percent) !== remainingPercent ||
+    deriveAmsRemainingGrams(remainingPercent, trayWeightG, tray.ams_index) !== remainingGrams
+  ) return null;
+  return { remainingGrams, remainingPercent, trayWeightG, weightSeenAt };
 }
 
 export function isCurrentAmsWeightEstimate(

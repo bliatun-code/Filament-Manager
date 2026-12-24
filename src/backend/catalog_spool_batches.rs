@@ -289,7 +289,7 @@ impl FilamentDatabase {
             if reading.trim_matches('0').is_empty()
                 && fresh_since_slot_clear(tray.last_weight_seen_at.as_deref())
             {
-                tray.validated_remaining_grams()
+                tray.validated_remaining_grams(&live)
             } else {
                 None
             },

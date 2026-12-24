@@ -39,6 +39,19 @@ fn p3c() -> Value {
     })
 }
 
+fn p3c_with_sample(weight: Value) -> Value {
+    let mut frame = p3c();
+    let sample = &mut frame["ams"]["ams"][0]["tray"][3];
+    sample["tray_type"] = json!("PLA-S");
+    sample["tray_sub_brands"] = json!("Support for PLA");
+    sample["tray_info_idx"] = json!("GFS02");
+    sample["tray_color"] = json!("FFFFFFFF");
+    sample["tray_weight"] = json!("250");
+    sample["remain"] = json!(24);
+    sample["remain_g"] = weight;
+    frame
+}
+
 fn observe(
     previous: Option<&BambuLiveObservedStateRow>,
     at: &str,
@@ -135,7 +148,7 @@ fn p3c_slot_projection_survives_host_storage_and_does_not_leak_nozzle_serials() 
         .unwrap();
     let mut integration: BambuLiveIntegrationRow =
         serde_json::from_value(json!({"enabled":true})).unwrap();
-    integration.observed_state = Some(observe(None, FIRST, p3c()));
+    integration.observed_state = Some(observe(None, FIRST, p3c_with_sample(json!(247))));
     db.save_bambu_live_integration("rack", &integration)
         .unwrap();
     let service = CompanionService::new(path.to_string_lossy().into_owned());
@@ -150,6 +163,7 @@ fn p3c_slot_projection_survives_host_storage_and_does_not_leak_nozzle_serials() 
     .unwrap();
     let live = settings[0].config.observed_state.as_ref().unwrap();
     assert!(live.raw_payload_json.is_none());
+    assert_eq!(tray(live, 33, 3).remaining_grams, Some(247));
     assert_eq!(live.ams_humidity_percent, Some(31));
     assert_eq!(live.ams_temperature_c, Some(29.4));
     assert_eq!(live.trays.iter().filter(|tray| tray.loaded).count(), 5);
@@ -173,6 +187,12 @@ fn p3c_slot_projection_survives_host_storage_and_does_not_leak_nozzle_serials() 
         let tool = slot.live_print_tool.as_ref().unwrap();
         assert_eq!(tool.ams_index, 33);
         assert_eq!(tool.tray_index, slot.slot_index - 1);
+        assert_eq!(slot.live_weight_is_direct, slot.slot_index == 4);
+        if slot.slot_index == 4 {
+            assert_eq!(slot.live_remaining_grams, Some(247));
+            assert_eq!(slot.live_tray_weight_g, Some(250));
+            assert_eq!(slot.live_remaining_percent, Some(24));
+        }
         assert_eq!(slot.live_loaded, Some(slot.slot_index <= 5));
         assert_eq!(slot.live_ams_temperature_c, Some(29.4));
         assert_eq!(slot.live_ams_humidity_percent, Some(31));
@@ -412,6 +432,62 @@ fn p3c_ambiguous_or_contradictory_reports_cannot_imply_an_empty_slot() {
 }
 
 #[test]
+fn p3c_legacy_sample_percentage_cannot_be_projected_or_synced_as_grams() {
+    use crate::backend::filament_database::{BambuLiveIntegrationRow, FilamentDatabase};
+    use crate::bambu_live_sync::{enrich_with_studio_resolver, printer_display_integrations};
+    use crate::bambu_studio_filament_profiles::Lookup;
+
+    let db = FilamentDatabase::open(":memory:").unwrap();
+    db.apply_schema().unwrap();
+    db.upsert_printer_with_ams("rack", "Bambu Lab P3C", "Rack", 1, 7)
+        .unwrap();
+    // A previous Host could persist 24% × 250 g before seeing a direct reading.
+    let mut old = observe(None, FIRST, p3c_with_sample(Value::Null));
+    let sample = old.trays.iter_mut().find(|t| t.tray_index == 3).unwrap();
+    sample.remaining_grams = Some(60);
+    sample.last_weight_seen_at = Some(FIRST.into());
+    let settings: BambuLiveIntegrationRow =
+        serde_json::from_value(json!({"enabled":true, "observed_state":old})).unwrap();
+    db.save_bambu_live_integration("rack", &settings).unwrap();
+    let entries = printer_display_integrations(&db).unwrap();
+    let display = entries[0].config.observed_state.as_ref().unwrap();
+    let synced = enrich_with_studio_resolver(&db, "rack", old, |_| Lookup::Missing).unwrap();
+    for state in [display, &synced] {
+        let sample = tray(state, 33, 3);
+        assert_eq!(sample.remaining_grams, None);
+        assert_eq!(sample.last_weight_seen_at, None);
+        assert_eq!(sample.remaining_percent, Some(24));
+        assert_eq!(tray(state, 33, 1).remaining_grams, Some(340));
+    }
+}
+
+#[test]
+fn p3c_sample_uses_direct_weight_without_scaling_the_raw_percentage() {
+    let first = observe(None, FIRST, p3c_with_sample(json!(247)));
+    let sample = tray(&first, 33, 3);
+    assert!(sample.has_direct_weight(&first));
+    assert_eq!(sample.remaining_grams, Some(247));
+    assert_eq!(sample.remaining_percent, Some(24));
+    assert_eq!(sample.tray_weight_g, Some(250));
+    let percent_only = observe(Some(&first), EMPTY, p3c_with_sample(Value::Null));
+    let partial = tray(&percent_only, 33, 3);
+    assert_eq!(partial.remaining_grams, Some(247));
+    assert_eq!(partial.last_weight_seen_at.as_deref(), Some(FIRST));
+    assert!(partial.has_direct_weight(&percent_only));
+    let mut replacement = p3c_with_sample(Value::Null);
+    replacement["ams"]["ams"][0]["tray"][3]["tray_uuid"] = json!("FACE0042");
+    let next = observe(Some(&percent_only), LATER, replacement);
+    assert_eq!(tray(&next, 33, 3).remaining_grams, None);
+    assert!(!tray(&next, 33, 3).has_direct_weight(&next));
+    for bad in [Value::Null, json!(0), json!(-1), json!(251)] {
+        let state = observe(None, FIRST, p3c_with_sample(bad));
+        let missing = tray(&state, 33, 3);
+        assert!(!missing.has_direct_weight(&state));
+        assert_eq!(missing.remaining_grams, None);
+    }
+}
+
+#[test]
 fn p3c_direct_grams_above_inventory_cover_the_correct_roll_after_a_tool_change() {
     use crate::backend::bambu_print_plate::{BambuPrintPlate, BambuPrintPlateFilament};
     use crate::backend::filament_database::FilamentDatabase;
@@ -506,10 +582,7 @@ fn p3c_direct_grams_above_inventory_cover_the_correct_roll_after_a_tool_change()
         assert_eq!(next.trays.iter().filter(|t| t.loaded).count(), 5);
         assert_eq!(next.print_tools[tool as usize].status, Mounted);
         assert_eq!(tray(&next, 33, 4).remaining_grams, Some(g));
-        assert_eq!(
-            crate::bambu_live_observation::has_direct_weight(&next, tray(&next, 33, 4)),
-            direct
-        );
+        assert_eq!(tray(&next, 33, 4).has_direct_weight(&next), direct);
         next.job_details.as_mut().unwrap().print_plate = Some(plan.clone());
         previous = Some(enrich_with_studio_resolver(&db, "p", next, |_| Lookup::Missing).unwrap());
         assert_eq!(

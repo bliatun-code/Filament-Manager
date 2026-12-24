@@ -45,6 +45,12 @@ pub fn slot_count(unit: i64) -> i64 {
     for_unit(unit).map_or(4, |rack| rack.slots)
 }
 
+/// Integrated racks can report 24% for 247 g on a 250 g sample. Only use
+/// percentage fallback where the observed kilogram basis agrees with the roll.
+pub fn can_derive_weight(unit: Option<i64>, capacity_g: i64) -> bool {
+    capacity_g == 1000 || unit.and_then(for_unit).is_none()
+}
+
 pub fn local_mask(unit: i64, raw: u128) -> u16 {
     (raw & ((1 << slot_count(unit)) - 1)) as u16
 }

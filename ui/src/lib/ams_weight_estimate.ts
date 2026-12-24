@@ -1,3 +1,4 @@
+import { integratedAmsForUnit } from "../../../src-tauri/companion_browser/printer_ams_catalog.js";
 import {
   formatDisplayGrams,
   formatDisplayNumber,
@@ -36,10 +37,29 @@ export function formatAmsWeightNumber(
 export function deriveAmsRemainingGrams(
   remainingPercent: number | null | undefined,
   trayWeightG: number | null | undefined,
+  unit?: number | null,
 ): number | null {
+  if (trayWeightG !== 1000 && integratedAmsForUnit(unit ?? -1)) return null;
   const percent = saneAmsRemainingPercent(remainingPercent);
   const weight = saneAmsSpoolWeight(trayWeightG);
   return percent != null && weight != null ? Math.round((weight * percent) / 100) : null;
+}
+
+// Preserve the reported percentage in diagnostics, but display the share of
+// the actual roll on racks that report grams against a kilogram scale.
+export function amsDisplayPercent(
+  unit: number | null | undefined,
+  grams: number | null | undefined,
+  basis: number | null | undefined,
+  raw: number | null | undefined,
+): number | null {
+  if (integratedAmsForUnit(unit ?? -1) && basis != null && basis > 0) {
+    if (grams != null && grams > 0 && grams <= basis) {
+      return Math.round(grams * 1000 / basis) / 10;
+    }
+    if (basis !== 1000) return null;
+  }
+  return saneAmsRemainingPercent(raw);
 }
 
 export function formatAmsWeightEstimate({

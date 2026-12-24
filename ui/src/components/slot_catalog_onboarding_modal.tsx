@@ -7,7 +7,7 @@ import { formatDateTime } from "../lib/printer_live_display";
 import { formatPrinterSlotLabelForModel } from "../lib/printer_profiles";
 import { formatGrams, parsePositiveWeight } from "../lib/weight_display";
 import { isCurrentSlotRfidReview, observedSlotWeightIsFresh } from "../lib/printer_slot_display";
-import { formatAmsWeightEstimate } from "../lib/ams_weight_estimate";
+import { amsDisplayPercent, formatAmsWeightEstimate } from "../lib/ams_weight_estimate";
 import {
   buildSlotCatalogOnboardingSaveState,
   type SlotCatalogOnboardingPrompt,
@@ -81,7 +81,10 @@ export function SlotCatalogOnboardingModal({
   const stale = prompt.atomicOnly && (!currentSlot || !isCurrentSlotRfidReview(currentSlot, currentLiveTray, prompt.liveTray));
   const saveDisabled = busy || (!recovery && (saveState.disabled || stale));
   const amsEstimate = prompt.atomicOnly && !stale && currentSlot && currentLiveTray && observedSlotWeightIsFresh(currentSlot, currentLiveTray)
-    ? formatAmsWeightEstimate({locale, remainingGrams:currentLiveTray.remaining_grams, remainingPercent:currentLiveTray.remaining_percent,
+    ? formatAmsWeightEstimate({locale, remainingGrams:currentLiveTray.remaining_grams,
+      trayWeightG:currentSlot.live_weight_is_direct ? currentLiveTray.tray_weight_g : null,
+      remainingPercent:amsDisplayPercent(currentLiveTray.ams_index, currentLiveTray.remaining_grams,
+        currentLiveTray.tray_weight_g, currentLiveTray.remaining_percent),
       estimateLabel:t("settings.bambuLiveAmsWeightEstimate", "AMS estimate")}) : null;
   const initialWeightInvalid = parsePositiveWeight(prompt.initialWeight) === null;
   const initialWeightErrorMessage = initialWeightInvalid
@@ -172,7 +175,9 @@ export function SlotCatalogOnboardingModal({
                 )}
               </div>
               <div className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
-                {prompt.master.vendor} ·{" "}
+                {currentSlot?.live_weight_is_direct && currentSlot.live_tray_weight_g !== prompt.master.default_weight
+                  ? t("settings.bambuLiveCatalogCandidate", "Bambu catalog")
+                  : prompt.master.vendor} ·{" "}
                 {formatGrams(prompt.master.default_weight, "zero", locale)}
                 {prompt.master.is_discontinued
                   ? ` · ${t("common.discontinued", "Discontinued")}`
@@ -190,7 +195,7 @@ export function SlotCatalogOnboardingModal({
               <ModalDetailItem label={t("inventory.rfidLastSeen", "Last seen")}>
                 {prompt.observedAt ? formatDateTime(prompt.observedAt, locale) : "-"}
               </ModalDetailItem>
-              {amsEstimate && <ModalDetailItem label={t("inventory.remaining", "Remaining")}>{amsEstimate}</ModalDetailItem>}
+              {amsEstimate && <div className="font-semibold sm:col-span-2">{amsEstimate}</div>}
             </ModalDetailGrid>
           </div>
 

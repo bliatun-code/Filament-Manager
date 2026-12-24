@@ -3,6 +3,7 @@ import { integratedAmsForUnit } from "../../../src-tauri/companion_browser/print
 import type { DiagnosticCaptureField, DiagnosticTraySnapshot } from "./diagnostic_capture";
 import { formatBambuSettingsProfileSignal } from "./bambu_settings_profiles";
 import {
+  amsDisplayPercent,
   deriveAmsRemainingGrams,
   formatAmsWeightEstimate,
   saneAmsRemainingGrams,
@@ -168,7 +169,7 @@ export function extractDiagnosticTraySnapshots(
     const remainingGrams =
       explicitRemainingGrams ??
       rackGrams ??
-      deriveAmsRemainingGrams(remainingPercent, trayWeightG);
+      deriveAmsRemainingGrams(remainingPercent, trayWeightG, amsIndex);
     const tagUid = trimDiagnosticFieldValue(fieldFor("tag_uid"));
     const trayUuid = trimDiagnosticFieldValue(fieldFor("tray_uuid"));
     const hasIdentity = [trayUuid, tagUid].some(value => value && !/^0+$/.test(value));
@@ -283,7 +284,7 @@ export function buildDiagnosticDisplayTrays(
     const amsEstimateNote = formatAmsWeightEstimate({
       locale,
       remainingGrams: tray.remainingGrams,
-      remainingPercent: tray.remainingPercent,
+      remainingPercent: amsDisplayPercent(tray.amsIndex, tray.remainingGrams, tray.trayWeightG, tray.remainingPercent),
       trayWeightG: tray.trayWeightG,
     });
 

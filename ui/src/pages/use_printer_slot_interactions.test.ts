@@ -100,6 +100,19 @@ async function buildPrinterWeightHarness() {
           last_weight_seen_at:observedAt,remaining_grams:980, remaining_percent:98,tray_weight_g:1000,
         }]}};
       }
+      if (options.supportSample) {
+        const tray = integrations["printer-1"].observed_state.trays[0];
+        Object.assign(tray, {ams_index:33, tray_index:3, filament_type:"PLA-S",
+          filament_name:"Support for PLA", tray_weight_g:250, remaining_percent:24,
+          remaining_grams:247, last_weight_seen_at:observedAt, last_identity_seen_at:observedAt});
+        Object.assign(currentSlot, {ams_id:"printer-1_ams_34", slot_index:4, live_loaded:true,
+          live_tray_weight_g:250, live_remaining_percent:24, live_remaining_grams:247,
+          live_weight_is_direct:true, live_weight_seen_at:observedAt, live_last_identity_seen_at:observedAt});
+        testPrinter.printer.model = "Bambu Lab P3C";
+        linkRows[0].master = {...catalogWhite,material:"Support for PLA",filament_name:"Support for PLA",hex_color:"#FFFFFF"};
+        Object.assign(catalogWhite,{material:"Support for PLA",filament_name:"Support for PLA (New Version)",
+          default_weight:500,hex_color:"#F5F5F5"});
+      }
       const rows = options.linkPicker ? linkRows : spools;
       workflow = usePrinterSlotInteractions({
         bambuLiveIntegrations: integrations, busy, canUseClientHostWrite: allow,
@@ -263,6 +276,7 @@ test("rendered printer weight operations keep the original roll and session", as
         const picker = await openFieldPicker(page, {identityAt:first});
         await reportSameTag(page, {identityAt:secondsAgo(60)});
         if (action === "catalog") {
+          await picker.getByRole("button", {name:"Bambu catalog"}).click();
           await picker.getByRole("button", {name:"Add + save RFID", exact:true}).click();
           await reportSameTag(page, {identityAt:secondsAgo(30)});
         }
@@ -292,6 +306,7 @@ test("rendered printer weight operations keep the original roll and session", as
     });
     await scenario("a physical removal invalidates the catalog confirmation even if the same tag is already back", async page => {
       const picker = await openFieldPicker(page, {identityAt:secondsAgo(90)});
+      await picker.getByRole("button", {name:"Bambu catalog"}).click();
       await picker.getByRole("button", {name:"Add + save RFID", exact:true}).click();
       await reportSameTag(page, {emptyAt:secondsAgo(60), identityAt:secondsAgo(30)});
       const modal = page.getByRole("dialog");
@@ -315,8 +330,43 @@ test("rendered printer weight operations keep the original roll and session", as
       assert.equal(registration.assign_empty_slot,true);
       assert.equal(registration.observation.rfid_tag,"TAG-WHITE");
     });
+    await scenario("P3C support search links an existing roll and keeps catalog creation separate", async page => {
+      const picker = await openFieldPicker(page, {host:"a", supportSample:true});
+      assert.match(await picker.innerText(), /Support for PLA.*White.*#A.*500 g/s);
+      assert.doesNotMatch(await picker.innerText(), /Add \+ save RFID|New Version/);
+      const search = picker.getByRole("searchbox", {name:"Search available rolls"});
+      await search.fill("New Version");
+      assert.match(await picker.innerText(), /No results/);
+      assert.equal(await picker.getByRole("button", {name:"Add + save RFID"}).count(), 0);
+      await search.fill("#A");
+      await picker.getByRole("button", {name:"Bambu catalog"}).click();
+      assert.match(await picker.innerText(), /Add spool to inventory.*New Version.*#F5F5F5/s);
+      assert.equal(await picker.getByRole("button", {name:"Save RFID",exact:true}).count(), 0);
+      await picker.getByRole("button", {name:/^Inventory/}).click();
+      assert.equal(await search.inputValue(), "#A");
+      await picker.getByRole("button",{name:"Save RFID",exact:true}).click();
+      await page.waitForFunction("printerWeight.snapshot().writes.length === 1");
+      const [write] = (await page.evaluate("printerWeight.snapshot()")).writes;
+      assert.equal(write.command, "register_library_sync_host_existing_spool_rfid");
+      assert.equal(write.payload.input.batch.spool_id, "A");
+    });
+    await scenario("P3C catalog review distinguishes 500 g in the catalog from a 250 g sample with 247 g remaining", async page => {
+      const picker = await openFieldPicker(page, {host:"a", supportSample:true});
+      await picker.getByRole("button", {name:"Bambu catalog"}).click();
+      await picker.getByRole("button",{name:"Add + save RFID",exact:true}).click();
+      const modal = page.getByRole("dialog");
+      assert.match(await modal.innerText(), /Bambu catalog · 500 g/);
+      assert.match(await modal.innerText(), /AMS estimate: 247 g \/ 250 g · 98\.8%/);
+      assert.equal(await modal.getByRole("spinbutton").inputValue(), "250");
+      await modal.getByRole("button",{name:"Add + save RFID",exact:true}).click();
+      await page.waitForFunction("printerWeight.snapshot().writes.length === 1");
+      const [write] = (await page.evaluate("printerWeight.snapshot()")).writes;
+      assert.equal(write.command, "create_library_sync_host_catalog_spool_batch");
+      assert.equal(write.payload.input.batch.initial_weight_g, 250);
+    });
     await scenario("A3 catalog action opens a prefilled registration and commits creation, RFID and slot together", async page => {
       const picker = await openFieldPicker(page);
+      await picker.getByRole("button", {name:"Bambu catalog"}).click();
       await picker.getByRole("button",{name:"Add + save RFID",exact:true}).click();
       const modal=page.getByRole("dialog");
       assert.match(await modal.innerText(),/PLA Tough\+/);
@@ -334,6 +384,7 @@ test("rendered printer weight operations keep the original roll and session", as
     for (const noSuggestion of [true,false]) {
       await scenario(`browse or search the actual Bambu catalog for a different explicitly selected product (no suggestion: ${noSuggestion})`, async page => {
         const picker=await openFieldPicker(page,{noSuggestion});
+        await picker.getByRole("button", {name:"Bambu catalog"}).click();
         if (!noSuggestion) {
           assert.doesNotMatch(await picker.innerText(),/Cobalt/);
           await picker.getByRole("button",{name:"Show all",exact:true}).click();
@@ -369,6 +420,7 @@ test("rendered printer weight operations keep the original roll and session", as
       await picker.getByRole("button",{name:"Save RFID",exact:true}).click();
       await page.waitForFunction("!printerWeight.snapshot().busy && printerWeight.snapshot().error");
       assert.equal((await page.evaluate("printerWeight.snapshot()")).writes.length,0);
+      await picker.getByRole("button", {name:"Bambu catalog"}).click();
       await picker.getByRole("button",{name:"Add + save RFID",exact:true}).click();
       await page.getByRole("dialog").getByRole("button",{name:"Add + save RFID",exact:true}).click();
       await page.waitForFunction("!printerWeight.snapshot().busy && printerWeight.snapshot().error");
@@ -378,6 +430,7 @@ test("rendered printer weight operations keep the original roll and session", as
       const picker=await openFieldPicker(page,{claimed:true});
       assert.match(await picker.innerText(),/RFID registered/);
       assert.equal(await picker.getByRole("button",{name:"Save RFID",exact:true}).isEnabled(),false);
+      await picker.getByRole("button", {name:"Bambu catalog"}).click();
       assert.equal(await picker.getByRole("button",{name:"Add + save RFID",exact:true}).isEnabled(),false);
       await page.evaluate("printerWeight.render({claimed:false,noCatalog:true})");
       assert.match(await picker.innerText(),/No results/);
@@ -670,6 +723,21 @@ test("rendered printer weight operations keep the original roll and session", as
       assert.equal(await page.getByRole("button", { name: "Save", exact: true }).isDisabled(), true);
       await complete(page);
       assert.equal((await page.evaluate("printerWeight.snapshot()")).writes.length, 1);
+    });
+
+    await scenario("P3C direct grams in the weight dialog are net grams even above the automatic threshold", async page => {
+      await page.evaluate("printerWeight.render({ams:true,supportSample:true,host:'a'})");
+      await page.getByRole("button", { name: "Update weight", exact: true }).click();
+      const estimate = page.getByTestId("printer-ams-weight-estimate");
+      assert.match(await estimate.innerText(), /98\.8%/);
+      assert.match(await estimate.innerText(), /500 g → 247 g/);
+      assert.match(await estimate.innerText(), /250 g/);
+      await estimate.getByRole("button", { name:"Use AMS estimate" }).click();
+      await page.waitForFunction("printerWeight.snapshot().writes.length === 1");
+      const [write] = (await page.evaluate("printerWeight.snapshot()")).writes;
+      assert.equal(write.command, "accept_library_sync_host_bambu_live_weight_estimate");
+      assert.equal(write.payload.input.expected_remaining_grams, 247);
+      assert.equal(write.payload.input.expected_current_grams, 500);
     });
 
     for (const host of [null, "host-A"]) await scenario(`AMS acceptance and manual Save share the same reviewed target and lock on ${host ?? "local"}`, async page => {

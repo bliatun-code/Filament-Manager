@@ -148,8 +148,10 @@ Når AMS-en rapporterer relativ luftfuktighet, vises den i prosent sammen med te
 
 En fersk avlesning av en registrert RFID identifiserer rullen automatisk. Leser AMS en ny, uregistrert RFID, frigjøres den gamle tildelingen. Velg **Koble observert rull** for å registrere brikken.
 
-- **Rullen finnes i lageret.** Sjekk fargen og rullreferansen blant de foreslåtte Bambu-rullene, og velg **Lagre RFID**. Appen kobler brikken til denne rullen og tildeler den til sporet.
-- **Ny rull.** Velg produktet fra Bambu-katalogen i samme rullvelger. Hvis forslaget avviker fra rullen du har, kan du søke etter materiale, farge eller filamentkode. Når du bekrefter, opprettes én rull med den avleste RFID-en og tildeles sporet. Et ferskt AMS-estimat gir rullen en restvekt i gram.
+- **Rullen finnes på lager.** Søk blant forslagene under **Lager** og sjekk rullreferanse, farge og restvekt. Velg **Lagre RFID** for å koble brikken til den eksisterende rullen og tildele den til sporet.
+- **Ny rull.** Åpne **Bambu-katalog** og søk etter materiale, farge eller filamentkode. Sjekk startvekten før du bekrefter, særlig for en prøverull. Når du bekrefter, opprettes én rull med den avleste RFID-en og tildeles sporet. Et ferskt AMS-estimat gir rullen en restvekt i gram.
+
+Når AMS rapporterer **PLA-S**, kan du få forslag om både **Support for PLA** og **Support for PLA (New Version)**. Produktnavnet alene sier ikke om du allerede har registrert rullen. Sjekk **Lager** først.
 
 ### Gjenkjenn en rull uten RFID
 
@@ -235,7 +237,11 @@ Neste gang rullen brukes, regner appen med 0,248 g ekstra for A2 eller 0,237 g m
 
 Appen fyller ut den eksisterende jobben med rullene som ble registrert under utskriften, selv om du har flyttet dem siden. Restvekten på hver rull blir stående. Kontroller rullen separat hvis du også må korrigere vekten.
 
+Hvis du har registrert samme rull flere ganger i ett spor, kan appen føre forbruket på den ene registreringen som er igjen. Skriverloggen må bekrefte samme fysiske RFID-brikke for hver registrering. Utskriften vises ikke i listen hvis opplysningene mangler eller spriker, eller hvis flere registreringer fortsatt har samme brikke.
+
 ### Kontroller restvekten
+
+For en prøverull i AMS 3P eller 3H bruker appen en fersk avlesning i gram og den oppgitte rullkapasiteten. For eksempel tilsvarer 247 g av 250 g 98,8 %, selv når skriveren rapporterer 24 %. Hvis AMS bare oppgir prosent for prøverullen, lar appen estimatet stå tomt.
 
 En AMS som rapporterer gram direkte, kan vise litt mer enn lageret. Når en RFID-merket rull har matet skriveren, kan et fall fra 340 g til 333 g redusere en lagervekt på 330 g til 323 g. Gjentatte målinger og svingninger opp igjen gir ingen ekstra trekk. Når jobben avsluttes, tar appen hensyn til det som allerede er trukket fra hver rull.
 

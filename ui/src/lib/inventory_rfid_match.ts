@@ -1,3 +1,4 @@
+import { bambuSupportMaterial } from "../../../src-tauri/companion_browser/bambu_support_material.js";
 import { inlineStatusSignalClass } from "./chip_styles";
 import { hexToRgb, parseSwatchSpec, toSwatchColor } from "./color_utils";
 import type { InventorySpool } from "./inventory_list_model";
@@ -6,7 +7,7 @@ import type { RfidCaptureSummary } from "./inventory_rfid_capture";
 export type RfidCaptureMatchConfidence = "EXACT" | "PARTIAL" | "NONE";
 
 function normalizeMaterialForMatch(raw?: string | null): string {
-  return (raw ?? "")
+  return bambuSupportMaterial(raw) ?? (raw ?? "")
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, "");

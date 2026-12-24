@@ -18,6 +18,7 @@ pub(crate) fn printer_display_integrations(
         let Some(overview) = db.get_printer_overview(&entry.printer_id)? else {
             continue;
         };
+        observed.discard_unverified_rack_weights();
         match_observed_trays(db, &overview, observed)?;
         if let Some(finished_at) = db.last_closed_print_at_if_idle(&entry.printer_id)? {
             crate::bambu_live_observation::hide_finished_job_fields(observed, &finished_at);
@@ -48,6 +49,7 @@ pub(crate) fn enrich_with_studio_resolver<R: Into<Lookup>>(
         None => return Ok(observed),
     };
 
+    observed.discard_unverified_rack_weights();
     let idle_profiles =
         crate::bambu_live_usage::restore_idle_profiles(db, &overview, &mut observed)?;
     let studio = match_with_studio_profiles(db, &overview, &mut observed, &resolver)?;

@@ -150,8 +150,10 @@ Open the slot under **Printers**. Choose **Select roll** for an empty slot, **Re
 
 A fresh reading of a registered RFID identifies the roll automatically. If the AMS reads a new, unregistered RFID, the old assignment is released. Choose **Link observed roll** to register the tag.
 
-- **Already in inventory.** Check the colour and spool reference among the suggested Bambu rolls, then choose **Save RFID**. The app links the tag to that existing roll and assigns it to the slot.
-- **New roll.** Select the product from the Bambu catalog in the same picker. If the suggested product differs from yours, search by material, colour or filament code. Confirming creates one roll and assigns it with the observed RFID. A fresh AMS estimate sets its remaining grams.
+- **Already in inventory.** Under **Inventory**, search the suggested rolls and check the spool reference, colour and remaining grams. Choose **Save RFID** to link the tag to the existing roll and assign it to the slot.
+- **New roll.** Open **Bambu catalog** and search by material, colour or filament code. Check the starting weight before confirming, especially for a sample roll. Confirming creates one roll and assigns it with the observed RFID. A fresh AMS estimate sets its remaining grams.
+
+If the AMS reports **PLA-S**, the suggestions can include both **Support for PLA** and **Support for PLA (New Version)**. The product name alone does not tell you whether you already own the roll. Check **Inventory** first.
 
 ### Identify an untagged roll
 
@@ -237,7 +239,11 @@ On the desktop, open **Printers → Record missing usage**. Choose the printer a
 
 The app fills in the existing job using the rolls recorded during that print, even if you have moved them. The remaining weight on each roll stays unchanged. Check a roll separately if its current weight also needs correcting.
 
+If you registered the same roll more than once in one slot, the app can assign its usage to the one remaining entry. The printer log must confirm the same physical RFID for each registration. If the evidence is incomplete or conflicting, or several entries still have the tag, the print stays off the list.
+
 ### Check remaining weight
+
+For a sample roll in an AMS 3P or 3H, the app uses a fresh direct reading in grams and the reported roll capacity. For example, 247 g on a 250 g roll is 98.8%, even when the printer reports 24%. The app leaves the estimate blank if it has only a percentage for a sample roll.
 
 Plausible AMS readings can correct a roll’s remaining weight independently of print history. At the end of a print the app records the plate estimate once and deducts only the part still due on each identified roll. For example, a 7.68 g plate counts as 7.68 g for the job. If the roll starts without a rounding remainder and an AMS correction has already deducted 5 g during this print, the remaining stock deduction is 3 g.
 
