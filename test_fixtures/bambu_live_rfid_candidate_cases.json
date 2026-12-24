@@ -1,6 +1,108 @@
 {
   "cases": [
     {
+      "name": "PLA-S is the support sample or its close white replacement, not ordinary PLA or PLA/PETG support",
+      "observed": {
+        "rfid": "RFID-SAMPLE",
+        "material": "PLA-S",
+        "filamentName": "Support for PLA",
+        "colorHex": "#FFFFFF"
+      },
+      "rows": [
+        {
+          "spool": {
+            "id": "sample",
+            "master_id": "sample-master",
+            "status": "IN_STOCK",
+            "rfid_tag": null,
+            "ownership_type": "OWNED"
+          },
+          "master": {
+            "id": "sample-master",
+            "material": "Support for PLA",
+            "filament_name": "Support for PLA",
+            "color_name": "White",
+            "hex_color": "#FFFFFF",
+            "default_weight": 500,
+            "vendor": "Bambu"
+          }
+        },
+        {
+          "spool": {
+            "id": "new",
+            "master_id": "new-master",
+            "status": "IN_STOCK",
+            "rfid_tag": null,
+            "ownership_type": "OWNED"
+          },
+          "master": {
+            "id": "new-master",
+            "material": "Support for PLA",
+            "filament_name": "Support for PLA (New Version)",
+            "color_name": "White",
+            "hex_color": "#F5F5F5",
+            "default_weight": 500,
+            "vendor": "Bambu"
+          }
+        },
+        {
+          "spool": {
+            "id": "regular",
+            "master_id": "regular-master",
+            "status": "IN_STOCK",
+            "rfid_tag": null,
+            "ownership_type": "OWNED"
+          },
+          "master": {
+            "id": "regular-master",
+            "material": "PLA",
+            "filament_name": "PLA Basic",
+            "color_name": "White",
+            "hex_color": "#FFFFFF",
+            "default_weight": 500,
+            "vendor": "Bambu"
+          }
+        },
+        {
+          "spool": {
+            "id": "silk",
+            "master_id": "silk-master",
+            "status": "IN_STOCK",
+            "rfid_tag": null,
+            "ownership_type": "OWNED"
+          },
+          "master": {
+            "id": "silk-master",
+            "material": "PLA-Silk",
+            "filament_name": "PLA-Silk",
+            "color_name": "White",
+            "hex_color": "#FFFFFF",
+            "default_weight": 500,
+            "vendor": "Bambu"
+          }
+        },
+        {
+          "spool": {
+            "id": "dual",
+            "master_id": "dual-master",
+            "status": "IN_STOCK",
+            "rfid_tag": null,
+            "ownership_type": "OWNED"
+          },
+          "master": {
+            "id": "dual-master",
+            "material": "Support for PLA/PETG",
+            "filament_name": "Support for PLA/PETG",
+            "color_name": "White",
+            "hex_color": "#FFFFFF",
+            "default_weight": 500,
+            "vendor": "Bambu"
+          }
+        }
+      ],
+      "expectedCandidateIds": ["sample", "new"]
+    },
+    {
       "name": "single Bambu candidate skips third-party and far colors",
       "observed": {
         "rfid": "RFID-NEW",

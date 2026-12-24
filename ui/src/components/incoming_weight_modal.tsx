@@ -71,7 +71,11 @@ export function IncomingWeightModal({
             </p>
             <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-xs">
               <dt>{t("inventory.remaining", "Remaining")}</dt>
-              <dd className="font-medium">{formatGrams(amsEstimate.remainingGrams, "dash", locale)}</dd>
+              <dd className="font-medium">
+                {amsEstimate.expectedCurrentGrams != null && amsEstimate.expectedCurrentGrams !== amsEstimate.remainingGrams &&
+                  <>{formatGrams(amsEstimate.expectedCurrentGrams, "dash", locale)} → </>}
+                {formatGrams(amsEstimate.remainingGrams, "dash", locale)}
+              </dd>
               <dt>{t("inventory.emptySpoolWeight", "Empty spool weight (g)")}</dt>
               <dd className="font-medium">{formatGrams(amsEstimate.tareWeightG, "dash", locale)}</dd>
               <dt>{t("settings.bambuLiveAmsWeightBasis", "AMS spool basis")}</dt>

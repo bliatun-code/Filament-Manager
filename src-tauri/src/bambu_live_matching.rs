@@ -541,8 +541,29 @@ fn live_preset_signal_note(tray: &BambuLiveObservedTrayRow) -> Option<String> {
     ))
 }
 
+// Keep the exact aliases in sync with companion_browser/bambu_support_material.js.
+fn support_material(value: &str) -> Option<&'static str> {
+    let key: String = value
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '+')
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    match key
+        .strip_prefix("bambulab")
+        .or_else(|| key.strip_prefix("bambu"))
+        .unwrap_or(&key)
+    {
+        "plas" | "suppla" | "supportforpla" | "supportforplanewversion" => Some("supportforpla"),
+        "supportforplapetg" => Some("supportforplapetg"),
+        _ => None,
+    }
+}
+
 pub(crate) fn live_material_families_match(left: Option<&str>, right: &str) -> bool {
     fn family(value: &str) -> String {
+        if let Some(support) = support_material(value) {
+            return support.to_string();
+        }
         let normalized: String = value
             .chars()
             .filter(|c| c.is_ascii_alphanumeric())
@@ -565,7 +586,8 @@ pub(crate) fn live_material_families_match(left: Option<&str>, right: &str) -> b
         .map(str::to_string)
         .unwrap_or(normalized)
     }
-    left.is_some_and(|left| !family(left).is_empty() && family(left) == family(right))
+    left.map(family)
+        .is_some_and(|left| !left.is_empty() && left == family(right))
 }
 
 pub(crate) fn find_inventory_candidates<'a>(
@@ -592,6 +614,16 @@ pub(crate) fn find_inventory_candidates<'a>(
             }
             let material_match =
                 live_material_families_match(tray.filament_type.as_deref(), &row.master.material);
+            // Name and colour alone must not cross the boundary between a
+            // support product and regular PLA or a different support grade.
+            if !material_match
+                && tray.filament_type.as_deref().is_some_and(|material| {
+                    support_material(material).is_some()
+                        || support_material(&row.master.material).is_some()
+                })
+            {
+                return false;
+            }
             let observed_name = tray
                 .filament_name
                 .as_deref()
@@ -672,6 +704,10 @@ fn live_name_matches(left: Option<&str>, right: Option<&str>) -> bool {
     let Some(right) = right.map(str::trim).filter(|value| !value.is_empty()) else {
         return false;
     };
+    let profiles = (support_material(left), support_material(right));
+    if profiles != (None, None) {
+        return profiles.0 == profiles.1;
+    }
     let left_tokens = live_name_tokens(left);
     let right_tokens = live_name_tokens(right);
     if left_tokens.is_empty() || right_tokens.is_empty() {

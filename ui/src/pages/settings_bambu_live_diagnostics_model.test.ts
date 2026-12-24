@@ -1041,6 +1041,17 @@ test("Bambu live AMS weight label formats live and captured estimates", () => {
   );
 });
 
+test("integrated AMS labels use the actual sample capacity and do not infer 60 g from 24%", () => {
+  const tray = createObservedTray({
+    ams_index: 33, tray_index: 3, tray_weight_g: 250, remaining_grams: 247, remaining_percent: 24,
+  });
+  assert.equal(buildSettingsBambuLiveAmsWeightLabel({ capturedTraySnapshot:null, t, tray }),
+    "AMS estimate: 247 g / 250 g · 98.8%");
+  assert.equal(buildSettingsBambuLiveAmsWeightLabel({
+    capturedTraySnapshot:null, t, tray: { ...tray, remaining_grams: null },
+  }), "AMS spool basis: 250 g");
+});
+
 test("Bambu live AMS weight label ignores implausible live estimates", () => {
   assert.equal(
     buildSettingsBambuLiveAmsWeightLabel({

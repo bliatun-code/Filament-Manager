@@ -1,8 +1,7 @@
 //! Complete the usage ledger of an already successful print. This path never
 //! updates inventory, fractional balances, AMS receipts or current slot assignments.
 use super::{
-    allocations, bound_spool, decode, new_id, whole_grams, BambuPrintPlate, Evidence,
-    FilamentDatabase, Plan,
+    allocations, decode, new_id, whole_grams, BambuPrintPlate, Evidence, FilamentDatabase, Plan,
 };
 use crate::backend::{
     bambu_print_plate::{member_index, task_archive_name, valid_file_name},
@@ -11,6 +10,9 @@ use crate::backend::{
 };
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::BTreeSet;
+
+#[path = "database_plate_history_rfid.rs"]
+mod rfid;
 
 fn invalid() -> InventoryError {
     InventoryError::InvalidOperation {
@@ -37,15 +39,18 @@ fn witnessed_job(name: &str, data: &Evidence) -> Option<(String, i64, i64)> {
     if !(member_index(file) == Some(plate)
         || valid_file_name(file) && base(file) == base(&expected))
         || data.conflict
-        || !data.observed_from_start()
         || !data.feeder_uncertainty.is_empty()
         || data.feeders.is_empty()
     {
         return None;
     }
     let mut rolls = BTreeSet::new();
-    for slot in data.feeders.keys() {
-        if !rolls.insert(bound_spool(data, slot)?)
+    for (slot, ids) in &data.feeders {
+        if slot.trim().is_empty()
+            || ids.is_empty()
+            || ids
+                .iter()
+                .any(|id| id.trim().is_empty() || !rolls.insert(id))
             || data.feeders.len() > 1 && !data.mapped_slots.values().any(|mapped| mapped == slot)
         {
             return None;
@@ -54,17 +59,50 @@ fn witnessed_job(name: &str, data: &Evidence) -> Option<(String, i64, i64)> {
     Some((expected, plate, layers))
 }
 
+// Resolve only a working copy. The original feeder IDs and their clocks stay
+// in the receipt, and live settlement keeps its single-registration rule.
+fn resolve_feeders(
+    conn: &Connection,
+    session: &str,
+    data: &mut Evidence,
+    plan: Option<&Plan>,
+) -> rusqlite::Result<bool> {
+    if data.feeders.values().all(|ids| ids.len() == 1) {
+        return Ok(data.observed_from_start());
+    }
+    // A fully witnessed single feeder already has an unambiguous allocation
+    // when the original file contains just one used filament.
+    let single =
+        data.observed_from_start() && data.feeders.len() == 1 && data.mapped_slots.is_empty();
+    if !single
+        && (data.mapped_slots.len() != data.feeders.len()
+            || data
+                .mapped_slots
+                .iter()
+                .any(|(id, slot)| *id < 1 || !data.feeders.contains_key(slot))
+            || plan.is_some_and(|plan| {
+                plan.filament_mg
+                    .iter()
+                    .any(|(id, mg)| *mg > 0 && !data.mapped_slots.contains_key(id))
+            }))
+    {
+        return Ok(false);
+    }
+    rfid::resolve(conn, session, data)
+}
+
 /// Offer only recoverable jobs, without exposing evidence or roll IDs to the client.
 /// The write transaction independently rechecks these conditions and the actual plate.
 pub(crate) fn recovery_layers(
     conn: &Connection,
+    session: &str,
     name: Option<&str>,
     raw: Option<&str>,
 ) -> rusqlite::Result<Option<i64>> {
     let (Some(name), Some(raw)) = (name, raw) else {
         return Ok(None);
     };
-    let Ok(data) = decode(Some(raw)) else {
+    let Ok(mut data) = decode(Some(raw)) else {
         return Ok(None);
     };
     if data.plan.is_some() || data.file_usage_settled || data.history_only {
@@ -73,6 +111,9 @@ pub(crate) fn recovery_layers(
     let Some((_, _, layers)) = witnessed_job(name, &data) else {
         return Ok(None);
     };
+    if !resolve_feeders(conn, session, &mut data, None)? {
+        return Ok(None);
+    }
     let mut exists =
         conn.prepare_cached("SELECT 1 FROM filament_spools WHERE id=?1 AND deleted_at IS NULL")?;
     for roll in data.feeders.values().flatten() {
@@ -115,7 +156,7 @@ impl FilamentDatabase {
                     AND job_name IS NOT NULL AND plate_evidence_json IS NOT NULL",
                 params![printer,session], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,bool>(2)?))
             ).optional()?.ok_or_else(invalid)?;
-            let data = decode(Some(&raw))?;
+            let mut data = decode(Some(&raw))?;
             let (expected, index, recorded_layers) = witnessed_job(&name, &data).ok_or_else(invalid)?;
             if base(&plate.file_name) != base(&expected)
                 || index != plan.plate || recorded_layers != layers {
@@ -124,7 +165,8 @@ impl FilamentDatabase {
             if data.history_only && data.file_usage_settled && data.plan.as_ref() == Some(&plan) {
                 return Ok(false);
             }
-            if !empty || data.plan.is_some() || data.file_usage_settled || data.history_only {
+            if !empty || data.plan.is_some() || data.file_usage_settled || data.history_only
+                || !resolve_feeders(conn,session,&mut data,Some(&plan))? {
                 return Err(invalid());
             }
             // Use the unique feeders witnessed at the time, even if the user

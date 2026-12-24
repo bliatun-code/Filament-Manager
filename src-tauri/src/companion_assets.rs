@@ -199,6 +199,13 @@ const COMPANION_BROWSER_BASE_ASSETS: &[(&str, CompanionBrowserAsset)] = &[
         },
     ),
     (
+        "bambu_support_material.js",
+        CompanionBrowserAsset {
+            content_type: "application/javascript; charset=utf-8",
+            content: include_str!("../companion_browser/bambu_support_material.js"),
+        },
+    ),
+    (
         "printer_ams_catalog.js",
         CompanionBrowserAsset {
             content_type: "application/javascript; charset=utf-8",

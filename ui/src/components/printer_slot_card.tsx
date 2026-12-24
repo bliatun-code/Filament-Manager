@@ -9,7 +9,7 @@ import { describePrintTool } from "../../../src-tauri/companion_browser/printer_
 import { formatFilamentDisplayTitle, formatSpoolReference } from "../lib/display_format";
 import { formatDateTime, formatGrams, liveTrayDisagreesWithTag, liveTrayIdentity } from "../lib/printer_live_display";
 import { formatDisplayPercent } from "../lib/number_display";
-import { saneAmsRemainingGrams, saneAmsRemainingPercent } from "../lib/ams_weight_estimate";
+import { amsDisplayPercent, saneAmsRemainingGrams } from "../lib/ams_weight_estimate";
 import { FilamentSpoolVisual } from "./filament_spool_visual";
 import { isSpoolStatusDeleted, normalizeSpoolStatus } from "../lib/inventory_domain";
 import { isInventorySpoolLowStockCandidate } from "../lib/inventory_list_model";
@@ -172,7 +172,8 @@ export function PrinterSlotCard({
   const needsRollSelection = Boolean(physical?.fresh && !primaryId);
   const physicalWeight = physical?.fresh && observed && observedSlotWeightIsFresh(slot, observed);
   const amsGrams = physicalWeight ? saneAmsRemainingGrams(observed?.remaining_grams) : null;
-  const amsPercent = physicalWeight ? saneAmsRemainingPercent(observed?.remaining_percent) : null;
+  const amsPercent = physicalWeight
+    ? amsDisplayPercent(observed.ams_index, amsGrams, observed.tray_weight_g, observed.remaining_percent) : null;
   const candidates = slotDisplay.liveSuggestedInventoryMatch.candidates;
   const connected = liveConfig ? liveConfig.observed_state?.online && liveConfig.observed_state.mqtt_connected : slot.live_mqtt_connected;
   const freshRfid = connected && slotDisplay.liveSignalEnabled && freshUnknownSlotRfid(slot, slotDisplay.effectiveLiveTray);

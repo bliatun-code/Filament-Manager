@@ -65,6 +65,9 @@ pub struct PrinterAmsSlotRow {
     pub live_remaining_percent: Option<i64>,
     pub live_remaining_grams: Option<i64>,
     pub live_weight_seen_at: Option<String>,
+    /// The current weight came from the rack's own gram reading, not a percentage.
+    #[serde(default)]
+    pub live_weight_is_direct: bool,
     #[serde(default)]
     pub live_weight_review_samples: Option<i64>,
     #[serde(default)]
@@ -163,9 +166,44 @@ pub struct BambuLiveObservedTrayRow {
 }
 
 impl BambuLiveObservedTrayRow {
-    pub(super) fn validated_remaining_grams(&self) -> Option<i64> {
-        let percent = self.remaining_percent.filter(|p| (0..=100).contains(p))?;
+    pub fn observation_time_key(&self, field: &str) -> String {
+        format!(
+            "ams_{}_tray_{}_{field}_at",
+            self.ams_index.unwrap_or(0),
+            self.tray_index
+        )
+    }
+
+    /// Only the MQTT parser marks a direct reading, on the same clock as the
+    /// weight. A new identity, a different slot or a later percentage cannot reuse it.
+    pub fn has_direct_weight(&self, state: &BambuLiveObservedStateRow) -> bool {
+        let Some(rack) = self.ams_index.and_then(super::integrated_ams::for_unit) else {
+            return false;
+        };
+        (0..rack.slots).contains(&self.tray_index)
+            && self.last_weight_seen_at.as_deref().is_some_and(|at| {
+                state
+                    .raw_payload_json
+                    .as_ref()
+                    .and_then(|raw| raw.get("_bfm_observed_fields"))
+                    .and_then(|fields| fields.get(self.observation_time_key("direct_grams")))
+                    .and_then(Value::as_str)
+                    == Some(at)
+            })
+    }
+
+    pub(super) fn validated_remaining_grams(
+        &self,
+        state: &BambuLiveObservedStateRow,
+    ) -> Option<i64> {
         let capacity = self.tray_weight_g.filter(|g| (1..=100_000).contains(g))?;
+        if self.has_direct_weight(state) {
+            return self.remaining_grams.filter(|g| (1..=capacity).contains(g));
+        }
+        if !super::integrated_ams::can_derive_weight(self.ams_index, capacity) {
+            return None;
+        }
+        let percent = self.remaining_percent.filter(|p| (0..=100).contains(p))?;
         let grams = (percent * capacity + 50) / 100;
         self.remaining_grams.filter(|value| *value == grams)
     }
@@ -316,6 +354,23 @@ pub struct BambuLiveObservedStateRow {
     pub raw_status_note: Option<String>,
     pub raw_payload_json: Option<Value>,
     pub trays: Vec<BambuLiveObservedTrayRow>,
+}
+
+impl BambuLiveObservedStateRow {
+    // A partial MQTT update can carry forward a previous Host's estimate.
+    // For example, a 250 g sample with 24% reported could have 60 g cached.
+    pub fn discard_unverified_rack_weights(&mut self) {
+        for index in 0..self.trays.len() {
+            let tray = &self.trays[index];
+            if let Some(capacity) = tray.tray_weight_g
+                && !super::integrated_ams::can_derive_weight(tray.ams_index, capacity)
+                && tray.validated_remaining_grams(self).is_none()
+            {
+                self.trays[index].remaining_grams = None;
+                self.trays[index].last_weight_seen_at = None;
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

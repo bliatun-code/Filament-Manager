@@ -826,7 +826,9 @@ export function usePrinterSlotInteractions({
       }
 
       const liveConfig = bambuLiveIntegrations[printer.printer.id] ?? null;
-      const prompt = buildSlotCatalogOnboardingPrompt(printer, openState.slot, master, liveTray, liveConfig);
+      const prompt = buildSlotCatalogOnboardingPrompt(
+        printer, openState.slot, master, liveTray, liveConfig, clientPrinterSource,
+      );
       prompt.atomicOnly = atomicOnly;
       if (pending && pending.batch.master_ids[0] !== master.id) {
         setError(t("errors.catalogSpoolBatchConflict", "This batch ID belongs to a different request or library. Check inventory before registering another batch."));

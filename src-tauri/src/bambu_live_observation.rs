@@ -1548,11 +1548,7 @@ pub(crate) fn project_tray_metadata_clocks(state: &mut BambuLiveObservedStateRow
 }
 
 fn tray_absence_time_key(tray: &BambuLiveObservedTrayRow, field: &str) -> String {
-    format!(
-        "ams_{}_tray_{}_{field}_at",
-        tray.ams_index.unwrap_or(0),
-        tray.tray_index
-    )
+    tray.observation_time_key(field)
 }
 
 pub(crate) fn confirmed_tray_absence_at<'a>(
@@ -1849,21 +1845,6 @@ pub(crate) fn annotate_capture_poll_metadata(
     );
 }
 
-pub(crate) fn has_direct_weight(
-    state: &BambuLiveObservedStateRow,
-    tray: &BambuLiveObservedTrayRow,
-) -> bool {
-    tray.last_weight_seen_at.as_deref().is_some_and(|at| {
-        state
-            .raw_payload_json
-            .as_ref()
-            .and_then(|raw| raw.get("_bfm_observed_fields"))
-            .and_then(|fields| fields.get(tray_absence_time_key(tray, "direct_grams")))
-            .and_then(Value::as_str)
-            == Some(at)
-    })
-}
-
 #[cfg(test)]
 pub(crate) fn merge_tray_payload(
     previous: Option<&BambuLiveObservedTrayRow>,
@@ -1979,6 +1960,7 @@ fn merge_tray_report(
     let fresh_remaining_grams = rack_grams.or_else(|| {
         remaining_percent
             .zip(tray_weight_g.or(prior_tray_weight_g))
+            .filter(|(_, capacity)| integrated_ams::can_derive_weight(ams_index, *capacity))
             .and_then(|(percent, tray_weight_g)| percent_to_grams(percent, tray_weight_g))
     });
 

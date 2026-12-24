@@ -246,6 +246,7 @@ fn make_slot() -> PrinterAmsSlotRow {
         live_remaining_percent: None,
         live_remaining_grams: None,
         live_weight_seen_at: None,
+        live_weight_is_direct: false,
         live_weight_review_samples: None,
         live_can_unload_without_weighing: None,
         live_can_correct_estimated_assignment: false,
@@ -995,6 +996,68 @@ fn apply_tray_match_status_ignores_non_bambu_metadata_candidates_for_unknown_rfi
     assert_eq!(tray.match_status.as_deref(), Some("unknown_rfid"));
     assert!(tray.matched_inventory_spool_id.is_none());
     assert!(tray.matched_inventory_mode.is_none());
+}
+
+#[test]
+fn unknown_rfid_pla_support_candidates_stay_separate_from_ordinary_pla_and_dual_support() {
+    use crate::bambu_live_matching::find_inventory_candidates;
+    let mut slot = make_slot();
+    slot.spool_id = None;
+    let overview = make_overview(slot);
+    let mut tray = make_tray();
+    tray.filament_type = Some("PLA-S".into());
+    tray.filament_name = Some("Support for PLA".into());
+    tray.color_hex = Some("#FFFFFF".into());
+    let roll = |id: &str, material: &str, name: &str, color: &str| {
+        let mut row = make_inventory_spool(id, None);
+        row.master.vendor = "Bambu Lab".into();
+        row.master.material = material.into();
+        row.master.filament_name = name.into();
+        row.master.hex_color = Some(color.into());
+        row
+    };
+    let mut rows = vec![
+        roll("sample", "Support for PLA", "Support for PLA", "#FFFFFF"),
+        roll("regular", "PLA", "PLA Basic", "#FFFFFF"),
+        roll("silk", "PLA-Silk", "Silk", "#FFFFFF"),
+        roll(
+            "dual",
+            "Support for PLA/PETG",
+            "Support for PLA/PETG",
+            "#FFFFFF",
+        ),
+    ];
+    apply_tray_match_status(&mut tray, &overview, &rows);
+    assert_eq!(tray.matched_inventory_spool_id.as_deref(), Some("sample"));
+    assert_eq!(
+        tray.matched_inventory_mode.as_deref(),
+        Some("inventory_metadata")
+    );
+    assert_eq!(tray.match_status.as_deref(), Some("unknown_rfid"));
+    rows.push(roll(
+        "new",
+        "Support for PLA",
+        "Support for PLA (New Version)",
+        "#F5F5F5",
+    ));
+    for name in [Some("Sup.PLA"), Some("Support for PLA"), None] {
+        tray.filament_name = name.map(str::to_string);
+        let ids: Vec<_> = find_inventory_candidates(&tray, &rows, true)
+            .iter()
+            .map(|row| row.spool.id.as_str())
+            .collect();
+        // The Host hint requires the exact colour. Near colours are offered
+        // separately in the picker and require an explicit choice.
+        assert_eq!(ids, ["sample"]);
+    }
+    tray.color_hex = Some("#F5F5F5".into());
+    assert_eq!(
+        find_inventory_candidates(&tray, &rows, true)[0].spool.id,
+        "new"
+    );
+    tray.color_hex = Some("#FFFFFF".into());
+    tray.filament_type = Some("PLA".into());
+    assert_eq!(find_inventory_candidates(&tray, &rows, true).len(), 2);
 }
 
 #[test]

@@ -240,6 +240,7 @@ fn build_printer_overview(
             live_remaining_percent: None,
             live_remaining_grams: None,
             live_weight_seen_at: None,
+            live_weight_is_direct: false,
             live_weight_review_samples: None,
             live_can_unload_without_weighing: None,
             live_can_correct_estimated_assignment: row.get(21)?,

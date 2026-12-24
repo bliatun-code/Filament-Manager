@@ -1,5 +1,6 @@
 import { parsePrinterObservationTime } from "./companion_spool_weight.js";
 import { isSpoolStatusLiveRfidCandidate } from "./companion_domain.js";
+import { bambuSupportMaterial } from "./bambu_support_material.js";
 
 function normalizedText(value) {
   return String(value || "")
@@ -41,6 +42,8 @@ function normalizedHex(value) {
 }
 
 function materialFamilyFromText(value) {
+  const support = bambuSupportMaterial(value);
+  if (support) return support;
   const tokens = normalizedText(value).split(" ").filter(Boolean);
   if (tokens.length === 0) {
     return "";
@@ -180,8 +183,8 @@ export function rowMatchesLiveBambuSlot(slot, row) {
     return false;
   }
 
-  const liveProfile = normalizedText(slot?.live_filament_name);
-  const rowProfile = normalizedText(row?.master?.filament_name);
+  const liveProfile = bambuSupportMaterial(slot?.live_filament_name) ?? normalizedText(slot?.live_filament_name);
+  const rowProfile = bambuSupportMaterial(row?.master?.filament_name) ?? normalizedText(row?.master?.filament_name);
   const hasVariant = liveProfile.split(" ").some(token =>
     token.length >= 2 && !MATERIAL_FAMILY_TOKENS.includes(token) && token !== "bambu");
   if (hasVariant && liveProfile !== rowProfile &&

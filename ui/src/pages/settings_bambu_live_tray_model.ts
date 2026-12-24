@@ -29,6 +29,7 @@ import {
   type NumberDisplayLocale,
 } from "../lib/number_display";
 import {
+  amsDisplayPercent,
   deriveAmsRemainingGrams,
   formatAmsWeightEstimate,
   saneAmsRemainingGrams,
@@ -266,15 +267,16 @@ export function buildSettingsBambuLiveAmsWeightLabel({
     remainingGrams === liveRemainingGrams
       ? liveRemainingPercent ?? capturedRemainingPercent
       : capturedRemainingPercent ?? liveRemainingPercent;
+  const unit = tray.ams_index ?? capturedTraySnapshot?.amsIndex;
   const derivedRemainingGrams =
-    remainingGrams ?? deriveAmsRemainingGrams(remainingPercent, trayWeightG);
+    remainingGrams ?? deriveAmsRemainingGrams(remainingPercent, trayWeightG, unit);
 
   return formatAmsWeightEstimate({
     basisLabel: t("settings.bambuLiveAmsWeightBasis", "AMS spool basis"),
     estimateLabel: t("settings.bambuLiveAmsWeightEstimate", "AMS estimate"),
     locale,
     remainingGrams: derivedRemainingGrams,
-    remainingPercent,
+    remainingPercent: amsDisplayPercent(unit, derivedRemainingGrams, trayWeightG, remainingPercent),
     trayWeightG,
   });
 }
@@ -322,7 +324,7 @@ export function buildSettingsBambuLiveTrayDisplayText({
   t: TranslateFn;
   tray: BambuLiveObservedTray;
 }) {
-  const remainingPercent = saneAmsRemainingPercent(tray.remaining_percent);
+  const remainingPercent = amsDisplayPercent(tray.ams_index, tray.remaining_grams, tray.tray_weight_g, tray.remaining_percent);
   return {
     detailText:
       [

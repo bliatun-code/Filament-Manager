@@ -723,6 +723,8 @@ function renderSlotCards(options) {
       const weightAt = parsePrinterObservationTime(slot.live_weight_seen_at);
       const showAmsGrams = Number.isFinite(slot.live_remaining_grams) &&
         now - weightAt >= -5000 && now - weightAt <= 10 * 60 * 1000;
+      const integratedSample = isIntegratedAmsUnit(rack, slot.ams_id) &&
+        slot.live_tray_weight_g > 0 && slot.live_tray_weight_g !== 1000;
       const showAssigned = Boolean(slot.spool_id) && !conflicts;
       const slotHasLiveLoaded = !showAssigned && loaded;
       const needsUntaggedRollSelection = slotHasLiveLoaded && slot.live_mqtt_connected === true &&
@@ -766,7 +768,7 @@ function renderSlotCards(options) {
         ? [formatGrams(slot.spool_remaining_g), activeSlotLabel].filter(Boolean).join(" · ")
         : slotHasLiveLoaded
           ? [
-              conflicts ? (showAmsGrams
+              conflicts || integratedSample || slot.live_weight_is_direct ? (showAmsGrams
                 ? `${t(locale, "detail.usageSourceAmsEstimate", "AMS estimate")} · ${formatGrams(slot.live_remaining_grams)}`
                 : "") : formatLiveRemainingPercent(slot.live_remaining_percent),
               activeSlotLabel,

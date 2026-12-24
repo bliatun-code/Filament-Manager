@@ -1,3 +1,4 @@
+import { bambuSupportMaterial } from "../../../src-tauri/companion_browser/bambu_support_material.js";
 import { normalizeHexColor, normalizeSwatchValue, parseSwatchSpec } from "./color_utils";
 import { formatBambuSettingsProfileSignal } from "./bambu_settings_profiles";
 import {
@@ -146,6 +147,8 @@ const MATERIAL_FAMILY_TOKENS = [
 ] as const;
 
 export function materialFamily(raw?: string | null): string | null {
+  const support = bambuSupportMaterial(raw);
+  if (support) return support;
   const normalized = normalizeInventoryMatchToken(raw);
   if (!normalized) {
     return null;
@@ -216,6 +219,11 @@ function containsNameTokenSequence(haystack: string[], needle: string[]): boolea
 }
 
 function inventoryFilamentNameMatches(left?: string | null, right?: string | null): boolean {
+  const leftSupport = bambuSupportMaterial(left);
+  const rightSupport = bambuSupportMaterial(right);
+  if (leftSupport || rightSupport) {
+    return leftSupport === rightSupport;
+  }
   const leftTokens = inventoryNameTokens(left);
   const rightTokens = inventoryNameTokens(right);
   if (leftTokens.length === 0 || rightTokens.length === 0) {
