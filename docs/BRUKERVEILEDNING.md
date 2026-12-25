@@ -277,7 +277,7 @@ Når du åpner et prosjekt, finner du filoppdateringene øverst. **…** åpner 
 
 Lagre 3MF-filen i Bambu Studio etter at du har flyttet eller fjernet deler. Importer den i **Prosjekter** og legg til G-koden for å få anslag per brett.
 
-**Utskriftsprofil** under prosjektnavnet viser modellen og dysen fra filen. Under **Skriver for neste utskrift** foreslår appen en skriver hvis bare én passer til modellen. Har du flere som passer, velger du selv. Valget lagres for denne produksjonen. Velger du en annen modell, skjules de gamle tids- og gramanslagene for kommende brett. Velg riktig modell i Bambu Studio, lag ny G-kode og oppdater prosjektet.
+**Utskriftsprofil** under prosjektnavnet viser modellen og dysen fra filen. Under **Skriver for neste utskrift** foreslår appen en skriver hvis bare én passer til modellen. Har du flere som passer, velger du selv. Valget lagres for denne produksjonen. Velger du en annen modell, skjules de gamle tids- og gramanslagene for kommende brett. Velg riktig modell i Bambu Studio, lag ny G-kode og velg **Oppdater G-kode**. Når appen kan bekrefte at brett og materialer er de samme, oppdaterer den anslagene og beholder utskriftshistorikken. Hvis appen ikke kjenner igjen et eldre prosjekt, bruk **Oppdater 3MF** med den opprinnelige prosjektfilen først.
 
 Under en gjenkjent utskrift viser **Skriver ut på** hvilken skriver som jobber. Når produksjonen er ferdig, viser **Skrevet ut på** hvilke skrivere som faktisk ble brukt. Du kan planlegge neste produksjon på en annen skriver uten å endre historikken.
 

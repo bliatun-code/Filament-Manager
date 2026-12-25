@@ -36,7 +36,9 @@ export function UsageRecovery({ jobs, changed, children, db, source }: Props) {
   const status = review?.key === key ? review.status : "ready";
   const preview = review?.key === key ? review.preview : undefined;
   const busy = status === "reading" || status === "saving";
-  const uncertain = status === "unconfirmed" || status === "failed";
+  // Refresh changes the display to "reading" while the write is still
+  // unconfirmed. Only a successful read of this exact job can clear it.
+  const uncertain = status === "unconfirmed" || status === "failed" || (!!key && usageAttempt(key) === "unconfirmed");
   const caption = t("inventory.updateUsage", "Update usage");
   const grams = (value: number) => formatDisplayGrams(value, locale, { maximumFractionDigits: 2 });
 
@@ -116,10 +118,11 @@ export function UsageRecovery({ jobs, changed, children, db, source }: Props) {
   }, [key, queue, open, refresh, db, source]);
 
   function cancel() {
+    if (uncertain || usageAttempt(key) === "unconfirmed") return;
     setOpen(false);
     setReview(undefined);
     previews.current.delete(key);
-    checkedAgain(key);
+    if (!usageAttempt(key)) checkedAgain(key);
     trigger.current?.focus();
   }
 
@@ -192,7 +195,7 @@ export function UsageRecovery({ jobs, changed, children, db, source }: Props) {
     </p>}
     {open && <section id={panel} aria-label={caption} data-testid="usage-review"
       className="min-w-0 space-y-3 rounded-xl border border-sky-500/40 bg-sky-500/10 p-3 text-xs [overflow-wrap:anywhere] sm:p-4"
-      onKeyDown={e => { if (e.key === "Escape" && status !== "saving" && !uncertain) { e.stopPropagation(); cancel(); } }}>
+      onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); if (status !== "saving") cancel(); } }}>
       {jobs.length > 1 && <label className="grid gap-1">{t("printers.jobs", "Jobs")}
         <select className="app-control-focus app-soft-control min-h-10 min-w-0 max-w-full rounded-lg border px-2"
           value={job.run.id} disabled={busy} onChange={e => setSelected(e.target.value)}>
@@ -212,9 +215,10 @@ export function UsageRecovery({ jobs, changed, children, db, source }: Props) {
         </li>)}
       </ul>}
       {uncertain ? <div className="flex flex-wrap items-center justify-between gap-2">
-        <p role="alert">{status === "unconfirmed" ? t("settings.backupUnconfirmed", "The host did not confirm the change. Refresh and check before trying again.")
-          : t("printers.error.load", "Failed to load printer overview.")}</p>
-        <button type="button" className={control} onClick={() => void check()}>{t("common.refresh", "Refresh")}</button>
+        {busy ? <p role="status">{t("common.loading", "Loading...")}</p>
+          : <p role="alert">{status === "failed" ? t("printers.error.load", "Failed to load printer overview.")
+            : t("settings.backupUnconfirmed", "The host did not confirm the change. Refresh and check before trying again.")}</p>}
+        <button type="button" className={control} disabled={busy} onClick={() => void check()}>{t("common.refresh", "Refresh")}</button>
       </div> : <>
         {status === "mismatch" && <p role="alert">{t("printers.usageMismatch", "Could not verify usage. Check the selected print and the original .gcode.3mf file.")}</p>}
         {status === "reading" && <p role="status">{t("common.loading", "Loading...")}</p>}

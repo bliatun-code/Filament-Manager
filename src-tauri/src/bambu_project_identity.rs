@@ -138,6 +138,38 @@ impl Geometry {
     }
 }
 
+// The normal export key remains strict. Compare different printer presets
+// only on explicit imports, retaining all non-profile settings (including
+// filament IDs, colors and diameters), object IDs and the plate image.
+pub(super) fn profile_hashes(
+    settings: &Value,
+    previous: Option<&str>,
+) -> (Option<String>, Option<String>) {
+    let Some(current) = settings["printer_settings_id"].as_str().and_then(safe_text) else {
+        return (None, None);
+    };
+    let mut copy = settings.clone();
+    let hash = |value: &Value| serde_json::to_vec(value).ok().map(|data| sha256_hex(&data));
+    let legacy = previous.filter(|name| *name != current).and_then(|name| {
+        copy["printer_settings_id"] = json!(name);
+        hash(&copy)
+    });
+    if let Some(map) = copy.as_object_mut() {
+        for key in [
+            "printer_settings_id",
+            "printer_model",
+            "printer_variant",
+            "print_settings_id",
+            "nozzle_diameter",
+            "printable_area",
+            "printable_height",
+        ] {
+            map.remove(key);
+        }
+    }
+    (hash(&copy), legacy)
+}
+
 pub(super) fn export_key(
     settings: &str,
     image: Option<&str>,

@@ -281,7 +281,7 @@ Inside a project, the file update buttons are at the top. Open **…** for **Man
 
 Save the 3MF in Bambu Studio after moving or removing parts. Import it in **Projects** and attach the G-code for per-plate estimates.
 
-**Print profile** below the project name shows the model and nozzle from the file. Under **Printer for next print**, the app suggests a printer when only one matches the model. If several match, choose one. The app remembers your choice for this run. Choosing a different model hides the old time and weight estimates for upcoming plates. Select the correct model in Bambu Studio, slice again and update the G-code in the project.
+**Print profile** below the project name shows the model and nozzle from the file. Under **Printer for next print**, the app suggests a printer when only one matches the model. If several match, choose one. The app remembers your choice for this run. Choosing a different model hides the old time and weight estimates for upcoming plates. Select the correct model in Bambu Studio, slice again and choose **Update G-code**. If the app can verify the same plates and materials, it updates the estimates and keeps your recorded prints. If an older project cannot be verified, use **Update 3MF** with the original project file first.
 
 During a recognised print, **Printing on** shows which printer is running the job. When the run is complete, **Printed on** shows the printers used. Planning another run on a different printer preserves the previous history.
 

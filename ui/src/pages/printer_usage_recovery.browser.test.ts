@@ -46,11 +46,13 @@ test("missing usage needs an exact sliced file and an explicit, target-bound sav
       target_generation: 42, cached_snapshot: snapshot,
     } : { target_generation: 42 });
     const writes: Record<string, unknown>[] = [];
+    const reply = Promise.withResolvers<void>();
+    let stallCheck = false;
     const calls: { command: string }[] = [];
     const run = { id: "test-run", name: "Test Boat", file: "plate_1.gcode", plate: 1, recovery_layers: 240,
       success: true, finished: "2026-01-24T12:30:00Z", grams: null };
     const digest = "f".repeat(64);
-    await installTauriFixtureBridge(page, fixture, calls, (data, command, payload) => {
+    await installTauriFixtureBridge(page, fixture, calls, async (data, command, payload) => {
       switch (command) {
         case "fetch_library_sync_snapshot": return snapshot;
         case "fetch_library_sync_printer_overview": return rows;
@@ -59,6 +61,10 @@ test("missing usage needs an exact sliced file and an explicit, target-bound sav
           if (!payload?.historyPrinter) return data.printerSettings;
           assert.equal(command, client ? "fetch_library_sync_printer_settings" : "get_printer_settings");
           if (client) assert.equal(payload.expectedGeneration, 42);
+          if (stallCheck && payload.historyPrinter === "p0") {
+            await reply.promise;
+            throw new Error("Host unavailable during refresh");
+          }
           return { ...data.printerSettings, project_runs: payload.historyPrinter === "p0"
             ? [writes.length ? { ...run, grams: 36.7, recovery_layers: undefined } : run,
               { ...run, id: "settled", recovery_layers: undefined, grams: 18 }] : [] };
@@ -120,11 +126,31 @@ test("missing usage needs an exact sliced file and an explicit, target-bound sav
       await save.click();
       if (client) {
         await modal.getByText(/did not confirm/).waitFor();
-        await modal.getByRole("button", { name: "Refresh" }).click();
+        const refresh = modal.getByRole("button", { name: "Refresh" });
+        const marker = () => page.evaluate(() => Object.keys(sessionStorage).some(k => k.startsWith("fm:verify-usage:")));
+        assert.equal(await marker(), true);
+        stallCheck = true;
+        try {
+          await refresh.click();
+          await modal.getByRole("status").waitFor();
+          assert.equal(await modal.getByRole("button", { name: "Cancel" }).count(), 0);
+          assert.equal(await modal.locator('input[type="file"]').count(), 0);
+          assert.equal(await refresh.isDisabled(), true);
+          await modal.press("Escape");
+          await open.click();
+          assert.equal(await modal.isVisible(), true);
+          assert.equal(await marker(), true);
+          assert.equal(writes.length, 1);
+        } finally { stallCheck = false; reply.resolve(); }
+        await modal.getByRole("alert").filter({ hasText: /Failed to load/ }).waitFor();
+        assert.equal(await marker(), true);
+        assert.equal(await modal.getByRole("button", { name: "Cancel" }).count(), 0);
+        await refresh.click();
       }
       await modal.waitFor({ state: "detached" });
       await calendar.getByText(/36.7 g/).first().waitFor();
       assert.equal(await open.count(), 0);
+      assert.equal(await page.evaluate(() => Object.keys(sessionStorage).some(k => k.startsWith("fm:verify-usage:"))), false);
       assert.deepEqual(writes, [{
         target: { base_url: base, expected_library_id: snapshot.library_id, target_generation: 42 },
         request: { op: "record_print_usage", printer: "p0", session: run.id, plate: 1, layers: 240, digest,
@@ -172,7 +198,8 @@ test("linked usage and printer selection stay in Projects", async t => {
     const plate = { file_name: name + ".gcode.3mf", plate_index: 1, content_sha256: digest, weight_g: 144.34,
       filaments: materials.map(m => ({ filament_id: m.id, color: m.color, material: m.material, used_g: m.grams })) };
     const project = { digest: id, filename: name + ".3mf", printer: "Bambu Lab P3C 0.4 nozzle",
-      plates: [{ index: 1, grams: 144.34, seconds: 32400, layers: 625, parts: 1, materials }] };
+      plates: [{ index: 1, grams: 144.34, seconds: 32400, layers: 625, parts: 1, materials,
+        exportKey: "2".repeat(64), layoutKey: "3".repeat(64) }] };
     const at = linking ? Date.now() - 300_000 : Date.UTC(2026, 0, 24, 12, 30);
     const run = { id: "boat-run", name, file: null, success: true, plate: 1, recovery_layers: 625, grams: null,
       finished: new Date(at).toISOString(), seconds: 32700 };
@@ -188,6 +215,11 @@ test("linked usage and printer selection stay in Projects", async t => {
     await installTauriFixtureBridge(page, data, [], (data, command, payload) => {
       switch (command) {
         case "get_project_capture": return false;
+        case "inspect_bambu_project": return {
+          digest: "7".repeat(64), printer: "Bambu Lab P1S 0.4 nozzle",
+          plates: [{ ...project.plates[0], exportKey: "4".repeat(64), grams: 150.34, seconds: 33000, layers: 645,
+            materials: materials.map(m => m.id === 1 ? { ...m, grams: m.grams + 6 } : m) }],
+        };
         case "fetch_library_sync_snapshot": return snapshot;
         case "fetch_library_sync_printer_overview": return printers;
         case "fetch_library_sync_domain_revisions": return data.revisions;
@@ -218,6 +250,7 @@ test("linked usage and printer selection stay in Projects", async t => {
               });
               committed = true;
               return { recorded_usage: run.id, run_usage: { [run.id]: ["p1", result] } };
+            case "save_sliced_project":
             case "save": {
               saves.push(request);
               const persist = () => {
@@ -324,6 +357,20 @@ test("linked usage and printer selection stay in Projects", async t => {
         const prefs = JSON.parse(row.preferences);
         assert.equal(JSON.parse(prefs["plates:" + id + ":round:1:printer"]).value, "p0");
         assert.deepEqual(JSON.parse(prefs["plates:" + id + ":1"]).value, journal);
+        const chooser = page.waitForEvent("filechooser");
+        await page.getByTestId("add-estimates").click();
+        await (await chooser).setFiles({ name: name + ".gcode.3mf", mimeType: "application/octet-stream", buffer: Buffer.from("sliced for P1S") });
+        await page.getByTestId("project-plates").getByText(/150,34/).first().waitFor();
+        assert.equal(await live.getByText(/Velg P1S i Bambu Studio/).count(), 0);
+        assert.equal(await picker.inputValue(), "p0");
+        assert.equal(saves.length, 2);
+        assert.equal((saves[1] as { op: string }).op, "save_sliced_project");
+        const updated = JSON.parse(row.preferences);
+        const [estimate] = JSON.parse(updated["plates:" + id + ":estimates"]).value;
+        assert.equal(estimate.layers, 645);
+        assert.equal(estimate.sliceDigest, "7".repeat(64));
+        assert.equal(estimate.exportKey, project.plates[0].exportKey);
+        assert.deepEqual(JSON.parse(updated["plates:" + id + ":1"]).value, journal);
         assert.equal(writes.length, 1);
       }
       assert.deepEqual(errors, []);

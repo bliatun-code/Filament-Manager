@@ -97,18 +97,47 @@ function merge(project: SelectedProject, values: Estimate[]) {
   }
   return { ...project, plates, enriched: true, ...(values[0]?.sliceDigest && {
     slicedDigest: values[0].sliceDigest, printer: values[0].profile ?? project.printer,
+    ...(project.printer && values[0].profile && values[0].profile !== project.printer && { modelPrinter: project.modelPrinter ?? project.printer }),
   }) };
+}
+
+// A profile switch must still identify every part and material. Sliced
+// exports can omit meshes, so also check them whenever both files have them.
+// Legacy projects need the exact old key reconstructed from the incoming file.
+function sameLayout(project: SelectedProject, source: SelectedProject, base: Plate, next: Plate) {
+  const original = project.modelPrinter ?? project.printer;
+  if (!original || !source.printer || original === source.printer || !hash(base.exportKey) || !hash(next.exportKey) ||
+      !base.parts || base.parts !== next.parts || !base.materials.length || base.materials.length !== next.materials.length) return false;
+  if (!/\.gcode\.3mf$/i.test(source.filename) && base.revision && !next.revision) return false;
+  if (base.layoutKey) {
+    if (!hash(base.layoutKey) || base.layoutKey !== next.layoutKey ||
+        (base.shapeKey && next.shapeKey && base.shapeKey !== next.shapeKey)) return false;
+  } else if (base.exportKey !== next.previousExportKey ||
+      (base.revision && next.revision && base.revision !== next.previousRevision)) return false;
+  return base.materials.every(m => m.color && m.material && projectMaterialType(m) && next.materials.some(other =>
+    other.id === m.id && other.color?.slice(0, 7).toUpperCase() === m.color?.slice(0, 7).toUpperCase() &&
+    projectMaterialType(other) === projectMaterialType(m)));
 }
 
 export function attachEstimates(scope: string | null, project: SelectedProject, source: SelectedProject, storage?: LocalPreferenceStorage) {
   const key = planKey(scope, project.digest);
-  if (!key || !source.filename.toLowerCase().endsWith(".gcode.3mf") || project.digest === source.digest) return null;
+  const restoringOriginal = project.slicedDigest && project.slicedDigest !== source.digest && /\.gcode\.3mf$/i.test(project.filename);
+  if (!key || !source.filename.toLowerCase().endsWith(".gcode.3mf") ||
+      (project.digest === source.digest && !restoringOriginal)) return null;
   if (source.plates.some(plate => {
     const base = project.plates.find(p => p.index === plate.index);
     return base?.parts && plate.parts && base.parts !== plate.parts;
   })) return null;
-  const estimates = validEstimates(source.plates.map(({ index, exportKey, grams, seconds, materials, layers }, i) =>
-    ({ index, exportKey, grams, seconds, materials, ...(layers != null && { layers }), ...(!i && hash(source.digest) && { sliceDigest: source.digest, profile: source.printer }) })));
+  // Bind the new estimates to the original model key so reopening the
+  // project and checking saved usage on the Host verify the same revision.
+  const estimates = validEstimates(source.plates.map((next, i) => {
+    const { index, grams, seconds, materials, layers } = next;
+    const base = project.plates.find(p => p.index === index);
+    const exportKey = base && base.exportKey !== next.exportKey && hash(source.digest) && sameLayout(project, source, base, next)
+      ? base.exportKey : next.exportKey;
+    return { index, exportKey, grams, seconds, materials, ...(layers != null && { layers }),
+      ...(!i && hash(source.digest) && { sliceDigest: source.digest, profile: source.printer }) };
+  }));
   const merged = estimates && merge(project, estimates);
   if (!merged || !estimates) return null;
   if (JSON.stringify(estimates).length + 32 > MAX_LOCAL_PREFERENCE_LENGTH || !writeVersionedLocalPreference({
@@ -156,7 +185,8 @@ export function replaceModel(scope: string, project: SelectedProject, source: Se
   if (recorded && (source.plates.length !== indices.length || !project.plates.every(p => {
     const next = source.plates.find(row => row.index === p.index);
     return next && ((project.historyRun && !project.modelDigest) ||
-      (p.parts === next.parts && ((p.revision && p.revision === next.revision) || (p.exportKey && p.exportKey === next.exportKey))));
+      (p.parts === next.parts && ((p.revision && p.revision === next.revision) || (p.exportKey && p.exportKey === next.exportKey) ||
+        sameLayout(project, source, p, next))));
   }))) return null;
   return withEstimates(scope, { ...source, digest: project.digest, modelDigest: source.digest, historyRun: project.historyRun,
     historyPrinterId: project.historyPrinterId, historyName: project.historyName }, storage);

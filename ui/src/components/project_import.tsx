@@ -56,7 +56,7 @@ export function ProjectImport({ scope, project, onOpen, onClear, onAdopt, librar
         setError(undefined);
         setBusy(true);
         try {
-          const document = await inspectProject(file);
+          const document = await inspectProject(file, base);
           try {
             if (replace && base && scope) {
               if (!replaceModel(scope, base, document)) return setError(incompatible);

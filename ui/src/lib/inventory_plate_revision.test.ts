@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { planKey, printCount, recordPrint, saveChanges, type Change } from "./inventory_plate_plan";
+import { planKey, printCount, readJournal, recordPrint, saveChanges, type Change } from "./inventory_plate_plan";
+import { startRound } from "./project_rounds";
+import { inspectProject } from "./tauri_project_client";
 import { alternativePlate, attachEstimates, replaceModel, previousPlates, rememberPlate, withEstimates } from "./inventory_plate_revision";
 
 const done: Change = { stage: "completed", at: 100 };
@@ -136,6 +138,75 @@ test("profile changes need explicit review of an unstarted plate and preserve th
   assert.equal(alternativePlate("scope", base, { ...next, plates: [{ ...next.plates[0], materials: [] }] }, storage), null);
   assert.ok(saveChanges(planKey("scope", base.digest), 1, [done], storage));
   assert.equal(alternativePlate("scope", base, next, storage), null);
+});
+
+test("a profile-only re-slice updates upcoming estimates without rewriting a completed run", () => {
+  const storage = memory();
+  const before = { ...exported, filename: "Test.3mf", printer: "Bambu Lab P3C 0.4 nozzle",
+    plates: [{ ...exported.plates[0], parts: 2, layoutKey: "7".repeat(64), shapeKey: "8".repeat(64) }] };
+  const key = planKey("scope", before.digest)!;
+  assert.ok(saveChanges(key, 1, [linked("printed")], storage));
+  assert.ok(startRound(key, 0, storage));
+  const sourcePlate = { ...before.plates[0], grams: 112, seconds: 22000, layers: 312,
+    revision: "3".repeat(64), exportKey: "4".repeat(64) };
+  const after = { ...sliced, digest: "9".repeat(64), printer: "Bambu Lab P1S 0.4 nozzle", plates: [sourcePlate] };
+  const original = readJournal(key, [1], storage);
+  const refreshed = attachEstimates("scope", before, after, storage)!;
+  assert.equal(refreshed?.printer, after.printer);
+  assert.equal(refreshed.slicedDigest, after.digest);
+  assert.equal(refreshed.digest, before.digest);
+  assert.equal(refreshed.plates[0].exportKey, before.plates[0].exportKey);
+  assert.equal(refreshed.plates[0].grams, 112);
+  assert.equal(refreshed.plates[0].layers, 312);
+  assert.deepEqual(withEstimates("scope", before, storage), refreshed);
+  assert.deepEqual(readJournal(key, [1], storage), original);
+  assert.equal(printCount(original[1]).used, 39.65);
+  assert.equal(replaceModel("scope", before, { ...after, filename: "Test.3mf" }, storage)?.digest, before.digest);
+  for (const patch of [{ parts: 3 }, { index: 2 }, { layoutKey: null }, { layoutKey: "1".repeat(64) },
+    { shapeKey: "2".repeat(64) }, { exportKey: null }, { materials: [{ ...sourcePlate.materials[0], color: "#eeeeee" }] }]) {
+    assert.equal(attachEstimates("scope", before, { ...after, plates: [{ ...sourcePlate, ...patch }] }, storage), null);
+  }
+  assert.equal(attachEstimates("scope", before, { ...after, printer: before.printer }, storage), null);
+  assert.deepEqual(withEstimates("scope", before, storage), refreshed);
+  assert.deepEqual(readJournal(key, [1], storage), original);
+});
+
+test("legacy re-slices pass the original profile to offline inspection and preserve the archive bytes", async t => {
+  const headers: (HeadersInit | undefined)[] = [];
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { __TAURI__: {
+    invoke(command: string, payload: Uint8Array, options?: { headers: HeadersInit }) {
+      assert.equal(command, "inspect_bambu_project");
+      assert.deepEqual([...payload], [1, 2, 3]);
+      headers.push(options?.headers);
+      return sliced;
+    },
+  } } });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "window", previous);
+    else Reflect.deleteProperty(globalThis, "window");
+  });
+  const file = new File([new Uint8Array([1, 2, 3])], sliced.filename);
+  const old = { ...model, modelPrinter: "Nordlys blå 0.4 mm" };
+  await inspectProject(file, old);
+  await inspectProject(file, { ...old, plates: [{ ...plate, layoutKey: "d".repeat(64) }] });
+  await inspectProject(file);
+  assert.deepEqual(headers, [{ "x-project-profile": Buffer.from(old.modelPrinter).toString("base64") }, undefined, undefined]);
+});
+
+test("older exports can verify a profile switch only against the exact original key", () => {
+  const storage = memory();
+  const before = { ...painted, plates: [{ ...painted.plates[0], parts: 1 }] };
+  const changed = { ...exported.plates[0], parts: 1, exportKey: "7".repeat(64), previousExportKey: plate.exportKey, previousRevision: plate.revision };
+  const next = { ...exported, printer: "P3C", plates: [changed] };
+  assert.equal(attachEstimates("scope", before, { ...next, plates: [{ ...changed, previousExportKey: "8".repeat(64) }] }, storage), null);
+  const result = attachEstimates("scope", before, next, storage);
+  assert.equal(result?.printer, "P3C");
+  assert.equal(result?.modelPrinter, "P1S");
+  assert.deepEqual(withEstimates("scope", before, storage), result);
+  const fromSlice = { ...before, filename: next.filename, plates: [{ ...changed, exportKey: plate.exportKey }] };
+  const switched = attachEstimates("scope", fromSlice, next, storage)!;
+  assert.equal(attachEstimates("scope", switched, fromSlice, storage)?.printer, "P1S");
 });
 
 test("update the model before attaching a different layout and never rewrite completed geometry", () => {
