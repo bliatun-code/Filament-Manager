@@ -490,6 +490,64 @@ pub(crate) async fn project_library_exchange(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn attaching_estimates_to_a_saved_model_keeps_the_original_and_checks_the_slice() {
+        let db = FilamentDatabase::open(":memory:").unwrap();
+        db.apply_schema().unwrap();
+        let send = |request| {
+            serde_json::from_value::<ExchangeRequest>(request)
+                .unwrap()
+                .prepare()
+                .unwrap()
+                .apply(&db, ":memory:")
+        };
+        let id = sha256_hex(b"abc");
+        let key = sha256_hex(b"plate layout");
+        let original = json!({"name":"Boat.3mf","bytes":"YWJj"}).to_string();
+        let model = json!({"saved":1,"archived":false,"project":{
+            "digest":id,"filename":"Boat.3mf","plates":[{"index":1,"exportKey":key}]
+        }})
+        .to_string();
+        let created = send(json!({"op":"save","entries":[{
+            "id":id,"model":model,"original":original
+        }]}))
+        .unwrap();
+        let bytes = crate::bambu_live::plate_archive::tests::sliced_example();
+        let digest = sha256_hex(&bytes);
+        let source = json!({"name":"Boat.gcode.3mf","bytes":STANDARD.encode(bytes)}).to_string();
+        // Add G-code estimates sends only the changed preferences and the sliced file.
+        let attach = |expected: i64, hash: &str| {
+            let estimates = json!({"version":1,"value":[{
+                "index":1,"exportKey":key,"sliceDigest":hash,"layers":240,"grams":11.39
+            }]})
+            .to_string();
+            send(
+                json!({"op":"save_sliced_project","source":source,"entries":[{
+                    "id":id,"expected":expected,"preferences":{format!("plates:{id}:estimates"):estimates}
+                }]}),
+            )
+        };
+        let revision = created.revisions[&id];
+        let saved = attach(revision, &digest).unwrap();
+        assert!(attach(revision, &digest).is_err());
+        assert!(attach(saved.revisions[&id], &sha256_hex(b"other slice")).is_err());
+
+        let changes = send(json!({"op":"changes","after":revision})).unwrap();
+        assert_eq!(changes.rows.len(), 1);
+        let row = &changes.rows[0];
+        assert_eq!(row.revision, saved.revisions[&id]);
+        assert_eq!(row.model.as_ref(), Some(&model));
+        assert!(row.preferences.as_ref().unwrap().contains(&digest));
+        let file = send(json!({"op":"original","id":id,"revision":row.revision})).unwrap();
+        assert_eq!(file.original, Some(original));
+        let verified: String = db.connection().query_row(
+            "SELECT json_extract(usage_slice,'$.files[0].plate.content_sha256') FROM project_library WHERE id=?",
+            [&id], |r| r.get(0),
+        ).unwrap();
+        assert_eq!(verified, digest);
+    }
 
     #[test]
     fn restore_receipt_accepts_a_photo_album_beyond_the_old_write_limit() {

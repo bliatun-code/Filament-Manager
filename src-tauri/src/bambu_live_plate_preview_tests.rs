@@ -24,6 +24,7 @@ fn internal_member_reuses_only_a_corresponding_completed_plate() {
     let mut last = CompletedPrintPreview {
         id: "finished".into(),
         name: state.subtask_name.clone(),
+        subtask_id: None,
         file: Some("plate_1.gcode".into()),
         sha256: Some("previous".into()),
         plate: Some(1),
@@ -236,6 +237,7 @@ fn a_different_observed_job_cannot_borrow_the_idle_ledger_cover() {
     let completed = CompletedPrintPreview {
         id: "completed".into(),
         name: Some("Cube".into()),
+        subtask_id: None,
         file: Some("cube.3mf".into()),
         sha256: Some("original".into()),
         plate: Some(1),
@@ -390,6 +392,86 @@ async fn recovered_internal_plate_only_populates_the_latest_success_in_the_curre
 }
 
 #[tokio::test]
+async fn finish_without_job_details_can_display_the_last_verified_picture_without_pinning_it() {
+    let (_dir, mut observer) = printer();
+    let db = FilamentDatabase::open(&observer.db_path).unwrap();
+    let mut state = finished();
+    state.job_details = None;
+    state.subtask_id = Some("37".into());
+    let mut cfg = observer.entry.config.clone();
+    cfg.media_enabled = true;
+    cfg.observed_state = Some(state.clone());
+    db.save_bambu_live_integration("fixture", &cfg).unwrap();
+    observer.entry.config = cfg.clone();
+    let evidence = serde_json::json!({
+        "execution":{"file":"plate_1.gcode","plate":1,"layers":625},
+        "plan":{"sha256":"verified","plate":1},"history_only":true
+    });
+    db.connection().execute(
+        "INSERT INTO printer_live_usage_sessions
+         (id,printer_id,session_key,started_at,last_seen_at,finished_at,status,success,job_name,plate_evidence_json)
+         VALUES ('done','fixture','subtask:37#run2',?1,?1,?1,'COMPLETED',1,?2,?3)",
+        params!["2026-01-01T00:01:00Z", state.subtask_name, evidence.to_string()],
+    ).unwrap();
+    let mut saved = plate("verified", 1);
+    saved.file_name = "Fixture_Mount_Pair.gcode.3mf".into();
+    cache_recovered_plate(&observer.db_path, &db, "fixture", "done", &saved, &[42]).unwrap();
+    let cache = Cache::open(&observer, &db).unwrap();
+    for task in [Some("37".to_owned()), None] {
+        cfg.observed_state.as_mut().unwrap().subtask_id = task;
+        db.save_bambu_live_integration("fixture", &cfg).unwrap();
+        let (png, _, label) = get_plate_preview(&observer).await.unwrap().unwrap();
+        assert_eq!(png, [42]);
+        assert_eq!(label, state.subtask_name.clone().unwrap());
+    }
+    assert!(cache.completed(Some("done")).unwrap().is_none());
+
+    for case in [
+        "other name",
+        "other task",
+        "new start",
+        "remembered finish",
+        "printing",
+        "incomplete",
+    ] {
+        let mut other = state.clone();
+        other.online = false; // No printer fetch on a cache miss.
+        match case {
+            "other name" => other.subtask_name = Some("Other".into()),
+            "other task" => other.subtask_id = Some("38".into()),
+            "new start" => other.job_details = finished().job_details,
+            "remembered finish" => {
+                other.raw_payload_json = Some(serde_json::json!({}));
+                let packet = serde_json::json!({"print":{
+                    "gcode_state":"FINISH","mc_percent":100,"subtask_name":state.subtask_name,
+                    "gcode_file":"plate_2.gcode","total_layer_num":625
+                }});
+                completion::observe(&mut other, None, &packet, "2026-01-02T00:00:00Z");
+            }
+            "printing" => {
+                other.gcode_state = Some("RUNNING".into());
+                other.progress_percent = Some(5);
+            }
+            "incomplete" => other.progress_percent = Some(99),
+            _ => unreachable!(),
+        }
+        cfg.observed_state = Some(other);
+        db.save_bambu_live_integration("fixture", &cfg).unwrap();
+        assert!(
+            get_plate_preview(&observer).await.unwrap().is_none(),
+            "{case}"
+        );
+    }
+    state.online = false;
+    cfg.observed_state = Some(state);
+    db.save_bambu_live_integration("fixture", &cfg).unwrap();
+    db.connection().execute_batch(
+        "UPDATE printer_live_usage_sessions SET plate_evidence_json=json_set(plate_evidence_json,'$.conflict',1)"
+    ).unwrap();
+    assert!(get_plate_preview(&observer).await.unwrap().is_none());
+}
+
+#[tokio::test]
 async fn idle_model_follows_the_latest_success_even_when_archive_names_are_reused() {
     let (_dir, mut observer) = printer();
     let db = FilamentDatabase::open(&observer.db_path).unwrap();
@@ -460,9 +542,9 @@ fn heartbeat_after_member_completion_retains_only_the_verified_execution_picture
     };
     let t = target(&last);
     assert_eq!(t.sha.as_deref(), Some("first"));
-    assert_eq!(cache.read(&t, Some("done")).unwrap().unwrap().0, [42]);
+    assert_eq!(cache.read(&t, Some(&last), None).unwrap().unwrap().0, [42]);
     let writes = cache.conn.total_changes();
-    assert!(cache.read(&t, Some("done")).unwrap().is_some());
+    assert!(cache.read(&t, Some(&last), None).unwrap().is_some());
     assert_eq!(cache.conn.total_changes(), writes);
     last.layers = Some(239);
     assert!(target(&last).sha.is_none());

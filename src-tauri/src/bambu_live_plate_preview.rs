@@ -154,6 +154,35 @@ fn from_ledger(row: &CompletedPrintPreview) -> Option<Target> {
     })
 }
 
+// Some idle printers keep FINISH and the task name after clearing job_details.
+// Only display the last success. Never pin its picture to an unidentified run.
+fn idle_history_picture<'a>(
+    target: &Target,
+    state: Option<&BambuLiveObservedStateRow>,
+    last: Option<&'a CompletedPrintPreview>,
+    pinned: Option<&Target>,
+) -> Option<(&'a str, i64)> {
+    let (state, row) = (state?, last?);
+    if !target.finished
+        || target.execution.is_some()
+        || state.job_details.is_some()
+        || state.progress_percent != Some(100)
+        || row.name.as_deref()? != target.label
+    {
+        return None;
+    }
+    if let (Some(stored), Some(reported)) = (&row.subtask_id, &state.subtask_id)
+        && stored != reported
+    {
+        return None;
+    }
+    // A pinned, untracked completion can be newer than the ledger.
+    if pinned.is_some_and(|p| p.sha != row.sha256 || p.index != row.plate) {
+        return None;
+    }
+    row.sha256.as_deref().zip(row.plate)
+}
+
 struct Cache {
     conn: Connection,
     scope: String,
@@ -303,11 +332,24 @@ impl Cache {
         Ok(())
     }
 
+    fn picture(&self, sha: &str, index: i64, label: &str) -> Result<Option<PlatePreview>, String> {
+        self.conn
+            .query_row(
+                "SELECT png,created FROM pictures WHERE scope=?1 AND sha=?2 AND plate=?3",
+                params![self.scope, sha, index],
+                |r| Ok((r.get(0)?, r.get(1)?, label.to_owned())),
+            )
+            .optional()
+            .map_err(cache_error)
+    }
+
     fn read(
         &self,
         target: &Target,
-        ledger_id: Option<&str>,
+        last: Option<&CompletedPrintPreview>,
+        state: Option<&BambuLiveObservedStateRow>,
     ) -> Result<Option<PlatePreview>, String> {
+        let ledger_id = last.map(|row| row.id.as_str());
         let saved = self.completed(ledger_id)?;
         // The inferred suffix is a download hint, not a cached identity. A
         // heartbeat without a digest must still identify the exact execution.
@@ -328,23 +370,12 @@ impl Cache {
             known.sha.as_deref().zip(known.index)
         });
         let Some((sha, index)) = identity else {
-            return Ok(None);
+            return idle_history_picture(target, state, last, saved.as_ref())
+                .map_or(Ok(None), |(sha, index)| {
+                    self.picture(sha, index, &target.label)
+                });
         };
-        let image = self
-            .conn
-            .query_row(
-                "SELECT png,created FROM pictures WHERE scope=?1 AND sha=?2 AND plate=?3",
-                params![self.scope, sha, index],
-                |r| {
-                    Ok((
-                        r.get::<_, Vec<u8>>(0)?,
-                        r.get::<_, String>(1)?,
-                        target.label.clone(),
-                    ))
-                },
-            )
-            .optional()
-            .map_err(cache_error)?;
+        let image = self.picture(sha, index, &target.label)?;
         if target.finished && image.is_some() && same.is_none() {
             self.mark_completed(target, sha, index, ledger_id)?;
         }
@@ -530,15 +561,7 @@ pub(crate) fn completed_picture(
                 return Ok(None);
             };
             let cache = Cache::open(observer, db)?;
-            cache
-                .conn
-                .query_row(
-                    "SELECT png,created FROM pictures WHERE scope=?1 AND sha=?2 AND plate=?3",
-                    params![cache.scope, sha, index],
-                    |r| Ok((r.get(0)?, r.get(1)?, last.id)),
-                )
-                .optional()
-                .map_err(cache_error)
+            cache.picture(&sha, index, &last.id)
         })
         .map(Option::flatten)
 }
@@ -587,7 +610,7 @@ pub(crate) async fn get_plate_preview(
                 else {
                     return Ok(None);
                 };
-                let image = cache.read(&target, last.as_ref().map(|r| r.id.as_str()))?;
+                let image = cache.read(&target, last.as_ref(), config.observed_state.as_ref())?;
                 Ok(Some((
                     target,
                     image,
@@ -650,7 +673,8 @@ pub(crate) async fn get_plate_preview(
                         index: Some(plate.plate_index),
                         ..target
                     },
-                    last.as_ref().map(|r| r.id.as_str()),
+                    last.as_ref(),
+                    config.observed_state.as_ref(),
                 )
             })
             .map(Option::flatten)
