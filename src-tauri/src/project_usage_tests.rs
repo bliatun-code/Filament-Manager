@@ -3,8 +3,13 @@ use crate::project_library::{READ, WRITE};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::json;
 
+// The process-wide project route accepts two concurrent transfers. Keep one
+// available for the independent project exchange test in companion_api_tests.
+static USAGE_TEST: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test]
 async fn project_library_uses_only_the_paired_hosts_archive_parser_and_historical_spools() {
+    let _usage_test = USAGE_TEST.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("usage.db");
     seed_db(&path).unwrap();
@@ -87,14 +92,90 @@ async fn project_library_uses_only_the_paired_hosts_archive_parser_and_historica
         db.recent_project_runs("printer_1").unwrap()[0].recovery_layers,
         Some(240)
     );
-    for _ in 0..2 {
-        let response = send(WRITE, request.clone(), &device, csrf, &library)
+    // Attach a checked slice to the project. The integration has no live
+    // FTPS receipt, so neither the client nor a forged automatic flag can
+    // elevate a project-only preview into an automatic confirmation.
+    let run = db.recent_project_runs("printer_1").unwrap().remove(0);
+    let model = json!({"project":{"digest":digest,"filename":"Boat.gcode.3mf","plates":[{"index":1}]},"saved":1,"archived":false});
+    let journal = json!({"version":1,"value":[{"stage":"completed","run":{
+        "id":run.id,"printerId":"printer_1","finished":run.finished,"grams":0
+    }}]});
+    let attach = json!({"op":"save_sliced_project","entries":[{"id":digest,"expected":0,
+        "model":model.to_string(),"preferences":{format!("plates:{digest}:1"):journal.to_string()}}],"source": source});
+    let query = json!({"op":"saved_print_usage","printer":"printer_1","session":"boat-job","project":digest});
+    let confirm = json!({"op":"confirm_print_usage","printer":"printer_1","session":"boat-job",
+        "project":digest,"digest":digest,"from_printer":false,"automatic":false});
+    for (route, body) in [(READ, &attach), (WRITE, &query), (READ, &confirm)] {
+        assert_eq!(
+            send(route, body.clone(), &device, csrf, &library)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+    assert_eq!(
+        send(WRITE, attach.clone(), &device, "bad", &library)
             .await
-            .unwrap();
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    let mut forged = attach.clone();
+    forged["entries"][0]["usage_slice"] = json!({"imported_at":1,"files":[]});
+    assert_eq!(
+        send(WRITE, forged, &device, csrf, &library)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        send(WRITE, attach, &device, csrf, &library)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    let response = send(READ, query, &device, csrf, &library).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let preview: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+    assert_eq!(preview["run_usage"]["boat-job"][0], "printer_1");
+    assert_eq!(preview["run_usage"]["boat-job"][1]["recovery_layers"], 240);
+    assert_eq!(preview["saved_usage"]["file"]["layers"], 240);
+    assert_eq!(
+        preview["saved_usage"]["file"]["plate"]["content_sha256"],
+        digest
+    );
+    assert_eq!(
+        preview["saved_usage"]["file"]["plate"]["objects"],
+        json!([])
+    );
+    assert_eq!(preview["saved_usage"]["compare_printer"], false);
+    for (field, value) in [
+        ("automatic", json!(true)),
+        ("from_printer", json!(true)),
+        ("digest", json!("c".repeat(64))),
+    ] {
+        let mut bad = confirm.clone();
+        bad[field] = value;
+        assert_eq!(
+            send(WRITE, bad, &device, csrf, &library)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+    assert_eq!(snapshot(), weight);
+    for body in [confirm, request] {
+        let response = send(WRITE, body, &device, csrf, &library).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let result: serde_json::Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
         assert_eq!(result["recorded_usage"], "boat-job");
+        assert_eq!(result["run_usage"]["boat-job"][1]["grams"], 11.39);
         let runs = db.recent_project_runs("printer_1").unwrap();
         assert_eq!(runs.len(), 1);
         assert_eq!(runs[0].grams, Some(11.39));
@@ -105,6 +186,7 @@ async fn project_library_uses_only_the_paired_hosts_archive_parser_and_historica
 
 #[tokio::test]
 async fn paired_usage_rechecks_registration_ownership_on_the_host() {
+    let _usage_test = USAGE_TEST.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("usage.db");
     seed_db(&path).unwrap();

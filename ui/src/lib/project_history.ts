@@ -15,11 +15,15 @@ export function projectHistory(plan: ReturnType<typeof productionTargets>, attem
       const saved = event.run && printers ? printers.run(event.run) : event.run;
       // Enrich links made before the journal stored timing and spool costs.
       const source = saved && attempts?.get(index)?.find(r => r.id === saved.id && r.finished === saved.finished && r.success === !saved.failed);
-      const run = source && saved ? { ...saved, colors: saved.colors ?? source.colors,
-        ...(saved.estimated == null && source.estimated != null && {
+      const enriched = source && saved ? { ...saved, colors: saved.colors?.length ? saved.colors : source.colors, filaments: saved.filaments ?? source.filaments,
+        ...((saved.estimated == null || (!saved.grams && Number(source.grams) > 0)) && source.estimated != null && {
           grams: source.grams, seconds: source.seconds, estimated: source.estimated, cost: source.cost,
         }),
       } : saved;
+      // A successful print with no estimate used to be logged as zero.
+      // Keep its journal intact, but do not count that placeholder as a measurement.
+      const run = enriched?.grams === 0 && !enriched.failed && enriched.estimated !== false
+        ? { ...enriched, grams: null } : enriched;
       if (run?.grams != null) {
         measured++;
         grams += run.grams;

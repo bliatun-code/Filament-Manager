@@ -21,6 +21,7 @@ pub use ams_corrections::LiveAmsInventoryCorrection;
 #[path = "database_plate_history.rs"]
 mod history;
 pub(crate) use history::recovery_layers;
+pub use history::sources::{ProjectSlice, RecoveryFile, RecoveryJob, SavedUsage};
 
 #[derive(Default)]
 pub struct LivePlateObservation<'a> {

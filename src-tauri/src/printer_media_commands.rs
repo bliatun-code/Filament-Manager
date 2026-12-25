@@ -30,6 +30,7 @@ pub(crate) enum MediaKind {
     Camera,
     Plate,
     History,
+    Usage,
 }
 
 impl MediaKind {
@@ -42,12 +43,13 @@ impl MediaKind {
             Self::Camera => "camera",
             Self::Plate => "plate",
             Self::History => "history",
+            Self::Usage => "usage",
         }
     }
     fn mime(self) -> &'static str {
         match self {
             Self::Camera => "image/jpeg",
-            Self::Plate | Self::History => "image/png",
+            Self::Plate | Self::History | Self::Usage => "image/png",
         }
     }
 }
@@ -164,6 +166,24 @@ async fn fetch(
             }
             _ => PrinterMedia::empty("unavailable"),
         },
+        MediaKind::Usage => {
+            let id = run_id
+                .filter(|id| !id.is_empty() && id.len() <= 512)
+                .ok_or("Missing print")?;
+            match Box::pin(crate::bambu_live::usage_recovery::preview(
+                &observer,
+                id.clone(),
+            ))
+            .await
+            {
+                Ok(Some(plate)) => PrinterMedia {
+                    label: Some(id),
+                    plate: Some(plate),
+                    ..PrinterMedia::empty("ready")
+                },
+                _ => PrinterMedia::empty("unavailable"),
+            }
+        }
         MediaKind::History if run_id.is_some() => {
             let review = observer.clone();
             let id = run_id.unwrap_or_default();
@@ -299,8 +319,8 @@ pub(crate) async fn handle_printer_media(
             "Invalid camera cursor".into(),
         ));
     }
-    let camera = matches!(query.kind, MediaKind::Camera);
-    let before = camera.then(|| headers.clone());
+    let paired_only = matches!(query.kind, MediaKind::Camera | MediaKind::Usage);
+    let before = paired_only.then(|| headers.clone());
     let library = state
         .run_blocking("printer media target", move |state| {
             state.with_authoritative_db(|db| {
@@ -323,11 +343,11 @@ pub(crate) async fn handle_printer_media(
     ))
     .await
     .map_err(CompanionApiError::Internal)?;
-    if camera && media.status == "ready" {
-        // A camera read may wait several seconds for a keyframe. Pairing can
+    if paired_only && media.status == "ready" {
+        // A camera or toolpath read can take several seconds. Pairing can
         // be revoked independently of the active library or printer binding.
         state
-            .run_blocking("camera pairing", move |state| {
+            .run_blocking("media pairing", move |state| {
                 require_paired_desktop(&state.sessions, &state.db_path, &headers)
             })
             .await?;
@@ -426,6 +446,7 @@ pub(crate) async fn get_printer_media(
                     .ok_or("Invalid Host image type")?;
                 let bytes = STANDARD.decode(encoded).map_err(|_| "Invalid Host image")?;
                 let valid = match kind {
+                    MediaKind::Usage => false,
                     MediaKind::Plate | MediaKind::History => {
                         bytes.starts_with(b"\x89PNG\r\n\x1a\n")
                     }

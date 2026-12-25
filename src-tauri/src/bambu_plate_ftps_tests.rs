@@ -61,7 +61,7 @@ async fn send<W: AsyncWrite + Unpin>(socket: &mut W, s: &[u8]) {
     socket.flush().await.unwrap();
 }
 
-async fn fixture_server(
+pub(in crate::bambu_live) async fn fixture_server(
     listener: TcpListener,
     bad_control: bool,
     bad_data: bool,

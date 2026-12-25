@@ -1,9 +1,11 @@
-import type { Change } from "./inventory_plate_plan";
+import { validRunDetails, type Change } from "./inventory_plate_plan";
+import type { ProjectRun } from "./tauri_printer_client";
 import type { SelectedProject } from "./tauri_project_client";
 
 export type PrinterMetadata = {
   printer_names?: Record<string, string>;
   run_printers?: Record<string, string>;
+  run_usage?: Record<string, [string, ProjectRun]>;
 };
 
 type Run = NonNullable<Change["run"]>;
@@ -18,6 +20,7 @@ function valid(value: unknown): value is string {
 export class ProjectPrinters {
   private names = new Map<string, string>();
   private readonly runs = new Map<string, string>();
+  private readonly usage = new Map<string, [string, ProjectRun]>();
   private readonly listeners = new Set<() => void>();
 
   subscribe = (listener: () => void) => {
@@ -25,7 +28,7 @@ export class ProjectPrinters {
     return () => { this.listeners.delete(listener); };
   };
 
-  update({ printer_names, run_printers }: PrinterMetadata) {
+  update({ printer_names, run_printers, run_usage }: PrinterMetadata) {
     let changed = false;
     if (printer_names) {
       const names = new Map(Object.entries(printer_names).filter(([id, name]) => valid(id) && valid(name)));
@@ -35,6 +38,15 @@ export class ProjectPrinters {
     for (const [run, id] of Object.entries(run_printers ?? {})) {
       if (valid(run) && valid(id) && this.runs.get(run) !== id) {
         this.runs.set(run, id);
+        changed = true;
+      }
+    }
+    for (const [id, pair] of Object.entries(run_usage ?? {})) {
+      if (!Array.isArray(pair)) continue;
+      const [printer, job] = pair;
+      if (valid(printer) && job?.id === id && job.success && job.grams != null && job.grams > 0 &&
+          validRunDetails(job) && JSON.stringify(pair) !== JSON.stringify(this.usage.get(id))) {
+        this.usage.set(id, pair);
         changed = true;
       }
     }
@@ -49,7 +61,13 @@ export class ProjectPrinters {
   run(run: Run): Run {
     const printerId = this.id(run.id, run.printerId);
     if (!printerId) return run;
-    return { ...run, printerId, printer: this.names.get(printerId) ?? run.printer };
+    const pair = this.usage.get(run.id);
+    const job = pair && pair[0] === printerId ? pair[1] : undefined;
+    const fill = !run.failed && !run.grams && job && job.finished === run.finished;
+    return { ...run, printerId, printer: this.names.get(printerId) ?? run.printer,
+      ...(fill && { grams: job.grams, estimated: job.estimated, seconds: job.seconds ?? run.seconds,
+        colors: job.colors ?? run.colors, filaments: job.filaments ?? run.filaments, cost: job.cost }),
+    };
   }
 
   // The printer in an attached 3MF is a slicer profile. Keep it separate

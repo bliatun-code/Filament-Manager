@@ -147,6 +147,58 @@ pub(crate) fn read_checked_plate(
     Ok((plate, preview))
 }
 
+/// Extract only the information needed for a later receipt. The Host parses
+/// the uploaded archive once. Never accept a client's table of estimates.
+/// Some old exports have incomplete headers. They remain useful for planning.
+pub(crate) fn usage_slice(
+    name: &str,
+    bytes: &[u8],
+) -> Option<crate::backend::database_plate_usage::ProjectSlice> {
+    use crate::backend::database_plate_usage::{ProjectSlice, RecoveryFile};
+    if !valid_file_name(name)
+        || !name.to_ascii_lowercase().ends_with(".gcode.3mf")
+        || bytes.len() > MAX_ARCHIVE_BYTES
+    {
+        return None;
+    }
+    let mut archive = checked_archive(bytes).ok()?;
+    let info = read_member(&mut archive, "Metadata/slice_info.config", MAX_XML).ok()?;
+    let plates = xml_plates(&info).ok()?;
+    if plates.len() > MAX_LAYER_CANDIDATES {
+        return None;
+    }
+    let settings = "Metadata/project_settings.config";
+    let profiles: Option<Value> = if archive.index_for_name(settings).is_some() {
+        Some(serde_json::from_slice(&read_member(&mut archive, settings, MAX_JSON).ok()?).ok()?)
+    } else {
+        None
+    };
+    let digest = sha256_hex(bytes);
+    let mut files = Vec::new();
+    for (index, raw) in plates {
+        let mut toolpath = archive
+            .by_name(&format!("Metadata/plate_{index}.gcode"))
+            .ok()?;
+        let size = toolpath.size();
+        let layers = header_layer_count(&mut toolpath, size).ok()?;
+        let mut plate = raw.into_print_plate(index).ok()?;
+        if let Some(settings) = profiles.as_ref() {
+            for filament in &mut plate.filaments {
+                apply_profile(filament, settings);
+            }
+        }
+        plate.objects.clear();
+        plate.file_name = name.to_owned();
+        plate.content_sha256 = digest.clone();
+        files.push(RecoveryFile { layers, plate });
+    }
+    let slice = ProjectSlice {
+        imported_at: time::OffsetDateTime::now_utc().unix_timestamp(),
+        files,
+    };
+    slice.valid().then_some(slice)
+}
+
 pub(crate) fn valid_preview(bytes: &[u8]) -> bool {
     let decoder = png::Decoder::new_with_limits(
         Cursor::new(bytes),

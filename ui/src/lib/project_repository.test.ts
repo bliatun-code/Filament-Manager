@@ -132,3 +132,33 @@ test("3MF copy checks bytes, rejects sliced exports and only matches its saved r
   assert.equal(client.hasCurrentOriginal(id), true);
   assert.equal((await client.source(id))?.name, "Snow.3mf");
 });
+
+test("slice checks travel only with a single reviewed save to a capable Host", async () => {
+  for (const supported of [true, false]) {
+    const row = { id, revision: 1, preferences: null, model, album: null, has_original: false, deleted: false };
+    const seen: string[] = [];
+    const file = new File(["project-code"], "Snow.gcode.3mf");
+    let reads = 0;
+    const bytes = file.arrayBuffer.bind(file);
+    file.arrayBuffer = () => { reads++; return bytes(); };
+    const client = new ProjectRepository(scope, target, async (to, request) => {
+      assert.deepEqual(to, target);
+      const empty = { rows: [], more: false, revisions: {}, original: null };
+      if (request.op === "changes") return { ...empty, rows: [row], usage_supported: supported };
+      assert.ok(request.op === "save_sliced_project" || request.op === "save");
+      seen.push(request.op);
+      assert.deepEqual(request.entries, [{ id, expected: 1, preferences: { ["plates:" + id + ":estimates"]: "estimates" } }]);
+      if (request.op === "save_sliced_project") {
+        assert.deepEqual(JSON.parse(request.source), { name: file.name, bytes: btoa("project-code") });
+      } else assert.equal("source" in request, false);
+      return { ...empty, revisions: { [id]: 2 } };
+    });
+    await client.refresh();
+    await assert.rejects(client.updatePreferences("other", () => {}, file));
+    await client.updatePreferences(scope, storage => storage.setItem(planKey(scope, id)! + ":estimates", "estimates"), file);
+    assert.deepEqual(seen, [supported ? "save_sliced_project" : "save"]);
+    assert.equal(reads, Number(supported));
+    assert.equal(client.files.has(id), false);
+    assert.equal(client.saveState, "saved");
+  }
+});

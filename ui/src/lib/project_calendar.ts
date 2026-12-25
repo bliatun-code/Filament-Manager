@@ -5,7 +5,7 @@ import type { GalleryRun } from "./project_gallery";
 import { projectPrints, type ProjectPrint } from "./project_prints";
 
 export type Outcome = "accepted" | "rejected" | "failed";
-type LogEvent = { item?: undefined; title: string; print: Omit<ProjectPrint["print"], "index"> & { index: number | null } };
+type LogEvent = { item?: undefined; title: string; print: Omit<ProjectPrint["print"], "index"> & { index: number | null; run: import("./tauri_printer_client").ProjectRun & { printer: string; printerId?: string } } };
 export type CalendarEvent = ProjectPrint | LogEvent;
 
 export function outcome({ print }: CalendarEvent): Outcome {

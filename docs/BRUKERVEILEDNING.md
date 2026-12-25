@@ -229,13 +229,15 @@ Neste gang rullen brukes, regner appen med 0,248 g ekstra for A2 eller 0,237 g m
 
 ### Etterregistrer forbruk for en fullført utskrift
 
-Åpne **Printere → Etterregistrer forbruk** i skrivebordsappen. Velg skriver og utskrift. Listen viser bare nylige, vellykkede Bambu Live-utskrifter som mangler forbruk og har nok opplysninger om hvilke ruller som matet skriveren.
+Åpne utskriften i **Prosjekter** på skrivebordet. Når en fullført jobb er koblet til et brett, sjekker appen om den mangler forbruk. **Planlagt forbruk** gjelder brettet før utskrift. **Anslått forbruk** er estimatet som er registrert på jobben.
 
-1. Velg **G-kodefil** og åpne den opprinnelige `.gcode.3mf`-filen. Hvis du slicer på nytt, kan estimatene bli annerledes.
-2. Sjekk sluttid, plate, antall lag og anslått gramforbruk. Med delt bibliotek sender appen filen til den sammenkoblede verten for kontroll når du lagrer.
-3. Trykk **Lagre** én gang. Hvis verten ikke bekrefter lagringen, oppdaterer du listen og sjekker utskriftshistorikken før du prøver igjen.
+- **Automatisk.** Hvis dette er den siste jobben på skriveren, kan appen sammenligne G-koden som ble lagt til i prosjektet før utskriftsstart, med en ny kopi fra skriveren. Filene må være identiske. Appen kontrollerer også brett, lag og hvilke ruller som matet skriveren. Skriveren må være på nett med godkjent Bambu Live-tilkobling og medietilgang.
+- **Oppdater forbruk.** Når det trengs en vurdering, velger du forbrukskortet i prosjektet. Velg riktig jobb hvis flere mangler forbruk. Sjekk kilden, brettet, antall lag og gram per filament før du velger **Bekreft forbruk**.
+- **G-kodefil.** Hvis appen mangler en sikker kilde eller finner motstridende filer, velger du den opprinnelige `.gcode.3mf`-filen. En ny eksport kan ha andre estimater. Ved delt bibliotek kontrollerer den sammenkoblede verten filen. Hvis verten ikke bekrefter lagringen, velger du **Oppdater** og sjekker resultatet før du prøver igjen.
 
-Appen fyller ut den eksisterende jobben med rullene som ble registrert under utskriften, selv om du har flyttet dem siden. Restvekten på hver rull blir stående. Kontroller rullen separat hvis du også må korrigere vekten.
+For en jobb uten prosjektkobling åpner du **Prosjekter → Kalender** og velger **Vis også nylige skriverjobber uten å legge dem til i Prosjekter**. Velg datoen og **Oppdater forbruk** på den aktuelle jobben.
+
+Etterregistrering fyller ut den eksisterende jobben med rullene fra utskriften. **Restvekten på rullene forblir uendret**, også hvis du har flyttet dem eller justert vekten manuelt. Appen erstatter ikke et allerede registrert forbruk.
 
 Hvis du har registrert samme rull flere ganger i ett spor, kan appen føre forbruket på den ene registreringen som er igjen. Skriverloggen må bekrefte samme fysiske RFID-brikke for hver registrering. Utskriften vises ikke i listen hvis opplysningene mangler eller spriker, eller hvis flere registreringer fortsatt har samme brikke.
 
@@ -273,7 +275,11 @@ Rullen vises under lav beholdning når vekten er innenfor den valgte grensen. N�
 
 Når du åpner et prosjekt, finner du filoppdateringene øverst. **…** åpner **Administrer prosjekt** med filkopier, arkivering og papirkurv. Endringene lagres automatisk i det aktive biblioteket. Hvis klienten mister forbindelsen før verten bekrefter lagringen, sjekker du prosjektet på nytt før du gjentar handlingen.
 
-Lagre 3MF-filen i Bambu Studio etter at du har flyttet eller fjernet deler. Importer den i **Prosjekter**, velg skriveren og legg til G-koden for å få anslag per brett.
+Lagre 3MF-filen i Bambu Studio etter at du har flyttet eller fjernet deler. Importer den i **Prosjekter** og legg til G-koden for å få anslag per brett.
+
+**Utskriftsprofil** under prosjektnavnet viser modellen og dysen fra filen. Under **Skriver for neste utskrift** foreslår appen en skriver hvis bare én passer til modellen. Har du flere som passer, velger du selv. Valget lagres for denne produksjonen. Velger du en annen modell, skjules de gamle tids- og gramanslagene for kommende brett. Velg riktig modell i Bambu Studio, lag ny G-kode og velg **Oppdater G-kode**. Når appen kan bekrefte at brett og materialer er de samme, oppdaterer den anslagene og beholder utskriftshistorikken. Hvis appen ikke kjenner igjen et eldre prosjekt, bruk **Oppdater 3MF** med den opprinnelige prosjektfilen først.
+
+Under en gjenkjent utskrift viser **Skriver ut på** hvilken skriver som jobber. Når produksjonen er ferdig, viser **Skrevet ut på** hvilke skrivere som faktisk ble brukt. Du kan planlegge neste produksjon på en annen skriver uten å endre historikken.
 
 I **Oversikt** og **Prosjekter** viser **Skriver ut brett 1** hvilket brett som er i gang. Prosenttallet ved skriveren gjelder dette brettet. I et prosjekt med tre brett står **Fullført** på 0/3 til den første utskriften er registrert.
 
@@ -320,7 +326,7 @@ Svinn omfatter mislykkede skriverjobber og kopier du har merket som feilprint. E
 
 ### Lag flere av samme modell
 
-Velg **Ny runde** i prosjektet og bekreft når du vil begynne på nytt. Appen beholder modellen, produksjonsmålet, rekkefølgen og tidsinnstillingene. Den nye runden begynner med null ferdige brett. Tidligere koblede jobber foreslås ikke igjen. Du starter selve utskriften i Bambu Studio.
+Velg **Ny produksjon** i prosjektet. Sjekk skriveren og anslagene i forhåndsvisningen. Velg **Avbryt** for å gå tilbake uten endringer, eller bekreft med **Ny produksjon** for å arkivere forrige runde. Appen beholder modellen, produksjonsmålet, rekkefølgen og tidsinnstillingene. Den nye runden begynner med null ferdige brett. Tidligere koblede jobber foreslås ikke igjen. Du starter selve utskriften i Bambu Studio.
 
 Under **Arkivert** får hver avsluttet runde sitt eget modellkort. Åpne kortet for å se historikk og materialkostnader. Bruk knappen med nummeret til den nyeste runden for å gå tilbake til produksjonsplanen. **Flytt til arkiv** skjuler hele modellen fra den vanlige oversikten uten å starte en ny runde.
 
@@ -329,6 +335,8 @@ Under **Arkivert** får hver avsluttet runde sitt eget modellkort. Åpne kortet 
 Lagre endringene i Bambu Studio. Åpne prosjektet, velg **Oppdater 3MF**, sjekk forhåndsvisningen og bekreft. Hvis du har endret deler som allerede er skrevet ut, kan du importere et nytt prosjekt for å bevare den gamle historikken.
 
 Velg **Hent estimater fra G-kode** og åpne den tilhørende `.gcode.3mf`-fila. Et hakemerke og **Oppdater G-kode** viser at estimatene er koblet til. Gramforbruket gjelder hele brettet med alle kopiene. Eksporter på nytt hvis du endrer oppsettet.
+
+I et delt bibliotek sendes G-kodeeksporten til den sammenkoblede verten for kontroll når du legger den til. Appen lagrer filens kontrollsum og brettdata for senere kontroll av forbruk. Valget om å beholde en egen 3MF-kopi gjelder separat.
 
 **Lagre en kopi av 3MF-fila automatisk ved import** er på som standard. Valget ligger i **Prosjektinnstillinger** og gjelder framtidige importer på denne enheten i det valgte biblioteket. Når du oppdaterer en modell, velger du i forhåndsvisningen om kopien skal erstattes.
 

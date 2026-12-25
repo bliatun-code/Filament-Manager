@@ -20,8 +20,17 @@ pub(crate) async fn inspect_bambu_project(request: Request<'_>) -> Result<Value,
     if bytes.len() > MAX_ARCHIVE_BYTES {
         return Err("project too large".into());
     }
+    // Older projects have only the profile-specific export key. The previous
+    // preset name lets this offline inspection test that exact key as well.
+    let previous = request
+        .headers()
+        .get("x-project-profile")
+        .filter(|h| h.len() <= 684)
+        .and_then(|h| STANDARD.decode(h.as_bytes()).ok())
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|s| safe_text(&s));
     let bytes = bytes.clone();
-    tauri::async_runtime::spawn_blocking(move || inspect(&bytes))
+    tauri::async_runtime::spawn_blocking(move || inspect_for_profile(&bytes, previous.as_deref()))
         .await
         .map_err(|_| "invalid project")?
 }
@@ -230,6 +239,10 @@ fn preview_material(settings: &Value, id: i64, line: Option<&BambuPrintPlateFila
 }
 
 fn inspect(bytes: &[u8]) -> Result<Value, String> {
+    inspect_for_profile(bytes, None)
+}
+
+fn inspect_for_profile(bytes: &[u8], previous: Option<&str>) -> Result<Value, String> {
     let mut archive = checked_archive(bytes)?;
     let (plates, mut objects) = model(&read_member(
         &mut archive,
@@ -243,6 +256,7 @@ fn inspect(bytes: &[u8]) -> Result<Value, String> {
     )?)
     .map_err(|_| "invalid settings")?;
     let settings_hash = sha256_hex(&serde_json::to_vec(&settings).map_err(|_| "invalid settings")?);
+    let (layout_hash, previous_hash) = identity::profile_hashes(&settings, previous);
     let geometry = identity::Geometry::read(&mut archive);
     if let Some(geometry) = &geometry {
         let count = settings["filament_colour"].as_array().map_or(0, Vec::len);
@@ -263,14 +277,21 @@ fn inspect(bytes: &[u8]) -> Result<Value, String> {
     let mut lines = 0;
     for plate in plates {
         let index = plate.index.ok_or("missing index")?;
-        let sliced = slices
-            .remove(&index)
-            .filter(|_| {
-                archive
-                    .by_name(&format!("Metadata/plate_{index}.gcode"))
-                    .is_ok_and(|entry| entry.size() > 0)
-            })
-            .and_then(|s| s.into_print_plate(index).ok());
+        let mut layers = None;
+        let sliced = slices.remove(&index).and_then(|s| {
+            let mut entry = archive
+                .by_name(&format!("Metadata/plate_{index}.gcode"))
+                .ok()?;
+            let size = entry.size();
+            if size == 0 {
+                return None;
+            }
+            let plate = s.into_print_plate(index).ok()?;
+            // Older exports may still have estimates but no readable layer
+            // count. Only a checked toolpath header can supply that number.
+            layers = header_layer_count(&mut entry, size).ok();
+            Some(plate)
+        });
         let ids: BTreeSet<_> = if let Some(s) = &sliced {
             s.filaments.iter().map(|f| f.filament_id).collect()
         } else {
@@ -311,6 +332,12 @@ fn inspect(bytes: &[u8]) -> Result<Value, String> {
         let revision = geometry
             .as_ref()
             .and_then(|g| g.signature(&plate, &objects, &settings_hash));
+        let shape_key = geometry
+            .as_ref()
+            .and_then(|g| g.signature(&plate, &objects, ""));
+        let previous_revision = previous_hash
+            .as_ref()
+            .and_then(|hash| geometry.as_ref()?.signature(&plate, &objects, hash));
         let parts = sliced
             .as_ref()
             .map(|s| s.objects.len())
@@ -326,9 +353,16 @@ fn inspect(bytes: &[u8]) -> Result<Value, String> {
         } else {
             vec![]
         };
+        let layout_key = layout_hash
+            .as_ref()
+            .and_then(|hash| identity::export_key(hash, image.as_deref(), ids.clone()));
+        let previous_export_key = previous_hash
+            .as_ref()
+            .and_then(|hash| identity::export_key(hash, image.as_deref(), ids.clone()));
         let export_key = identity::export_key(&settings_hash, image.as_deref(), ids);
         result.push(json!({"parts":parts,"revision":revision,"exportKey":export_key,"index":index,"name":plate.name,"image":image,"materials":materials,
-            "seconds":sliced.as_ref().and_then(|s|s.prediction_seconds),"grams":sliced.map(|s|s.weight_g)}));
+            "layoutKey":layout_key,"shapeKey":shape_key,"previousExportKey":previous_export_key,"previousRevision":previous_revision,
+            "layers":layers,"seconds":sliced.as_ref().and_then(|s|s.prediction_seconds),"grams":sliced.map(|s|s.weight_g)}));
     }
     // Prefer the assembled model over the first plate. Never follow paths
     // or external URLs from package relationships. Plates keep priority
@@ -390,7 +424,7 @@ mod tests {
             ),
         );
         if toolpath {
-            add("Metadata/plate_2.gcode", "; sliced test")
+            add("Metadata/plate_2.gcode", "; total layer number: 625\nG1 X1")
         }
         zip.finish().unwrap().into_inner()
     }
@@ -468,6 +502,59 @@ mod tests {
     }
 
     #[test]
+    fn profile_keys_verify_the_layout_and_can_reconstruct_a_legacy_export() {
+        let xml = MODEL.replace("</model_instance>", r#"<metadata key="instance_id" value="0"/><metadata key="identify_id" value="123"/></model_instance>"#);
+        let preview = |xml: &str, printer: &str, color: &str, mesh: &str, old: Option<&str>| {
+            let settings = json!({"printer_settings_id": printer,"filament_type":["PLA","PETG"],"filament_colour":["#FF00FF",color]});
+            let id = if xml.contains("456") { "456" } else { "123" };
+            let slice = format!(
+                r#"<object identify_id="{id}" name="Boat" skipped="false"/><filament id="2" used_g="7.68" type="PETG"/>"#
+            );
+            let bytes = fixture(xml, old.is_some(), mesh, &settings.to_string(), &slice);
+            let mut zip = zip::ZipWriter::new_append(Cursor::new(bytes)).unwrap();
+            let mut png = Vec::new();
+            png::Encoder::new(&mut png, 1, 1)
+                .write_header()
+                .unwrap()
+                .write_image_data(&[0])
+                .unwrap();
+            zip.start_file("Metadata/plate_2.png", SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(&png).unwrap();
+            let bytes = zip.finish().unwrap().into_inner();
+            inspect_for_profile(&bytes, old).unwrap()["plates"][0].clone()
+        };
+        let original = preview(&xml, "P3C", "#FFFFFF", "mesh", None);
+        let next = preview(&xml, "P1S", "#FFFFFF", "mesh", Some("P3C"));
+        for key in ["exportKey", "layoutKey", "shapeKey", "revision"] {
+            assert!(original[key].is_string(), "{key}");
+        }
+        assert!(original["grams"].is_null());
+        assert_eq!(next["grams"], 7.68);
+        assert_ne!(original["exportKey"], next["exportKey"]);
+        assert_eq!(original["exportKey"], next["previousExportKey"]);
+        assert_eq!(original["revision"], next["previousRevision"]);
+        assert_eq!(original["shapeKey"], next["shapeKey"]);
+        assert_eq!(original["layoutKey"], next["layoutKey"]);
+        for wrong in [
+            preview(
+                &xml.replace("123", "456"),
+                "P1S",
+                "#FFFFFF",
+                "mesh",
+                Some("P3C"),
+            ),
+            preview(&xml, "P1S", "#333333", "mesh", Some("P3C")),
+        ] {
+            assert_ne!(original["layoutKey"], wrong["layoutKey"]);
+            assert_ne!(original["exportKey"], wrong["previousExportKey"]);
+        }
+        let other = preview(&xml, "P1S", "#FFFFFF", "other", Some("P3C"));
+        assert_ne!(original["shapeKey"], other["shapeKey"]);
+        assert_ne!(original["revision"], other["previousRevision"]);
+    }
+
+    #[test]
     fn model_only_never_uses_leftover_slice_estimates() {
         let result = inspect(&project(MODEL, false)).unwrap();
         let row = &result["plates"][0];
@@ -513,6 +600,8 @@ mod tests {
         assert_eq!(row["materials"][0]["material"], "ABS");
         assert_eq!(row["grams"], 7.68);
         assert_eq!(row["seconds"], 3668);
+        assert_eq!(row["layers"], 625);
+        assert!(inspect(&project(MODEL, false)).unwrap()["plates"][0]["layers"].is_null());
     }
     #[test]
     fn rejects_ambiguous_and_non_project_files() {

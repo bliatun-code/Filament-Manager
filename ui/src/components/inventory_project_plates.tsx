@@ -1,3 +1,4 @@
+import { withoutEstimates } from "../lib/project_printer_choice";
 import { ProjectMemory } from "./project_memory";
 import type { Album } from "../lib/project_photos";
 import { PrintColors, PrintReview } from "./print_review";
@@ -14,7 +15,9 @@ import { ZoomIn, ZoomOut } from "lucide-react";
 import { projectPrinters, subscribeJournal } from "../lib/project_preferences";
 import { autoMatchPlate } from "../lib/project_auto_match";
 import { projectHistory } from "../lib/project_history";
-import { AutoLinkedPrint, ProjectStats, ProjectTimeline } from "./project_history";
+import { AutoLinkedPrint, ProjectTimeline } from "./project_history";
+import { ProjectUsageStats } from "./project_usage_stats";
+import type { UsageContext } from "../lib/project_usage";
 import { productionTargets, readTargets, saveTargets } from "../lib/inventory_plate_targets";
 import { PlateGoals } from "./inventory_plate_targets";
 import { previousPlates, rememberPlate } from "../lib/inventory_plate_revision";
@@ -32,11 +35,14 @@ import { InventorySwatchChip } from "./inventory_swatch_chip";
 export function ProjectPlates({ project, onRemove, detail, scope, active, liveGrams, runs, printer, printerId, stock, assigned }: {
   detail?: {
     album?: Album;
+    usage: UsageContext;
+    changed: () => void;
+    mismatch: boolean;
     photos: React.ReactNode;
     displayName: string;
     reviewId?: string;
     estimateReviews: (differences: EstimateDifference[]) => EstimateDifference[];
-    restart: (round: number) => Promise<void>;
+    planRun?: () => void;
     busyUntil?: number | null;
     cost: (grams: number | null) => React.ReactNode;
     materials?: { reservations: ReadonlyMap<string, number>; slotLabels: StudioAssignments["slotLabels"]; printerId?: string; printerModel?: string } | null;
@@ -51,8 +57,6 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
   const key = planKey(scope, project.digest);
   const indices = useMemo(() => project.plates.map(p => p.index).sort((a, b) => a - b), [project.plates]);
-  const [confirm, setConfirm] = useState(false);
-  const [starting, setStarting] = useState(false);
   const [round] = useState(() => closedRounds(key).length);
   const [past] = useState(() => previousRunIds(key, indices, round));
   const [journal, setJournal] = useState(() => readJournal(journalKey(key, round), indices));
@@ -61,15 +65,18 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
   const [previous] = useState(() => round ? new Map<number, Change[]>() : previousPlates(scope, project));
   const [failed, setFailed] = useState(false);
   const [goal, setGoal] = useState(() => readTargets(key));
-  const plan = productionTargets(project.plates, journal, active, goal);
+  const plates = detail?.mismatch ? withoutEstimates(project.plates) : project.plates;
+  const printers = projectPrinters(scope);
+  const displayJournal = printers ? Object.fromEntries(Object.entries(journal).map(([index, entries]) =>
+    [index, entries.map(entry => entry.run ? { ...entry, run: printers.run(entry.run) } : entry)])) : journal;
+  const plan = productionTargets(plates, displayJournal, active, goal);
   const [expanded, setExpanded] = useState<number | null>(null);
-  const supply = detail?.materials && projectMaterials(project.plates, plan, { colors: stock, assigned, ...detail.materials });
+  const supply = detail?.materials && projectMaterials(plates, plan, { colors: stock, assigned, ...detail.materials });
   const [preference, setPreference] = useState(() => detail ? readOrder(key) : []);
   const order = supply && plateOrder(plan, supply, preference);
   const { stage, remaining, next } = plan;
   const { attempts, differences } = useMemo(() => compareProjectRuns(project, runs), [project, runs]);
   const warnings = detail?.estimateReviews(differences) ?? [];
-  const printers = projectPrinters(scope);
   const timeline = detail && projectHistory(plan, attempts, scope);
   const label = t("printers.jobPlate", "Build plate");
   const history = t("inventory.plateHistory", "Plate history");
@@ -87,6 +94,7 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
     if (saved) {
       window.dispatchEvent(new Event("fm-project-changed"));
       setJournal({ ...journal, [index]: entries });
+      detail?.changed();
       const plate = project.plates.find(p => p.index === index);
       if (plate) rememberPlate(scope, project, plate);
     }
@@ -145,18 +153,9 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
     {timeline && detail && <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--app-theme-subtle-background)] px-3 py-2 text-sm">
       <strong className="mr-auto">{t("inventory.productionRun", "Production run")} {round + 1}</strong>
       {key && <ProjectMemory displayName={detail.displayName} planId={key} project={project} album={detail.album} history={timeline} round={round} sets={plan.readySets} />}
-      {!!timeline.prints.length && <>
-        {confirm && <span>{t("inventory.confirmRun", "Archive this run and start again with the same target?")}</span>}
-        {confirm && <button type="button" className="app-control-focus min-h-9 px-2 underline" disabled={starting}
-          onClick={() => setConfirm(false)}>{t("common.cancel", "Cancel")}</button>}
-        <button type="button" data-testid="new-round" disabled={starting}
-          className={"app-control-focus min-h-9 rounded-lg px-3 font-semibold " + (confirm ? "app-primary-action" : "app-soft-control border")}
-          onClick={async () => {
-            if (!confirm) return setConfirm(true);
-            setStarting(true);
-            try { await detail.restart(round); } finally { setStarting(false); setConfirm(false); }
-          }}>{t("inventory.newRun", "New run")}</button>
-      </>}
+      {!!timeline.prints.length && detail.planRun && <button type="button" data-testid="new-round"
+        className="app-control-focus app-soft-control min-h-9 rounded-lg border px-3 font-semibold"
+        onClick={detail.planRun}>{t("inventory.newRun", "New run")}</button>}
     </div>}
     {!latest && !warnings.length && timeline?.prints[0] && <AutoLinkedPrint print={timeline.prints[0]} {...actions} />}
     {latest && <aside data-testid="review-print" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-500/40 bg-sky-500/10 p-3">
@@ -175,11 +174,11 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
     {key && printer && warnings.length > 0 && <ProjectEstimateReview key={printerId} planId={key}
       printer={printer} items={warnings} verdict={verdict} />}
     {detail?.photos}
-    {timeline && <ProjectStats plan={plan} next={order?.next} history={timeline} />}
+    {timeline && detail && <ProjectUsageStats {...detail.usage} project={project.digest!} plan={plan} next={order?.next} history={timeline} />}
     <PlateGoals goal={goal} plan={plan} active={active} disabled={!key} onSave={value => {
       const saved = saveTargets(key, value);
       setFailed(!saved);
-      if (saved) { setGoal(value); window.dispatchEvent(new Event("fm-project-changed")); }
+      if (saved) { setGoal(value); detail?.changed(); window.dispatchEvent(new Event("fm-project-changed")); }
       return saved;
     }} />
     {!detail && <div className="flex flex-wrap items-center gap-3 font-semibold" role="status">
@@ -196,16 +195,16 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
       setFailed(!saved);
       if (saved) { setPreference(ids); window.dispatchEvent(new Event("fm-project-changed")); }
     }} />}
-    {detail && <ProjectSchedule planId={key} order={order} plates={project.plates} busyUntil={detail.busyUntil} />}
+    {detail && <ProjectSchedule planId={key} order={order} plates={plates} busyUntil={detail.busyUntil} />}
     {(!key || failed) && <p role="alert">{t("inventory.paletteSaveError", "Could not save changes.")}</p>}
     <div className={detail && timeline?.prints.length ? "grid gap-3 lg:grid-cols-[minmax(0,1fr)_19rem]" : undefined}>
     <div className={detail ? "grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] content-start gap-3" : "grid gap-2 sm:grid-cols-2 lg:grid-cols-4"}>
-      {project.plates.map(plate => {
+      {plates.map(plate => {
         const i = plate.index;
         const readiness = supply?.byPlate.get(i);
         const zoom = expanded === i;
         const printing = active === i && stage(i) === "planned";
-        const events = journal[i] ?? [];
+        const events: Change[] = displayJournal[i] ?? [];
         const prior = !events.length && previous.get(i);
         const { attempts: copies, prints, count, used, missing, pending, target } = plan.rows.get(i)!;
         const estimated = prints.some(p => p.run?.estimated !== false);
@@ -252,7 +251,7 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
             </div>;
           })}
           <p>{active === i && liveGrams != null ? t("printers.plannedFilament", "Planned filament") + " · " + grams(liveGrams)
-            : plate.grams == null ? t("inventory.threeUnsliced", "No sliced estimates") : grams(plate.grams)}
+            : detail?.mismatch ? t("inventory.updateProfile", "Update the print profile") : plate.grams == null ? t("inventory.threeUnsliced", "No sliced estimates") : grams(plate.grams)}
             {plate.seconds != null && <> · {Math.ceil(plate.seconds / 60)} {t("common.minutes", "min")}</>}
           </p>
           {target > 1 && plate.grams != null && <p>
@@ -285,7 +284,7 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
           {events.length > 0 && <details>
             <summary className="cursor-pointer font-semibold">{history} · {events.length}</summary>
             <button type="button" disabled={!key} className="app-control-focus min-h-9 underline"
-              onClick={() => persist(i, events.slice(0, -1))}>{t("dashboard.lowStockUndo", "Undo")}</button>
+              onClick={() => persist(i, journal[i].slice(0, -1))}>{t("dashboard.lowStockUndo", "Undo")}</button>
             {events.slice().reverse().map((event, n) => <p key={n} className="mt-1">
               {event.defect ? t("inventory.misprint", "Misprint") + " · " + (event.defect === "color" ? t("inventory.wrongColor", "Wrong color") : t("inventory.otherDefect", "Other defect"))
                 : event.reviewOf != null ? t("inventory.countCompleted", "Count as completed")

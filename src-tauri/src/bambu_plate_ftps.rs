@@ -56,7 +56,7 @@ pub(super) async fn fetch_archive(
     fetch_archive_at(observer, request, stop, 990, media_only).await
 }
 
-async fn fetch_archive_at(
+pub(super) async fn fetch_archive_at(
     observer: &PrinterObserver,
     request: &PlateRequest,
     mut stop: watch::Receiver<bool>,

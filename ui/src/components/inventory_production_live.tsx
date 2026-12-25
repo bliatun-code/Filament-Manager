@@ -1,7 +1,7 @@
 import { possiblePlate } from "../lib/inventory_project_match";
 import type { SelectedProject } from "../lib/tauri_project_client";
 import { Clock3, Heater, Radio, Thermometer } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { buildDashboardPrinterPresentation } from "../lib/dashboard_printer_overview";
 import { LiveProjectPlate, PrinterJobDetails } from "./printer_job_details";
 import { parseDateTimeMs } from "../lib/date_time";
@@ -16,7 +16,10 @@ import { PrinterModelPreview } from "./printer_model_preview";
 import type { RenderPlan } from "./inventory_production";
 import type { ProjectRun } from "../lib/tauri_printer_client";
 
-type LiveOptions = { renderPlan: RenderPlan; project: SelectedProject | null; source: ProductionSource; gap: number; onStart?: (start: string) => void };
+type LiveOptions = {
+  identity?: ReactNode;
+  hint?: ReactNode;
+  renderPlan: RenderPlan; project: SelectedProject | null; source: ProductionSource; gap: number; onStart?: (start: string) => void };
 
 export function InventoryProductionLive({ printers, printerId, initialPrinterId, ...options }: LiveOptions & {
   printers: PrinterOverviewRow[];
@@ -25,10 +28,10 @@ export function InventoryProductionLive({ printers, printerId, initialPrinterId,
 }) {
   const { t } = useI18n();
   const [preferred, setPreferred] = useState<string | undefined>(initialPrinterId);
-  const row = printerId ? printers.find(item => item.printer.id === printerId)
+  const row = printerId || options.identity ? printers.find(item => item.printer.id === printerId)
     : printers.find(item => item.printer.id === preferred) ?? printers[0];
   return <div className="min-w-0 space-y-4">
-    {row && !printerId && printers.length > 1 && <select value={row.printer.id}
+    {!options.identity && row && !printerId && printers.length > 1 && <select value={row.printer.id}
       className="app-control-focus app-soft-control mb-2 min-h-10 max-w-full rounded-xl border px-3 text-sm"
       aria-label={t("printers.configuredPrinters", "Configured printers")}
       onChange={event => setPreferred(event.target.value)}>
@@ -38,7 +41,7 @@ export function InventoryProductionLive({ printers, printerId, initialPrinterId,
   </div>;
 }
 
-function LiveReadings({ renderPlan, project, row, source, gap, onStart }: LiveOptions & { row?: PrinterOverviewRow }) {
+function LiveReadings({ renderPlan, project, row, source, gap, onStart, identity, hint }: LiveOptions & { row?: PrinterOverviewRow }) {
   const { t, locale } = useI18n();
   const printerId = row?.printer.id;
   const { client, clientHostBaseUrl, clientLibraryId, clientTargetGeneration, printerSourceLive } = source;
@@ -81,7 +84,12 @@ function LiveReadings({ renderPlan, project, row, source, gap, onStart }: LiveOp
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [history, cached, client, clientHostBaseUrl, clientLibraryId, clientTargetGeneration, printerSourceLive, printerId, target]);
-  if (!row) return <>{null}{renderPlan(null)}</>;
+  const liveTitle = <span className="flex items-center gap-1.5 font-medium"><Radio size={15} aria-hidden="true" />{t("settings.bambuLiveTitle", "Bambu Live")}</span>;
+  // Keep the selector or historical identity available without implying a
+  // live connection to an unselected or no longer configured printer.
+  if (!row) return <>{identity && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--app-theme-subtle-border)] px-3 py-2">
+    {identity}{hint}
+  </div>}{renderPlan(null)}</>;
   const { printer, slots } = row;
 
   const { stateLabel, tone, telemetry, progressPercent, jobName } = buildDashboardPrinterPresentation({
@@ -115,11 +123,14 @@ function LiveReadings({ renderPlan, project, row, source, gap, onStart }: LiveOp
       className="flex flex-wrap items-center gap-4 rounded-2xl border border-sky-500/30 bg-sky-500/5 p-3 sm:px-4">
       <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
         <div className="project-printer-thumbnail w-16 shrink-0 [&>.printer-model-preview]:!w-full"><PrinterModelPreview model={printer.model} hasMultiMaterial={hasConfiguredMultiMaterial(slots)} compact /></div>
-        <div className="project-printer-identity min-w-0">
-          <span className="flex items-center gap-1.5 font-medium"><Radio size={15} aria-hidden="true" />{t("settings.bambuLiveTitle", "Bambu Live")}</span>
-          <strong className="my-0.5 block text-sm">{printer.name} · {printer.model}</strong>
+        <div className="project-printer-identity min-w-0 flex-1">
+          {liveTitle}
+          {identity ?? <strong className="my-0.5 block text-sm">{printer.name} · {printer.model}</strong>}
           <span className={failed || tone === "warning" ? "font-semibold text-amber-800 dark:text-amber-300" :
-            tone === "success" ? "font-semibold text-emerald-800 dark:text-emerald-300" : ""}>{label}</span>
+            tone === "success" ? "font-semibold text-emerald-800 dark:text-emerald-300" : ""}>
+            {identity && tone === "success" && <span aria-hidden="true" className="mr-1.5 inline-block size-1.5 rounded-full bg-current align-middle" />}
+            {label}
+          </span>
         </div>
       </div>
       {(jobName || progressPercent != null || telemetry?.remainingLabel || telemetry?.jobDetails) && <div className="min-w-0 flex-[2_1_15rem]">
@@ -149,6 +160,7 @@ function LiveReadings({ renderPlan, project, row, source, gap, onStart }: LiveOp
           <dd className="mt-1 text-sm font-semibold">{value}</dd>
         </div>)}
       </dl>}
+      {hint && <div className="basis-full empty:hidden">{hint}</div>}
       {onStart && finish && next && new Date(localMinute(next)).getTime() === next.getTime() &&
         <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t border-sky-500/25 pt-2">
           <div className="min-w-0 flex-[1_1_16rem]">

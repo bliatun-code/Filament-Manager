@@ -43,7 +43,8 @@ export function projectSummary(model: SavedModel, storage?: LocalPreferenceStora
 
 export async function saveModel(scope: string, project: SelectedProject, archived = false, original?: File, saved = Date.now(), preferences?: Record<string, string>): Promise<SavedModel> {
   if (!planKey(scope, project.digest)) throw new Error("Invalid project identity");
-  const source = original && await checkedOriginal(original, project.modelDigest ?? project.digest!);
+  const sliced = original && /\.gcode\.3mf$/i.test(original.name) ? original : undefined;
+  const source = original && !sliced ? await checkedOriginal(original, project.modelDigest ?? project.digest!) : undefined;
   const db = await repository(scope);
   const id = project.digest!;
   if (db.trash.has(id)) throw new Error("PROJECT_IN_TRASH");
@@ -52,7 +53,7 @@ export async function saveModel(scope: string, project: SelectedProject, archive
     ? previous.originalDigest ?? previous.project.modelDigest ?? id : undefined;
   const model = { scope, project, saved, archived, originalDigest };
   if (preferences && db.versions.has(id)) throw new Error("History entry already exists");
-  await db.save([{ id, model: modelData(model), preferences, original: source }]);
+  await db.save([{ id, model: modelData(model), preferences, original: source }], false, undefined, sliced);
   // Passive records never participate in live matching before a new round.
   if (!project.historyRun || closedRounds(planKey(scope, project.digest)).length)
     window.dispatchEvent(new Event("fm-models-changed"));

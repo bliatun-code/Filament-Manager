@@ -309,3 +309,31 @@ fn bounded_layer_scan_rejects_incomplete_headers_and_skips_large_toolpath_bodies
     );
     assert!(parse_archive("test.3mf", None, Some(2), &data).is_err());
 }
+
+#[test]
+fn project_usage_receipt_has_a_checked_layer_count_for_every_plate_without_objects_or_commands() {
+    let xml = format!("<config>{PLATE}{}</config>", indexed_plate(2));
+    let data = archive_with_members(&xml, settings(), &[toolpath(1, 240), toolpath(2, 321)]);
+    let name = "Test.gcode.3mf";
+    let receipt = usage_slice(name, &data).unwrap();
+    assert!(receipt.valid());
+    assert_eq!(receipt.files.len(), 2);
+    for record in &receipt.files {
+        let index = record.plate.plate_index;
+        assert_eq!(record.layers, if index == 1 { 240 } else { 321 });
+        let mut original =
+            read_checked_plate(name, Some(index), Some(record.layers), &data, true, false)
+                .unwrap()
+                .0;
+        original.objects.clear();
+        assert_eq!(original, record.plate);
+    }
+    assert!(usage_slice("Test.3mf", &data).is_none());
+    assert!(usage_slice("../Test.gcode.3mf", &data).is_none());
+    assert!(usage_slice(name, &archive(&xml, settings(), &[1, 2])).is_none());
+    assert!(usage_slice(
+        name,
+        &archive_with_members(&xml, settings(), &[toolpath(1, 240)])
+    )
+    .is_none());
+}

@@ -10,6 +10,9 @@ import { formatDisplayGrams } from "../lib/number_display";
 import { readCalendarLog, type PrinterLog } from "../lib/project_calendar_log";
 import type { LibrarySyncPageState } from "../lib/library_sync_state";
 import { ProjectThumbnail } from "./project_thumbnail";
+import { UsageRecovery } from "./printer_usage_recovery";
+import { eligibleUsage } from "../lib/project_usage";
+import type { ProjectRepository } from "../lib/project_repository";
 import type { ProjectPrinters } from "../lib/project_printers";
 import { InventorySwatchChip } from "./inventory_swatch_chip";
 
@@ -21,7 +24,7 @@ const tone = {
 };
 
 type Props = {
-  source: LibrarySyncPageState; printers: ProjectPrinters; ignored: ReadonlySet<string>;
+  db: ProjectRepository; source: LibrarySyncPageState; printers: ProjectPrinters; ignored: ReadonlySet<string>;
   showLog: boolean; toggleLog: (enabled: boolean) => void;
   runs: GalleryRun[]; albums?: Albums; day?: number; select: (day: number) => void; open: (item: GalleryRun, trigger: HTMLButtonElement) => void;
 };
@@ -67,10 +70,11 @@ function DayJob({ event, printers, albums, open }: Pick<Props, "albums" | "open"
     className={row + " app-control-focus hover:border-[var(--app-theme-accent)]"}>{content}</button> : <div className={row}>{content}</div>;
 }
 
-export default function ProjectCalendar({ runs, albums, day, select, open, source, printers, ignored, showLog, toggleLog }: Props) {
+export default function ProjectCalendar({ runs, albums, day, select, open, source, db, printers, ignored, showLog, toggleLog }: Props) {
   const { locale, t } = useI18n();
   const grid = useRef<HTMLTableElement>(null);
   const today = calendarDay(useLocalToday());
+  const [revision, reload] = useState(0);
   const [log, setLog] = useState<{ logs: PrinterLog[]; incomplete: boolean }>();
   useEffect(() => {
     if (!showLog) return;
@@ -79,7 +83,7 @@ export default function ProjectCalendar({ runs, albums, day, select, open, sourc
       if (active) setLog(value);
     });
     return () => { active = false; };
-  }, [showLog, source]);
+  }, [showLog, source, revision]);
   const { months, days, latest } = useMemo(() => printCalendar(runs, showLog ? log?.logs : undefined, ignored),
     [runs, log, showLog, ignored]);
   const selected = day ?? latest ?? today;
@@ -177,6 +181,9 @@ export default function ProjectCalendar({ runs, albums, day, select, open, sourc
             select(selected);
             open(item, trigger);
           }} />
+          {!event.item && event.print.run?.printerId && eligibleUsage(event.print.run) &&
+            <UsageRecovery source={source} db={db} jobs={[{ printerId: event.print.run.printerId, printer: event.print.run.printer, run: event.print.run }]}
+              changed={() => reload(n => n + 1)} />}
         </li>)}
       </ol> : <div className="space-y-4 py-5 text-center text-sm">
         <Printer size={24} className="mx-auto" aria-hidden="true" />

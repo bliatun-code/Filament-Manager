@@ -116,6 +116,11 @@ impl PreparedFullBackup {
                         .map_err(|_| projects::invalid())?,
                     album: row["album"].as_str().map(str::to_owned),
                     original: row["original"].as_str().map(str::to_owned),
+                    usage_slice: row["usage_slice"]
+                        .as_str()
+                        .map(serde_json::from_str)
+                        .transpose()
+                        .map_err(|_| projects::invalid())?,
                     ..Default::default()
                 };
                 db.project_library(&ProjectRequest::Save {

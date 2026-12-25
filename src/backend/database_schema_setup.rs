@@ -118,6 +118,12 @@ const STRUCTURAL_MIGRATIONS: &[StructuralMigration] = &[
         sql: include_str!("../database/migrations/016_project_library.sql"),
         to_version: 15,
     },
+    StructuralMigration {
+        from_version: 15,
+        name: "017_project_usage_slice.sql",
+        sql: include_str!("../database/migrations/017_project_usage_slice.sql"),
+        to_version: 16,
+    },
 ];
 
 pub(crate) fn apply_schema_migrations(conn: &Connection, schema_sql: &str) -> InventoryResult<()> {
@@ -246,7 +252,7 @@ mod tests {
         let last = STRUCTURAL_MIGRATIONS.last().expect("last migration");
         assert_eq!(first.name, "003_library_domain_revisions.sql");
         assert_eq!(first.from_version, BASELINE_SCHEMA_VERSION);
-        assert_eq!(last.name, "016_project_library.sql");
+        assert_eq!(last.name, "017_project_usage_slice.sql");
         assert_eq!(last.to_version, CURRENT_SCHEMA_VERSION);
     }
 
@@ -738,7 +744,18 @@ mod tests {
                      VALUES ('allocation','settled','preserved-job-spool',11,11390);",
                 ).unwrap();
             }
+            if starting_version >= 15 {
+                conn.execute(
+                    "INSERT INTO project_library(id, revision, model) VALUES ('prior',7,'{}')",
+                    [],
+                )
+                .unwrap();
+            }
             apply_schema_migrations(&conn, CURRENT_SCHEMA_SQL).expect("upgrade job storage");
+            assert!(table_has_column(&conn, "project_library", "usage_slice").unwrap());
+            if starting_version >= 15 {
+                assert!(conn.query_row("SELECT revision=7 AND model='{}' AND usage_slice IS NULL FROM project_library WHERE id='prior'", [], |r| r.get::<_,bool>(0)).unwrap());
+            }
             assert!(table_has_column(&conn, "project_library", "original").unwrap());
             assert!(table_has_column(&conn, "project_plate_archive", "picture").unwrap());
             assert!(table_has_column(&conn, "project_capture_settings", "enabled").unwrap());

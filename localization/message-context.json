@@ -3,39 +3,123 @@
   "messages": [
     {
       "surface": "desktop",
-      "key": "printers.recordUsage",
-      "meaning": "Button in Printers. Add missing material use to the history of a completed print. This action never debits inventory.",
-      "screenshot": "docs/images/v0.40.0/printers.png"
+      "key": "inventory.printProfile",
+      "meaning": "Label before the Bambu Studio printer profile in the project header. The profile describes the file.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.nextPrinter",
+      "meaning": "Project planning selector for the next physical printer. This sets a plan and sends no print command.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.choosePrinter",
+      "meaning": "Placeholder when multiple printers are possible and none has been chosen.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.suggestPrinter",
+      "meaning": "A single configured printer matches the slicer profile. The user can override the suggestion.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.printerMismatch",
+      "meaning": "The selected physical printer needs a different slice. Keep Bambu Studio and all three placeholders.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.updateProfile",
+      "meaning": "Short notice in place of a missing estimate when the planned printer and print profile differ.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.printedOn",
+      "meaning": "Completed job. Followed by the actual printer name or names, even after a rename.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.printingOn",
+      "meaning": "An ongoing project print. Followed by the actual printer name.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.planRun",
+      "meaning": "Heading for a preview of the next production run before the previous run is archived.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.usage",
+      "meaning": "Material consumption on a project summary card. Space is limited.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.updateUsage",
+      "meaning": "Action within a project or calendar job to review missing material use. Never debits inventory.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.estimatedUsage",
+      "meaning": "Slicer-based material consumption in grams, distinct from a measured inventory change.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.printerCode",
+      "meaning": "Review heading. The file came from the printer named in the placeholder.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.projectCode",
+      "meaning": "Review heading. The estimates and layer counts came from a previously checked export stored as metadata.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.keepBalances",
+      "meaning": "Reassure the user that confirming an estimate has no effect on the remaining filament on any spool.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.confirmUsage",
+      "meaning": "Button that saves the displayed material estimate for the selected print.",
+      "screenshot": "docs/images/v0.50.0/projects.png"
     },
     {
       "surface": "desktop",
       "key": "printers.recordUsageHint",
       "meaning": "The user must pick the sliced file originally used for this print. Preserve the .gcode.3mf extension.",
-      "screenshot": "docs/images/v0.40.0/printers.png"
+      "screenshot": "docs/images/v0.50.0/projects.png"
     },
     {
       "surface": "desktop",
       "key": "printers.usageUpload",
       "meaning": "Only shown on a paired desktop Client before sending the file to its Host.",
-      "screenshot": "docs/images/v0.40.0/printers.png"
-    },
-    {
-      "surface": "desktop",
-      "key": "printers.noMissingUsage",
-      "meaning": "The selected printer has no recent eligible jobs. This does not imply that all older jobs have usage.",
-      "screenshot": "docs/images/v0.40.0/printers.png"
+      "screenshot": "docs/images/v0.50.0/projects.png"
     },
     {
       "surface": "desktop",
       "key": "printers.usageMismatch",
       "meaning": "File identity, plate or historical feeder evidence could not be verified. Preserve the file extension.",
-      "screenshot": "docs/images/v0.40.0/printers.png"
+      "screenshot": "docs/images/v0.50.0/projects.png"
     },
     {
       "surface": "desktop",
       "key": "printers.usageRecovered",
       "meaning": "A confirmed history entry leaves each roll at its previous remaining weight.",
-      "screenshot": "docs/images/v0.40.0/printers.png"
+      "screenshot": "docs/images/v0.50.0/projects.png"
     },
     {
       "surface": "desktop",

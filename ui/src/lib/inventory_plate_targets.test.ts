@@ -10,6 +10,19 @@ const copies = (count: number): Change[] => Array.from({ length: count }, (_, at
 const goal = { sets: 10, perSet: {} };
 const journal = { 1: copies(10), 2: copies(8), 3: copies(6), 4: copies(6) };
 
+test("the initial production estimate includes the active plate and follows the copy target", () => {
+  const plate = { ...plates[0], grams: 21.57 };
+  const active = productionTargets([plate], {}, 1, singleSet);
+  assert.equal(active.targetGrams, 21.57);
+  assert.equal(active.grams, 0);
+  const three = productionTargets([plate], {}, 1, { sets: 1, perSet: { 1: 3 } });
+  assert.equal(three.targetGrams?.toFixed(2), "64.71");
+  assert.equal(three.grams?.toFixed(2), "43.14");
+  const unknown = productionTargets([{ ...plate, grams: null }, plates[1]], {}, 1, singleSet);
+  assert.equal(unknown.targetGrams, null);
+  assert.equal(unknown.grams, 33.02);
+});
+
 test("complete sets use the limiting plate and current work is not counted as a success", () => {
   const plan = productionTargets(plates, journal, 2, goal);
   assert.equal(plan.readySets, 6);

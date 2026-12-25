@@ -127,3 +127,19 @@ test("the same session and printer IDs cannot leak names between Hosts, librarie
   assert.equal(updated.printer, source.printer);
   assert.equal(projectSummary({ ...entries[0], project: updated }).historyPrinter?.name, "First");
 });
+
+test("a history-only receipt follows the job across renames and cannot replace recorded consumption", () => {
+  const { printers } = new ProjectRepository(scope, target);
+  const saved = { id: "boat", printer: "Old name", printerId: "p1", finished: "2026-01-24T12:30:00Z", grams: 0 };
+  const fresh = { ...saved, name: "Boat v2.324", file: null, plate: 1, grams: 144.34, estimated: true, success: true };
+  assert.ok(printers.update({ run_usage: { boat: ["p1", fresh] } }));
+  assert.equal(printers.update({ run_usage: { boat: ["p1", fresh] } }), false);
+  assert.ok(printers.update({ printer_names: { p1: "Aurora" } }));
+  assert.equal(printers.run(saved).grams, 144.34);
+  assert.equal(printers.run(saved).printer, "Aurora");
+  for (const change of [{ id: "other" }, { printerId: "other" }, { finished: "other" }, { failed: true }, { grams: 12 }]) {
+    const different = { ...saved, ...change };
+    assert.equal(printers.run(different).grams, different.grams);
+  }
+  assert.equal(saved.grams, 0);
+});

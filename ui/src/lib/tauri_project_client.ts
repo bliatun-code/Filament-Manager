@@ -7,8 +7,13 @@ export type ProjectPreview = {
   plates: {
     index: number;
     parts?: number;
+    layers?: number | null;
     revision?: string | null;
     exportKey?: string | null;
+    layoutKey?: string | null;
+    shapeKey?: string | null;
+    previousExportKey?: string | null;
+    previousRevision?: string | null;
     name: string | null;
     image: string | null;
     seconds: number | null;
@@ -18,13 +23,16 @@ export type ProjectPreview = {
   }[];
 };
 
-export async function inspectProject(file: File) {
+export async function inspectProject(file: File, previous?: SelectedProject | null) {
   if (!/\.3mf$/i.test(file.name) || !file.size || file.size > 64 * 1024 * 1024) throw new Error("Invalid 3MF");
-  const data = await invoke<ProjectPreview>("inspect_bambu_project", new Uint8Array(await file.arrayBuffer()));
+  const profile = previous?.modelPrinter ?? previous?.printer;
+  const legacy = profile && profile.length <= 512 && previous?.plates.some(p => p.exportKey && !p.layoutKey);
+  const options = legacy ? { headers: { "x-project-profile": btoa(String.fromCharCode(...new TextEncoder().encode(profile))) } } : undefined;
+  const data = await invoke<ProjectPreview>("inspect_bambu_project", new Uint8Array(await file.arrayBuffer()), options);
   return { ...data, filename: file.name };
 }
 
-export type SelectedProject = ProjectPreview & { filename: string; enriched?: boolean; slicedDigest?: string; modelDigest?: string; historyRun?: string; historyPrinterId?: string; historyName?: string };
+export type SelectedProject = ProjectPreview & { filename: string; enriched?: boolean; modelPrinter?: string; slicedDigest?: string; modelDigest?: string; historyRun?: string; historyPrinterId?: string; historyName?: string };
 
 export type ProjectUpdate = {
   printer_id: string;

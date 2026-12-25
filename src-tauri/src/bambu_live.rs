@@ -52,6 +52,8 @@ mod reports;
 pub(crate) mod rtsps;
 #[path = "bambu_live_stream.rs"]
 mod stream;
+#[path = "bambu_usage_recovery.rs"]
+pub(crate) mod usage_recovery;
 use plate_ftps::fetch_print_plate;
 
 #[derive(Clone)]

@@ -1,13 +1,15 @@
+import type { InvokeOptions } from "@tauri-apps/api/core";
+
 declare global {
   interface Window {
     __TAURI__?: {
-      invoke: <T>(command: string, payload?: Record<string, unknown> | Uint8Array) => Promise<T>;
+      invoke: InvokeFn;
     };
     __TAURI_INTERNALS__?: unknown;
   }
 }
 
-type InvokeFn = <T>(command: string, payload?: Record<string, unknown> | Uint8Array) => Promise<T>;
+type InvokeFn = <T>(command: string, payload?: Record<string, unknown> | Uint8Array, options?: InvokeOptions) => Promise<T>;
 
 let cachedInvoke: InvokeFn | null = null;
 
@@ -35,9 +37,9 @@ async function resolveInvoke(): Promise<InvokeFn> {
   return cachedInvoke;
 }
 
-export async function invoke<T>(command: string, payload?: Record<string, unknown> | Uint8Array): Promise<T> {
+export async function invoke<T>(command: string, payload?: Record<string, unknown> | Uint8Array, options?: InvokeOptions): Promise<T> {
   const invoker = await resolveInvoke();
-  return invoker<T>(command, payload);
+  return invoker<T>(command, payload, options);
 }
 
 export function isTauri(): boolean {

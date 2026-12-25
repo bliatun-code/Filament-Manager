@@ -231,13 +231,15 @@ The next time each roll feeds a print, the app adds its signed remainder before 
 
 ### Record missing usage for a completed print
 
-On the desktop, open **Printers → Record missing usage**. Choose the printer and the completed print. The list only includes recent successful Bambu Live prints with missing usage and enough information about the rolls that fed the printer.
+Open the print in **Projects** on the desktop. When a successful job is linked to a plate, the app checks for missing usage. **Planned filament** is the estimate before printing. **Estimated used** is the estimate recorded for the job.
 
-1. Select **G-code file** and choose the original sliced `.gcode.3mf` export. A newly sliced copy can have different estimates.
-2. Check the finish time, plate, layers and estimated grams. With a shared library, **Save** sends the file to the paired Host for verification.
-3. Select **Save** once. If the Host does not confirm the result, refresh the list and check the print history before trying again.
+- **Automatic.** For the most recent job on a printer, the app can compare the G-code attached to the project before printing started with a fresh copy from the printer. The files must be identical. The app also checks the plate, layer count and rolls that fed the printer. The printer must be online with a trusted Bambu Live connection and media access.
+- **Update usage.** When a review is needed, select the usage card in the project. Choose the job if several are missing usage. Check the source, plate, layer count and grams per filament, then select **Confirm usage**.
+- **G-code file.** If the app cannot verify the source or the files disagree, choose the original `.gcode.3mf` export. Slicing again can change the estimates. In a shared library the paired Host checks the file. If the Host does not confirm the change, select **Refresh** and check the result before trying again.
 
-The app fills in the existing job using the rolls recorded during that print, even if you have moved them. The remaining weight on each roll stays unchanged. Check a roll separately if its current weight also needs correcting.
+For an unlinked job, open **Projects → Calendar** and select **Also show recent printer jobs without adding them to Projects**. Pick the date and choose **Update usage** on the job.
+
+The app fills in the existing job using the rolls that fed the printer. **Spool balances stay the same**, even if you moved a roll or corrected its weight manually. The app preserves previously recorded usage.
 
 If you registered the same roll more than once in one slot, the app can assign its usage to the one remaining entry. The printer log must confirm the same physical RFID for each registration. If the evidence is incomplete or conflicting, or several entries still have the tag, the print stays off the list.
 
@@ -277,7 +279,11 @@ Open **Library** to search and filter. Choose **Import 3MF** for a new model or 
 
 Inside a project, the file update buttons are at the top. Open **…** for **Manage project**, including saved files, archiving and Trash. Changes save automatically to the active library. If the connection drops before the Host confirms a change, check the project again before repeating the action.
 
-Save the 3MF in Bambu Studio after moving or removing parts. Import it in **Projects**, select your printer and attach the G-code for per-plate estimates.
+Save the 3MF in Bambu Studio after moving or removing parts. Import it in **Projects** and attach the G-code for per-plate estimates.
+
+**Print profile** below the project name shows the model and nozzle from the file. Under **Printer for next print**, the app suggests a printer when only one matches the model. If several match, choose one. The app remembers your choice for this run. Choosing a different model hides the old time and weight estimates for upcoming plates. Select the correct model in Bambu Studio, slice again and choose **Update G-code**. If the app can verify the same plates and materials, it updates the estimates and keeps your recorded prints. If an older project cannot be verified, use **Update 3MF** with the original project file first.
+
+During a recognised print, **Printing on** shows which printer is running the job. When the run is complete, **Printed on** shows the printers used. Planning another run on a different printer preserves the previous history.
 
 On the Dashboard and in **Projects**, **Printing plate 1** shows which plate is running. The percentage next to the printer tracks that plate. In a three-plate project, **Completed** stays at 0/3 until the first print is recorded.
 
@@ -324,7 +330,7 @@ Waste includes failed printer jobs and copies you marked as misprints. An accept
 
 ### Make more copies of a model
 
-Choose **New run** in the project and confirm when you want to start over. The model, production target, queue order and timing preferences carry over. The new run starts with zero completed plates. Previously linked jobs are excluded from suggestions. Start the actual print in Bambu Studio.
+Choose **New run** in the project. Check the printer and estimates in the preview. Choose **Cancel** to return without changes, or confirm with **New run** to archive the previous run. The model, production target, queue order and timing preferences carry over. The new run starts with zero completed plates. Previously linked jobs are excluded from suggestions. Start the actual print in Bambu Studio.
 
 Under **Archived**, each closed run has its own model card. Open a card to review its history and material costs. Use the button with the latest run number to return to the production plan. **Move to archive** hides the entire model from the default view without starting another run.
 
@@ -333,6 +339,8 @@ Under **Archived**, each closed run has its own model card. Open a card to revie
 Save the edited design in Bambu Studio. Open the existing project, select **Update 3MF**, review the preview and confirm. If you have changed parts that were already printed, import a new project to preserve the old production history.
 
 Use **Add G-code estimates** to select the matching `.gcode.3mf` export. A check mark and **Update G-code** indicate that estimates are linked. The grams apply to the entire plate, including all copies. If the layout changes, export the new plate again.
+
+When you attach a G-code export in a shared library, the app sends it to the paired Host for verification. The app keeps the file checksum and plate data for later usage checks. Saving a separate 3MF copy is optional.
 
 **Automatically save a 3MF copy on import** is on by default. The switch in **Project settings** applies to future imports on this device in the selected library. When updating a model, use the preview to decide whether to replace the saved copy.
 

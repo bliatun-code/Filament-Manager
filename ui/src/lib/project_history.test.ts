@@ -145,3 +145,17 @@ test("failed jobs and manual defects retain partial coverage and separate curren
   assert.deepEqual(wasteReport(sources, "cause").rows.map(r => r.key), ["failed", "other"]);
   assert.equal(wasteReport(sources, "printer").rows[1].key, undefined);
 });
+
+test("a zero placeholder on a successful link is missing usage until the same job has a verified estimate", () => {
+  const linked = { ...run, run: { ...run.run!, grams: 0, estimated: true } };
+  const plan = productionTargets(plates, { 1: [linked] }, null, singleSet);
+  const before = projectHistory(plan);
+  assert.equal(before.measured, 0);
+  assert.equal(before.grams, null);
+  assert.equal(before.prints[0].run?.grams, null);
+  const recorded = { ...linked.run, grams: 144.34, name: "Test", file: null, plate: 1, success: true };
+  const after = projectHistory(plan, new Map([[1, [recorded]]]));
+  assert.equal(after.grams, 144.34);
+  assert.equal(after.measured, 1);
+  assert.equal(linked.run.grams, 0);
+});

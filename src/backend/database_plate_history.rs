@@ -13,6 +13,8 @@ use std::collections::BTreeSet;
 
 #[path = "database_plate_history_rfid.rs"]
 mod rfid;
+#[path = "database_plate_history_sources.rs"]
+pub(super) mod sources;
 
 fn invalid() -> InventoryError {
     InventoryError::InvalidOperation {
@@ -124,6 +126,81 @@ pub(crate) fn recovery_layers(
     Ok(Some(layers))
 }
 
+struct Allocation {
+    plan: Plan,
+    parts: std::collections::BTreeMap<String, i64>,
+}
+
+// The read-only preview and the final transaction use identical validation.
+// None means the exact plan was already recorded, never a second debit.
+fn checked_allocation(
+    conn: &Connection,
+    printer: &str,
+    session: &str,
+    plate: &BambuPrintPlate,
+    layers: i64,
+) -> InventoryResult<Option<Allocation>> {
+    let plan = Plan::from_plate(plate)
+        .filter(|p| {
+            p.total_mg > 0
+                && p.sha256.len() == 64
+                && p.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+                && valid_file_name(&plate.file_name)
+                && layers > 0
+        })
+        .ok_or_else(invalid)?;
+    let (name, raw, empty) = conn.query_row(
+                "SELECT job_name,plate_evidence_json,
+                    total_used_g=0 AND plate_usage_source IS NULL AND plate_estimated_mg IS NULL
+                    AND NOT EXISTS(SELECT 1 FROM printer_live_usage_session_spools WHERE session_id=?2)
+                 FROM printer_live_usage_sessions
+                 WHERE printer_id=?1 AND id=?2 AND status='COMPLETED' AND success=1
+                    AND source='BAMBU_LIVE' AND julianday(finished_at) IS NOT NULL
+                    AND job_name IS NOT NULL AND plate_evidence_json IS NOT NULL",
+                params![printer,session], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,bool>(2)?))
+            ).optional()?.ok_or_else(invalid)?;
+    let mut data = decode(Some(&raw))?;
+    let (expected, index, recorded_layers) = witnessed_job(&name, &data).ok_or_else(invalid)?;
+    if base(&plate.file_name) != base(&expected) || index != plan.plate || recorded_layers != layers
+    {
+        return Err(invalid());
+    }
+    if data.history_only && data.file_usage_settled && data.plan.as_ref() == Some(&plan) {
+        return Ok(None);
+    }
+    if !empty
+        || data.plan.is_some()
+        || data.file_usage_settled
+        || data.history_only
+        || !resolve_feeders(conn, session, &mut data, Some(&plan))?
+    {
+        return Err(invalid());
+    }
+    // Use the unique feeders witnessed at the time, even if the user
+    // has moved them since. Never distribute an unknown remainder.
+    let parts = allocations(&data, &plan, plan.total_mg, true);
+    let count = plan.filament_mg.values().filter(|mg| **mg > 0).count();
+    if count == 0
+        || parts.len() != count
+        || data.feeders.len() != count
+        || (plan.filament_mg.values().sum::<i64>() - plan.total_mg).abs() > 10 * count as i64
+        || parts.values().sum::<i64>() != plan.total_mg
+    {
+        return Err(invalid());
+    }
+
+    for id in parts.keys() {
+        if !conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM filament_spools WHERE id=?1 AND deleted_at IS NULL)",
+            [id],
+            |r| r.get::<_, bool>(0),
+        )? {
+            return Err(invalid());
+        }
+    }
+    Ok(Some(Allocation { plan, parts }))
+}
+
 impl FilamentDatabase {
     /// The caller obtained the plate and its layer count from a bounded, parsed
     /// archive, never from client-supplied estimates. Return false for a repeat.
@@ -135,49 +212,22 @@ impl FilamentDatabase {
         layers: i64,
         picture: Option<&[u8]>,
     ) -> InventoryResult<bool> {
-        let plan = Plan::from_plate(plate)
-            .filter(|p| {
-                p.total_mg > 0
-                    && p.sha256.len() == 64
-                    && p.sha256.bytes().all(|b| b.is_ascii_hexdigit())
-                    && valid_file_name(&plate.file_name)
-                    && layers > 0
-            })
-            .ok_or_else(invalid)?;
+        self.record_usage_when(printer, session, plate, layers, picture, |_| Ok(()))
+    }
+
+    fn record_usage_when(
+        &self,
+        printer: &str,
+        session: &str,
+        plate: &BambuPrintPlate,
+        layers: i64,
+        picture: Option<&[u8]>,
+        check: impl FnOnce(&Self) -> InventoryResult<()>,
+    ) -> InventoryResult<bool> {
         self.with_write_transaction(|db| {
             let conn = db.connection();
-            let (name, raw, empty) = conn.query_row(
-                "SELECT job_name,plate_evidence_json,
-                    total_used_g=0 AND plate_usage_source IS NULL AND plate_estimated_mg IS NULL
-                    AND NOT EXISTS(SELECT 1 FROM printer_live_usage_session_spools WHERE session_id=?2)
-                 FROM printer_live_usage_sessions
-                 WHERE printer_id=?1 AND id=?2 AND status='COMPLETED' AND success=1
-                    AND source='BAMBU_LIVE' AND julianday(finished_at) IS NOT NULL
-                    AND job_name IS NOT NULL AND plate_evidence_json IS NOT NULL",
-                params![printer,session], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,bool>(2)?))
-            ).optional()?.ok_or_else(invalid)?;
-            let mut data = decode(Some(&raw))?;
-            let (expected, index, recorded_layers) = witnessed_job(&name, &data).ok_or_else(invalid)?;
-            if base(&plate.file_name) != base(&expected)
-                || index != plan.plate || recorded_layers != layers {
-                return Err(invalid());
-            }
-            if data.history_only && data.file_usage_settled && data.plan.as_ref() == Some(&plan) {
-                return Ok(false);
-            }
-            if !empty || data.plan.is_some() || data.file_usage_settled || data.history_only
-                || !resolve_feeders(conn,session,&mut data,Some(&plan))? {
-                return Err(invalid());
-            }
-            // Use the unique feeders witnessed at the time, even if the user
-            // has moved them since. Never distribute an unknown remainder.
-            let parts = allocations(&data,&plan,plan.total_mg,true);
-            let count = plan.filament_mg.values().filter(|mg| **mg > 0).count();
-            if count == 0 || parts.len() != count || data.feeders.len() != count
-                || (plan.filament_mg.values().sum::<i64>()-plan.total_mg).abs() > 10 * count as i64
-                || parts.values().sum::<i64>() != plan.total_mg {
-                return Err(invalid());
-            }
+            let Some(Allocation { plan, parts }) = checked_allocation(conn, printer, session, plate, layers)? else { return Ok(false); };
+            check(db)?;
             let mut cumulative = 0;
             for (spool, mg) in &parts {
                 let before = whole_grams(cumulative);
