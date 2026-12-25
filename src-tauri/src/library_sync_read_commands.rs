@@ -592,7 +592,6 @@ mod tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::thread;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     struct FakeHostResponse {
         expected_request_prefix: &'static str,
@@ -636,14 +635,13 @@ mod tests {
     }
 
     fn fake_host_state(base_url: &str) -> (AppState, std::path::PathBuf) {
-        let suffix = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
-        let db_path = std::env::temp_dir().join(format!(
-            "filament-manager-read-fallback-test-{}-{suffix}.sqlite",
-            std::process::id(),
-        ));
+        // Reserve a distinct file even when parallel tests start on the same clock tick.
+        let db_path = tempfile::Builder::new()
+            .prefix("filament-manager-read-fallback-test-")
+            .suffix(".sqlite")
+            .tempfile()
+            .expect("reserve fake Host database")
+            .into_temp_path();
         let db = FilamentDatabase::open(&db_path).expect("open fake Host database");
         db.apply_schema().expect("apply fake Host schema");
         let mut settings = db.get_library_sync_settings().expect("load settings");
@@ -665,7 +663,7 @@ mod tests {
             .library_sync_auth
             .replace_authenticated(base_url, "session", "csrf", "device")
             .expect("seed fake Host authentication");
-        (state, db_path)
+        (state, db_path.keep().expect("keep fake Host database"))
     }
 
     #[test]
