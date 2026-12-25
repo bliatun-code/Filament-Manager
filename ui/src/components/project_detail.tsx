@@ -17,6 +17,10 @@ import { tagColors } from "../lib/project_tag_management";
 import type { RunReview } from "../lib/project_completion";
 import { estimateReviews } from "../lib/project_recovery";
 import { useI18n } from "../lib/i18n";
+import { preferredPrinter, printedOn, printerChoice, profileLabel, savePrinter } from "../lib/project_printer_choice";
+import { ProjectRunPlan } from "./project_run_plan";
+import { journalKey } from "../lib/project_rounds";
+import { ProjectPrinterChoice, ProjectPrinterHint } from "./project_printer_choice";
 import { planKey } from "../lib/inventory_plate_plan";
 import type { SelectedProject } from "../lib/tauri_project_client";
 import { projectDemand } from "../lib/inventory_project_demand";
@@ -25,6 +29,7 @@ import { ProjectThumbnail } from "./project_thumbnail";
 import { printArtwork } from "../lib/project_prints";
 import { ProjectMemory } from "./project_memory";
 import { ProjectTimeline } from "./project_history";
+import { ProjectUsageStats } from "./project_usage_stats";
 import { InventoryProductionLive } from "./inventory_production_live";
 import { ProjectPlates } from "./inventory_project_plates";
 import { resolvePrinterBrandTone } from "../lib/printer_branding";
@@ -49,7 +54,7 @@ type DetailProps = {
   ams: Project[];
   failed: boolean;
   archiving: boolean;
-  printing: boolean;
+  activePrinters: { printerId: string; printer: string }[];
   backLabel: string;
   back: () => void;
   showCurrent: () => void;
@@ -59,7 +64,7 @@ type DetailProps = {
   changed: () => void;
   adopt: (model: SelectedProject, file?: File) => Promise<void>;
   estimates: (model: SelectedProject) => void;
-  restart: (round: number) => Promise<void>;
+  restart: (round: number, printerId?: string) => Promise<void>;
 };
 
 function focusBack(button: HTMLButtonElement | null) {
@@ -69,10 +74,13 @@ function focusBack(button: HTMLButtonElement | null) {
 }
 
 export default function ProjectDetail({ source, db, selected, current, closed, review, albums, materials,
-  ams, failed, archiving, printing, backLabel, back, showCurrent, saveAlbum, archive, removed, changed,
+  ams, failed, archiving, activePrinters, backLabel, back, showCurrent, saveAlbum, archive, removed, changed,
   adopt, estimates, restart }: DetailProps) {
   const { t, locale } = useI18n();
   const [management, setManagement] = useState(false);
+  const [printerError, setPrinterError] = useState(false);
+  const printing = !!activePrinters.length;
+  const [draft, setDraft] = useState<{ key: string; printerId?: string }>();
   const scope = selected.scope;
   const currency = useDefaultPurchaseCurrency({ ...source, tauriAvailable: !closed });
   const { stock, overview, printers, slots } = materials;
@@ -81,11 +89,30 @@ export default function ProjectDetail({ source, db, selected, current, closed, r
   const saveError = t("inventory.paletteSaveError", "Could not save changes.");
   const runLabel = t("inventory.productionRun", "Production run");
   const { project } = selected;
-  const printerLabel = project.modelDigest ? project.printer : current?.historyPrinter?.name ?? project.printer;
+  const profile = project.historyRun && !project.modelDigest ? null : project.printer;
   const key = planKey(scope, project.digest)!;
-  const requested = review?.scope === scope && review.generation === source.clientTargetGeneration && review.digest === project.digest
+  const requested = review?.scope === scope && review.generation === source.clientTargetGeneration && review.digest === project.digest &&
+    !current?.history.prints.some(({ run }) => run?.id === review.run.id && run.finished === review.run.finished)
     ? review : undefined;
   const displayName = current?.displayName ?? "";
+  const roundKey = journalKey(key, current?.round ?? 0)!;
+  const rows = printers.filter(row => resolvePrinterBrandTone(row.printer.model) === "bambu");
+  const devices = rows.map(row => row.printer);
+  const planning = draft?.key === roundKey && !printing && !closed;
+  if (draft && !planning) setDraft(undefined);
+  const choice = printerChoice(devices, {
+    profile, preferred: planning ? draft.printerId : preferredPrinter(roundKey),
+    review: planning ? undefined : requested?.printerId, active: activePrinters,
+    completed: !planning && current?.plan.outstanding === 0 ? printedOn(current.history.prints) : undefined,
+  });
+  const showPrinter = choice.mode === "printed" || choice.mode === "printing" ? choice.machines.length > 0 : devices.length > 0;
+  function choose(id: string) {
+    if (choice.mode !== "plan" || !devices.some(device => device.id === id)) return;
+    if (planning) return setDraft({ key: roundKey, printerId: id });
+    const saved = savePrinter(roundKey, id);
+    setPrinterError(!saved);
+    if (saved) changed();
+  }
   const heading = <Suspense fallback={projectTitle(project.filename, displayName)}><ProjectName key={key} planId={key} filename={project.filename} displayName={displayName}
     onSaved={changed} /></Suspense>;
   const manage = t("inventory.manageProject", "Manage project");
@@ -107,7 +134,9 @@ export default function ProjectDetail({ source, db, selected, current, closed, r
       </div>
       {heading}
       <p className="text-sm">{t("common.archived", "Archived")} · {runLabel} {closed.round + 1} · {new Date(closed.updated).toLocaleString(locale)}</p>
+      {!!printedOn(history.prints).length && <p>{t("inventory.printedOn", "Printed on")} · {printedOn(history.prints).map(row => row.printer).join(" · ")}</p>}
       {album}
+      <ProjectUsageStats db={db} source={source} project={project.digest!} plan={closed.plan} history={history} />
       <ProductionReport history={history} plates={project.plates} sets={closed.plan.readySets} expanded />
       <ProjectTimeline history={history} />
     </section>;
@@ -118,7 +147,8 @@ export default function ProjectDetail({ source, db, selected, current, closed, r
         <button type="button" ref={focusBack} className={control} onClick={back}><ArrowLeft size={16} />{backLabel}</button>
         <span className="col-span-2 mr-auto">{!failed && <ProjectSaveState db={db} />}</span>
         <Suspense fallback={loading}>
-        <ProjectImport key={key + ":import"} library project={project} scope={scope} control={control + " max-md:!gap-1 max-md:!px-1 max-md:!text-xs"}
+        <ProjectImport key={key + ":import"} library hostVerification={db.usageSupported && !!db.target.base_url}
+          project={project} scope={scope} control={control + " max-md:!gap-1 max-md:!px-1 max-md:!text-xs"}
           onAdopt={archiving || printing ? undefined : adopt}
           onOpen={estimates} />
         </Suspense>
@@ -129,7 +159,7 @@ export default function ProjectDetail({ source, db, selected, current, closed, r
         {current && <ProjectThumbnail compactCover artwork={printArtwork(current, albums)} className="size-16 rounded-xl sm:size-20" />}
         <div className="min-w-0 flex-1 space-y-0.5">
           {heading}
-          {printerLabel && <p className="text-xs">{printerLabel}</p>}
+          {profile && <p className="text-xs">{t("inventory.printProfile", "Print profile")} · {profileLabel(profile, locale)}</p>}
         </div>
         {!!current?.tags.length && <div className="hidden max-w-[40%] sm:block">
           <TagPalette.Provider value={tagColors(scope)}><ProjectTags tags={current.tags} /></TagPalette.Provider>
@@ -144,16 +174,21 @@ export default function ProjectDetail({ source, db, selected, current, closed, r
     </Suspense>}
     {failed && !management && <p role="alert">{saveError}</p>}
     <div className="project-detail space-y-3 text-xs tabular-nums">
-      <InventoryProductionLive initialPrinterId={requested?.printerId} printers={printers.filter(row => resolvePrinterBrandTone(row.printer.model) === "bambu")}
+      <InventoryProductionLive printers={showPrinter ? rows : []} printerId={choice.selected?.id}
+        identity={showPrinter && <ProjectPrinterChoice choice={choice} printers={devices} choose={choose} />}
+        hint={<ProjectPrinterHint choice={choice} failed={printerError} />}
         project={project.historyRun && !current?.round ? null : project} gap={0} source={{ ...source, client: source.clientReadOnly, printerSourceLive: overview?.source === "LIVE" }}
-        renderPlan={(active, runs, printer, liveGrams, printerId, busyUntil) => <ProjectPlates key={key + ":" + project.modelDigest + ":" + current?.round} project={project} scope={scope} active={active}
+        renderPlan={(active, runs, printer, liveGrams, printerId, busyUntil) => planning && current ? <ProjectRunPlan
+          planId={key} project={project} round={current.round} mismatch={choice.mismatch}
+          pending={archiving} cancel={() => setDraft(undefined)} start={() => restart(current.round, draft.printerId)} />
+          : <ProjectPlates key={key + ":" + project.modelDigest + ":" + current?.round} project={project} scope={scope} active={active}
           runs={runs} printer={printer} printerId={printerId} liveGrams={liveGrams} stock={stock?.colors ?? new Map()} assigned={slots.printerSlotBySpoolId}
           detail={{
-            photos: album, displayName, album: photos,
+            photos: album, displayName, album: photos, changed, mismatch: choice.mismatch, usage: { db, source },
             busyUntil,
             reviewId: requested && requested.printerId === printerId ? requested.run.id : undefined,
             estimateReviews: differences => estimateReviews(selected, db.models.values(), differences, Date.now()),
-            restart,
+            planRun: printing || archiving || !current ? undefined : () => setDraft({ key: roundKey }),
             materials: stock === null ? null : stock && reservations && overview ? {
               reservations, slotLabels: slots.slotLabelById, printerId: overview.source === "LIVE" ? printerId : undefined,
               printerModel: printers.find(row => row.printer.id === printerId)?.printer.model,

@@ -7,6 +7,7 @@ export type ProjectPreview = {
   plates: {
     index: number;
     parts?: number;
+    layers?: number | null;
     revision?: string | null;
     exportKey?: string | null;
     name: string | null;

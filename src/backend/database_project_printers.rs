@@ -1,7 +1,7 @@
 //! Printer names change independently of project revisions. Resolve only the
 //! runs in the returned projects, without sending the rest of the usage ledger.
+use super::database_core::FilamentDatabase;
 use super::{database_project_library::ProjectResponse, database_result::InventoryResult};
-use rusqlite::Connection;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -40,7 +40,7 @@ fn journal(key: &str, digest: &str) -> bool {
     plate.parse::<u32>().is_ok()
 }
 
-fn legacy_runs(reply: &ProjectResponse) -> BTreeSet<String> {
+fn legacy_runs(reply: &ProjectResponse, missing: &mut BTreeSet<String>) -> BTreeSet<String> {
     let mut runs = BTreeSet::new();
     for row in &reply.rows {
         if row.deleted || row.id == "shared" {
@@ -79,6 +79,13 @@ fn legacy_runs(reply: &ProjectResponse) -> BTreeSet<String> {
             }
             for event in data["value"].as_array().into_iter().flatten() {
                 let run = &event["run"];
+                if event["stage"] == "completed"
+                    && run["failed"] != true
+                    && (run["grams"].is_null() || run["grams"].as_f64() == Some(0.0))
+                    && let Some(id) = run["id"].as_str()
+                {
+                    missing.insert(id.to_owned());
+                }
                 if run["printerId"]
                     .as_str()
                     .is_none_or(|id| id.trim().is_empty())
@@ -93,9 +100,10 @@ fn legacy_runs(reply: &ProjectResponse) -> BTreeSet<String> {
 }
 
 pub(super) fn include_printers(
-    conn: &Connection,
+    db: &FilamentDatabase,
     reply: &mut ProjectResponse,
 ) -> InventoryResult<()> {
+    let conn = db.connection();
     // Send the current names even on an empty changes page. No project edits,
     // credentials, AMS data or printer connections are needed for a rename.
     let mut printers = conn.prepare("SELECT id, name FROM printers")?;
@@ -104,7 +112,23 @@ pub(super) fn include_printers(
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?,
     );
-    let runs = legacy_runs(reply);
+    let mut missing = BTreeSet::new();
+    let runs = legacy_runs(reply, &mut missing);
+    if !missing.is_empty() {
+        let mut sessions = conn.prepare(
+            "SELECT id, printer_id FROM printer_live_usage_sessions
+             WHERE id IN (SELECT value FROM json_each(?1))
+              AND status='COMPLETED' AND success=1 AND plate_estimated_mg IS NOT NULL
+              AND json_valid(plate_evidence_json) AND json_extract(plate_evidence_json,'$.history_only')=1"
+        )?;
+        let mut ids = sessions.query([Value::from_iter(missing).to_string()])?;
+        while let Some(row) = ids.next()? {
+            let (id, printer) = (row.get::<_, String>(0)?, row.get::<_, String>(1)?);
+            if let Some(run) = db.project_run(&printer, &id)? {
+                reply.run_usage.insert(id, (printer, run));
+            }
+        }
+    }
     if !runs.is_empty() {
         // The session primary key is permanent. The recent-jobs window, display
         // names, filenames and dates cannot identify an old printer reliably.

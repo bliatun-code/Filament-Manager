@@ -65,7 +65,7 @@ export function projectUpdate(model: SavedModel, printerId: string, job: Job, fi
 }
 
 type Reminder = { printer: string; token: number; status: ProjectUpdate["status"] };
-type Activity = { digest?: string; plate: number; printer: string; progress: number | null; phase: ProjectUpdate["status"]["phase"] };
+type Activity = { printerId: string; digest?: string; plate: number; printer: string; progress: number | null; phase: ProjectUpdate["status"]["phase"] };
 type Snapshot = { scope: string; generation: number; rows: ProjectUpdate[]; reminders: Reminder[]; activity: Activity[]; reviews: RunReview[] };
 let current: Snapshot | null = null;
 const listeners = new Set<() => void>();
@@ -170,7 +170,7 @@ export function startProjectMonitor() {
         const age = now - seen;
         const live = automatic && status.phase === "printing" && observed?.online && observed.mqtt_connected && Math.abs(age) < 90000;
         tracker.observe(model, generation, printer_id, printerName, plate, seen, live ? observedAt : undefined);
-        activity.push({ digest: model.project.digest, plate, printer: printerName, progress: progressPercent, phase: status.phase });
+        activity.push({ printerId: printer_id, digest: model.project.digest, plate, printer: printerName, progress: progressPercent, phase: status.phase });
         const timing = readTiming(planKey(scope, model.project.digest));
         status.reminder = status.next != null && Math.abs(age) < 90000 && reminderDue(timing, status.change_at, now);
         const identity = JSON.stringify([scope, generation, model.project.digest, plate, observed?.subtask_id ?? null]);

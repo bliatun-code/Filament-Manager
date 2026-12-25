@@ -1,15 +1,23 @@
 import { CheckCircle2, FilePlus2, Layers } from "lucide-react";
 import { useRef, useState } from "react";
+import { repository } from "../lib/project_repository";
 import { autoCopy } from "../lib/project_library";
 import { useI18n } from "../lib/i18n";
 import { formatDisplayGrams } from "../lib/number_display";
 import { alternativePlate, attachEstimates, replaceModel, withEstimates } from "../lib/inventory_plate_revision";
 import { inspectProject, type SelectedProject } from "../lib/tauri_project_client";
 
-export function ProjectImport({ scope, project, onOpen, onClear, onAdopt, library = false, control }: {
+async function attachSlice(scope: string, base: SelectedProject, source: SelectedProject, file: File) {
+  const db = await repository(scope);
+  let merged: SelectedProject | null = null;
+  await db.updatePreferences(scope, storage => { merged = attachEstimates(scope, base, source, storage); }, file);
+  return merged as SelectedProject | null;
+}
+
+export function ProjectImport({ scope, project, onOpen, onClear, onAdopt, library = false, hostVerification = false, control }: {
   scope: string | null; project: SelectedProject | null; onOpen: (project: SelectedProject, original?: File) => void | Promise<void>;
   onAdopt?: (project: SelectedProject, original?: File) => Promise<void>;
-  onClear?: () => void; library?: boolean; control: string;
+  onClear?: () => void; library?: boolean; hostVerification?: boolean; control: string;
 }) {
   const { t, locale } = useI18n();
   const picker = useRef<HTMLInputElement>(null);
@@ -19,6 +27,7 @@ export function ProjectImport({ scope, project, onOpen, onClear, onAdopt, librar
   const [model, setModel] = useState<{ source: SelectedProject; file: File }>();
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<SelectedProject>();
+  const pendingFile = useRef<File | undefined>(undefined);
   const [error, setError] = useState<string>();
   const loading = t("common.loading", "Loading...");
   const add = t("inventory.addEstimates", "Add G-code estimates");
@@ -26,6 +35,8 @@ export function ProjectImport({ scope, project, onOpen, onClear, onAdopt, librar
     (p.grams == null || (project.enriched && p.materials.length > 1 && p.materials.some(m => m.grams == null))));
   const linked = project && (project.enriched || project.slicedDigest || (!project.historyRun && /\.gcode\.3mf$/i.test(project.filename)));
   const update = t("inventory.updateModel", "Update 3MF");
+  const uploadHint = hostVerification ? t("printers.jobFile", "G-code file") + " · " +
+    t("printers.usageUpload", "Saving sends the file to the paired host for verification.") : undefined;
   const original = t("inventory.keepModel", "Save a copy of the 3MF in the project library");
   const incompatible = t("inventory.modelMismatch", "Choose a compatible 3MF. For changes to printed parts, import a new project.");
   const changedCount = pending && project && pending.plates[0].parts !== project.plates[0].parts;
@@ -53,16 +64,18 @@ export function ProjectImport({ scope, project, onOpen, onClear, onAdopt, librar
               setModel({ source: document, file });
               return;
             }
-            const merged = base ? attachEstimates(scope, base, document) : withEstimates(scope, document);
+            const merged = !base ? withEstimates(scope, document)
+              : library && scope ? await attachSlice(scope, base, document, file) : attachEstimates(scope, base, document);
             if (!merged && base && onAdopt && file.name.toLowerCase().endsWith(".gcode.3mf") &&
                 base.plates.length === 1 && document.plates.length === 1 &&
                 base.plates[0].parts && document.plates[0].parts && document.plates[0].image &&
                 (base.plates[0].parts !== document.plates[0].parts || alternativePlate(scope, base, document))) {
+              pendingFile.current = file;
               setPending(document);
               return;
             }
             if (!merged) return setError(t("inventory.exportMismatch", "Choose a matching .gcode.3mf export with all plates sliced."));
-            await onOpen(merged, !base && library && scope && autoCopy(scope) && !/\.gcode\.3mf$/i.test(file.name) ? file : undefined);
+            await onOpen(merged, !base && library && scope && (autoCopy(scope) || /\.gcode\.3mf$/i.test(file.name)) ? file : undefined);
           } catch (error) {
             setError(error instanceof Error && error.message === "PROJECT_IN_TRASH"
               ? t("inventory.inTrash", "This project is in Trash. Restore it before importing it again.")
@@ -74,7 +87,7 @@ export function ProjectImport({ scope, project, onOpen, onClear, onAdopt, librar
           setBusy(false);
         }
       }} />
-    {(!library || !project) && <button type="button" className={control} disabled={busy} onClick={() => { updating.current = false; attaching.current = false; picker.current?.click(); }}>
+    {(!library || !project) && <button type="button" title={uploadHint} aria-description={uploadHint} className={control} disabled={busy} onClick={() => { updating.current = false; attaching.current = false; picker.current?.click(); }}>
       {library ? <FilePlus2 size={17} aria-hidden="true" /> : <Layers size={16} aria-hidden="true" />}
       {busy ? loading : library ? t("inventory.importModel", "Import 3MF") : t("inventory.threePreview", "Preview 3MF")}
     </button>}
@@ -83,7 +96,7 @@ export function ProjectImport({ scope, project, onOpen, onClear, onAdopt, librar
       {project.historyRun && !project.modelDigest || /\.gcode\.3mf$/i.test(project.filename)
         ? t("inventory.importModel", "Import 3MF") : <><CheckCircle2 size={16} className="text-emerald-500" />{update}</>}
     </button>}
-    {(library ? project : eligible) && <button type="button" data-testid="add-estimates" className={control} disabled={busy || (library && !onAdopt)}
+    {(library ? project : eligible) && <button type="button" title={uploadHint} aria-description={uploadHint} data-testid="add-estimates" className={control} disabled={busy || (library && !onAdopt)}
       onClick={() => { updating.current = false; attaching.current = true; picker.current?.click(); }}>
       {busy ? loading : linked ? <><CheckCircle2 size={16} className="text-emerald-500" />{t("inventory.updateCode", "Update G-code")}</> : add}
     </button>}
@@ -128,7 +141,7 @@ export function ProjectImport({ scope, project, onOpen, onClear, onAdopt, librar
         if (!next) return setError(t("inventory.exportMismatch", "Choose a matching .gcode.3mf export with all plates sliced."));
         setBusy(true);
         try {
-          await onAdopt(next);
+          await onAdopt(next, pendingFile.current);
           setPending(undefined);
           setError(undefined);
         } catch {

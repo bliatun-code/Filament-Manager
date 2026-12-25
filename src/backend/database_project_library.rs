@@ -2,6 +2,7 @@
 //! A partial patch never needs to transfer the original file.
 use super::{
     database_core::FilamentDatabase,
+    database_plate_usage::{ProjectSlice, SavedUsage},
     database_result::{InventoryError, InventoryResult},
 };
 use rusqlite::{params, OptionalExtension};
@@ -48,12 +49,22 @@ pub struct ProjectPatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trash: Option<TrashAction>,
     pub ignore: Vec<String>,
+    /// Prepared by the authority after parsing the export. Never deserialize
+    /// a ready-made plan or a client timestamp from a desktop request.
+    #[serde(skip)]
+    pub usage_slice: Option<ProjectSlice>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct ProjectResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recorded_usage: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub usage_supported: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_usage: Option<SavedUsage>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub run_usage: BTreeMap<String, (String, super::database_project_runs::ProjectRun)>,
     #[serde(default)]
     pub trash_supported: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -93,7 +104,7 @@ fn conflict() -> InventoryError {
     }
 }
 
-fn digest(id: &str) -> bool {
+pub(crate) fn digest(id: &str) -> bool {
     id.len() == 64
         && id
             .bytes()
@@ -131,6 +142,15 @@ impl ProjectPatch {
                 .ignore
                 .iter()
                 .any(|s| s.is_empty() || s.len() > 512 || s.chars().any(char::is_control))
+        {
+            return Err(invalid());
+        }
+        if let Some(slice) = &self.usage_slice
+            && (shared
+                || self.trash.is_some()
+                || self.remove
+                || !slice.valid()
+                || (self.model.is_none() && self.preferences.is_none()))
         {
             return Err(invalid());
         }
@@ -261,7 +281,7 @@ fn change_trash(
         }
         TrashAction::Purge => {
             "UPDATE project_library SET revision=?1,model=NULL,preferences=NULL,
-            album=NULL,original=NULL WHERE id=?2 AND deleted=1 AND model IS NOT NULL"
+            album=NULL,original=NULL,usage_slice=NULL WHERE id=?2 AND deleted=1 AND model IS NOT NULL"
         }
     };
     if conn.execute(sql, params![revision, id])? != 1 {
@@ -305,6 +325,7 @@ impl FilamentDatabase {
     pub fn project_library(&self, request: &ProjectRequest) -> InventoryResult<ProjectResponse> {
         let mut reply = ProjectResponse {
             trash_supported: true,
+            usage_supported: true,
             ..Default::default()
         };
         let conn = self.connection();
@@ -331,7 +352,7 @@ impl FilamentDatabase {
                         .sum::<usize>();
                     reply.rows.push(item);
                 }
-                super::database_project_printers::include_printers(conn, &mut reply)?;
+                super::database_project_printers::include_printers(self, &mut reply)?;
             }
             ProjectRequest::Original { id, revision } => {
                 reply.original = conn.query_row(
@@ -373,19 +394,29 @@ impl FilamentDatabase {
                         if let Some(action)=action {
                             reply.rows.push(change_trash(conn,id,rev,action)?);
                             if action == TrashAction::Restore {
-                                super::database_project_printers::include_printers(conn, &mut reply)?;
+                                super::database_project_printers::include_printers(self, &mut reply)?;
                             }
                         } else {
                             let preferences = patch.preferences.as_ref()
                                 .map(serde_json::to_string).transpose().map_err(|_| invalid())?;
+                            let slice = patch.usage_slice.as_ref()
+                                .map(serde_json::to_string).transpose().map_err(|_| invalid())?;
                             conn.execute(
-                                "INSERT INTO project_library(id,revision,model,preferences,album,original)
-                                 VALUES(?,?,?,?,?,?)
+                                "INSERT INTO project_library(id,revision,model,preferences,album,original,usage_slice)
+                                 VALUES(?,?,?,?,?,?,?)
                                  ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,deleted=0,
                                  model=coalesce(excluded.model,model),preferences=coalesce(excluded.preferences,preferences),
-                                 album=coalesce(excluded.album,album),original=coalesce(excluded.original,original)",
-                                params![id, rev, patch.model, preferences, patch.album, patch.original],
+                                 album=coalesce(excluded.album,album),original=coalesce(excluded.original,original),
+                                 usage_slice=coalesce(excluded.usage_slice,usage_slice)",
+                                params![id, rev, patch.model, preferences, patch.album, patch.original, slice],
                             )?;
+                            // Older clients can replace a slice or model without a receipt.
+                            // Never revive the previous receipt when that happens.
+                            if (patch.model.is_some() || patch.preferences.is_some()) && id != "shared"
+                                && self.current_project_slice(id)?.is_none() {
+                                if patch.usage_slice.is_some() { return Err(invalid()); }
+                                conn.execute("UPDATE project_library SET usage_slice=NULL WHERE id=?1 AND usage_slice IS NOT NULL", [id])?;
+                            }
                         }
                         reply.revisions.insert(id.clone(), rev);
                         for run in &patch.ignore {

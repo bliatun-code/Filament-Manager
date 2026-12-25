@@ -88,6 +88,20 @@ pub fn checksum(conn: &Connection) -> InventoryResult<String> {
             }
         }
     }
+    // Older v2 snapshots have no verified slices. Preserve their exact
+    // checksum when the nullable column is empty after importing into v16.
+    let mut slices = conn.prepare(
+        "SELECT id,usage_slice FROM project_library WHERE usage_slice IS NOT NULL ORDER BY id",
+    )?;
+    let mut rows = slices.query([])?;
+    while let Some(row) = rows.next()? {
+        hash.update([254]);
+        for column in 0..2 {
+            let value = row.get_ref(column)?.as_bytes().map_err(|_| invalid())?;
+            hash.update((value.len() as u64).to_le_bytes());
+            hash.update(value);
+        }
+    }
     Ok(hex(&hash.finalize()))
 }
 
@@ -123,8 +137,9 @@ fn check_source(raw: &str, model: &str, id: &str) -> InventoryResult<()> {
 
 pub fn validate(conn: &Connection) -> InventoryResult<ProjectCounts> {
     let mut counts = ProjectCounts::default();
-    let mut stmt =
-        conn.prepare("SELECT id,model,preferences,album,original,deleted FROM project_library")?;
+    let mut stmt = conn.prepare(
+        "SELECT id,model,preferences,album,original,deleted,usage_slice FROM project_library",
+    )?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
         let id: String = row.get(0)?;
@@ -148,6 +163,11 @@ pub fn validate(conn: &Connection) -> InventoryResult<ProjectCounts> {
             album: row.get(3)?,
             original: row.get(4)?,
             remove: deleted && !retained,
+            usage_slice: row
+                .get::<_, Option<String>>(6)?
+                .map(|raw| serde_json::from_str(&raw))
+                .transpose()
+                .map_err(|_| invalid())?,
             preferences: prefs
                 .as_deref()
                 .map(serde_json::from_str)
@@ -295,7 +315,7 @@ mod tests {
             .archive_project_plate("p", &plate, Some(image))
             .unwrap();
         let db = source.connection();
-        db.execute("INSERT INTO project_library VALUES(?1,1,?2,?3,?4,?5,0)", rusqlite::params![
+        db.execute("INSERT INTO project_library(id,revision,model,preferences,album,original,deleted) VALUES(?1,1,?2,?3,?4,?5,0)", rusqlite::params![
             id, json!({"project":{"digest":id,"plates":[],"filename":"Snow.3mf"},"saved":1,"archived":false}).to_string(),
             json!({format!("plates:{id}:notes"):"[]"}).to_string(),
             json!({"digest":id,"revision":1,"images":["data:image/png;base64,AA=="],"cover":0}).to_string(),
@@ -315,7 +335,43 @@ mod tests {
             .set_setting("local_automatic_backup_v1", "private_folder")
             .unwrap();
         let library_id = source.get_library_sync_library_id().unwrap();
+        // A real pre-v16 table had no usage_slice key, not even null.
+        let mut legacy: Value =
+            serde_json::from_str(&source.export_full_backup_json().unwrap()).unwrap();
+        for row in legacy["tables"]["project_library"].as_array_mut().unwrap() {
+            row.as_object_mut().unwrap().remove("usage_slice");
+        }
+        let old = library();
+        assert!(old.validate_full_backup_json(&legacy.to_string()).is_err());
+        legacy["schema_version"] = json!(15);
+        old.import_full_backup_json(&legacy.to_string()).unwrap();
+        legacy["tables"]["project_library"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("album");
+        assert!(old.validate_full_backup_json(&legacy.to_string()).is_err());
+        assert_eq!(checksum(old.connection()).unwrap(), checksum(db).unwrap());
+
+        let hash = "b".repeat(64);
+        let receipt = json!({"imported_at":123,"files":[{"layers":123,"plate":{
+            "file_name":"Snow.gcode.3mf","content_sha256":hash,"plate_index":1,
+            "weight_g":4.2,"objects":[],"filaments":[{"filament_id":1,"used_g":4.2}]
+        }}]})
+        .to_string();
+        db.execute("UPDATE project_library SET usage_slice=?1,model=json_set(model,'$.project.slicedDigest',?2) WHERE id=?3",
+            rusqlite::params![receipt,hash,id]).unwrap();
         let data = source.export_full_backup_json().unwrap();
+        let mut altered: Value = serde_json::from_str(&data).unwrap();
+        let row = altered["tables"]["project_library"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|row| row["id"] == id)
+            .unwrap();
+        row["usage_slice"] = json!(receipt.replace("123", "124"));
+        assert!(library()
+            .validate_full_backup_json(&altered.to_string())
+            .is_err());
         assert!(!data.contains("private_folder"));
         let single = library();
         let prepared =
@@ -338,6 +394,10 @@ mod tests {
         prepared.recover_project(&single, Some(&id)).unwrap();
         assert!(prepared.recover_project(&single, Some(&id)).is_err());
         assert_eq!(single.project_capture_enabled().unwrap(), None);
+        assert_eq!(
+            single.current_project_slice(&id).unwrap().unwrap().files[0].layers,
+            123
+        );
         assert_eq!(single.connection().query_row("SELECT revision FROM project_library WHERE album IS NOT NULL AND original IS NOT NULL",[],|r|r.get::<_,i64>(0)).unwrap(),11);
         let dest = library();
         let counts = dest

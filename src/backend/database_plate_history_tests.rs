@@ -524,3 +524,217 @@ fn backfill_rejects_incomplete_spool_evidence_or_previously_accounted_prints() {
         if !change.starts_with("INSERT"){empty(&db);}
     }
 }
+
+fn linked_slice(
+    db: &FilamentDatabase,
+    id: &str,
+    plate: &BambuPrintPlate,
+    layers: i64,
+    imported: i64,
+) -> String {
+    use crate::backend::database_project_library::{ProjectPatch, ProjectRequest};
+    let project = "a".repeat(64);
+    let file = RecoveryFile {
+        layers,
+        plate: plate.clone(),
+    };
+    let finished = db.recovery_job("p", id).unwrap().unwrap().finished;
+    let patch = ProjectPatch {
+        id: project.clone(),
+        model: Some(json!({"project":{"digest":project,"filename":"Boat.3mf","plates":[{"index":1,"exportKey":project}]},"saved":1,"archived":false}).to_string()),
+        preferences: Some(BTreeMap::from([
+            (format!("plates:{project}:estimates"), json!({"version":1,"value":[{"index":1,"exportKey":project,"sliceDigest":plate.content_sha256}]}).to_string()),
+            (format!("plates:{project}:round:2:1"), json!({"version":1,"value":[{"stage":"completed","run":{"id":id,"printerId":"p","finished":finished,"grams":null}}]}).to_string()),
+        ])),
+        usage_slice: Some(ProjectSlice {imported_at:imported,files:vec![file]}),
+        ..Default::default()
+    };
+    db.project_library(&ProjectRequest::Save {
+        entries: vec![patch],
+    })
+    .unwrap();
+    project
+}
+
+#[test]
+fn project_recovery_verifies_both_sources_and_projects_the_recorded_history_once() {
+    use crate::backend::database_project_library::ProjectRequest;
+    let (db, id, plate) = registered_twice();
+    let project = linked_slice(&db, &id, &plate, 625, 123);
+    let hash = &plate.content_sha256;
+    let saved = db.saved_print_usage(&project, "p", &id).unwrap().unwrap();
+    assert!(saved.compare_printer);
+    assert!(db
+        .saved_print_usage(&project, "other", &id)
+        .unwrap()
+        .is_none());
+    assert!(db
+        .saved_print_usage(&"c".repeat(64), "p", &id)
+        .unwrap()
+        .is_none());
+    let mut other = saved.file.clone();
+    other.plate.content_sha256 = "e".repeat(64);
+    assert!(db
+        .record_project_usage(&project, "p", &id, hash, Some(&other))
+        .is_err());
+    other = saved.file.clone();
+    other.plate.filaments.swap(1, 2);
+    let changed = other.plate.filaments[0].used_g;
+    other.plate.filaments[0].used_g = other.plate.filaments[1].used_g;
+    other.plate.filaments[1].used_g = changed;
+    assert!(db
+        .record_project_usage(&project, "p", &id, hash, Some(&other))
+        .is_err());
+    other = saved.file.clone();
+    other.layers += 1;
+    assert!(db
+        .record_project_usage(&project, "p", &id, hash, Some(&other))
+        .is_err());
+    empty(&db);
+    let conn = db.connection();
+    conn.execute_batch(
+        "CREATE TRIGGER no_inventory BEFORE UPDATE ON filament_spools
+        BEGIN SELECT RAISE(ABORT,'double debit'); END;",
+    )
+    .unwrap();
+    assert!(db
+        .record_project_usage(&project, "p", &id, hash, Some(&saved.file))
+        .unwrap());
+    assert!(db.saved_print_usage(&project, "p", &id).unwrap().is_none());
+    assert!(!db
+        .record_missing_print_usage("p", &id, &plate, 625, None)
+        .unwrap());
+    assert_eq!(session(&db, &id), (Some(144340), "plate".into(), 144));
+    assert_eq!(settlement(&db, &id)["inventory_debited_g"], 0);
+    let result = db
+        .project_library(&ProjectRequest::Changes { after: 0 })
+        .unwrap();
+    let (printer, run) = &result.run_usage[&id];
+    assert_eq!(printer, "p");
+    assert_eq!(run.grams, Some(144.34));
+    assert!(run.recovery_layers.is_none());
+    assert!(result.usage_supported);
+    assert!(!serde_json::to_string(&result)
+        .unwrap()
+        .contains("usage_slice"));
+}
+
+#[test]
+fn linked_print_outside_recent_jobs_still_supports_review_on_the_original_printer() {
+    let (db, id, plate) = missing();
+    let project = linked_slice(&db, &id, &plate, 240, 1);
+    db.connection().execute_batch(
+        "WITH RECURSIVE later(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM later WHERE n<151)
+         INSERT INTO printer_live_usage_sessions
+         (id, printer_id, session_key, started_at, last_seen_at, finished_at, status, success, source, job_name)
+         SELECT 'later-'||n,'p','s-'||n,'2027-01-01','2027-01-02','2027-01-02','COMPLETED',1,'BAMBU_LIVE','Boat v2.324'
+         FROM later;"
+    ).unwrap();
+    let recent = db.recent_project_runs("p").unwrap();
+    assert_eq!(recent.len(), 150);
+    assert!(recent.iter().all(|run| run.id != id));
+    assert!(db.linked_print_run(&project, "q", &id).unwrap().is_none());
+    assert!(db
+        .linked_print_run(&project, "p", "later-1")
+        .unwrap()
+        .is_none());
+    let run = db.linked_print_run(&project, "p", &id).unwrap().unwrap();
+    assert_eq!(run.recovery_layers, Some(240));
+    let saved = db.saved_print_usage(&project, "p", &id).unwrap().unwrap();
+    assert!(!saved.compare_printer);
+    assert!(db
+        .record_reviewed_usage(Some(&project), "p", &id, &saved.file, None)
+        .unwrap());
+    assert_eq!(settlement(&db, &id)["inventory_debited_g"], 0);
+    let refreshed = db.linked_print_run(&project, "p", &id).unwrap().unwrap();
+    assert_eq!(refreshed.grams, Some(36.7));
+    assert!(refreshed.recovery_layers.is_none());
+}
+
+#[test]
+fn project_recovery_requires_review_for_a_late_slice_or_another_job() {
+    for late in [false, true] {
+        let (db, id, plate) = missing();
+        let project = linked_slice(&db, &id, &plate, 240, if late { i64::MAX } else { 1 });
+        if !late {
+            db.track_live_execution(
+                LiveUsageSessionInput {
+                    printer_id: "p",
+                    session_key: "later",
+                    job_name: Some("Boat v2.324"),
+                    print_type: None,
+                    observed_at: Some("2026-12-03T01:12:00Z"),
+                },
+                LiveExecutionWitness::default(),
+            )
+            .unwrap();
+        }
+        let saved = db.saved_print_usage(&project, "p", &id).unwrap().unwrap();
+        assert!(!saved.compare_printer);
+        let hash = &plate.content_sha256;
+        assert!(db
+            .record_project_usage(&project, "p", &id, hash, Some(&saved.file))
+            .is_err());
+        empty(&db);
+        assert!(db
+            .record_project_usage(&project, "p", &id, hash, None)
+            .unwrap());
+        assert_eq!(settlement(&db, &id)["inventory_debited_g"], 0);
+    }
+}
+
+#[test]
+fn project_recovery_rechecks_links_and_invalidates_stale_or_forged_receipts() {
+    use crate::backend::database_project_library::{ProjectPatch, ProjectRequest};
+    let (db, id, plate) = missing();
+    let project = linked_slice(&db, &id, &plate, 240, 1);
+    let original = db
+        .saved_print_usage(&project, "p", &id)
+        .unwrap()
+        .unwrap()
+        .file;
+    let conn = db.connection();
+    let raw: String = conn
+        .query_row("SELECT preferences FROM project_library", [], |r| r.get(0))
+        .unwrap();
+    for replacement in ["unlinked", "other printer", "wrong finish", "wrong plate"] {
+        let changed = match replacement {
+            "unlinked" => raw.replace(&id, "no-longer-linked"),
+            "other printer" => raw.replace(r#"\"printerId\":\"p\""#, r#"\"printerId\":\"q\""#),
+            "wrong finish" => raw.replace("2026-", "2020-"),
+            _ => raw.replace("round:2:1", "round:2:2"),
+        };
+        assert_ne!(raw, changed);
+        conn.execute("UPDATE project_library SET preferences=?1", [changed])
+            .unwrap();
+        assert!(db.linked_print_run(&project, "p", &id).unwrap().is_none());
+        assert!(db
+            .record_reviewed_usage(Some(&project), "p", &id, &original, None)
+            .is_err());
+        empty(&db);
+        assert!(db
+            .record_project_usage(&project, "p", &id, &plate.content_sha256, Some(&original))
+            .is_err());
+    }
+    conn.execute("UPDATE project_library SET preferences=?1", [raw])
+        .unwrap();
+    assert!(db.saved_print_usage(&project, "p", &id).unwrap().is_some());
+    let forged = json!({"op":"save","entries":[{"id":project,"usage_slice":{"imported_at":1,"files":[original]}}]});
+    assert!(serde_json::from_value::<ProjectRequest>(forged).is_err());
+    let model = json!({"project":{"digest":project,"filename":"Changed.3mf","plates":[{"index":1,"exportKey":"b".repeat(64)}]},"saved":3,"archived":false});
+    db.project_library(&ProjectRequest::Save {
+        entries: vec![ProjectPatch {
+            id: project.clone(),
+            expected: 1,
+            model: Some(model.to_string()),
+            ..Default::default()
+        }],
+    })
+    .unwrap();
+    assert!(db.saved_print_usage(&project, "p", &id).unwrap().is_none());
+    assert!(conn
+        .query_row("SELECT usage_slice IS NULL FROM project_library", [], |r| r
+            .get::<_, bool>(0))
+        .unwrap());
+    empty(&db);
+}

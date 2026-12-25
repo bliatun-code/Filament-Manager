@@ -263,14 +263,21 @@ fn inspect(bytes: &[u8]) -> Result<Value, String> {
     let mut lines = 0;
     for plate in plates {
         let index = plate.index.ok_or("missing index")?;
-        let sliced = slices
-            .remove(&index)
-            .filter(|_| {
-                archive
-                    .by_name(&format!("Metadata/plate_{index}.gcode"))
-                    .is_ok_and(|entry| entry.size() > 0)
-            })
-            .and_then(|s| s.into_print_plate(index).ok());
+        let mut layers = None;
+        let sliced = slices.remove(&index).and_then(|s| {
+            let mut entry = archive
+                .by_name(&format!("Metadata/plate_{index}.gcode"))
+                .ok()?;
+            let size = entry.size();
+            if size == 0 {
+                return None;
+            }
+            let plate = s.into_print_plate(index).ok()?;
+            // Older exports may still have estimates but no readable layer
+            // count. Only a checked toolpath header can supply that number.
+            layers = header_layer_count(&mut entry, size).ok();
+            Some(plate)
+        });
         let ids: BTreeSet<_> = if let Some(s) = &sliced {
             s.filaments.iter().map(|f| f.filament_id).collect()
         } else {
@@ -328,7 +335,7 @@ fn inspect(bytes: &[u8]) -> Result<Value, String> {
         };
         let export_key = identity::export_key(&settings_hash, image.as_deref(), ids);
         result.push(json!({"parts":parts,"revision":revision,"exportKey":export_key,"index":index,"name":plate.name,"image":image,"materials":materials,
-            "seconds":sliced.as_ref().and_then(|s|s.prediction_seconds),"grams":sliced.map(|s|s.weight_g)}));
+            "layers":layers,"seconds":sliced.as_ref().and_then(|s|s.prediction_seconds),"grams":sliced.map(|s|s.weight_g)}));
     }
     // Prefer the assembled model over the first plate. Never follow paths
     // or external URLs from package relationships. Plates keep priority
@@ -390,7 +397,7 @@ mod tests {
             ),
         );
         if toolpath {
-            add("Metadata/plate_2.gcode", "; sliced test")
+            add("Metadata/plate_2.gcode", "; total layer number: 625\nG1 X1")
         }
         zip.finish().unwrap().into_inner()
     }
@@ -513,6 +520,8 @@ mod tests {
         assert_eq!(row["materials"][0]["material"], "ABS");
         assert_eq!(row["grams"], 7.68);
         assert_eq!(row["seconds"], 3668);
+        assert_eq!(row["layers"], 625);
+        assert!(inspect(&project(MODEL, false)).unwrap()["plates"][0]["layers"].is_null());
     }
     #[test]
     fn rejects_ambiguous_and_non_project_files() {

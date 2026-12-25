@@ -4,7 +4,7 @@ use crate::bambu_live::tls_identity::sha256_hex;
 use crate::{
     backend::database_project_library::{ProjectRequest, ProjectResponse},
     backend::{
-        bambu_print_plate::BambuPrintPlate, database_result::InventoryResult,
+        database_plate_usage::RecoveryFile, database_result::InventoryResult,
         filament_database::FilamentDatabase,
     },
     companion_error::CompanionApiError as Error,
@@ -65,7 +65,26 @@ pub(crate) enum ExchangeRequest {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum UsageRequest {
+    SaveSlicedProject {
+        entries: Vec<crate::backend::database_project_library::ProjectPatch>,
+        source: String,
+    },
+    SavedPrintUsage {
+        printer: String,
+        session: String,
+        project: String,
+    },
+    ConfirmPrintUsage {
+        printer: String,
+        session: String,
+        digest: String,
+        project: Option<String>,
+        from_printer: bool,
+        automatic: bool,
+    },
     RecordPrintUsage {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        project: Option<String>,
         printer: String,
         session: String,
         plate: i64,
@@ -77,11 +96,24 @@ pub(crate) enum UsageRequest {
 
 enum Prepared {
     Projects(ProjectRequest),
+    Saved {
+        printer: String,
+        session: String,
+        project: String,
+    },
+    Confirm {
+        printer: String,
+        session: String,
+        digest: String,
+        project: Option<String>,
+        from_printer: bool,
+        automatic: bool,
+    },
     Usage {
         printer: String,
         session: String,
-        layers: i64,
-        plate: BambuPrintPlate,
+        project: Option<String>,
+        file: RecoveryFile,
         picture: Option<Vec<u8>>,
     },
 }
@@ -90,7 +122,11 @@ impl ExchangeRequest {
     fn is_write(&self) -> bool {
         matches!(
             self,
-            Self::Usage(_) | Self::Projects(ProjectRequest::Save { .. })
+            Self::Usage(
+                UsageRequest::RecordPrintUsage { .. }
+                    | UsageRequest::SaveSlicedProject { .. }
+                    | UsageRequest::ConfirmPrintUsage { .. }
+            ) | Self::Projects(ProjectRequest::Save { .. })
         )
     }
 
@@ -101,7 +137,69 @@ impl ExchangeRequest {
             Self::Projects(request) => {
                 valid_sources(&request).then_some(Prepared::Projects(request))
             }
+            Self::Usage(UsageRequest::SaveSlicedProject {
+                mut entries,
+                source,
+            }) => {
+                let [entry] = entries.as_mut_slice() else {
+                    return None;
+                };
+                if entry.original.is_some()
+                    || entry.trash.is_some()
+                    || entry.remove
+                    || (entry.model.is_none() && entry.preferences.is_none())
+                {
+                    return None;
+                }
+                let file = serde_json::from_str::<Original>(&source).ok()?;
+                if !file.name.to_ascii_lowercase().ends_with(".gcode.3mf")
+                    || file.bytes.len() > 89_478_488
+                {
+                    return None;
+                }
+                let bytes = STANDARD.decode(file.bytes).ok()?;
+                if bytes.len() > 64 * 1024 * 1024 {
+                    return None;
+                }
+                entry.usage_slice =
+                    crate::bambu_live::plate_archive::usage_slice(&file.name, &bytes);
+                Some(Prepared::Projects(ProjectRequest::Save { entries }))
+            }
+            Self::Usage(UsageRequest::SavedPrintUsage {
+                printer,
+                session,
+                project,
+            }) => Some(Prepared::Saved {
+                printer,
+                session,
+                project,
+            }),
+            Self::Usage(UsageRequest::ConfirmPrintUsage {
+                printer,
+                session,
+                digest,
+                project,
+                from_printer,
+                automatic,
+            }) => {
+                if digest.len() != 64
+                    || !digest.bytes().all(|b| b.is_ascii_hexdigit())
+                    || (!from_printer && project.is_none())
+                    || (automatic && (!from_printer || project.is_none()))
+                {
+                    return None;
+                }
+                Some(Prepared::Confirm {
+                    printer,
+                    session,
+                    digest,
+                    project,
+                    from_printer,
+                    automatic,
+                })
+            }
             Self::Usage(UsageRequest::RecordPrintUsage {
+                project,
                 printer,
                 session,
                 plate,
@@ -133,10 +231,10 @@ impl ExchangeRequest {
                     return None;
                 }
                 Some(Prepared::Usage {
+                    project,
                     printer,
                     session,
-                    layers,
-                    plate,
+                    file: RecoveryFile { plate, layers },
                     picture,
                 })
             }
@@ -144,35 +242,98 @@ impl ExchangeRequest {
     }
 }
 
+// The write has already committed. A failed projection read must not turn
+// a confirmed receipt into a retry. The next history read can fill it in.
+fn usage_receipt(db: &FilamentDatabase, printer: String, session: String) -> ProjectResponse {
+    let mut response = ProjectResponse {
+        recorded_usage: Some(session.clone()),
+        ..Default::default()
+    };
+    if let Ok(Some(run)) = db.project_run(&printer, &session) {
+        response.run_usage.insert(session, (printer, run));
+    }
+    response
+}
+
 impl Prepared {
     fn apply(self, db: &FilamentDatabase, path: &str) -> InventoryResult<ProjectResponse> {
         match self {
             Self::Projects(request) => db.project_library(&request),
-            Self::Usage {
+            Self::Saved {
                 printer,
                 session,
-                layers,
-                plate,
+                project,
+            } => {
+                let mut reply = ProjectResponse {
+                    saved_usage: db.saved_print_usage(&project, &printer, &session)?,
+                    ..Default::default()
+                };
+                if let Some(run) = db.linked_print_run(&project, &printer, &session)? {
+                    reply.run_usage.insert(session, (printer, run));
+                }
+                Ok(reply)
+            }
+            Self::Confirm {
+                printer,
+                session,
+                digest,
+                project,
+                from_printer,
+                automatic,
+            } => {
+                let downloaded = if from_printer {
+                    Some(crate::bambu_live::usage_recovery::reviewed(
+                        db, path, &printer, &session, &digest,
+                    )?)
+                } else {
+                    None
+                };
+                if let Some(file) = &downloaded
+                    && !automatic
+                {
+                    db.record_reviewed_usage(project.as_deref(), &printer, &session, file, None)?;
+                } else if let Some(project) = project {
+                    db.record_project_usage(
+                        &project,
+                        &printer,
+                        &session,
+                        &digest,
+                        downloaded.as_ref(),
+                    )?;
+                } else {
+                    return Err(crate::backend::database_result::InventoryError::Db(
+                        "Missing usage source".into(),
+                    ));
+                }
+                Ok(usage_receipt(db, printer, session))
+            }
+            Self::Usage {
+                project,
+                printer,
+                session,
+                file,
                 picture,
             } => {
-                let recorded = db.record_missing_print_usage(
+                let recorded = db.record_reviewed_usage(
+                    project.as_deref(),
                     &printer,
                     &session,
-                    &plate,
-                    layers,
+                    &file,
                     picture.as_deref(),
                 )?;
                 // A preview cache is optional. Never turn a committed history
                 // write into an unconfirmed write because the cache is unavailable.
                 if recorded && let Some(png) = picture {
                     let _ = crate::bambu_live::plate_preview::cache_recovered_plate(
-                        path, db, &printer, &session, &plate, &png,
+                        path,
+                        db,
+                        &printer,
+                        &session,
+                        &file.plate,
+                        &png,
                     );
                 }
-                Ok(ProjectResponse {
-                    recorded_usage: Some(session),
-                    ..Default::default()
-                })
+                Ok(usage_receipt(db, printer, session))
             }
         }
     }

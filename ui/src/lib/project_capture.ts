@@ -145,12 +145,12 @@ function library(source: LibrarySyncPageState) {
   return paletteStorageKey(source.clientLibraryId, source.clientReadOnly, source.clientHostBaseUrl, source.clientTargetGeneration);
 }
 
-async function historyMedia(source: LibrarySyncPageState, printer: string, runId?: string) {
+export async function historyMedia(source: LibrarySyncPageState, printer: string, runId?: string, kind: "history" | "usage" = "history") {
   const status = await getLibrarySyncPageStatus();
   if (!status.library_id || status.target_generation == null || status.library_id !== source.clientLibraryId || status.target_generation !== source.clientTargetGeneration ||
       (status.mode === "CLIENT") !== source.clientReadOnly ||
       (status.host_base_url ?? null) !== source.clientHostBaseUrl) return;
-  return getPrinterMedia(printer, "history", source.clientReadOnly ? "client-live" : "local",
+  return getPrinterMedia(printer, kind, source.clientReadOnly ? "client-live" : "local",
     { mode: status.mode, library_id: status.library_id, target_generation: status.target_generation, host_base_url: source.clientHostBaseUrl }, runId);
 }
 

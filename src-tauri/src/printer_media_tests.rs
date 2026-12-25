@@ -112,6 +112,7 @@ async fn media_http_requires_session_before_serving_any_image() {
         "camera",
         "camera&camera_cursor=start",
         "history&run_id=job",
+        "usage&run_id=job",
     ] {
         let request = Request::builder()
             .uri(format!(
@@ -136,7 +137,12 @@ async fn media_command_refuses_disabled_media_or_an_earlier_library_target() {
         .db
         .save_bambu_live_integration(PRINTER, &config)
         .unwrap();
-    for kind in [MediaKind::Plate, MediaKind::Camera, MediaKind::History] {
+    for kind in [
+        MediaKind::Plate,
+        MediaKind::Camera,
+        MediaKind::History,
+        MediaKind::Usage,
+    ] {
         let request = |id: String, generation| {
             fetch(
                 fixture.path.clone(),

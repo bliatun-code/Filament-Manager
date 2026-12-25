@@ -3,14 +3,9 @@ import type { ProjectRepository } from "../lib/project_repository";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../lib/i18n";
 
-function subscribe(notify: () => void) {
-  window.addEventListener("fm-project-storage", notify);
-  return () => window.removeEventListener("fm-project-storage", notify);
-}
-
 export function ProjectSaveState({ db }: { db: ProjectRepository }) {
   const { t } = useI18n();
-  const state = useSyncExternalStore(subscribe, () => db.saveState);
+  const state = useSyncExternalStore(db.subscribeStorage, () => db.saveState);
   if (state === "unconfirmed") return null;
   return <span role="status" className="inline-flex items-center gap-1.5 text-xs font-medium">
     {state === "saving" ? t("settings.librarySyncSaving", "Saving...") : <>

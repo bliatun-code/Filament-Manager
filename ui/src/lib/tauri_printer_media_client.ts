@@ -14,6 +14,7 @@ export type PrinterMedia = {
   video?: CameraVideo;
   plate?: {
     file_name: string;
+    content_sha256?: string;
     plate_index: number;
     prediction_seconds: number | null;
     weight_g: number;
@@ -30,7 +31,7 @@ export type PrinterMedia = {
 
 export async function getPrinterMedia(
   printerId: string,
-  kind: "plate" | "camera" | "history",
+  kind: "plate" | "camera" | "history" | "usage",
   syncSource: DashboardSyncSource,
   target: WishlistPurchaseTarget,
   runId?: string,

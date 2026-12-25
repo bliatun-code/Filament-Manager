@@ -35,6 +35,9 @@ export function productionTargets(plates: ProjectPreview["plates"], journal: Jou
   let jobs = 0;
   let outstanding = 0;
   let future = 0;
+  // The production total includes the active copy. The upcoming needs
+  // below reserve material only for copies that have yet to start.
+  let targetGrams: number | null = 0;
   let grams: number | null = 0;
   let seconds: number | null = 0;
   const rows = new Map(plates.map(plate => {
@@ -48,6 +51,7 @@ export function productionTargets(plates: ProjectPreview["plates"], journal: Jou
     jobs += prints.count;
     outstanding += missing;
     future += pending;
+    targetGrams = targetGrams == null || plate.grams == null ? null : targetGrams + target * plate.grams;
     if (pending) {
       grams = grams == null || plate.grams == null ? null : grams + pending * plate.grams;
       seconds = seconds == null || plate.seconds == null ? null : seconds + pending * plate.seconds;
@@ -58,5 +62,5 @@ export function productionTargets(plates: ProjectPreview["plates"], journal: Jou
   const progress = plateProgress(indices, journal, active, index => !!rows.get(index)?.missing);
   const repeat = active != null && rows.get(active)?.pending && progress.stage(active) === "planned" ? active : undefined;
   return { ...progress, next: progress.next ?? repeat, rows, readySets: plates.length ? readySets : 0,
-    jobs, outstanding, future, grams, seconds };
+    jobs, outstanding, future, targetGrams, grams, seconds };
 }

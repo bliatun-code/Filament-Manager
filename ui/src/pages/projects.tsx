@@ -14,7 +14,8 @@ import { albumCover, albumsFor, type Albums } from "../lib/project_photos";
 import type { RunReview } from "../lib/project_completion";
 import { projectSnapshot, subscribeProjects } from "../lib/project_monitor";
 import { subscribeJournal } from "../lib/project_preferences";
-import { startRound } from "../lib/project_rounds";
+import { journalKey, startRound } from "../lib/project_rounds";
+import { savePrinter } from "../lib/project_printer_choice";
 import { WasteReport } from "../components/production_report";
 import { Archive, X, ArrowUpRight, Box, History, Layers, RotateCcw, Search, Star } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -266,7 +267,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     return <Suspense fallback={loading}>
       <ProjectDetail source={source} db={db} selected={selected} current={current} closed={closed}
         review={review} albums={albums} materials={materials} ams={ams} failed={failed}
-        archiving={archiving} printing={!!current?.live.length} back={back}
+        archiving={archiving} activePrinters={current?.live ?? []} back={back}
         backLabel={backLabel ?? (closed && filter === "archived" ? labels.archived : t("nav.projects", "Projects"))}
         showCurrent={() => setPast(undefined)} changed={changed}
         saveAlbum={next => setAlbums(old => new Map(old).set(digest, next))}
@@ -282,11 +283,16 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
           setFavorites(old => { const next = new Set(old); next.delete(digest); return next; });
           back();
         }}
-        restart={async round => {
+        restart={async (round, printerId) => {
           setArchiving(true);
           try {
             if (selected.archived) setSelected(await store(selected.project));
-            if (!startRound(planKey(scope, digest)!, round)) throw new Error("Round changed");
+            const key = planKey(scope, digest)!;
+            await db.updatePreferences(scope, storage => {
+              if (!startRound(key, round, storage) ||
+                  (printerId && !savePrinter(journalKey(key, round + 1)!, printerId, storage))) throw new Error("Round changed");
+            });
+            setReview(undefined);
             changed();
             setFilter("all");
             setFailed(false);
@@ -353,7 +359,8 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     <ProjectNavigation view={view} change={setView} studio={() => setPalette("new")} settings={() => setOptions(true)}
       control={control} create={
         <Suspense fallback={loading}>
-          <ProjectImport key={scope} library project={null} scope={scope} control={primary} onOpen={async (project, file) => {
+          <ProjectImport key={scope} library hostVerification={db.usageSupported && !!db.target.base_url}
+            project={null} scope={scope} control={primary} onOpen={async (project, file) => {
             const row = await store(project, false, file);
             setFilter("all");
             setTag("");
@@ -363,7 +370,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
         </Suspense>
       }>
     {view !== "library" ? <Suspense fallback={loading}>
-      {view === "calendar" ? <ProjectCalendar source={source} printers={db.printers} ignored={db.ignored} showLog={showLog} toggleLog={setShowLog}
+      {view === "calendar" ? <ProjectCalendar source={source} db={db} printers={db.printers} ignored={db.ignored} showLog={showLog} toggleLog={setShowLog}
         runs={saved} albums={albums} day={calendarDay} select={setCalendarDay} open={openRun} />
       : view === "ideas" ? <ProjectInspiration runs={summaries} albums={albums} favorites={favorites} selected={idea} choose={setIdea} open={openRun} />
       : <ProjectGallery albumCard={albumCard} setAlbumCard={setAlbumCard} tag={galleryTag} setTag={setGalleryTag}

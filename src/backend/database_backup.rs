@@ -277,7 +277,12 @@ pub(crate) fn insert_portable_full_backup_rows(
             // SQLite accepts NULL in ordinary TEXT PRIMARY KEY columns. Every
             // portable row needs an identity that the application can address.
             if PROJECT_TABLES.contains(&table) {
-                if row.len() != allowed_columns.len()
+                // Pre-v16 v2 archives omit exactly this nullable field. Keep
+                // every other project column mandatory, including on old files.
+                let legacy_slice = table == "project_library"
+                    && parsed.schema_version.is_some_and(|v| v < 16)
+                    && !row.contains_key("usage_slice");
+                if row.len() + usize::from(legacy_slice) != allowed_columns.len()
                     || !row.keys().all(|key| allowed_columns.contains(key))
                 {
                     return Err(super::database_backup_projects::invalid());

@@ -154,3 +154,17 @@ test("update the model before attaching a different layout and never rewrite com
   assert.ok(saveChanges(planKey("scope", original.digest), 1, [done], storage));
   assert.equal(replaceModel("scope", updated, original, storage), null);
 });
+
+test("a verified export keeps its own printer profile without overwriting the design or stale plate revisions", () => {
+  const storage = memory();
+  const source = { ...sliced, printer: "Bambu Lab P3C 0.4 nozzle", plates: [{ ...sliced.plates[0], layers: 625 }] };
+  const attached = attachEstimates("lib", model, source, storage);
+  assert.equal(attached?.slicedDigest, source.digest);
+  assert.equal(attached?.printer, source.printer);
+  assert.equal(attached?.plates[0].layers, 625);
+  assert.equal(model.printer, "P1S");
+  assert.deepEqual(withEstimates("lib", model, storage), attached);
+  const changed = { ...model, plates: [{ ...plate, exportKey: "f".repeat(64) }] };
+  assert.equal(withEstimates("lib", changed, storage), changed);
+  assert.equal(withEstimates("other", model, storage), model);
+});

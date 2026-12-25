@@ -83,7 +83,9 @@ test("project stock separates three black TPU products and shows RFID only on ta
   assert.match(await platesShown.nth(1).innerText(), /Lastet/);
   assert.doesNotMatch(await platesShown.nth(1).innerText(), /RFID|EXT/);
   assert.match(await supply.innerText(), /TPU \(2,85\s*mm\)/);
-  await page.getByRole("combobox", { name: "Konfigurerte printere", exact: true }).selectOption(other.printer.id);
+  const picker = page.getByTestId("project-printer");
+  assert.equal(await picker.inputValue(), printer.printer.id);
+  await picker.selectOption(other.printer.id);
   await supply.getByText(/Sjekk at skriveren støtter/).waitFor();
   assert.equal(await platesShown.nth(2).getAttribute("data-state"), "review");
   await page.setViewportSize({ width: 360, height: 740 });
@@ -283,7 +285,9 @@ test("Dashboard and Projects distinguish an ongoing print from an actionable rev
   await openLibrary();
   await page.getByTestId("project-card").click();
   await page.getByTestId("possible-plate").getByText("Skriver ut brett 1").waitFor();
-  assert.match(await page.getByTestId("project-stats").innerText(), /Fullført\s+0\/3/);
+  const stats = await page.getByTestId("project-stats").innerText();
+  assert.match(stats, /Fullført\s+0\/3/);
+  assert.match(stats, /Planlagt forbruk\s+64,71 g/);
   const supply = page.getByTestId("material-summary");
   const order = page.getByTestId("plate-order");
   await supply.getByText(waiting, { exact: false }).first().waitFor();

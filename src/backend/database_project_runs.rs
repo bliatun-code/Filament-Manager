@@ -123,6 +123,20 @@ impl FilamentDatabase {
 
     // One execution per session, regardless of the number of spools involved.
     pub fn recent_project_runs(&self, printer: &str) -> InventoryResult<Vec<ProjectRun>> {
+        self.project_runs(printer, None)
+    }
+
+    // Linked history must outlive the recent jobs window. Fetch evidence by
+    // permanent session ID instead of guessing from file names and dates.
+    pub fn project_run(&self, printer: &str, session: &str) -> InventoryResult<Option<ProjectRun>> {
+        Ok(self.project_runs(printer, Some(session))?.pop())
+    }
+
+    fn project_runs(
+        &self,
+        printer: &str,
+        session: Option<&str>,
+    ) -> InventoryResult<Vec<ProjectRun>> {
         // Only use rolls with recorded consumption in this session. The
         // current AMS slot and the slicer palette can both differ on a reprint.
         let mut materials = self.connection().prepare(
@@ -159,7 +173,7 @@ impl FilamentDatabase {
                          AND NOT EXISTS(SELECT 1 FROM printer_live_usage_session_spools us WHERE us.session_id=live_jobs.id)
                          THEN plate_evidence_json END
              FROM live_jobs
-             WHERE printer_id = ?1 AND ((status='COMPLETED' AND success=1) OR (status='FAILED' AND success=0))
+             WHERE printer_id = ?1 AND (?2 IS NULL OR id=?2) AND ((status='COMPLETED' AND success=1) OR (status='FAILED' AND success=0))
                AND julianday(finished_at) IS NOT NULL
                AND CASE WHEN plate_evidence_json IS NULL THEN 1 WHEN json_valid(plate_evidence_json)
                    THEN NOT coalesce(json_extract(plate_evidence_json,'$.conflict'),0)
@@ -167,7 +181,7 @@ impl FilamentDatabase {
                                = json_extract(plate_evidence_json,'$.plan.plate'),1) ELSE 0 END
              ORDER BY julianday(finished_at) DESC, id DESC LIMIT 150", super::statistics::LIVE_JOB_MASS),
         )?;
-        let rows = statement.query_map([printer], |r| {
+        let rows = statement.query_map(params![printer, session], |r| {
             let id: String = r.get(0)?;
             let grams: Option<f64> = r.get(5)?;
             let file_mass = r.get(10)?;
@@ -199,7 +213,7 @@ impl FilamentDatabase {
             let name = basename(raw_name);
             let mut file = basename(r.get(2)?);
             let plate: Option<i64> = r.get(3)?;
-            if file_mass
+            if (file_mass || recovery_layers.is_some())
                 && plate.is_some()
                 && file
                     .as_deref()

@@ -10,10 +10,11 @@ import type { SavedModel } from "./project_library";
 
 export type TrashEntry = { id: string; revision: number; title: string; filename: string; at: number; photos: number; original: boolean };
 type Raw = { trash?: Omit<TrashEntry, "id" | "revision">; id: string; revision: number; model: string | null; preferences: string | null; album: string | null; has_original: boolean; deleted: boolean };
-type Reply = PrinterMetadata & { trash_supported?: boolean; rows: Raw[]; more: boolean; revisions: Record<string, number>; original: string | null };
+type Reply = PrinterMetadata & { usage_supported?: boolean; trash_supported?: boolean; rows: Raw[]; more: boolean; revisions: Record<string, number>; original: string | null };
 export type Patch = { trash?: "move" | "restore" | "purge"; id: string; model?: string; preferences?: Record<string, string>; album?: string; original?: string; ignore?: string[]; remove?: boolean };
 type Request = {op: "changes"; after: number} | {op: "original"; id: string; revision: number} |
-  {op: "save"; entries: (Patch & {expected: number})[]};
+  {op: "save"; entries: (Patch & {expected: number})[]} |
+  {op: "save_sliced_project"; entries: (Patch & {expected: number})[]; source: string};
 type Exchange = (target: LibraryReadTarget, request: Request) => Promise<Reply>;
 const exchange: Exchange = (target, request) => exchangeProjects<Reply>(target, request);
 
@@ -52,8 +53,17 @@ export class ProjectRepository {
   readonly ignored = new Set<string>();
   readonly trash = new Map<string, TrashEntry>();
   trashSupported = false;
+  usageSupported = false;
 
   get saveState() { return this.blocked ? "unconfirmed" : this.pending ? "saving" : "saved"; }
+  subscribeStorage = (notify: () => void) => {
+    const changed = (event: Event) => {
+      if ((event as CustomEvent).detail?.scope === this.scope) notify();
+    };
+    window.addEventListener("fm-project-storage", changed);
+    return () => window.removeEventListener("fm-project-storage", changed);
+  };
+
   get amsTrash() { return this.preferences.get("shared")?.amsTrash; }
 
   private preferences = new Map<string, Record<string,string>>();
@@ -112,7 +122,7 @@ export class ProjectRepository {
 
   // Stage library-wide edits without exposing partial results to readers. The Host
   // checks every revision and commits all patches in one SQLite transaction.
-  async updatePreferences(scope: string, edit: (storage: LocalPreferenceStorage) => void) {
+  async updatePreferences(scope: string, edit: (storage: LocalPreferenceStorage) => void, sliced?: File) {
     if (scope !== this.scope || this.blocked || this.updatingPreferences) throw new Error("Library unavailable");
     const patches = new Map<string, Record<string, string>>();
     const fieldFor = (key: string) => {
@@ -130,7 +140,7 @@ export class ProjectRepository {
       setItem: (key, value) => {
         const { id, field } = fieldFor(key);
         const prefs = patches.get(id) ?? { ...this.preferences.get(id) };
-        if (prefs[field] === value) return;
+        if (prefs[field] === value && !sliced) return;
         prefs[field] = value;
         patches.set(id, prefs);
       },
@@ -138,7 +148,7 @@ export class ProjectRepository {
     if (!patches.size) return;
     if (patches.size > 256) throw new Error("Project transaction too large");
     this.updatingPreferences = true;
-    try { await this.save([...patches].map(([id, preferences]) => ({ id, preferences }))); }
+    try { await this.save([...patches].map(([id, preferences]) => ({ id, preferences })), false, undefined, sliced); }
     finally { this.updatingPreferences = false; }
   }
 
@@ -202,6 +212,7 @@ export class ProjectRepository {
       for (;;) {
         const page = await this.send(this.target, { op: "changes", after: this.after });
         this.trashSupported = page.trash_supported === true;
+        this.usageSupported = page.usage_supported === true;
         if (page.more && !page.rows.length) throw new Error("Missing project page");
         for (const row of page.rows) {
           if (!Number.isSafeInteger(row.revision) || row.revision <= this.after) throw new Error("Invalid project revision");
@@ -229,16 +240,20 @@ export class ProjectRepository {
     });
   }
 
-  save(entries: Patch[], optimistic = false, reviewed?: number) {
+  save(entries: Patch[], optimistic = false, reviewed?: number, sliced?: File) {
     this.pending++;
     this.event("saving");
     return this.serial(async () => {
       if (reviewed != null && (entries.length !== 1 || reviewed !== this.versions.get(entries[0].id)))
         throw new Error("Project changed");
       if (entries.some(patch => patch.trash) && !this.trashSupported) throw new Error("Host update required");
+      // A sliced upload is transient, independent of "keep original 3MF".
+      // Never send it to an older Host or retry a missing receipt.
+      const source = this.usageSupported && sliced ? encodeSource(sliced.name, await sliced.arrayBuffer()) : undefined;
       try {
         const patches = entries.map(entry => ({ ...entry, expected: this.versions.get(entry.id) ?? 0 }));
-        const reply = await this.send(this.target, { op: "save", entries: patches });
+        const reply = await this.send(this.target, source ? { op: "save_sliced_project", entries: patches, source }
+          : { op: "save", entries: patches });
         for (const patch of patches) {
           const revision = reply.revisions[patch.id];
           if (!Number.isSafeInteger(revision) || revision <= patch.expected) throw new Error("Invalid project receipt");

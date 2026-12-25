@@ -2,7 +2,7 @@ import { PrintColors, PrintReview } from "./print_review";
 import type { Defect } from "../lib/inventory_plate_plan";
 import { CheckCheck, History, Layers, PenLine, Printer, Weight } from "lucide-react";
 import { formatStatisticsMoney } from "../lib/statistics_value_cost_model";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useI18n } from "../lib/i18n";
 import { formatDisplayGrams, formatDisplayInteger } from "../lib/number_display";
 import type { projectHistory } from "../lib/project_history";
@@ -11,9 +11,10 @@ import type { productionTargets } from "../lib/inventory_plate_targets";
 type HistoryData = ReturnType<typeof projectHistory>;
 const tile = "flex min-w-0 items-center gap-3 rounded-xl border border-[var(--app-theme-subtle-border)] bg-[var(--app-theme-subtle-background)] p-3";
 
-export function ProjectStats({ plan, next, history }: { next?: number; plan: ReturnType<typeof productionTargets>; history: HistoryData }) {
+export function ProjectStats({ plan, next, history, usage }: { usage?: ReactNode; next?: number; plan: ReturnType<typeof productionTargets>; history: HistoryData }) {
   const { t, locale } = useI18n();
   const { covered, required, measured, grams } = history;
+  const displayGrams = history.prints.length ? grams : plan.targetGrams || null;
   const estimated = history.prints.some(p => p.run?.grams != null && p.run.estimated !== false);
   const percent = required ? Math.floor(covered / required * 100) : 0;
   const jobs = t("printers.jobs", "Jobs");
@@ -34,12 +35,15 @@ export function ProjectStats({ plan, next, history }: { next?: number; plan: Ret
       <dt className="flex-1"><CheckCheck className="mb-1 text-emerald-600 dark:text-emerald-300" size={18} aria-hidden="true" />{jobs}</dt>
       <dd className="text-xl font-semibold">{history.prints.length}</dd>
     </div>
-    <div className={tile + " flex-wrap"}>
-      <dt className="flex-1 basis-24"><Weight className="mb-1 text-sky-600 dark:text-sky-300" size={18} aria-hidden="true" />
-        {estimated ? t("loans.estimatedUsedGrams", "Estimated used") : t("statistics.recordedMaterialConsumption", "Recorded material use")}</dt>
-      <dd className="font-semibold">
-        <span className="text-base">{grams == null ? "—" : formatDisplayGrams(grams, locale, { maximumFractionDigits: 2 })}</span>
-        {measured < history.prints.length && <span className="block font-normal">{jobs} · {measured}/{history.prints.length}</span>}
+    <div className={tile + " flex-wrap" + (usage ? " relative !gap-2 !border-sky-500/50 !bg-sky-500/5" : "")}>
+      <dt className={usage ? "min-w-0 flex-1 basis-14" : "flex-1 basis-24"}><Weight className="mb-1 text-sky-600 dark:text-sky-300" size={18} aria-hidden="true" />
+        {usage ? t("inventory.usage", "Usage") : !history.prints.length ? t("printers.plannedFilament", "Planned filament")
+          : estimated ? t("inventory.estimatedUsage", "Estimated used") : t("statistics.recordedMaterialConsumption", "Recorded material use")}</dt>
+      <dd className="min-w-0 max-w-full font-semibold">
+        {(!usage || !!grams) && <span className="block text-base">{displayGrams == null ? "—"
+          : formatDisplayGrams(displayGrams, locale, { maximumFractionDigits: 2 })}</span>}
+        {usage}
+        {(!usage || history.prints.length > 1) && measured < history.prints.length && <span className="block font-normal">{jobs} · {measured}/{history.prints.length}</span>}
       </dd>
     </div>
     <div className={tile + " flex-wrap"}>

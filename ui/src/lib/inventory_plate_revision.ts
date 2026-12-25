@@ -43,7 +43,7 @@ export function previousPlates(scope: string | null, project: SelectedProject, s
 
 // Earlier attachments only stored plate totals. Preserve them until the
 // matching export is selected again to supply the individual weights.
-type Estimate = Pick<Plate, "index" | "exportKey" | "grams" | "seconds"> & Partial<Pick<Plate, "materials">>;
+type Estimate = Pick<Plate, "index" | "exportKey" | "grams" | "seconds"> & Partial<Pick<Plate, "materials" | "layers">> & { sliceDigest?: string; profile?: string | null };
 
 function validMaterials(rows: unknown): rows is Plate["materials"] {
   return Array.isArray(rows) && rows.length <= 256 && rows.every(m =>
@@ -57,6 +57,8 @@ function validMaterials(rows: unknown): rows is Plate["materials"] {
 
 function validEstimates(data: unknown): Estimate[] | null {
   return Array.isArray(data) && data.length > 0 && data.every(p => p && hash(p.exportKey) && Number.isSafeInteger(p.index)
+    && (p.layers == null || (Number.isSafeInteger(p.layers) && p.layers > 0))
+    && (p.sliceDigest == null || hash(p.sliceDigest)) && (p.profile == null || typeof p.profile === "string")
     && (p.materials === undefined || validMaterials(p.materials)) && Number.isFinite(p.grams) && p.grams > 0 && Number.isSafeInteger(p.seconds) && p.seconds > 0) ? data : null;
 }
 
@@ -90,9 +92,12 @@ function merge(project: SelectedProject, values: Estimate[]) {
     if (!estimate || !plate.exportKey || plate.exportKey !== estimate.exportKey) return null;
     const materials = estimateMaterials(plate, estimate);
     if (!materials) return null;
-    plates.push({ ...plate, seconds: estimate.seconds, grams: estimate.grams, materials });
+    plates.push({ ...plate, seconds: estimate.seconds, grams: estimate.grams, materials,
+      ...((plate.layers != null || estimate.layers != null) && { layers: estimate.layers ?? null }) });
   }
-  return { ...project, plates, enriched: true };
+  return { ...project, plates, enriched: true, ...(values[0]?.sliceDigest && {
+    slicedDigest: values[0].sliceDigest, printer: values[0].profile ?? project.printer,
+  }) };
 }
 
 export function attachEstimates(scope: string | null, project: SelectedProject, source: SelectedProject, storage?: LocalPreferenceStorage) {
@@ -102,8 +107,8 @@ export function attachEstimates(scope: string | null, project: SelectedProject, 
     const base = project.plates.find(p => p.index === plate.index);
     return base?.parts && plate.parts && base.parts !== plate.parts;
   })) return null;
-  const estimates = validEstimates(source.plates.map(({ index, exportKey, grams, seconds, materials }) =>
-    ({ index, exportKey, grams, seconds, materials })));
+  const estimates = validEstimates(source.plates.map(({ index, exportKey, grams, seconds, materials, layers }, i) =>
+    ({ index, exportKey, grams, seconds, materials, ...(layers != null && { layers }), ...(!i && hash(source.digest) && { sliceDigest: source.digest, profile: source.printer }) })));
   const merged = estimates && merge(project, estimates);
   if (!merged || !estimates) return null;
   if (JSON.stringify(estimates).length + 32 > MAX_LOCAL_PREFERENCE_LENGTH || !writeVersionedLocalPreference({

@@ -331,6 +331,14 @@ session IDs against the full usage log. These optional lookups stay in the
 target-scoped repository. A rename leaves journal entries, slicer profiles
 and project revisions intact. Missing links retain the recorded name.
 
+The project planner keeps an explicit printer ID in a per-round preference.
+A single compatible model can supply a suggestion. A matching live execution
+and the printers in a completed journal take precedence for display. Planning
+a new run creates a draft. Confirmation closes the previous round and saves
+any explicit printer choice in the same preferences write. A mismatched
+model suppresses upcoming estimates until a compatible export is attached.
+Existing plate records and their printer identities stay unchanged.
+
 Live tracking and completion checks use the current G-code estimates from
 the project's preferences. Names and plate identity must agree before a
 sliced weight can rule out a revision. A different estimate can trigger
@@ -614,6 +622,26 @@ Direct integrated AMS gram readings carry a separate provenance clock. A
 small positive offset from inventory can still establish a per-execution
 low watermark after a physical RFID feeder is confirmed. Only further lows
 debit the roll. That change counts toward the existing per-roll settlement.
+
+A Host advertising `usage_supported` accepts a matching sliced export with
+the project revision in one `save_sliced_project` request. It parses the
+archive itself and stores bounded per-plate metadata, layer counts, a digest
+and the import time in `project_library.usage_slice`. The toolpath is transient.
+Project reads omit the private slice. Replacing the estimates invalidates a
+slice whose digest or plate keys no longer match. A desktop paired to an older
+Host can still attach estimates and submit an original file for manual review.
+
+When a project is open, the desktop checks completed links with missing usage
+against the original printer and session. A targeted lookup covers jobs older
+than the recent history window. The Host may fetch a specific printer archive
+over trusted FTPS using the name observed during the job. A short-lived
+in-memory receipt is bound to the library, generation, session, printer and
+connection identity. Automatic recovery requires the latest execution on that
+printer, a complete journal link, an earlier project import and an identical
+archive with matching plate, layers and allocation. The Host rechecks the
+project in the write transaction. A single verified source requires explicit
+review. Without a verified source the user can supply the original export.
+Unlinked jobs remain accessible from the optional printer log in Calendar.
 
 The desktop can submit an original sliced export through the authenticated
 project exchange to fill missing usage on a successful Bambu Live session.

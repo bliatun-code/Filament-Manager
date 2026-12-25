@@ -54,7 +54,7 @@
       }
     ]
   },
-  "currentSchemaVersion": 15,
+  "currentSchemaVersion": 16,
   "publishedThroughSequence": 16,
   "publishedReference": {
     "ref": "v0.50.0",
@@ -184,6 +184,14 @@
       "role": "schema-migration",
       "fromSchemaVersion": 14,
       "toSchemaVersion": 15
+    },
+    {
+      "sequence": 17,
+      "file": "017_project_usage_slice.sql",
+      "sha256": "f85d4db15eee99e129d446806128290639ed9bfc39ef35551fb9f3fff5e33d0e",
+      "role": "schema-migration",
+      "fromSchemaVersion": 15,
+      "toSchemaVersion": 16
     }
   ]
 }

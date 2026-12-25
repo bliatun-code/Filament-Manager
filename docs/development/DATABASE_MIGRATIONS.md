@@ -31,7 +31,8 @@ migration.
   12, correctable metadata-based slot assignments), `014` (schema 12 to
   13, a signed milligram remainder per spool for plate usage rounding),
   `015` (schema 13 to 14, automatic project capture and plate archive),
-  and `016` (schema 14 to 15, shared project library and revisions).
+  `016` (schema 14 to 15, shared project library and revisions), and `017`
+  (schema 15 to 16, verified G-code metadata for project usage recovery).
   Existing spools start with zero remainder and retain their recorded weights.
 - `src/database/migrations/manifest.json` records every numbered SQL file, its
   role and SHA-256. Entries through `publishedThroughSequence` are checked
