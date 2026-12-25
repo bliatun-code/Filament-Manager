@@ -55,10 +55,10 @@
     ]
   },
   "currentSchemaVersion": 16,
-  "publishedThroughSequence": 16,
+  "publishedThroughSequence": 17,
   "publishedReference": {
-    "ref": "v0.50.0",
-    "commit": "95d8106128825c4022ef8556f1b121fadd2ae3fb"
+    "ref": "v0.57.0",
+    "commit": "657ab1531dfe25ed310b753d430a7ee73fd1ba68"
   },
   "migrations": [
     {
