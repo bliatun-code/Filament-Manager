@@ -41,6 +41,7 @@ pub enum ObservedSlotEvidence<'a> {
 pub struct CompletedPrintPreview {
     pub id: String,
     pub name: Option<String>,
+    pub subtask_id: Option<String>,
     pub file: Option<String>,
     pub sha256: Option<String>,
     pub plate: Option<i64>,
@@ -117,6 +118,7 @@ impl FilamentDatabase {
         &self,
         printer: &str,
     ) -> InventoryResult<Option<CompletedPrintPreview>> {
+        use super::database_printer_usage_sessions::execution_base_key;
         use rusqlite::OptionalExtension;
         Ok(self.connection().query_row(
             "SELECT id, job_name, json_extract(plate_evidence_json, '$.execution.file'),
@@ -124,12 +126,14 @@ impl FilamentDatabase {
                          THEN json_extract(plate_evidence_json, '$.plan.sha256') END,
                     json_extract(plate_evidence_json, '$.plan.plate'),
                     json_extract(plate_evidence_json, '$.start_time'),
-                    json_extract(plate_evidence_json, '$.execution.layers')
+                    json_extract(plate_evidence_json, '$.execution.layers'), session_key
                FROM printer_live_usage_sessions
               WHERE printer_id = ?1 AND status = 'COMPLETED' AND success = 1 AND finished_at IS NOT NULL
               ORDER BY julianday(finished_at) DESC, rowid DESC LIMIT 1",
             [printer], |r| Ok(CompletedPrintPreview {
                 id: r.get(0)?, name: r.get(1)?, file: r.get(2)?,
+                subtask_id: execution_base_key(&r.get::<_, String>(7)?)
+                    .strip_prefix("subtask:").map(str::to_owned),
                 sha256: r.get(3)?, plate: r.get(4)?, started: r.get(5)?, layers: r.get(6)?
             })
         ).optional()?)

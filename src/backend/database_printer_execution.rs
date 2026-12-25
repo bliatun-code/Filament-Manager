@@ -57,7 +57,7 @@ pub(in crate::backend) fn time(raw: &str) -> Option<OffsetDateTime> {
     })
 }
 
-fn base(key: &str) -> &str {
+pub(in crate::backend) fn base(key: &str) -> &str {
     key.rsplit_once("#run")
         .filter(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
         .map_or(key, |(base, _)| base)

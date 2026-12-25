@@ -401,13 +401,19 @@ impl FilamentDatabase {
                                 .map(serde_json::to_string).transpose().map_err(|_| invalid())?;
                             let slice = patch.usage_slice.as_ref()
                                 .map(serde_json::to_string).transpose().map_err(|_| invalid())?;
-                            conn.execute(
+                            // SQLite checks the proposed INSERT before ON CONFLICT. An
+                            // attachment relies on the model already in the current row.
+                            let sql = if previous == 0 {
                                 "INSERT INTO project_library(id,revision,model,preferences,album,original,usage_slice)
-                                 VALUES(?,?,?,?,?,?,?)
-                                 ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,deleted=0,
-                                 model=coalesce(excluded.model,model),preferences=coalesce(excluded.preferences,preferences),
-                                 album=coalesce(excluded.album,album),original=coalesce(excluded.original,original),
-                                 usage_slice=coalesce(excluded.usage_slice,usage_slice)",
+                                 VALUES(?1,?2,?3,?4,?5,?6,?7)"
+                            } else {
+                                "UPDATE project_library SET revision=?2,deleted=0,
+                                 model=coalesce(?3,model),preferences=coalesce(?4,preferences),
+                                 album=coalesce(?5,album),original=coalesce(?6,original),
+                                 usage_slice=coalesce(?7,usage_slice) WHERE id=?1"
+                            };
+                            conn.execute(
+                                sql,
                                 params![id, rev, patch.model, preferences, patch.album, patch.original, slice],
                             )?;
                             // Older clients can replace a slice or model without a receipt.

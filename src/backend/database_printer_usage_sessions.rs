@@ -5,8 +5,8 @@ use super::database_result::{InventoryError, InventoryResult};
 
 #[path = "database_printer_execution.rs"]
 mod execution;
+pub(super) use execution::{base as execution_base_key, time as execution_time, StoredExecution};
 pub use execution::{provisional_live_execution_key, LiveExecutionWitness, TrackedLiveExecution};
-pub(super) use execution::{time as execution_time, StoredExecution};
 
 pub const LIVE_USAGE_PROVISIONAL_SESSION_KEY: &str = "active-print";
 
