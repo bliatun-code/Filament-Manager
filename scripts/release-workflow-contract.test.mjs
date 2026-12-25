@@ -1539,10 +1539,10 @@ test("packaged releases preserve pinned v0.28 data on DMG and NSIS", () => {
     /PREVIOUS_RELEASE_COMMIT =\s*\n\s*"76cba513eadd5137d6703f9abd1c0452531ef788"/,
   );
   // The published SQL boundary advances independently of the historical fixture.
-  assert.equal(databaseMigrationManifest.publishedThroughSequence, 16);
+  assert.equal(databaseMigrationManifest.publishedThroughSequence, 17);
   assert.deepEqual(databaseMigrationManifest.publishedReference, {
-    ref: "v0.50.0",
-    commit: "95d8106128825c4022ef8556f1b121fadd2ae3fb",
+    ref: "v0.57.0",
+    commit: "657ab1531dfe25ed310b753d430a7ee73fd1ba68",
   });
   assert.match(
     previousReleaseFixturePreparer,
