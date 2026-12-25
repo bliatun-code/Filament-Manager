@@ -1,6 +1,6 @@
 [package]
 name = "filament-manager-core"
-version = "0.57.0"
+version = "0.58.0"
 edition = "2024"
 rust-version = "1.92"
 license = "AGPL-3.0-or-later"
