@@ -14,6 +14,44 @@ fn printers(name: &str) -> Vec<PrinterOverviewRow> {
 }
 
 #[test]
+fn throttled_dashboard_read_preserves_pairing_and_skips_publication() {
+    let (url, server) = super::spawn_fake_host(vec![
+        FakeHostResponse {
+            expected_request_prefix: "GET /api/v1/health ",
+            status: "200 OK",
+            body: fake_health(),
+        },
+        FakeHostResponse {
+            expected_request_prefix: "GET /api/v1/library/printers ",
+            status: "429 Too Many Requests\r\nRetry-After: 3",
+            body: r#"{"code":"common.unauthorized","diagnostic_id":"private","retry_after_seconds":45}"#.into(),
+        },
+    ]);
+    let (state, path) = fake_host_state(&url);
+    let db = FilamentDatabase::open(&path).unwrap();
+    let generation = db.get_library_sync_page_status().unwrap().target_generation;
+    let error = fetch_library_sync_printer_overview_blocking(
+        &state,
+        library_sync_host_input(&url, Some("library-test")),
+        Some(generation),
+    )
+    .unwrap_err();
+    server.join().unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&error).unwrap(),
+        json!({"code":"common.unavailable","safe_detail":null,"diagnostic_id":null,"retry_after_seconds":3})
+    );
+    assert!(state.library_sync_auth.current().unwrap().is_some());
+    assert!(db
+        .get_library_sync_settings()
+        .unwrap()
+        .cached_printers
+        .is_none());
+    drop(db);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn delayed_printer_overviews_follow_the_last_successful_publication_for_the_same_pairing() {
     let route = "GET /api/v1/library/printers ";
     for (switch_target, publish, expected) in [

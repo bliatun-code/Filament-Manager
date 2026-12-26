@@ -94,10 +94,10 @@ test("one dashboard revision miss defers rather than doubling full refresh work"
   );
 });
 
-test("an authenticated host revision poll closes a previous failure grace window", () => {
+test("an authenticated revision closes a failure grace window but cannot clear library throttling alone", () => {
   assert.match(
     dashboardSource,
-    /if \(source\.kind === "host"\) \{[\s\S]*createDashboardHostConnectionState\("live"\)[\s\S]*clientHostNeedsRepair: false,[\s\S]*clientHostPaired: true/,
+    /if \(source\.kind === "host" && !clientHostConnectionStateRef\.current\.throttle\) \{[\s\S]*createDashboardHostConnectionState\("live"\)[\s\S]*clientHostNeedsRepair: false,[\s\S]*clientHostPaired: true/,
   );
   assert.match(
     dashboardSource,

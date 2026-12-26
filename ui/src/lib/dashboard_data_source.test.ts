@@ -1131,6 +1131,53 @@ test("loadDashboardData falls back to cached client snapshot when host snapshot 
   assert.equal(errors.length, 3);
 });
 
+test("partial and full 429s can retain a verified Dashboard without relabeling cached data or stale targets", async () => {
+  const target = { mode: "CLIENT", host_base_url: "http://host", library_id: "library-a", target_generation: 4 };
+  const settings = syncSettings({
+    ...target, client_auth_paired: true, cached_snapshot: snapshot("Last good"),
+  });
+  const params = {
+    previousClientHostConnectionState: { tone: "live" as const, consecutiveCoreFailures: 0 },
+    previousClientHostNeedsRepair: false, previousLibraryTarget: target, t,
+  };
+  const limited = async () => { throw JSON.stringify({ code: "common.unavailable", retry_after_seconds: 2 }); };
+  const deps = {
+    loadSyncSettings: async () => settings,
+    loadTrustedLanStatus: async () => null,
+    loadSpoolRows: async () => assert.fail("throttling must not trigger a legacy stock read"),
+    fetchHostSnapshot: limited,
+    fetchHostPrinterSettings: limited,
+    fetchHostPrinterOverview: limited,
+    fetchHostActiveLoans: limited,
+    fetchHostWishlist: limited,
+    onLoadError: () => {},
+  };
+  for (const source of [deps, { ...deps, fetchHostActiveLoans: async () => [] }]) {
+    const result = await loadDashboardData(params, source);
+    assert.equal(result.clientHostConnectionObservation, "throttled");
+    assert.equal(result.clientHostCompanionTone, "live");
+    assert.equal(result.syncSource, "client-cached");
+    assert.equal(result.revisionPollComplete, false);
+    const throttle = result.clientHostConnectionState.throttle!;
+    assert.equal(throttle.retryAt, throttle.since + 2_000);
+  }
+  const revoked = await loadDashboardData(params, {
+    ...deps, fetchHostPrinterSettings: async () => { throw new Error("Host returned 401"); },
+  });
+  assert.equal(revoked.clientHostConnectionObservation, "repair");
+  assert.equal(revoked.clientHostCompanionTone, "warn");
+  const unpaired = await loadDashboardData(params, {
+    ...deps, loadSyncSettings: async () => ({ ...settings, client_auth_paired: false }),
+  });
+  assert.equal(unpaired.clientHostCompanionTone, "warn");
+  assert.equal(unpaired.clientHostPaired, false);
+  const reset = await loadDashboardData(params, {
+    ...deps, loadSyncSettings: async () => ({ ...settings, target_generation: 5 }),
+  });
+  assert.equal(reset.clientHostCompanionTone, "off");
+  assert.equal(reset.libraryTarget?.target_generation, 5);
+});
+
 test("loadDashboardData warns only after consecutive core host failures and resets on success", async () => {
   const clientSettings = syncSettings({
     mode: "CLIENT",

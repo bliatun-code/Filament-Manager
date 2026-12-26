@@ -82,7 +82,11 @@ fn validate_library_sync_host_blocking(
         }
     };
 
-    if !response.response.status().is_success() {
+    // A 429 has no identity or pairing information. Let read_health return
+    // the bounded retry hint without overwriting the last validation.
+    if !response.response.status().is_success()
+        && response.response.status() != reqwest::StatusCode::TOO_MANY_REQUESTS
+    {
         let result = LibrarySyncHostValidationResult {
             base_url: normalized_base_url,
             reachable: true,
@@ -352,6 +356,66 @@ mod tests {
                 .last_validation_message
                 .as_deref(),
             Some("stale version check")
+        );
+        drop(db);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn throttled_health_check_keeps_last_validation_without_sending_credentials() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        let (state, path) = test_validation_state(&base_url);
+        store_library_sync_device_token(&state, &base_url, "test-device").unwrap();
+        let guard = capture_library_sync_target(&state, &base_url, Some("library-a")).unwrap();
+        save_validation_if_current(
+            &state,
+            &state.library_sync_auth.requests(),
+            Some(&guard),
+            true,
+            Some("matched"),
+            None,
+        )
+        .unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut header = String::new();
+            reader.read_line(&mut header).unwrap();
+            assert!(header.starts_with("GET /api/v1/health "));
+            loop {
+                header.clear();
+                if reader.read_line(&mut header).unwrap() == 0 || header == "\r\n" {
+                    break;
+                }
+                assert!(!header.to_ascii_lowercase().starts_with("cookie:"));
+                assert!(!header.to_ascii_lowercase().starts_with("authorization:"));
+            }
+            write!(stream, "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+        });
+        let error = validate_library_sync_host_blocking(
+            &state,
+            ValidateLibrarySyncHostInput {
+                base_url,
+                expected_library_id: Some("library-a".to_string()),
+            },
+            None,
+        )
+        .err()
+        .unwrap();
+        server.join().unwrap();
+        let hint: serde_json::Value = serde_json::from_str(&error).unwrap();
+        assert_eq!(hint["retry_after_seconds"], 1);
+        let db = FilamentDatabase::open(&path).unwrap();
+        assert_eq!(
+            db.get_library_sync_settings()
+                .unwrap()
+                .last_validation_message
+                .as_deref(),
+            Some("matched")
         );
         drop(db);
         let _ = std::fs::remove_file(path);

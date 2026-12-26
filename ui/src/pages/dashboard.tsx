@@ -4,7 +4,6 @@ import { ArrowLeftRight, ChartColumn, Package, Printer } from "lucide-react";
 import { dashboardOverviewStyles } from "../lib/dashboard_overview_styles";
 import { OwnershipSnapshotPanel } from "./dashboard_panels";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DashboardOnboardingChecklist } from "../components/dashboard_onboarding_checklist";
 import { DashboardPrinterOverview } from "../components/dashboard_printer_overview";
 import { DashboardActionPanel } from "../components/dashboard_action_panel";
 import { DashboardStockOverview } from "../components/dashboard_stock_overview";
@@ -53,6 +52,7 @@ import { readLatestFullBackupExport } from "./settings_full_backup_activity";
 import { dashboardPurchaseNotice, type PageKey } from "../lib/app_navigation_model";
 import { useResolvedTheme } from "../lib/theme_mode";
 
+const DashboardOnboardingChecklist = lazy(() => import("../components/dashboard_onboarding_checklist").then(module => ({ default: module.DashboardOnboardingChecklist })));
 const DashboardLowStockPanel = lazy(() => import("../components/dashboard_low_stock_panel").then(module => ({ default: module.DashboardLowStockPanel })));
 const ActivityTimeline = lazy(() => import("../components/dashboard_activity_timeline").then((module) => ({ default: module.ActivityTimeline })));
 const DashboardConsumptionPanel = lazy(() => import("./dashboard_consumption_panel"));
@@ -131,6 +131,7 @@ function DashboardContent({
     lastSyncLabel,
     libraryId,
     libraryTarget,
+    libraryPauseMs,
     loading,
     ownershipOnHand,
     refreshAvailable,
@@ -315,18 +316,20 @@ function DashboardContent({
     [bambuLiveIntegrations],
   );
   const onboardingChecklist = showOnboarding ? (
-    <DashboardOnboardingChecklist
-      state={onboardingState}
-      onAddSpool={() => onAddFirstSpool?.()}
-      onDismiss={() => {
-        if (!forceOnboardingVisible) dismissDashboardOnboarding();
-        setOnboardingDismissed(true);
-      }}
-      onOpenBackup={() => onOpenMaintenanceSettings?.()}
-      onOpenCompanion={() => onOpenCompanionSettings?.()}
-      onOpenImport={() => onOpenMaintenanceSettings?.()}
-      onOpenPrinters={() => onOpenPrinters?.()}
-    />
+    <Suspense fallback={showRequiredSetup ? <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState> : null}>
+      <DashboardOnboardingChecklist
+        state={onboardingState}
+        onAddSpool={() => onAddFirstSpool?.()}
+        onDismiss={() => {
+          if (!forceOnboardingVisible) dismissDashboardOnboarding();
+          setOnboardingDismissed(true);
+        }}
+        onOpenBackup={() => onOpenMaintenanceSettings?.()}
+        onOpenCompanion={() => onOpenCompanionSettings?.()}
+        onOpenImport={() => onOpenMaintenanceSettings?.()}
+        onOpenPrinters={() => onOpenPrinters?.()}
+      />
+    </Suspense>
   ) : null;
   const purchaseCoordinator = useRef<ReturnType<typeof createDashboardLowStockPurchaseCoordinator> | null>(null);
   const [actionBusyIds, setActionBusyIds] = useState<Set<string>>(
@@ -560,6 +563,7 @@ function DashboardContent({
             resolvedTheme={resolvedTheme}
             syncSource={syncSource}
             libraryTarget={libraryTarget}
+            libraryPauseMs={libraryPauseMs}
             onOpenBambuLiveSettings={onOpenBambuLiveSettings}
             inventorySummary={inventorySummary}
           />

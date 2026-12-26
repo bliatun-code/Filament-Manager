@@ -58,6 +58,8 @@ import {
   type DashboardHostConnectionState,
   type DashboardHostConnectionTone,
 } from "./dashboard_host_connection";
+import { hostRetryAfterMs } from "./host_rate_limit";
+import { matchesWishlistPurchaseTarget } from "./tauri_wishlist_client";
 import type { NumberDisplayLocale } from "./number_display";
 
 type TranslateFn = (key: string, fallback: string) => string;
@@ -202,6 +204,7 @@ type DashboardLoadParams = {
   locale?: NumberDisplayLocale;
   now?: Date;
   previousClientHostConnectionState?: DashboardHostConnectionState;
+  previousLibraryTarget?: WishlistPurchaseTarget;
   previousClientHostNeedsRepair: boolean;
   t: TranslateFn;
   today?: string;
@@ -220,6 +223,7 @@ export async function loadDashboardData(
       ...params,
       clientCacheOnly: true,
       previousClientHostConnectionState: undefined,
+      previousLibraryTarget: undefined,
       previousClientHostNeedsRepair: false,
     }, dependencies);
   }
@@ -275,6 +279,9 @@ async function readDashboardData(
     ? { mode: syncMode, library_id: libraryId, host_base_url: syncSettings?.host_base_url ?? null, target_generation: generation }
     : undefined;
   const clientMode = syncMode === "CLIENT";
+  if (params.previousLibraryTarget && !matchesWishlistPurchaseTarget(syncSettings, params.previousLibraryTarget)) {
+    throw new DashboardTargetChanged();
+  }
   const revisionSource = resolveLibraryRevisionSource({
     clientReadOnly: clientMode,
     clientHostBaseUrl: syncSettings?.host_base_url,
@@ -291,6 +298,7 @@ async function readDashboardData(
     (params.previousClientHostNeedsRepair || persistedPairingNeedsRepair);
   let clientHostConnectionObservation: DashboardHostConnectionObservation =
     clientMode ? "checking" : "unconfigured";
+  let retryAfterMs = 0;
 
   if (!clientMode) {
     clientHostNeedsRepair = false;
@@ -391,8 +399,13 @@ async function readDashboardData(
       snapshotResult, spoolsResult, printersResult, loansResult, wishlistResult, printerSettingsResult,
     ] = live;
 
+    let otherFailure = false;
     for (const result of live) {
-      if (result.status === "rejected" && (result !== spoolsResult || snapshotResult.status === "fulfilled")) {
+      if (result.status !== "rejected" || (result === spoolsResult && snapshotResult.status === "rejected")) continue;
+      const delay = hostRetryAfterMs(result.reason);
+      if (delay) retryAfterMs = Math.max(retryAfterMs, delay);
+      else {
+        otherFailure = true;
         onLoadError(result.reason);
       }
     }
@@ -415,7 +428,7 @@ async function readDashboardData(
     if (spoolsResult.status === "fulfilled") {
       clientSpoolRows = spoolsResult.value;
       clientSpoolsLive = true;
-    } else if (clientHostTarget && snapshotResult.status === "rejected" && cachedSnapshot && !cachedSnapshot.dashboard_stock &&
+    } else if (!retryAfterMs && clientHostTarget && snapshotResult.status === "rejected" && cachedSnapshot && !cachedSnapshot.dashboard_stock &&
         [printersResult, loansResult, wishlistResult].some(result => result.status === "fulfilled")) {
       // A legacy Host may still serve fresh stock when only its summary endpoint fails.
       try {
@@ -441,7 +454,7 @@ async function readDashboardData(
 
     const coreReads = [snapshotResult, spoolsResult, printersResult, loansResult, wishlistResult];
     const anyCoreHostReadSucceeded = coreReads.some((result) => result.status === "fulfilled");
-    const pairingRepairRequired = coreReads.some((result) =>
+    const pairingRepairRequired = live.some((result) =>
       result.status === "rejected" && hasImmediateClientPairingRepairError(result.reason),
     );
     if (pairingRepairRequired) {
@@ -451,21 +464,24 @@ async function readDashboardData(
       // the current pairing works, even when an older validation message was persisted.
       clientHostNeedsRepair = false;
     }
-    clientHostConnectionObservation = clientHostNeedsRepair
-      ? "repair"
-      : anyCoreHostReadSucceeded
-        ? "succeeded"
-        : "failed";
+    if (clientHostNeedsRepair) clientHostConnectionObservation = "repair";
+    else if (retryAfterMs && !otherFailure) clientHostConnectionObservation = "throttled";
+    else clientHostConnectionObservation = anyCoreHostReadSucceeded ? "succeeded" : "failed";
   } else if (clientHostNeedsRepair) {
     clientHostConnectionObservation = "repair";
   } else if (!clientHostTarget) {
     clientHostConnectionObservation = "unconfigured";
   }
 
+  // A public health check can be throttled even after local unpairing.
+  // Never carry a live connection across that change.
+  const previousConnection = clientHostConnectionObservation === "throttled" && !syncSettings?.client_auth_paired
+    ? undefined
+    : params.previousClientHostConnectionState;
   const clientHostConnectionState = observeDashboardHostConnection(
-    params.previousClientHostConnectionState ??
-      createDashboardHostConnectionState(),
+    previousConnection ?? createDashboardHostConnectionState(),
     clientHostConnectionObservation,
+    retryAfterMs,
   );
   const clientHostCompanionTone = clientHostConnectionState.tone;
 

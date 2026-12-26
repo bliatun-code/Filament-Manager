@@ -73,12 +73,19 @@ The HTTP boundary also applies these defense-in-depth controls:
   use validated dynamic color styles.
 - Request bodies are buffered only up to 64 KiB and rejected with `413` when
   larger. Requests are bounded to 30 seconds and return `408` on timeout.
-- Each direct TCP peer receives a bounded token bucket of 240 requests per
-  minute. Pair and renew attempts have a separate limit of 10 per minute.
-  Excess requests return `429` with `Retry-After`.
-- At most 512 peer buckets are retained. Requests without peer metadata and
-  peers beyond that bounded set share a limited fallback bucket; they are never
-  allowed to bypass throttling.
+- Each direct TCP peer has independent, continuously refilled token buckets.
+  Ordinary requests have a capacity of 240 and refill at four per second.
+  Health checks have a capacity of 60 and refill at six per second. Camera
+  reads have a capacity of 10 and refill at two per second. All cameras on
+  the same peer share that budget. Other printer media use the ordinary
+  budget. Camera reads still require a paired desktop.
+- Pairing, renewal and access recovery requests and confirmations also share
+  a limit of 10 per minute. Excess requests return `429` with `Retry-After`.
+- Each bucket class retains at most 512 peers. Requests without peer metadata
+  and peers beyond that bounded set share a limited fallback bucket per class.
+  Rate-limit warnings in the local operational log contain the time and a
+  fixed category. They omit addresses, request details and device identifiers.
+  Each category is logged at most once every 30 seconds.
 
 Do not place Companion behind a forwarding proxy without reviewing this trust
 model, and never use one to extend the plain-HTTP service onto an untrusted

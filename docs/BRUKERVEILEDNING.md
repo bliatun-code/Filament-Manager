@@ -91,6 +91,8 @@ For å se RTSPS-video på en paret skrivebordsklient må du oppdatere både vert
 
 En paret skrivebordsklient henter video og bilder fra verten. Skriverens tilgangskode blir på verten. Så lenge det samme klientvinduet er åpent, gjenopptar Oversikt visningen og intervallet du valgte når verten blir tilgjengelig igjen.
 
+Når verten har mye å gjøre, kan livevideoen gå litt saktere en stund for å gi oppdateringer av biblioteket forrang. Klokkeslettet under bildet viser når det ble tatt. Klienten øker hastigheten igjen automatisk når belastningen går ned. Du kan la kameraet stå åpent.
+
 **Personvern på nettverket.** RTSPS krypterer videoen mellom skriveren og verten. Klienten bruker den eksisterende forbindelsen til biblioteket. Hvis vertsadressen bruker HTTP, sendes bildene ukryptert mellom verten og klienten. Bruk et [privat nettverk du stoler på](../SECURITY.md#trusted-lan-companion-safeguards).
 
 #### Ser du temperaturer, men ingen bilder?

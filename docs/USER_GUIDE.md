@@ -93,6 +93,8 @@ For RTSPS video on a paired desktop, update both the Host and Client to 0.51.0 o
 
 A paired desktop Client receives pictures and video from its Host. The printer access code stays on the Host. In the same Client window, the Dashboard resumes your chosen view and refresh interval when the Host reconnects.
 
+When the Host is busy, live video can slow down briefly to give library updates priority. The time below the picture shows when it was captured. The Client automatically resumes normal speed as the Host catches up. You can leave the camera open.
+
 **Network privacy.** RTSPS encrypts video between the printer and the Host. The Client uses its existing library connection. With an HTTP Host address, images travel unencrypted between the Host and Client. Use a [trusted private network](../SECURITY.md#trusted-lan-companion-safeguards).
 
 #### Live temperatures but no images?

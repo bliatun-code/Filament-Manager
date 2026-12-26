@@ -897,8 +897,23 @@ and grants no access. Viewers share the physical connection for a given
 authority and binding. The live lease expires after three seconds without
 renewal. Each feed holds at most 120 pictures and 2 MiB of compressed data.
 A batch contains up to 60 pictures. A paired desktop normally requests one
-batch per second to leave room for other requests under the Host IP limit.
-Manual and interval reads omit the cursor.
+batch per second. Manual and interval reads omit the cursor.
+
+Each paired read verifies the Host before sending credentials. Camera reads,
+health checks and ordinary library traffic use [separate per-peer
+budgets](../../SECURITY.md#trusted-lan-companion-safeguards). The Client slows
+down live JPEG and RTSPS reads on slow replies, yields to Dashboard retries,
+and backs off on HTTP 429. The native read path supplies a bounded
+`retry_after_seconds` hint from the response header. Writes are never replayed
+by this mechanism. After a pause the decoder rejoins at a keyframe.
+
+During brief throttling the Dashboard keeps the last verified view and its
+original capture time for up to 15 seconds. This grace period is scoped to
+the Host, library and target generation. A 429 cannot establish a connection,
+invalidate pairing or promote a cached snapshot to live. A throttled revision
+check defers the full refresh until the Host answers again. Settings can
+retry a short public health check once against the same reviewed target.
+Both sides record rate limits in the local operational log by category.
 
 The native Client checks the cursor, sizes, H.264 parameter sets and picture
 types before returning compressed samples to the WebView. The desktop

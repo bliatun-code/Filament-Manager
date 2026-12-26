@@ -1,3 +1,4 @@
+use crate::app_error::operational_log::{record_rate_limit, OperationalLogContext};
 use crate::credential_store::{CredentialKey, SecretValue};
 use crate::library_sync_command_support::normalize_library_sync_base_url;
 use crate::library_sync_runtime_auth::{LibrarySyncAuthRequests, LibrarySyncRenewalFailureKind};
@@ -1415,6 +1416,13 @@ pub(crate) fn read_authenticated_host_json<T: DeserializeOwned>(
         response = execute(&renewed.session_id, &renewed.device_token)?;
     }
 
+    if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        ensure_library_sync_target_current(state, target)?;
+        return Err(rate_limited_read_error(
+            response.headers(),
+            OperationalLogContext::ClientHostReadRateLimited,
+        ));
+    }
     if !response.status().is_success() {
         if limit.is_some() {
             return Err(format!("Host read returned {}", response.status()));
@@ -1618,6 +1626,28 @@ pub(crate) fn write_library_sync_host_with_receipt<T: serde::Serialize, R: Deser
     Ok(parsed)
 }
 
+// The marker is local to verified HTTP status handling. Forwarded Host error
+// bodies cannot provide it. Never apply this retry hint to a dispatched write.
+fn rate_limited_read_error(
+    headers: &reqwest::header::HeaderMap,
+    context: OperationalLogContext,
+) -> String {
+    record_rate_limit(context);
+    let seconds = headers
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|header| header.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(1)
+        .clamp(1, 60);
+    serde_json::json!({
+        "code": "common.unavailable",
+        "safe_detail": null,
+        "diagnostic_id": null,
+        "retry_after_seconds": seconds,
+    })
+    .to_string()
+}
+
 fn library_sync_non_success_error(
     response: reqwest::blocking::Response,
     operation: &str,
@@ -1711,6 +1741,12 @@ impl LibrarySyncRequestOutcome {
         self,
     ) -> Result<(CompanionHealthCheckResponse, LibrarySyncPeerCandidate), String> {
         let status = self.response.status();
+        if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Err(rate_limited_read_error(
+                self.response.headers(),
+                OperationalLogContext::ClientHostCheckRateLimited,
+            ));
+        }
         let remote_addr = self.response.remote_addr();
         let base_url = self.response.url().origin().ascii_serialization();
         let response_text = if status.is_success() {
@@ -3709,6 +3745,29 @@ mod tests {
             Some("bfm_companion_session=session; bfm_trusted_lan_device=device")
         );
         assert_eq!(build_library_sync_cookie_header(Some(" "), None), None);
+    }
+
+    #[test]
+    fn rate_limit_retry_hint_is_bounded_and_cannot_come_from_a_host_error_body() {
+        for (value, expected) in [
+            (None, 1),
+            (Some("invalid"), 1),
+            (Some("0"), 1),
+            (Some("61"), 60),
+        ] {
+            let mut headers = reqwest::header::HeaderMap::new();
+            if let Some(value) = value {
+                headers.insert(reqwest::header::RETRY_AFTER, value.parse().unwrap());
+            }
+            let error = super::rate_limited_read_error(
+                &headers,
+                super::OperationalLogContext::ClientHostReadRateLimited,
+            );
+            let parsed: serde_json::Value = serde_json::from_str(&error).unwrap();
+            assert_eq!(parsed["retry_after_seconds"], expected);
+            let forwarded = validated_library_sync_host_error(&error).unwrap();
+            assert!(!forwarded.contains("retry_after_seconds"));
+        }
     }
 
     #[test]

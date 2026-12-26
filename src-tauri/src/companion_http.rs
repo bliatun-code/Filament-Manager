@@ -1,3 +1,4 @@
+use crate::app_error::operational_log::{record_rate_limit, OperationalLogContext};
 use crate::companion_error::CompanionApiError;
 use crate::state::TrustedLanCompanionRuntime;
 use axum::body::{to_bytes, Body};
@@ -21,6 +22,10 @@ pub(crate) const COMPANION_REQUEST_BODY_LIMIT_BYTES: usize = 64 * 1024;
 const COMPANION_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const COMPANION_RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 const COMPANION_RATE_LIMIT_REQUESTS: u32 = 240;
+// A paired read first verifies the Host. Allow two live panels (one batch
+// per second each) alongside two busy Dashboards, with small burst limits.
+const CAMERA_BUDGET: (u32, Duration) = (10, Duration::from_secs(5));
+const HEALTH_BUDGET: (u32, Duration) = (60, Duration::from_secs(10));
 const COMPANION_AUTH_RATE_LIMIT_REQUESTS: u32 = 10;
 const COMPANION_RATE_LIMIT_MAX_CLIENTS: usize = 512;
 
@@ -33,6 +38,8 @@ pub(crate) struct CompanionHttpSecurityConfig {
     request_timeout: Duration,
     rate_limit_window: Duration,
     rate_limit_requests: u32,
+    camera_budget: (u32, Duration),
+    health_budget: (u32, Duration),
     auth_rate_limit_requests: u32,
     max_tracked_clients: usize,
 }
@@ -44,6 +51,8 @@ impl CompanionHttpSecurityConfig {
             request_timeout: COMPANION_REQUEST_TIMEOUT,
             rate_limit_window: COMPANION_RATE_LIMIT_WINDOW,
             rate_limit_requests: COMPANION_RATE_LIMIT_REQUESTS,
+            camera_budget: CAMERA_BUDGET,
+            health_budget: HEALTH_BUDGET,
             auth_rate_limit_requests: COMPANION_AUTH_RATE_LIMIT_REQUESTS,
             max_tracked_clients: COMPANION_RATE_LIMIT_MAX_CLIENTS,
         }
@@ -62,6 +71,8 @@ impl CompanionHttpSecurityConfig {
             request_timeout,
             rate_limit_window,
             rate_limit_requests,
+            camera_budget: (rate_limit_requests, rate_limit_window),
+            health_budget: (rate_limit_requests, rate_limit_window),
             auth_rate_limit_requests,
             max_tracked_clients: 8,
         }
@@ -72,24 +83,51 @@ impl CompanionHttpSecurityConfig {
 pub(crate) struct CompanionHttpSecurity {
     config: CompanionHttpSecurityConfig,
     requests: ClientRateLimiter,
+    camera: ClientRateLimiter,
+    health: ClientRateLimiter,
     auth_attempts: ClientRateLimiter,
 }
 
 impl CompanionHttpSecurity {
     pub(crate) fn new(config: CompanionHttpSecurityConfig) -> Self {
+        let limiter = |(capacity, window), context| {
+            ClientRateLimiter::new(capacity, window, config.max_tracked_clients, context)
+        };
         Self {
             config,
-            requests: ClientRateLimiter::new(
-                config.rate_limit_requests,
-                config.rate_limit_window,
-                config.max_tracked_clients,
+            requests: limiter(
+                (config.rate_limit_requests, config.rate_limit_window),
+                OperationalLogContext::CompanionRateLimited,
             ),
-            auth_attempts: ClientRateLimiter::new(
-                config.auth_rate_limit_requests,
-                config.rate_limit_window,
-                config.max_tracked_clients,
+            camera: limiter(
+                config.camera_budget,
+                OperationalLogContext::CompanionCameraRateLimited,
+            ),
+            health: limiter(
+                config.health_budget,
+                OperationalLogContext::CompanionHealthRateLimited,
+            ),
+            auth_attempts: limiter(
+                (config.auth_rate_limit_requests, config.rate_limit_window),
+                OperationalLogContext::CompanionAuthRateLimited,
             ),
         }
+    }
+
+    fn request_limiter<B>(&self, request: &Request<B>) -> &ClientRateLimiter {
+        if matches!(*request.method(), Method::GET | Method::HEAD) {
+            let uri = request.uri();
+            match uri.path() {
+                "/api/v1/health" => return &self.health,
+                "/api/v1/library/printer-media"
+                    if crate::printer_media_commands::is_camera_query(uri) =>
+                {
+                    return &self.camera;
+                }
+                _ => {}
+            }
+        }
+        &self.requests
     }
 }
 
@@ -98,6 +136,7 @@ struct ClientRateLimiter {
     capacity: u32,
     refill_window: Duration,
     max_tracked_clients: usize,
+    log_context: OperationalLogContext,
     state: Arc<Mutex<ClientRateLimitState>>,
 }
 
@@ -141,12 +180,18 @@ impl TokenBucket {
 }
 
 impl ClientRateLimiter {
-    fn new(capacity: u32, refill_window: Duration, max_tracked_clients: usize) -> Self {
+    fn new(
+        capacity: u32,
+        refill_window: Duration,
+        max_tracked_clients: usize,
+        log_context: OperationalLogContext,
+    ) -> Self {
         let now = Instant::now();
         Self {
             capacity: capacity.max(1),
             refill_window,
             max_tracked_clients: max_tracked_clients.max(1),
+            log_context,
             state: Arc::new(Mutex::new(ClientRateLimitState {
                 clients: HashMap::new(),
                 fallback: TokenBucket::full(capacity, now),
@@ -155,7 +200,14 @@ impl ClientRateLimiter {
     }
 
     fn check(&self, client_ip: Option<IpAddr>) -> Result<(), CompanionApiError> {
-        let now = Instant::now();
+        let result = self.check_at(client_ip, Instant::now());
+        if matches!(result, Err(CompanionApiError::RateLimited(_))) {
+            record_rate_limit(self.log_context);
+        }
+        result
+    }
+
+    fn check_at(&self, client_ip: Option<IpAddr>, now: Instant) -> Result<(), CompanionApiError> {
         let mut state = self.state.lock().map_err(|_| {
             CompanionApiError::ServiceUnavailable(
                 "Companion request limiter is unavailable".to_string(),
@@ -247,7 +299,7 @@ pub(crate) async fn enforce_companion_rate_limit(
         .get::<ConnectInfo<SocketAddr>>()
         .map(|connect_info| connect_info.0.ip());
 
-    if let Err(error) = security.requests.check(client_ip) {
+    if let Err(error) = security.request_limiter(&request).check(client_ip) {
         return error.into_response();
     }
     let is_auth_attempt = request.method() == Method::POST
@@ -654,6 +706,69 @@ mod tests {
         ] {
             assert!(!is_allowed_origin(rejected, &runtime), "{rejected}");
         }
+    }
+
+    #[test]
+    fn busy_dashboards_and_live_video_have_independent_sustained_capacity() {
+        let config = CompanionHttpSecurityConfig::production();
+        let security = CompanionHttpSecurity::new(config);
+        let start = Instant::now();
+        let client = Some(std::net::Ipv4Addr::LOCALHOST.into());
+        let mut shared = TokenBucket::full(config.rate_limit_requests, start);
+        let mut old_rejections = 0;
+
+        // One hour of two desktops behind one address, continuously changing
+        // printer revisions, camera batches, and background project monitoring.
+        for second in 0..3600 {
+            let now = start + Duration::from_secs(second);
+            let library_reads =
+                if second % 4 == 0 { 6 } else { 0 } + if second % 25 == 0 { 5 } else { 0 };
+            for _ in 0..2 {
+                security.camera.check_at(client, now).unwrap();
+                security.health.check_at(client, now).unwrap();
+                for _ in 0..library_reads {
+                    security.health.check_at(client, now).unwrap();
+                    security.requests.check_at(client, now).unwrap();
+                }
+            }
+            // Even one desktop exhausted the former combined budget.
+            for _ in 0..2 * (1 + library_reads) {
+                if shared
+                    .consume(config.rate_limit_requests, config.rate_limit_window, now)
+                    .is_err()
+                {
+                    old_rejections += 1;
+                }
+            }
+        }
+        assert!(old_rejections > 0);
+    }
+
+    #[test]
+    fn camera_fallback_is_bounded_and_does_not_share_library_or_health_tokens() {
+        let config = CompanionHttpSecurityConfig::for_test(
+            1024,
+            Duration::from_secs(1),
+            Duration::from_secs(10),
+            1,
+            1,
+        );
+        let security = CompanionHttpSecurity::new(config);
+        let now = Instant::now();
+        let peer = |id| Some(std::net::Ipv4Addr::new(192, 0, 2, id).into());
+        for client in 1..=8 {
+            security.camera.check_at(peer(client), now).unwrap();
+        }
+        security.camera.check_at(None, now).unwrap();
+        assert!(security.camera.check_at(peer(9), now).is_err());
+        assert!(security.camera.check_at(peer(1), now).is_err());
+        security.requests.check_at(None, now).unwrap();
+        security.health.check_at(None, now).unwrap();
+        security
+            .camera
+            .check_at(peer(9), now + Duration::from_secs(21))
+            .unwrap();
+        assert_eq!(security.camera.state.lock().unwrap().clients.len(), 1);
     }
 
     #[test]

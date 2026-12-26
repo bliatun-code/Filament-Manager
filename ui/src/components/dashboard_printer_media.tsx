@@ -46,12 +46,13 @@ type MediaProps = {
   printerId: string;
   syncSource: DashboardSyncSource;
   target: WishlistPurchaseTarget;
+  libraryPauseMs?: () => number;
   config: BambuLiveIntegrationEntry["config"];
   lastJob: string | null;
 };
 type ModelSample = { jobKey: string; result: MediaResult | null; retrying: boolean };
 
-export function DashboardPrinterMedia({ viewKey, rtsps, cameraSupported, mediaLabel, printerId, syncSource, target, config, lastJob }: MediaProps) {
+export function DashboardPrinterMedia({ viewKey, rtsps, cameraSupported, mediaLabel, printerId, syncSource, target, config, lastJob, libraryPauseMs }: MediaProps) {
   const { t, locale } = useI18n();
   const [previousIdentity, setPreviousIdentity] = useState(() => dashboardPlateIdentity(null, config, lastJob));
   const identity = dashboardPlateIdentity(previousIdentity, config, lastJob);
@@ -80,13 +81,16 @@ export function DashboardPrinterMedia({ viewKey, rtsps, cameraSupported, mediaLa
 
   useEffect(() => {
     const source = { library_id, target_generation, mode, host_base_url };
-    if (kind === "camera" && rtsps) {
+    if (kind === "camera") {
       setCamera(null);
       setBusy(visible);
       if (!visible) return;
       return watchCamera(intervalMs, mode === "CLIENT", display,
-        cursor => getPrinterMedia(printerId, kind, syncSource, source, undefined, cursor),
-        state => { setCamera(state); setBusy(false); });
+        cursor => {
+          if (!rtsps) setBusy(true);
+          return getPrinterMedia(printerId, kind, syncSource, source, undefined, cursor);
+        },
+        state => { setCamera(state); setBusy(false); }, { rtsps, libraryPauseMs });
     }
     if (!visible) return;
     let cancelled = false;
@@ -101,25 +105,19 @@ export function DashboardPrinterMedia({ viewKey, rtsps, cameraSupported, mediaLa
         // The native and Host endpoints may go away mid-frame. Keep raw errors off the Dashboard.
       }
       if (cancelled) return;
-      const retryDelay = kind === "plate" && result?.status === "unavailable"
+      const retryDelay = result?.status === "unavailable"
         ? PLATE_RETRY_DELAYS[plateAttempts++] : undefined;
-      if (kind === "plate") {
-        setModel(previous => {
-          // Sparse MQTT reports may temporarily leave the current plate unresolved.
-          if (previous?.jobKey === modelKey && previous.result?.data_url
-            && (result === null || result.status === "unavailable" || result.status === "offline")) {
-            return previous;
-          }
-          return { jobKey: modelKey, result, retrying: retryDelay !== undefined };
-        });
-      } else {
-        setCamera({ result });
-      }
+      setModel(previous => {
+        // Sparse MQTT reports may temporarily leave the current plate unresolved.
+        if (previous?.jobKey === modelKey && previous.result?.data_url
+          && (result === null || result.status === "unavailable" || result.status === "offline")) {
+          return previous;
+        }
+        return { jobKey: modelKey, result, retrying: retryDelay !== undefined };
+      });
       setBusy(false);
       if (retryDelay !== undefined) {
         timer = setTimeout(refresh, retryDelay);
-      } else if (kind === "camera" && intervalMs > 0 && result?.status !== "unsupported" && result?.status !== "disabled") {
-        timer = setTimeout(refresh, result?.data_url ? intervalMs : Math.max(intervalMs, 10_000));
       }
     }
     void refresh();
@@ -127,7 +125,7 @@ export function DashboardPrinterMedia({ viewKey, rtsps, cameraSupported, mediaLa
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [visible, printerId, kind, rtsps, display, modelKey, modelRefresh, syncSource, mode, library_id, host_base_url, target_generation, intervalMs, request]);
+  }, [visible, printerId, kind, rtsps, display, modelKey, modelRefresh, syncSource, mode, library_id, host_base_url, target_generation, intervalMs, request, libraryPauseMs]);
 
   const currentModel = model?.jobKey === jobKey ? model : null;
   const current = plate ? currentModel : camera;
@@ -152,9 +150,10 @@ export function DashboardPrinterMedia({ viewKey, rtsps, cameraSupported, mediaLa
     : result?.status === "unsupported" ? t("dashboard.mediaUnsupported", "Unavailable on this printer")
     : plate ? t("dashboard.noModelImage", "No model image available") : t("dashboard.noCameraImage", "No camera image available");
   const waitingForModel = plate && (!currentModel || currentModel.retrying || busy);
-  const emptyMessage = waitingForModel ? t("dashboard.waitingForModelImage", "Waiting for the model image …")
+  const emptyMessage = !plate && camera?.throttled ? t("errors.unavailable", "The service is temporarily unavailable.")
+    : waitingForModel ? t("dashboard.waitingForModelImage", "Waiting for the model image …")
     : !current ? t("common.loading", "Loading...") : noImage;
-  const showLiveviewHelp = rtsps && !plate && current && (!result || result.status === "unavailable" || result.status === "camera_tls");
+  const showLiveviewHelp = rtsps && !plate && current && !camera?.throttled && (!result || result.status === "unavailable" || result.status === "camera_tls");
   const imageContent = (dialog: boolean) => decoded
     ? <canvas ref={dialog ? display.expanded : display.inline} role="img" aria-label={title} />
     : image ? <img className={plate ? "object-contain" : "object-cover"} src={image} alt={result?.label || title} /> : (

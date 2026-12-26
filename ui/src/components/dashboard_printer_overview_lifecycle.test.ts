@@ -53,6 +53,7 @@ async function buildHarness() {
       libraryTarget:target,bambuLiveIntegrations:{printer:{...config,media_available:true}},...overrides}),
       cameraCalls:()=>cameraCalls,
       finishCamera:(response,index=frames.length-1)=>frames[index]({...unavailable,...response}),
+      throttleCamera:()=>{frames.at(-1)(Promise.reject(JSON.stringify({code:"common.unavailable",retry_after_seconds:1})))},
       finishFrame:(index=frames.length-1,label="Target camera frame",time)=>frames[index]({...image(label),...(time && {captured_at:time})}),
       client:(source,changes={})=>{
         const { printerId="printer", binding="bound", ...address }=changes;
@@ -257,6 +258,11 @@ test("dashboard live cards expire without data reloads and retain their navigati
         const pixel = "document.querySelector('.fm-monitor canvas')?.getContext('2d').getImageData(80,16,1,1).data";
         await page.waitForFunction(pixel + "[0]>180 && !pending.size");
         await page.waitForFunction("cardsUI.cameraCalls().at(-1)?.cameraCursor === '0000000000000001.0000000000000001'");
+        const captured = await monitor.locator("time").getAttribute("datetime");
+        await page.evaluate("cardsUI.throttleCamera()");
+        await page.waitForFunction("cardsUI.cameraCalls().at(-1)?.cameraCursor === 'start'");
+        assert.equal(await monitor.locator("time").getAttribute("datetime"), captured);
+        assert.equal(await page.evaluate(pixel + "[0]>180 && !pending.size"), true);
         await submit(10);
         await page.waitForFunction(pixel + "[1]>100 && !pending.size");
         await room(2);

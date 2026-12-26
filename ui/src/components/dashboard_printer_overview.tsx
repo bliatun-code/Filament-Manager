@@ -28,6 +28,7 @@ export type DashboardPrinterOverviewProps = {
   resolvedTheme: ResolvedTheme;
   syncSource?: DashboardSyncSource;
   libraryTarget?: WishlistPurchaseTarget;
+  libraryPauseMs?: () => number;
   preferenceTarget?: WishlistPurchaseTarget;
   inventorySummary?: ReactNode;
   onOpenBambuLiveSettings?: (printerId: string) => void;
@@ -53,7 +54,7 @@ export function DashboardPrinterOverview(props: DashboardPrinterOverviewProps) {
 }
 
 function ControlRoom({
-  printers, bambuLiveIntegrations, resolvedTheme, syncSource = "local", libraryTarget, storageKey, inventorySummary, onOpenBambuLiveSettings,
+  printers, bambuLiveIntegrations, resolvedTheme, syncSource = "local", libraryTarget, libraryPauseMs, storageKey, inventorySummary, onOpenBambuLiveSettings,
 }: DashboardPrinterOverviewProps & { storageKey: string }) {
   const { t, locale } = useI18n();
   const [preferred, setPreferred] = useState<string | null>(() => {
@@ -134,6 +135,7 @@ function ControlRoom({
         <div className={media ? "fm-job-area fm-job-with-media" : "fm-job-area"}>
           {media && mediaIdentity && <Suspense fallback={<p className="fm-monitor p-3 text-xs" role="status" aria-label={mediaLabel}>{t("dashboard.waitingForModelImage", "Waiting for the model image …")}</p>}>
             <DashboardPrinterMedia key={`${mediaIdentity}:${syncSource}`} viewKey={mediaIdentity}
+              libraryPauseMs={libraryPauseMs}
               cameraSupported={camera} rtsps={lanLiveview} mediaLabel={mediaLabel}
               printerId={id} syncSource={syncSource} target={media} config={liveConfig} lastJob={lastPrint?.toISOString() ?? null} />
           </Suspense>}
