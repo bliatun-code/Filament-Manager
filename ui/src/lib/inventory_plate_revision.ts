@@ -1,3 +1,4 @@
+import { bambuSupportMaterial } from "../../../src-tauri/companion_browser/bambu_support_material.js";
 import { closedRounds, journalKey, preserveRoundPlans } from "./project_rounds";
 import { planKey, readJournal, type Change, type Journal } from "./inventory_plate_plan";
 import { productionTargets, readTargets } from "./inventory_plate_targets";
@@ -71,7 +72,8 @@ function estimateMaterials(plate: Plate, estimate: Estimate) {
   const rows: Plate["materials"] = [];
   for (const row of estimate.materials) {
     const base = plate.materials.find(m => m.id === row.id);
-    if (!row.material || !base?.material || (!base.profileId && base.diameterMm == null)) {
+    const support = bambuSupportMaterial(base?.material);
+    if (!row.material || !base?.material || (!support && !base.profileId && base.diameterMm == null)) {
       rows.push(row);
       continue;
     }
@@ -79,6 +81,7 @@ function estimateMaterials(plate: Plate, estimate: Estimate) {
         (base.profileId && row.profileId && base.profileId !== row.profileId) ||
         (base.diameterMm != null && row.diameterMm != null && base.diameterMm !== row.diameterMm)) return null;
     const merged = { ...base, ...row, profileId: row.profileId ?? base.profileId, diameterMm: row.diameterMm ?? base.diameterMm };
+    if (support && /^(PLA|SUPPORT)$/i.test(row.material)) merged.material = base.material;
     if (!projectMaterialType(merged) || projectMaterialType(merged) !== projectMaterialType(base)) return null;
     rows.push(merged);
   }

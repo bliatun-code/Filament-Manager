@@ -4,6 +4,7 @@ import { planKey, printCount, readJournal, recordPrint, saveChanges, type Change
 import { closedRounds, journalKey, previousRunIds, roundPlan, startRound } from "./project_rounds";
 import { productionTargets, saveTargets, singleSet } from "./inventory_plate_targets";
 import { productionReport, projectHistory } from "./project_history";
+import { projectMaterialType } from "./project_filament";
 import { preferredPrinter, printerChoice, savePrinter } from "./project_printer_choice";
 import { inspectProject } from "./tauri_project_client";
 import { alternativePlate, attachEstimates, modelRevision, replaceModel, previousPlates, rememberPlate, sliceForReprint, withEstimates } from "./inventory_plate_revision";
@@ -120,6 +121,32 @@ test("sliced support on palette entry 5 stays distinct from the model's white PL
   support.profileId = "GFS05";
   assert.equal(attachEstimates("scope", loaded, slice, storage), null);
   assert.deepEqual(withEstimates("scope", painted, storage), loaded);
+});
+
+test("updating the same 3MF restores support details from the matching palette over legacy PLA estimates", () => {
+  for (const [label, profileId] of [["PLA-S", "GFS02"], ["Support for PLA/PETG", "GFS05"], ["PLA-S", undefined]] as const) {
+    const storage = memory();
+    const white = { id: 1, color: "#FFFFFF", material: "PLA", grams: null };
+    const legacy = { ...white, id: 5 };
+    const initial = { ...model, plates: [{ ...plate, materials: [white, legacy] }] };
+    const oldSlice = { ...sliced, plates: [{ ...sliced.plates[0], materials: [
+      { ...white, grams: 38.93 }, { ...legacy, grams: 0.72 },
+    ] }] };
+    const saved = attachEstimates("scope", initial, oldSlice, storage)!;
+    const refreshed = { ...model, plates: [{ ...plate, materials: [
+      { ...legacy, material: label, profileId }, white,
+    ] }] };
+    const updated = replaceModel("scope", saved, refreshed, storage)!;
+    const [ordinary, support] = withEstimates("scope", updated, storage).plates[0].materials;
+    assert.equal(projectMaterialType(ordinary), "PLA");
+    assert.equal(ordinary.grams, 38.93);
+    assert.equal(projectMaterialType(support), label.toUpperCase());
+    assert.equal(support.material, label);
+    assert.equal(support.profileId, profileId);
+    assert.equal(support.grams, 0.72);
+    const other = { ...refreshed, plates: [{ ...refreshed.plates[0], exportKey: "f".repeat(64) }] };
+    assert.equal(replaceModel("scope", saved, other, storage)?.plates[0].grams, null);
+  }
 });
 
 test("TPU diameter and profile survive attached estimates and constrain alternative exports", () => {

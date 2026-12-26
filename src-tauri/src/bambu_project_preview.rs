@@ -219,12 +219,16 @@ fn preview_material(settings: &Value, id: i64, line: Option<&BambuPrintPlateFila
         }
         let compatible =
             named || raw.eq_ignore_ascii_case("PLA") || raw.eq_ignore_ascii_case("SUPPORT");
-        row["material"] = if compatible && !conflict && profile.as_deref().is_none_or(|p| p == code)
-        {
-            json!(label)
+        if compatible && !conflict && profile.as_deref().is_none_or(|p| p == code) {
+            row["material"] = json!(label);
+            // Older saved estimates may only say PLA. Keep the verified
+            // preset so a matching estimate can recover the support grade.
+            if profile.is_some() {
+                row["profileId"] = json!(code);
+            }
         } else {
-            Value::Null
-        };
+            row["material"] = Value::Null;
+        }
         return row;
     }
     if !raw.to_ascii_uppercase().starts_with("TPU") {
@@ -483,7 +487,7 @@ mod tests {
         let settings = r##"{"filament_type":["PLA","PLA"],"filament_ids":["GFA00","GFS02"],
             "filament_colour":["#FFFFFF","#FFFFFF"]}"##;
         let line = r#"<filament id="2" type="PLA" tray_info_idx="GFS02" used_g="0.72"/>"#;
-        let preview = |settings, line, sliced| {
+        let preview = |settings: &str, line: &str, sliced| {
             let bytes = fixture(MODEL, sliced, "<model/>", settings, line);
             inspect(&bytes).unwrap()["plates"][0]["materials"][0].clone()
         };
@@ -491,17 +495,24 @@ mod tests {
             let row = preview(settings, line, sliced);
             assert_eq!(row["id"], 2);
             assert_eq!(row["material"], "PLA-S");
+            assert_eq!(row["profileId"], "GFS02");
             assert_eq!(row["grams"].is_number(), sliced);
         }
-        assert_eq!(preview("{}", line, true)["material"], "PLA-S");
+        let sliced_only = preview("{}", &line.replace("GFS02", "gfs02"), true);
+        assert_eq!(sliced_only["material"], "PLA-S");
+        assert_eq!(sliced_only["profileId"], "GFS02");
         let basic = settings.replace("GFS02", "GFA00");
         assert_eq!(preview(&basic, line, false)["material"], "PLA");
-        assert!(preview(&basic, line, true)["material"].is_null());
+        let conflict = preview(&basic, line, true);
+        assert!(conflict["material"].is_null());
+        assert!(conflict.get("profileId").is_none());
         let dual = settings.replace("GFS02", "GFS05");
-        assert_eq!(
-            preview(&dual, line, false)["material"],
-            "Support for PLA/PETG"
-        );
+        let palette_only = preview(&dual, line, false);
+        assert_eq!(palette_only["material"], "Support for PLA/PETG");
+        assert_eq!(palette_only["profileId"], "GFS05");
+        let named = preview(r#"{"filament_type":["PLA","PLA-S"]}"#, line, false);
+        assert_eq!(named["material"], "PLA-S");
+        assert!(named.get("profileId").is_none());
         assert_eq!(
             preview(settings, &line.replace("PLA", "PLA-S"), true)["material"],
             "PLA-S"
