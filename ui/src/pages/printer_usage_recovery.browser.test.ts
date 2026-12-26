@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import AxeBuilder from "@axe-core/playwright";
@@ -163,7 +164,7 @@ test("missing usage needs an exact sliced file and an explicit, target-bound sav
 
 test("linked usage and printer selection stay in Projects", async t => {
   const { source, browser, address } = await setup(t);
-  for (const scenario of ["automatic", "link", "project", "printer", "conflict", "older", "interrupted"] as const) await t.test(scenario, async () => {
+  for (const scenario of ["automatic", "link", "project", "printer", "sliceFirst", "conflict", "older", "interrupted"] as const) await t.test(scenario, async () => {
     const context = await browser.newContext({ viewport: { width: 1120, height: 820 }, colorScheme: "dark" });
     const page = await context.newPage();
     page.setDefaultTimeout(6500);
@@ -189,7 +190,8 @@ test("linked usage and printer selection stay in Projects", async t => {
     const name = "Boat v2.324";
     const older = scenario === "older";
     const linking = scenario === "link";
-    const automatic = linking || scenario === "automatic" || scenario === "interrupted";
+    const sliceFirst = scenario === "sliceFirst";
+    const automatic = linking || sliceFirst || scenario === "automatic" || scenario === "interrupted";
     const hold = Promise.withResolvers<void>();
     let committed = false;
     const colors = ["#C12E1F", "#FFFFFF", "#000000", "#F7E6DE", "#FFFFFF"];
@@ -209,15 +211,24 @@ test("linked usage and printer selection stay in Projects", async t => {
     const row = { id, revision: 1, model: JSON.stringify({ project, saved: at - 40_000_000, archived: false }),
       preferences: JSON.stringify(linking ? {} : { ["plates:" + id + ":1"]: JSON.stringify({ version: 1, value: journal }) }),
       album: null, has_original: false, deleted: false };
+    const replace = scenario === "project";
+    const modelBytes = Buffer.from("new layout for P1S");
+    const modelDigest = createHash("sha256").update(modelBytes).digest("hex");
+    const targetPlate = { ...project.plates[0], exportKey: "4".repeat(64),
+      ...(replace && { parts: 3, layoutKey: "6".repeat(64) }) };
+    let inspectingModel = false;
     const writes: unknown[] = [];
     const reads: unknown[] = [];
     const saves: unknown[] = [];
     await installTauriFixtureBridge(page, data, [], (data, command, payload) => {
       switch (command) {
         case "get_project_capture": return false;
-        case "inspect_bambu_project": return {
+        case "inspect_bambu_project": return inspectingModel ? {
+          digest: modelDigest, printer: "Bambu Lab P1S 0.4 nozzle",
+          plates: [{ ...targetPlate, grams: null, seconds: null, layers: null, materials: materials.map(m => ({ ...m, grams: null })) }],
+        } : {
           digest: "7".repeat(64), printer: "Bambu Lab P1S 0.4 nozzle",
-          plates: [{ ...project.plates[0], exportKey: "4".repeat(64), grams: 150.34, seconds: 33000, layers: 645,
+          plates: [{ ...targetPlate, grams: 150.34, seconds: 33000, layers: 645,
             materials: materials.map(m => m.id === 1 ? { ...m, grams: m.grams + 6 } : m) }],
         };
         case "fetch_library_sync_snapshot": return snapshot;
@@ -254,7 +265,11 @@ test("linked usage and printer selection stay in Projects", async t => {
             case "save": {
               saves.push(request);
               const persist = () => {
-                row.preferences = JSON.stringify(request.entries[0].preferences);
+                const patch = request.entries[0];
+                assert.equal(patch.id, id);
+                if (patch.preferences) row.preferences = JSON.stringify(patch.preferences);
+                if (patch.model) row.model = patch.model;
+                if (patch.original) row.has_original = true;
                 return { rows: [], revisions: { [id]: ++row.revision } };
               };
               return linking ? hold.promise.then(persist) : persist();
@@ -330,11 +345,18 @@ test("linked usage and printer selection stay in Projects", async t => {
       }]);
       assert.equal(reads.length > 0, !older && scenario !== "project");
       assert.equal(saves.length, Number(linking));
-      if (scenario === "printer") {
+      if (scenario === "printer" || replace || sliceFirst) {
+        async function uploadSlice() {
+          const chooser = page.waitForEvent("filechooser");
+          await page.getByTestId("add-estimates").click();
+          await (await chooser).setFiles({ name: name + ".gcode.3mf", mimeType: "application/octet-stream", buffer: Buffer.from("sliced for P1S") });
+        }
         const next = page.getByTestId("new-round");
         const picker = page.getByTestId("project-printer");
         await next.click();
         await live.getByText(/Aurora er foreslått/).waitFor();
+        assert.ok(await page.getByTestId("update-model").isDisabled());
+        assert.ok(await page.getByTestId("add-estimates").isDisabled());
         assert.equal(await picker.inputValue(), "p1");
         await stats.getByText(/144,34/).waitFor();
         await page.getByTestId("plan-run").getByText(/625/).waitFor();
@@ -347,30 +369,89 @@ test("linked usage and printer selection stay in Projects", async t => {
         await page.getByTestId("plan-run").getByRole("button", { name: "Avbryt" }).click();
         await live.getByText("Skrevet ut på").waitFor();
         assert.equal(saves.length, 0);
-        await next.click();
-        await picker.selectOption("p0");
+        if (sliceFirst) {
+          await uploadSlice();
+          const plan = page.getByTestId("plan-run");
+          await plan.getByText(/150,34/).waitFor();
+          await page.getByText(/Boat v2\.324\.gcode\.3mf/).waitFor();
+          assert.equal(await picker.inputValue(), "p0");
+          await plan.getByRole("button", { name: "Avbryt" }).click();
+          await live.getByText("Skrevet ut på").waitFor();
+          assert.equal(saves.length, 0);
+          await uploadSlice();
+          await plan.getByText(/645/).waitFor();
+        } else if (replace) {
+          inspectingModel = true;
+          const file = page.waitForEvent("filechooser");
+          await page.getByTestId("update-model").click();
+          await (await file).setFiles({ name: project.filename, mimeType: "application/octet-stream", buffer: modelBytes });
+          const reprint = page.getByTestId("reprint-model");
+          const preview = page.locator("aside").filter({ has: reprint });
+          assert.match(await preview.innerText(), /1 → 3/);
+          assert.equal(await page.getByTestId("confirm-model").count(), 0);
+          assert.equal(await next.count(), 0);
+          assert.ok(await page.getByTestId("add-estimates").isDisabled());
+          await page.setViewportSize({ width: 320, height: 740 });
+          assert.ok(await preview.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+          await reprint.click();
+          assert.equal(await picker.inputValue(), "p0");
+          await page.getByTestId("plan-run").getByRole("button", { name: "Avbryt" }).click();
+          await live.getByText("Skrevet ut på").waitFor();
+          assert.equal(saves.length, 0);
+          await page.setViewportSize({ width: 1120, height: 820 });
+          await reprint.click();
+          await live.getByText(/Borealis er foreslått/).waitFor();
+          assert.doesNotMatch(await stats.innerText(), /144,34/);
+        } else {
+          await next.click();
+          await picker.selectOption("p0");
+        }
         await next.click();
         await page.getByTestId("plan-run").waitFor({ state: "detached" });
-        await live.getByText(/Velg P1S i Bambu Studio/).waitFor();
+        if (replace) {
+          await page.getByTestId("confirm-model").waitFor();
+          assert.equal(await live.getByText(/Velg P1S i Bambu Studio/).count(), 0);
+          assert.match(await live.innerText(), /Oppdater prosjekt/);
+        } else if (!sliceFirst) await live.getByText(/Velg P1S i Bambu Studio/).waitFor();
         assert.equal(await picker.inputValue(), "p0");
         assert.equal(saves.length, 1);
         const prefs = JSON.parse(row.preferences);
         assert.equal(JSON.parse(prefs["plates:" + id + ":round:1:printer"]).value, "p0");
         assert.deepEqual(JSON.parse(prefs["plates:" + id + ":1"]).value, journal);
-        const chooser = page.waitForEvent("filechooser");
-        await page.getByTestId("add-estimates").click();
-        await (await chooser).setFiles({ name: name + ".gcode.3mf", mimeType: "application/octet-stream", buffer: Buffer.from("sliced for P1S") });
+        if (replace) {
+          // The file selected before preview is still pending explicit confirmation.
+          assert.equal(JSON.parse(row.model).project.modelDigest, undefined);
+          await page.getByTestId("confirm-model").click();
+          await page.getByTestId("confirm-model").waitFor({ state: "detached" });
+          assert.equal(JSON.parse(row.model).project.modelDigest, modelDigest);
+          assert.equal(row.has_original, true);
+          assert.doesNotMatch(await stats.innerText(), /144,34/);
+          inspectingModel = false;
+        }
+        if (!sliceFirst) await uploadSlice();
         await page.getByTestId("project-plates").getByText(/150,34/).first().waitFor();
         assert.equal(await live.getByText(/Velg P1S i Bambu Studio/).count(), 0);
         assert.equal(await picker.inputValue(), "p0");
-        assert.equal(saves.length, 2);
-        assert.equal((saves[1] as { op: string }).op, "save_sliced_project");
+        assert.equal(saves.length, sliceFirst ? 1 : replace ? 3 : 2);
+        assert.equal((saves.at(-1) as { op: string }).op, "save_sliced_project");
         const updated = JSON.parse(row.preferences);
         const [estimate] = JSON.parse(updated["plates:" + id + ":estimates"]).value;
         assert.equal(estimate.layers, 645);
         assert.equal(estimate.sliceDigest, "7".repeat(64));
-        assert.equal(estimate.exportKey, project.plates[0].exportKey);
+        assert.equal(estimate.exportKey, replace ? targetPlate.exportKey : project.plates[0].exportKey);
         assert.deepEqual(JSON.parse(updated["plates:" + id + ":1"]).value, journal);
+        await page.reload();
+        await page.getByRole("navigation").first().getByRole("button", { name: "Prosjekter", exact: true }).click();
+        await page.getByRole("button", { name: /^Arkivert · 1$/ }).click();
+        await page.getByTestId("project-card").click();
+        const archived = page.getByTestId("archived-round");
+        await archived.getByText(/Utskriftsprofil · Bambu Lab P3C/).waitFor();
+        assert.match(await archived.innerText(), /Skrevet ut på · Aurora/);
+        assert.match(await archived.innerText(), /144,34/);
+        assert.doesNotMatch(await archived.innerText(), /150,34/);
+        await archived.getByRole("button", { name: "Produksjon 2" }).click();
+        await page.getByTestId("project-plates").getByText(/150,34/).first().waitFor();
+        assert.equal(await picker.inputValue(), "p0");
         assert.equal(writes.length, 1);
       }
       assert.deepEqual(errors, []);

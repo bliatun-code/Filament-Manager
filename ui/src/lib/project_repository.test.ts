@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { paletteStorageKey } from "./inventory_palette_library";
-import { planKey } from "./inventory_plate_plan";
-import { saveRoundNote, readRoundNote } from "./project_rounds";
+import { planKey, readJournal, saveChanges } from "./inventory_plate_plan";
+import { preserveRoundPlans, roundPlan, saveRoundNote, readRoundNote, startRound } from "./project_rounds";
+import { singleSet } from "./inventory_plate_targets";
+import { replaceModel } from "./inventory_plate_revision";
 import { autoCopy, setAutoCopy, checkedOriginal, saveModelFavorite, isModelFavorite } from "./project_library";
 import { ProjectRepository, albumData, encodeSource, decodeSource } from "./project_repository";
 
@@ -46,6 +48,50 @@ test("paired desktop keeps Host revision order and restores album, notes and fav
   assert.ok(isModelFavorite(planKey(local, id)));
   assert.equal(readRoundNote(planKey(local, id), 1), "Print seven");
   assert.equal(isModelFavorite(planKey(paletteStorageKey("lib", true, target.base_url, 12), id)), false);
+});
+
+test("replacing a 3MF in an open legacy reprint saves the old plan and new model in one Host write", async () => {
+  const key = planKey(scope, id)!;
+  const before = { digest: id, filename: "Snow.3mf", printer: "P1S", plates: [
+    { index: 1, parts: 7, grams: 104.82, seconds: 8513, materials: [], image: null, name: null },
+  ] };
+  const after = { ...before, digest: "b".repeat(64), printer: "P3C",
+    plates: [{ ...before.plates[0], parts: 3, grams: null, seconds: null }] };
+  let writes = 0;
+  const client = new ProjectRepository(scope, target, async (to, request) => {
+    assert.deepEqual(to, target);
+    if (request.op !== "save") throw new Error("Unexpected operation");
+    const [patch] = request.entries;
+    if (writes === 2) {
+      assert.equal(request.entries.length, 1);
+      assert.equal(patch.expected, 2);
+      assert.ok(patch.preferences?.["plates:" + id + ":profile"]);
+      assert.equal(JSON.parse(patch.model!).project.modelDigest, after.digest);
+    }
+    return { rows: [], revisions: { [id]: ++writes }, original: null, more: false };
+  });
+  await client.save([{ id, model: JSON.stringify({ archived: false, saved: 1, project: before }) }]);
+  client.bind();
+  await client.updatePreferences(scope, storage => {
+    assert.ok(saveChanges(key, 1, [{ at: 10, stage: "completed" }], storage));
+    assert.ok(startRound(key, 0, storage));
+  });
+  const next = replaceModel(scope, before, after)!;
+  assert.ok(next);
+  const patch = { id, model: JSON.stringify({ archived: false, saved: 2, project: next }) };
+  await assert.rejects(client.updatePreferences(scope, storage => {
+    storage.setItem(scope + ":projects", "other");
+  }, undefined, patch));
+  assert.equal(writes, 2);
+  await client.updatePreferences(scope, storage => {
+    assert.ok(preserveRoundPlans(key, before, storage));
+  }, undefined, patch);
+  assert.equal(writes, 3);
+  const archived = roundPlan(client.models.get(id)!.project, key, 0, singleSet);
+  assert.equal(archived.targetGrams, 104.82);
+  assert.equal(archived.project.plates[0].parts, 7);
+  assert.equal(archived.savedProfile, null);
+  assert.equal(readJournal(key, [1])[1].length, 1);
 });
 
 test("lost acknowledgment stops the queue and never replays or falls back to local storage", async () => {

@@ -288,6 +288,8 @@ I **Oversikt** og **Prosjekter** viser **Skriver ut brett 1** hvilket brett som 
 - **Venter til utskriften er ferdig** betyr at kommende brett bruker samme filament som brettet som skrives ut, og at rullene i skriveren har nok til de planlagte kopiene. Du trenger ikke gjøre noe mens du venter.
 - **Sjekk kommende brett** betyr at du bør åpne **Kommende behov** og **Foreslått rekkefølge** i prosjektet før neste brett. Sjekk estimatene, lagerbeholdningen og hvilke ruller som står i skriveren. Utskriften som pågår, kan fortsette.
 
+**Support for PLA.** Planleggeren kjenner igjen `PLA-S` som **Support for PLA**. Den beregner behovet for vanlig PLA, **Support for PLA** og **Support for PLA/PETG** hver for seg, selv om rullene har samme farge. Filamentnummeret i fila kan være forskjellig fra spornummeret i AMS-et.
+
 **TPU i prosjekter.** Filament Manager kjenner igjen `TPU-AMS` i filen som **TPU for AMS**. Vanlig TPU og TPU på 2,85 mm har hver sin beholdning, selv om alle tre har samme farge. På P3C og H3C velger du sporet der rullen står i det integrerte AMS-et, også når du bruker bypass. På P1S bruker du **EXT** for vanlig TPU og kan bruke AMS for **TPU for AMS**.
 
 Uten RFID viser en profil som **Generic TPU** hva sporet er satt opp for. Hvis brettet må sjekkes, se etter at riktig rull er tildelt sporet, og at skriveren rapporterer samme materiale og farge som prosjektet. Bare bekreftede RFID-treff får merket **RFID**.
@@ -330,11 +332,17 @@ Svinn omfatter mislykkede skriverjobber og kopier du har merket som feilprint. E
 
 Velg **Ny produksjon** i prosjektet. Sjekk skriveren og anslagene i forhåndsvisningen. Velg **Avbryt** for å gå tilbake uten endringer, eller bekreft med **Ny produksjon** for å arkivere forrige runde. Appen beholder modellen, produksjonsmålet, rekkefølgen og tidsinnstillingene. Den nye runden begynner med null ferdige brett. Tidligere koblede jobber foreslås ikke igjen. Du starter selve utskriften i Bambu Studio.
 
-Under **Arkivert** får hver avsluttet runde sitt eget modellkort. Åpne kortet for å se historikk og materialkostnader. Bruk knappen med nummeret til den nyeste runden for å gå tilbake til produksjonsplanen. **Flytt til arkiv** skjuler hele modellen fra den vanlige oversikten uten å starte en ny runde.
+Vil du skrive ut på nytt på en annen skriver, velger du skriveren i forhåndsvisningen og bekrefter med **Ny produksjon**. Velg den nye skriveren i Bambu Studio og lag ny G-kode. Har du også endret plasseringen eller antallet deler, bruker du **Oppdater 3MF** før du legger til den nye G-koden. Behold de samme brettnumrene slik at hver utskrift fortsatt er koblet til riktig brett.
+
+Du kan også starte med **Oppdater 3MF** på et fullført prosjekt. Hvis den nye fila krever en egen runde, velger du **Ny produksjon** i forhåndsvisningen. Bekreft skriveren og runden. Fila ligger klar til du velger **Oppdater prosjekt**. Legg deretter til G-koden.
+
+Hvis brettoppsettet er det samme, kan du åpne den nye `.gcode.3mf`-fila direkte. Når FM gjenkjenner en annen skrivermodell og produksjonsmålet er nådd, får du se den nye skriveren og estimatene. Velg **Ny produksjon** for å lagre dem sammen.
+
+Under **Arkivert** får hver avsluttet runde sitt eget modellkort. Åpne kortet for å se historikk, lagret utskriftsprofil, anslag og materialkostnader. Bruk knappen med nummeret til den nyeste runden for å gå tilbake til produksjonsplanen. **Flytt til arkiv** skjuler hele modellen fra den vanlige oversikten uten å starte en ny runde.
 
 ### Ta vare på modellen og oppdater estimatene
 
-Lagre endringene i Bambu Studio. Åpne prosjektet, velg **Oppdater 3MF**, sjekk forhåndsvisningen og bekreft. Hvis du har endret deler som allerede er skrevet ut, kan du importere et nytt prosjekt for å bevare den gamle historikken.
+Lagre endringene i Bambu Studio. Åpne prosjektet og velg **Oppdater 3MF**. Sjekk utskriftsprofilen og antallet deler før du bekrefter. Hvis alle forsøkene i runden mislyktes, kan du endre oppsettet og prøve igjen i samme runde. Forsøkene beholder sitt registrerte forbruk. Har du allerede fullført deler av produksjonen, velger du **Ny produksjon** før du endrer oppsettet.
 
 Velg **Hent estimater fra G-kode** og åpne den tilhørende `.gcode.3mf`-fila. Et hakemerke og **Oppdater G-kode** viser at estimatene er koblet til. Gramforbruket gjelder hele brettet med alle kopiene. Eksporter på nytt hvis du endrer oppsettet.
 
@@ -346,7 +354,7 @@ For et eksisterende prosjekt kan du velge **… → Lagre 3MF-kopi** og finne de
 
 ### Samle utskrifter uten å planlegge
 
-Slå på **Legg uplanlagte utskrifter under Fullført automatisk** i **Prosjekter → Bibliotek → Prosjektinnstillinger** på verten eller den frittstående maskinen. Appen sjekker de siste 150 avsluttede jobbene per godkjent skriver, også jobber fra før du slo på valget. Vellykkede utskrifter uten en tilhørende plan vises under **Fullført**. Åpne en utskrift for å legge til bilder eller velge **Ny runde**. Den siste jobben kan få med et lagret brettbilde når medier fra skriveren er aktivert. Skriverloggen kan ikke gjenopprette en redigerbar 3MF-fil.
+Slå på **Legg uplanlagte utskrifter under Fullført automatisk** i **Prosjekter → Bibliotek → Prosjektinnstillinger** på verten eller den frittstående maskinen. Appen sjekker de siste 150 avsluttede jobbene per godkjent skriver, også jobber fra før du slo på valget. Vellykkede utskrifter uten en tilhørende plan vises under **Fullført**. Åpne en utskrift for å legge til bilder eller velge **Ny produksjon**. Den siste jobben kan få med et lagret brettbilde når medier fra skriveren er aktivert. Skriverloggen kan ikke gjenopprette en redigerbar 3MF-fil.
 
 Under **Utskrifter med samme navn** kan du åpne en gruppe og velge hver enkelt jobb. Appen grupperer utskrifter med samme beskrivende navn, skriver og brettnummer. En gruppe kan inneholde ulike versjoner av modellen. Tid og gram vises for gruppen når alle jobbene har tall for dem.
 

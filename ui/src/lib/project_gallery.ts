@@ -82,10 +82,11 @@ export function galleryRuns(entries: SavedModel[], scope: string) {
     const summary = projectSummary(row);
     const key = planKey(scope, row.project.digest)!;
     const tags = readModelTags(key);
-    const archived = summary.rounds.map(({ closed, goal }, round) => ({
-      row, tags, project: summary.project, displayName: summary.displayName, historyPrinter: summary.historyPrinter, status: "archived" as const, goal, updated: closed, round, past: true,
-      plan: roundPlan(summary.project, key, round, goal),
-    }));
+    const archived = summary.rounds.map(({ closed, goal }, round) => {
+      const plan = roundPlan(summary.project, key, round, goal);
+      return { row, tags, project: plan.project, displayName: summary.displayName, historyPrinter: summary.historyPrinter,
+        status: "archived" as const, goal, updated: closed, round, past: true, plan };
+    });
     return [{ ...summary, row, tags, round: summary.rounds.length, past: false }, ...archived];
   }).map(item => ({ ...item, history: projectHistory(item.plan, undefined, scope) }))
     .sort((a,b) => b.updated - a.updated);

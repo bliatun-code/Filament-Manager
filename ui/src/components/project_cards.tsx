@@ -8,6 +8,7 @@ import type { galleryRuns, GalleryRun } from "../lib/project_gallery";
 import type { projectSnapshot } from "../lib/project_monitor";
 import type { Project } from "../lib/inventory_ams_projects";
 import { planKey } from "../lib/inventory_plate_plan";
+import { projectSwatches } from "../lib/project_rounds";
 import { saveModelTags } from "../lib/project_tags";
 import { ProjectSummary } from "./inventory_project_editor";
 import { LiveProjectPlate } from "./printer_job_details";
@@ -54,7 +55,7 @@ export default function ProjectCards({ scope, db, visible, visibleAms, albums, l
     <ProjectHistoryGrid items={visible}>
       {visible.map(item => {
         const { row, project, status, updated, live, round, past: historical } = item;
-        const colors = [...new Set(project.plates.flatMap(p => p.materials.map(m => m.color).filter(Boolean)))];
+        const colors = ("savedColors" in item.plan ? item.plan.savedColors : undefined) ?? projectSwatches(project);
         const cover = albumCover(albums?.get(project.digest ?? "")) ?? project.cover;
         const images = cover ? [{ index: 0, image: cover }] : project.plates.filter(p => p.image).slice(0,4);
         const digest = project.digest;
