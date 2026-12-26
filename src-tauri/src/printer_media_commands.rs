@@ -308,6 +308,13 @@ pub(crate) struct MediaQuery {
     library_id: String,
 }
 
+// Use the handler's exact query decoder so escaped values, extra parameters
+// and duplicate keys cannot move an ordinary library read to the video budget.
+pub(crate) fn is_camera_query(uri: &axum::http::Uri) -> bool {
+    Query::<MediaQuery>::try_from_uri(uri)
+        .is_ok_and(|Query(query)| matches!(query.kind, MediaKind::Camera))
+}
+
 pub(crate) async fn handle_printer_media(
     State(state): State<CompanionApiState>,
     headers: HeaderMap,

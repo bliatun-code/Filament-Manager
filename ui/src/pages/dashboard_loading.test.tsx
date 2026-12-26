@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { prerender } from "react-dom/static";
 import { registerHooks } from "node:module";
 
 registerHooks({
@@ -16,8 +17,19 @@ import { clearDashboardPageSnapshot, writeDashboardPageSnapshot, type DashboardP
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 
+function nativeDashboard() {
+  return <I18nContext.Provider value={{ locale: "en", setLocale: () => {}, t: (_key, fallback) => fallback ?? _key }}><DashboardPage /></I18nContext.Provider>;
+}
+
 function renderNativeDashboard() {
-  return renderToStaticMarkup(<I18nContext.Provider value={{ locale: "en", setLocale: () => {}, t: (_key, fallback) => fallback ?? _key }}><DashboardPage /></I18nContext.Provider>);
+  return renderToStaticMarkup(nativeDashboard());
+}
+
+async function renderDashboardWithPanels() {
+  // Check the actual order after lazy sections have loaded. Synchronous
+  // markup only contains the Suspense fallback for the setup checklist.
+  const { prelude } = await prerender(nativeDashboard());
+  return new Response(prelude).text();
 }
 
 function hostSnapshot(): DashboardPageSnapshot {
@@ -80,23 +92,23 @@ test("unavailable detail rows remain unknown and expose refresh instead of claim
   } finally { clearDashboardPageSnapshot(); }
 });
 
-test("required actions stay visible and established printers precede onboarding", () => {
+test("required actions stay visible and established printers precede onboarding", async () => {
   clearDashboardPageSnapshot();
   try {
     const snapshot = hostSnapshot();
     writeDashboardPageSnapshot({ ...snapshot, actionItems: [{ kind: "BAMBU_TRUST", id: "trust", printerId: "printer-1", printerName: "Atlas", trustState: "CHANGED", age: { basis: "DETECTED_NOW", value: null, elapsedDays: null } }] });
-    const html = renderNativeDashboard();
+    const html = await renderDashboardWithPanels();
     const details = html.indexOf('data-testid="dashboard-balanced-primary"');
     assert.ok(details > 0);
     assert.doesNotMatch(html, /Setup and library details|Progress goals|Inventory Health/);
-    assert.ok(html.indexOf("Follow up") < details);
+    assert.ok(html.indexOf("Follow up") >= 0 && html.indexOf("Follow up") < details);
     assert.ok(html.indexOf("Finish setup") > details);
     writeDashboardPageSnapshot({ ...snapshot, printerOverview: [], printerOverviewAvailable: true,
       goalMetrics: { ...snapshot.goalMetrics, configuredPrinters: 0 } });
-    const empty = renderNativeDashboard();
+    const empty = await renderDashboardWithPanels();
     assert.ok(empty.includes("Finish setup"));
     assert.ok(empty.indexOf("Finish setup") < empty.indexOf('data-testid="dashboard-balanced-primary"'));
-    assert.ok(html.indexOf("Open Live settings") < details);
+    assert.ok(html.indexOf("Open Live settings") >= 0 && html.indexOf("Open Live settings") < details);
     assert.doesNotMatch(html.slice(0, html.indexOf("Printers</h2>")), /<details[^>]*open=""/);
   } finally { clearDashboardPageSnapshot(); }
 });

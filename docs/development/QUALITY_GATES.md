@@ -162,6 +162,8 @@ changing the Dashboard's model or camera path.
 cargo test -p bambu-filament-manager printer_media_commands::tests
 cargo test -p bambu-filament-manager bambu_live::rtsps
 cargo test -p bambu-filament-manager bambu_live::plate_preview::tests
+cargo test -p bambu-filament-manager -- companion_http throttled rate_limit
+node --import tsx --test ui/src/lib/camera_feed.test.ts ui/src/lib/host_rate_limit.test.ts ui/src/lib/dashboard_host_connection.test.ts ui/src/lib/dashboard_data_source.test.ts
 node --import tsx --test ui/src/components/dashboard_printer_overview_lifecycle.test.ts
 ```
 
@@ -177,7 +179,9 @@ The browser test disconnects a paired Client while a camera frame is pending.
 It checks that polling stops, Camera resumes at 10 seconds for the same target,
 and a late frame from before the outage cannot replace the fresh frame. A new
 Host, library, generation, printer, model or binding starts with Model.
-The same suite covers plate retries and sparse MQTT updates.
+The same suite covers plate retries, sparse MQTT updates and keyframe recovery
+after a camera rate limit. The native budget test advances one simulated hour
+with two busy Dashboards, project polling and two live feeds on one peer.
 
 The RTSPS tests use a loopback TLS endpoint and synthetic H.264 pictures.
 They check printer identity, Digest authentication, interleaved transport,

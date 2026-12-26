@@ -16,8 +16,11 @@ import type { DashboardBambuLiveAttention } from "../lib/dashboard_bambu_live_at
 import type { DashboardActionItem } from "../lib/dashboard_action_model";
 import {
   createDashboardHostConnectionState,
+  dashboardHostPollTiming,
   isDashboardHostFailureInGrace,
+  observeDashboardHostConnection,
 } from "../lib/dashboard_host_connection";
+import { hostRetryAfterMs } from "../lib/host_rate_limit";
 import {
   beginDashboardPageSnapshotRequest,
   readDashboardPageSnapshotGeneration,
@@ -194,6 +197,13 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
   const clientHostNeedsRepairRef = useRef(
     initialSnapshot?.clientHostNeedsRepair ?? false,
   );
+  const previousLibraryTarget = useRef(initialSnapshot?.libraryTarget);
+  const libraryPauseMs = useCallback(() => {
+    const throttle = clientHostConnectionStateRef.current.throttle;
+    // Give the next library read a head start. The callback is stable so
+    // pressure changes do not tear down the active video decoder.
+    return throttle ? Math.max(1000, throttle.retryAt + 500 - performance.now()) : 0;
+  }, []);
   const revisionSourceRef = useRef<LibraryRevisionSource | null>(
     initialSnapshot?.revisionSource ?? null,
   );
@@ -332,6 +342,7 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
           locale,
           previousClientHostConnectionState:
             clientHostConnectionStateRef.current,
+          previousLibraryTarget: previousLibraryTarget.current,
           previousClientHostNeedsRepair: clientHostNeedsRepairRef.current,
           t,
         });
@@ -348,8 +359,8 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
             loaded.clientHostConnectionObservation,
           )
         ) {
-          // Keep the last-good dashboard and connection tone through one short
-          // resolver/HTTP miss. The scheduler immediately retries with backoff.
+          // Retain the last good view and its capture time. A partial 429
+          // response must not replace the live camera with a cached snapshot.
           completeRefresh();
           return {
             clientCacheRead: false,
@@ -442,6 +453,7 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
         }
 
         revisionSourceRef.current = loaded.revisionSource;
+        previousLibraryTarget.current = loaded.libraryTarget;
         usageCalendarMonthRef.current = dashboardCalendarMonthKey();
 
         setDashboardSyncMode(loaded.syncMode);
@@ -482,6 +494,7 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
           loaded.syncMode === "CLIENT" &&
           options.clientCacheOnly !== true &&
           (loaded.clientHostConnectionObservation === "failed" ||
+            loaded.clientHostConnectionObservation === "throttled" ||
             loaded.clientHostConnectionObservation === "repair");
         return {
           clientCacheRead:
@@ -549,6 +562,20 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
 
       const revisions =
         revisionsResult.status === "fulfilled" ? revisionsResult.value : null;
+      const retryAfter = revisionsResult.status === "rejected"
+        ? hostRetryAfterMs(revisionsResult.reason)
+        : null;
+      if (source?.kind === "host" && retryAfter) {
+        // Do not fan one rejected revision check out into five more requests.
+        revisionTrackerRef.current = markLibraryRevisionUnavailable(revisionTrackerRef.current, source);
+        const previous = clientHostConnectionStateRef.current;
+        const next = observeDashboardHostConnection(previous, "throttled", retryAfter);
+        clientHostConnectionStateRef.current = next;
+        if (next.tone === "warn" && previous.tone !== "warn") {
+          await performDashboardRefresh(cancelledRef, { clientCacheOnly: true });
+        }
+        return false;
+      }
       if (!source || !revisions) {
         const sourceKey = libraryRevisionSourceKey(source);
         const previousFallback = revisionFallbackRef.current;
@@ -593,10 +620,10 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
         missedPolls: 0,
         sourceKey: libraryRevisionSourceKey(source),
       };
-      if (source.kind === "host") {
-        // The revision endpoint is authenticated. A successful poll therefore proves that the
-        // host recovered, and must close a one-failure grace window even when revisions did not
-        // change (otherwise a later unrelated miss would be counted as consecutive).
+      if (source.kind === "host" && !clientHostConnectionStateRef.current.throttle) {
+        // A successful authenticated poll closes a one-failure grace window.
+        // After a 429, wait for a full read so a single successful poll
+        // cannot keep extending the grace period for throttled data.
         clientHostConnectionStateRef.current =
           createDashboardHostConnectionState("live");
         clientHostNeedsRepairRef.current = false;
@@ -623,7 +650,7 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
         revisions,
         DASHBOARD_REVISION_DOMAINS,
       );
-      if (!observation.shouldReload && !calendarMonthChanged) {
+      if (!observation.shouldReload && !calendarMonthChanged && !clientHostConnectionStateRef.current.throttle) {
         revisionTrackerRef.current = observation.tracker;
         return true;
       }
@@ -674,10 +701,11 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
       if (cancelledRef.current || !documentAllowsPolling()) {
         return;
       }
+      const timing = dashboardHostPollTiming(clientHostConnectionStateRef.current, delayMs);
       refreshTimeout = window.setTimeout(() => {
         refreshTimeout = null;
         void runRefresh();
-      }, Math.max(0, delayMs));
+      }, timing.graceExpired ? 0 : Math.ceil(timing.delayMs));
     };
 
     const runRefresh = async () => {
@@ -689,6 +717,17 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
       }
       clearRefreshTimeout();
       loading = true;
+      const connection = clientHostConnectionStateRef.current;
+      const timing = dashboardHostPollTiming(connection, 0);
+      if (timing.graceExpired || timing.delayMs > 0) {
+        if (timing.graceExpired) {
+          clientHostConnectionStateRef.current = { ...connection, tone: "warn" };
+          await performDashboardRefresh(cancelledRef, { clientCacheOnly: true });
+        }
+        loading = false;
+        scheduleRefresh(0);
+        return;
+      }
       const clientCacheOnly = initialRefreshPending && !initialClientCacheAttempted;
       // A refresh left in flight by the previous effect cannot paint this mount.
       if (clientCacheOnly && !refreshInFlightRef.current) {
@@ -729,13 +768,15 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
         return;
       }
       consecutiveFailures += 1;
-      scheduleRefresh(
-        boundedPollingBackoffDelay({
-          failureCount: consecutiveFailures,
-          initialDelayMs: DASHBOARD_RETRY_INITIAL_DELAY_MS,
-          maxDelayMs: DASHBOARD_RETRY_MAX_DELAY_MS,
-        }),
-      );
+      const backoff = boundedPollingBackoffDelay({
+        failureCount: consecutiveFailures,
+        initialDelayMs: DASHBOARD_RETRY_INITIAL_DELAY_MS,
+        maxDelayMs: DASHBOARD_RETRY_MAX_DELAY_MS,
+      });
+      // A throttled full refresh should never increase the normal request rate.
+      scheduleRefresh(clientHostConnectionStateRef.current.throttle
+        ? Math.max(DASHBOARD_REFRESH_INTERVAL_MS, backoff)
+        : backoff);
     };
 
     const requestFocusRefresh = () => {
@@ -826,6 +867,7 @@ export function useDashboardPageData(t: TranslateFn, locale: string) {
     lastSyncLabel,
     libraryId,
     libraryTarget: resolvedLibrary?.target,
+    libraryPauseMs,
     // A cached overview can restore local display preferences before the first
     // refresh. Camera, project and purchase requests still need a resolved target.
     printerPreferenceTarget: resolvedLibrary ? resolvedLibrary.target : initialSnapshot?.libraryTarget,

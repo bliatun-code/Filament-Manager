@@ -676,6 +676,47 @@ async fn companion_http_rate_limits_each_tcp_peer_independently() {
 }
 
 #[tokio::test]
+async fn companion_http_isolates_camera_reads_without_bypassing_pairing_or_health_limits() {
+    let db_path = temp_db_path("camera-budget");
+    seed_db(&db_path).unwrap();
+    let config = CompanionHttpSecurityConfig::for_test(
+        COMPANION_REQUEST_BODY_LIMIT_BYTES,
+        Duration::from_secs(5),
+        Duration::from_secs(60),
+        1,
+        1,
+    );
+    let router = build_router_for_test(test_state(&db_path), config);
+    let peer = SocketAddr::from(([192, 0, 2, 1], 51002));
+    let camera = "/api/v1/library/printer-media?kind=camera&library_id=test&printer_id=a";
+    for (uri, expected) in [
+        (camera, StatusCode::UNAUTHORIZED),
+        ("/api/v1/library/printer-media?printer_id=b&library_id=test&kind=%63amera&camera_cursor=start", StatusCode::TOO_MANY_REQUESTS),
+        ("/api/v1/health", StatusCode::OK),
+        ("/api/v1/health", StatusCode::TOO_MANY_REQUESTS),
+        ("/api/v1/library/printer-media?printer_id=a&library_id=test&kind=plate&run_id=kind=camera", StatusCode::UNAUTHORIZED),
+        ("/companion", StatusCode::TOO_MANY_REQUESTS),
+        (camera, StatusCode::TOO_MANY_REQUESTS),
+    ] {
+        let response = router.clone().oneshot(
+            Request::builder()
+                .uri(uri)
+                .header("host", "127.0.0.1:4278")
+                .extension(ConnectInfo(peer))
+                .body(Body::empty())
+                .unwrap(),
+        ).await.unwrap();
+        assert_eq!(response.status(), expected, "{uri}");
+        if expected == StatusCode::TOO_MANY_REQUESTS {
+            assert!(response.headers()[axum::http::header::RETRY_AFTER].to_str().unwrap().parse::<u64>().unwrap() > 0);
+            assert_security_headers(response.headers());
+            assert_no_store(response.headers());
+        }
+    }
+    let _ = std::fs::remove_file(db_path);
+}
+
+#[tokio::test]
 async fn companion_http_applies_a_stricter_limit_to_authentication_attempts() {
     let db_path = temp_db_path("auth-rate-limit");
     let security_config = CompanionHttpSecurityConfig::for_test(

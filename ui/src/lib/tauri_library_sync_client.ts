@@ -1,5 +1,6 @@
 import type { ClientHostCacheTarget } from "./host_write_target";
 import type { BuildKind } from "./desktop_build";
+import { hostRetryAfterMs } from "./host_rate_limit";
 import { invoke } from "./tauri_invoke";
 import type {
   CompanionSpoolDetail,
@@ -293,13 +294,23 @@ export async function validateLibrarySyncHost(
   expectedLibraryId?: string | null,
   current?: LibrarySyncSettings,
 ) {
-  return invoke<LibrarySyncHostValidationResult>("validate_library_sync_host", {
+  const payload = {
     review: current ? librarySettingsReview(current) : null,
     input: {
       base_url: baseUrl,
       expected_library_id: expectedLibraryId ?? null,
     },
-  });
+  };
+  try {
+    return await invoke<LibrarySyncHostValidationResult>("validate_library_sync_host", payload);
+  } catch (error) {
+    // Only a rejected public health GET can supply this hint. Re-check the
+    // same reviewed settings once, before any renewal has taken place.
+    const delay = hostRetryAfterMs(error);
+    if (!payload.review || !delay || delay > 2_000) throw error;
+    await new Promise(resolve => setTimeout(resolve, delay));
+    return invoke<LibrarySyncHostValidationResult>("validate_library_sync_host", payload);
+  }
 }
 
 export async function fetchLibrarySyncSnapshot(

@@ -3,7 +3,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, RwLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const LOG_FILE_NAME: &str = "operational-log.jsonl";
 const DEFAULT_MAX_BYTES: u64 = 256 * 1024;
@@ -25,6 +25,12 @@ pub(crate) enum OperationalLogContext {
     DesktopCommandFailure,
     DocumentCommandFailure,
     CompanionApiFailure,
+    CompanionRateLimited,
+    CompanionCameraRateLimited,
+    CompanionHealthRateLimited,
+    CompanionAuthRateLimited,
+    ClientHostReadRateLimited,
+    ClientHostCheckRateLimited,
     DatabaseStartupFailure,
     DatabaseDiagnosticsFailure,
 }
@@ -226,6 +232,31 @@ pub(crate) fn record_operational_event(
     logger.record(level, context, diagnostic_id)
 }
 
+// Only the fixed category and time are recorded. A burst from any number of
+// peers must not fill the log or cause a disk write on every rejected request.
+pub(crate) fn record_rate_limit(context: OperationalLogContext) {
+    static RECENT: Mutex<Vec<(OperationalLogContext, Instant)>> = Mutex::new(Vec::new());
+    let log = RECENT
+        .lock()
+        .is_ok_and(|mut recent| should_log_rate_limit(&mut recent, context, Instant::now()));
+    if log {
+        let _ = record_operational_event(OperationalLogLevel::Warning, context, None);
+    }
+}
+
+fn should_log_rate_limit(
+    recent: &mut Vec<(OperationalLogContext, Instant)>,
+    context: OperationalLogContext,
+    now: Instant,
+) -> bool {
+    recent.retain(|(_, time)| now.duration_since(*time) < Duration::from_secs(30));
+    if recent.iter().any(|(category, _)| *category == context) {
+        return false;
+    }
+    recent.push((context, now));
+    true
+}
+
 pub(crate) fn read_operational_log_entries() -> io::Result<Vec<OperationalLogEntry>> {
     let slot = logger_slot()
         .read()
@@ -309,6 +340,30 @@ mod tests {
             .unwrap_or_default()
             .as_nanos();
         std::env::temp_dir().join(format!("filament-manager-{test_name}-{nanos}"))
+    }
+
+    #[test]
+    fn rate_limits_log_only_the_first_warning_per_category_and_window() {
+        use OperationalLogContext::{
+            CompanionCameraRateLimited as Camera, CompanionHealthRateLimited as Health,
+        };
+        let mut recent = Vec::new();
+        let now = std::time::Instant::now();
+        assert!(super::should_log_rate_limit(&mut recent, Camera, now));
+        assert!(super::should_log_rate_limit(&mut recent, Health, now));
+        for second in 0..30 {
+            assert!(!super::should_log_rate_limit(
+                &mut recent,
+                Camera,
+                now + std::time::Duration::from_secs(second)
+            ));
+        }
+        assert!(super::should_log_rate_limit(
+            &mut recent,
+            Camera,
+            now + std::time::Duration::from_secs(30)
+        ));
+        assert_eq!(recent.len(), 1);
     }
 
     #[test]
