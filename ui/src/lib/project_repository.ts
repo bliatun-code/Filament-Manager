@@ -122,7 +122,8 @@ export class ProjectRepository {
 
   // Stage library-wide edits without exposing partial results to readers. The Host
   // checks every revision and commits all patches in one SQLite transaction.
-  async updatePreferences(scope: string, edit: (storage: LocalPreferenceStorage) => void, sliced?: File) {
+  async updatePreferences(scope: string, edit: (storage: LocalPreferenceStorage) => void, sliced?: File,
+    replacement?: Pick<Patch, "id" | "model" | "original">) {
     if (scope !== this.scope || this.blocked || this.updatingPreferences) throw new Error("Library unavailable");
     const patches = new Map<string, Record<string, string>>();
     const fieldFor = (key: string) => {
@@ -145,10 +146,15 @@ export class ProjectRepository {
         patches.set(id, prefs);
       },
     });
-    if (!patches.size) return;
+    // A replacement and the old run's plan share one revision and receipt.
+    if (replacement && (!this.models.has(replacement.id) || !replacement.model ||
+        [...patches.keys()].some(id => id !== replacement.id))) throw new Error("Invalid project replacement");
+    if (!patches.size && !replacement) return;
     if (patches.size > 256) throw new Error("Project transaction too large");
+    const entries = replacement ? [{ ...replacement, preferences: patches.get(replacement.id) }]
+      : [...patches].map(([id, preferences]) => ({ id, preferences }));
     this.updatingPreferences = true;
-    try { await this.save([...patches].map(([id, preferences]) => ({ id, preferences })), false, undefined, sliced); }
+    try { await this.save(entries, false, undefined, sliced); }
     finally { this.updatingPreferences = false; }
   }
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { projectMaterials, type MaterialStock } from "./project_materials";
+import { projectMaterialType } from "./project_filament";
 import { productionTargets, singleSet } from "./inventory_plate_targets";
 import type { ProjectPreview } from "./tauri_project_client";
 
@@ -16,6 +17,51 @@ function check(overrides: Partial<MaterialStock> = {}, input: ProjectPreview["pl
   const plan = productionTargets([input], {}, null, singleSet);
   return projectMaterials([input], plan, { ...stock, ...overrides }).byPlate.get(1)!;
 }
+
+test("white PLA and PLA-S use separate RFID rolls, regardless of palette position", () => {
+  const white = "#FFFFFF";
+  const basic = { ...roll, id: "basic", remainingGrams: 134 };
+  const support = { id: "support", material: "Support for PLA", remainingGrams: 231 };
+  const input = { ...plate, grams: 10.74, materials: [
+    { id: 1, material: "PLA", color: white, grams: 10.02 },
+    { id: 5, material: "PLA-S", color: white, grams: 0.72 },
+  ] };
+  const loaded = { ...slot, slotId: "A4", liveMatchedInventorySpoolId: support.id,
+    liveFilamentType: "PLA-S", liveTrayInfoIdx: "GFS02", liveColorHex: white };
+  const assess = (product: typeof support, changes: Partial<typeof loaded> = {}, reserved = 0) => {
+    const assigned = new Map([
+      [support.id, { ...loaded, ...changes }],
+      [basic.id, { ...slot, liveFilamentType: "PLA", liveTrayInfoIdx: "GFA00", liveMatchedInventorySpoolId: basic.id, liveColorHex: white }],
+    ]);
+    const plan = productionTargets([input], {}, null, singleSet);
+    return projectMaterials([input], plan, { ...stock, assigned, colors: new Map([[white, { rolls: [product, basic] }]]),
+      reservations: new Map([[support.id, reserved]]) });
+  };
+  for (const material of ["Support for PLA", "Bambu Support for PLA (New Version)", "Sup.PLA", "PLA-S"]) {
+    const result = assess({ ...support, material });
+    assert.equal(result.byPlate.get(1)?.state, "ready");
+    assert.deepEqual(result.totals.map(line => [line.amount, line.choice?.slot?.slotId, line.shortage]),
+      [[1002, "A1", 0], [72, "A4", 0]]);
+  }
+  for (const material of ["PLA", "PLA-Silk", "Support for PLA/PETG", "PVA"]) {
+    assert.equal(assess({ ...support, material }).totals[1].shortage, 72);
+  }
+  assert.equal(assess(support, {}, 230.5).totals[1].shortage, 22);
+  for (const change of [{ liveColorHex: "#FF0000" }, { liveExactMatch: false }, { liveMqttConnected: false },
+    { liveFilamentType: "PLA", liveTrayInfoIdx: "GFA00" }, { liveTrayInfoIdx: "GFS05" }]) {
+    assert.equal(assess(support, change).byPlate.get(1)?.state, "review");
+  }
+});
+
+test("a generic PLA field needs explicit support evidence and conflicting presets cannot identify a roll", () => {
+  assert.equal(projectMaterialType({ material: "PLA", filamentName: "Bambu Support for PLA" }), "PLA-S");
+  assert.equal(projectMaterialType({ material: "PLA", profileId: "GFS02" }), "PLA-S");
+  assert.equal(projectMaterialType({ material: "PLA", filamentName: "PLA-Silk" }), "PLA");
+  assert.equal(projectMaterialType({ material: "PLA-S", profileId: "GFA00" }), "");
+  assert.equal(projectMaterialType({ material: "PLA-S", filamentName: "Support for PLA/PETG" }), "");
+  assert.notEqual(projectMaterialType({ material: "PLA", profileId: "GFS05" }), "PLA-S");
+  assert.notEqual(projectMaterialType({ material: "PETG", filamentName: "Support for PLA" }), "PLA-S");
+});
 
 test("ready requires enough free filament and fresh exact identity on the selected printer", () => {
   assert.equal(check().state, "ready");

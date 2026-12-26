@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { calendarYear, printCalendar, projectYear } from "./print_year";
 import { planKey, saveChanges, type Change } from "./inventory_plate_plan";
+import { replaceModel } from "./inventory_plate_revision";
 import { journalKey, startRound } from "./project_rounds";
 import type { SavedModel } from "./project_library";
 import type { StatisticsPeriodReport } from "./tauri_client";
@@ -54,4 +55,25 @@ test("round completion follows final required plate, parts exclude rejected copi
   const result = projectYear([other, model], 2026, storage);
   assert.deepEqual(result.tiles.map(t => [t.name, t.count, t.image]), [["Test", 2, undefined], ["Sample", 1, "image"]]);
   assert.equal(result.largest, result.tiles[0]);
+});
+
+test("year totals count the parts on each run's own plates after a printer change", () => {
+  const data = new Map<string, string>();
+  const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => data.set(k, v) };
+  const model: SavedModel = { scope: "library", saved: 1, archived: false, project: {
+    filename: "Test.3mf", digest: "a".repeat(64), printer: "P1S",
+    plates: [{ index: 1, parts: 7, name: null, image: null, seconds: null, grams: null, materials: [] }],
+  } };
+  const key = planKey(model.scope, model.project.digest)!;
+  const done: Change = { stage: "completed", at: new Date(2026, 2, 1).getTime() };
+  assert.ok(saveChanges(key, 1, [done], storage));
+  assert.ok(startRound(key, 0, storage, model.project));
+  const project = replaceModel(model.scope, model.project, {
+    ...model.project, digest: "b".repeat(64), printer: "P3C", plates: [{ ...model.project.plates[0], parts: 3 }],
+  }, storage)!;
+  const reprint = { ...model, project };
+  assert.equal(projectYear([reprint], 2026, storage).parts, 7);
+  assert.ok(saveChanges(journalKey(key, 1), 1, [{ ...done, at: done.at + 1000 }], storage));
+  const { completed, plates, known, parts } = projectYear([reprint], 2026, storage);
+  assert.deepEqual({ completed, plates, known, parts }, { completed: 1, plates: 2, known: 2, parts: 10 });
 });

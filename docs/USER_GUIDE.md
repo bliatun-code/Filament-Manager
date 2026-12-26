@@ -292,6 +292,8 @@ On the Dashboard and in **Projects**, **Printing plate 1** shows which plate is 
 - **Waiting for current print** means upcoming plates share filament with the current print and the loaded rolls have enough for the planned copies. No action is needed while you wait.
 - **Check upcoming plates** means you should open **Upcoming needs** and **Suggested order** in the project before starting the next plate. Check the estimates, available filament and loaded rolls. You can leave the current print running.
 
+**Support for PLA.** The planner matches `PLA-S` to **Support for PLA**. It counts regular PLA and **Support for PLA/PETG** separately, even when the rolls have the same colour. The filament number in the file can differ from the AMS slot number.
+
 **TPU in projects.** Filament Manager recognises `TPU-AMS` in the file as **TPU for AMS**. It counts standard TPU and 2.85 mm TPU separately, even when all three have the same colour. On the P3C and H3C, select the slot holding the roll in the integrated AMS, including when you use the bypass. On the P1S, use **EXT** for standard TPU. **TPU for AMS** can use the AMS.
 
 For rolls without RFID, a profile such as **Generic TPU** tells you how the slot is configured. If a plate needs review, check that the correct roll is assigned to the slot and that the printer reports the same material and colour as the project. Only confirmed RFID matches show the **RFID** label.
@@ -334,11 +336,17 @@ Waste includes failed printer jobs and copies you marked as misprints. An accept
 
 Choose **New run** in the project. Check the printer and estimates in the preview. Choose **Cancel** to return without changes, or confirm with **New run** to archive the previous run. The model, production target, queue order and timing preferences carry over. The new run starts with zero completed plates. Previously linked jobs are excluded from suggestions. Start the actual print in Bambu Studio.
 
-Under **Archived**, each closed run has its own model card. Open a card to review its history and material costs. Use the button with the latest run number to return to the production plan. **Move to archive** hides the entire model from the default view without starting another run.
+To reprint on a different printer, choose it in the preview and confirm **New run**. Select the new printer in Bambu Studio and slice again. If you also changed the layout or number of parts, use **Update 3MF** before adding the new G-code. Keep the same plate numbers so each print stays linked to the right plate.
+
+You can also start with **Update 3MF** on a completed project. If the new file requires a separate run, choose **New run** in the preview. Confirm the printer and run. The file stays selected until you choose **Update project**. Then add the G-code.
+
+If the plate layout is unchanged, you can open the new `.gcode.3mf` file directly. Once the production target is met, Filament Manager previews the new printer and estimates when it recognises a different printer model. Choose **New run** to save them together.
+
+Under **Archived**, each closed run has its own model card. Open a card to review its history, saved print profile, estimates and material costs. Use the button with the latest run number to return to the production plan. **Move to archive** hides the entire model from the default view without starting another run.
 
 ### Keep a design and refresh estimates
 
-Save the edited design in Bambu Studio. Open the existing project, select **Update 3MF**, review the preview and confirm. If you have changed parts that were already printed, import a new project to preserve the old production history.
+Save the edited design in Bambu Studio. Open the existing project, select **Update 3MF**, check the printer profile and part counts, then confirm. If the only attempts in this run failed, you can change the layout and retry in the same run. Those attempts keep their recorded usage. If you already printed parts successfully, choose **New run** before changing the layout.
 
 Use **Add G-code estimates** to select the matching `.gcode.3mf` export. A check mark and **Update G-code** indicate that estimates are linked. The grams apply to the entire plate, including all copies. If the layout changes, export the new plate again.
 

@@ -194,32 +194,57 @@ fn preview_material(settings: &Value, id: i64, line: Option<&BambuPrintPlateFila
         .or_else(|| get("filament_colour").as_deref().and_then(color));
     let mut row =
         json!({"id":id, "material":material, "color":swatch, "grams":line.map(|f|f.used_g)});
-    if !material
-        .as_deref()
-        .is_some_and(|m| m.to_ascii_uppercase().starts_with("TPU"))
-    {
+    // Studio can export support as plain PLA in the palette. Read its
+    // one-based preset independently of the physical AMS slot.
+    let sliced = line.and_then(|f| f.profile_id.as_deref());
+    let preset = get("filament_ids");
+    let conflict = sliced
+        .zip(preset.as_deref())
+        .is_some_and(|(a, b)| !a.eq_ignore_ascii_case(b));
+    let profile = sliced.or(preset.as_deref()).map(str::to_ascii_uppercase);
+    let raw = material.as_deref().unwrap_or_default();
+    let support = crate::bambu_live_matching::support_material(raw);
+    for (code, family, label) in [
+        ("GFS02", "supportforpla", "PLA-S"),
+        ("GFS05", "supportforplapetg", "Support for PLA/PETG"),
+    ] {
+        let named = support == Some(family);
+        if !named
+            && ![sliced, preset.as_deref()]
+                .into_iter()
+                .flatten()
+                .any(|p| p.eq_ignore_ascii_case(code))
+        {
+            continue;
+        }
+        let compatible =
+            named || raw.eq_ignore_ascii_case("PLA") || raw.eq_ignore_ascii_case("SUPPORT");
+        if compatible && !conflict && profile.as_deref().is_none_or(|p| p == code) {
+            row["material"] = json!(label);
+            // Older saved estimates may only say PLA. Keep the verified
+            // preset so a matching estimate can recover the support grade.
+            if profile.is_some() {
+                row["profileId"] = json!(code);
+            }
+        } else {
+            row["material"] = Value::Null;
+        }
+        return row;
+    }
+    if !raw.to_ascii_uppercase().starts_with("TPU") {
         return row;
     }
 
     // Both TPU diameters can be exported as "TPU". Use the one-based
     // filament palette, never the plate position or the nozzle diameter.
-    let sliced = line.and_then(|f| f.profile_id.as_deref());
-    let preset = get("filament_ids");
-    if sliced
-        .zip(preset.as_deref())
-        .is_some_and(|(a, b)| !a.eq_ignore_ascii_case(b))
-    {
+    if conflict {
         // Inconsistent slice and palette metadata cannot establish a grade.
         row["material"] = Value::Null;
         return row;
     }
-    if let Some(code) = sliced
-        .or(preset.as_deref())
-        .map(str::to_ascii_uppercase)
-        .filter(|s| {
-            s.len() == 5 && s.starts_with("GFU") && s[3..].bytes().all(|b| b.is_ascii_digit())
-        })
-    {
+    if let Some(code) = profile.filter(|s| {
+        s.len() == 5 && s.starts_with("GFU") && s[3..].bytes().all(|b| b.is_ascii_digit())
+    }) {
         row["profileId"] = json!(code);
     }
     if let Some(value) = settings["filament_diameter"]
@@ -456,6 +481,43 @@ mod tests {
     }
 
     const MODEL: &str = r#"<config><object id="8"><metadata key="extruder" value="2"/></object><plate><metadata key="plater_id" value="2"/><model_instance><metadata key="object_id" value="8"/></model_instance></plate></config>"#;
+
+    #[test]
+    fn plain_pla_palette_entries_with_support_presets_are_not_model_filament() {
+        let settings = r##"{"filament_type":["PLA","PLA"],"filament_ids":["GFA00","GFS02"],
+            "filament_colour":["#FFFFFF","#FFFFFF"]}"##;
+        let line = r#"<filament id="2" type="PLA" tray_info_idx="GFS02" used_g="0.72"/>"#;
+        let preview = |settings: &str, line: &str, sliced| {
+            let bytes = fixture(MODEL, sliced, "<model/>", settings, line);
+            inspect(&bytes).unwrap()["plates"][0]["materials"][0].clone()
+        };
+        for sliced in [false, true] {
+            let row = preview(settings, line, sliced);
+            assert_eq!(row["id"], 2);
+            assert_eq!(row["material"], "PLA-S");
+            assert_eq!(row["profileId"], "GFS02");
+            assert_eq!(row["grams"].is_number(), sliced);
+        }
+        let sliced_only = preview("{}", &line.replace("GFS02", "gfs02"), true);
+        assert_eq!(sliced_only["material"], "PLA-S");
+        assert_eq!(sliced_only["profileId"], "GFS02");
+        let basic = settings.replace("GFS02", "GFA00");
+        assert_eq!(preview(&basic, line, false)["material"], "PLA");
+        let conflict = preview(&basic, line, true);
+        assert!(conflict["material"].is_null());
+        assert!(conflict.get("profileId").is_none());
+        let dual = settings.replace("GFS02", "GFS05");
+        let palette_only = preview(&dual, line, false);
+        assert_eq!(palette_only["material"], "Support for PLA/PETG");
+        assert_eq!(palette_only["profileId"], "GFS05");
+        let named = preview(r#"{"filament_type":["PLA","PLA-S"]}"#, line, false);
+        assert_eq!(named["material"], "PLA-S");
+        assert!(named.get("profileId").is_none());
+        assert_eq!(
+            preview(settings, &line.replace("PLA", "PLA-S"), true)["material"],
+            "PLA-S"
+        );
+    }
 
     #[test]
     fn tpu_preview_uses_palette_position_and_sliced_profile_for_both_file_types() {

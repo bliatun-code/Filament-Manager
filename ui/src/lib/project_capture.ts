@@ -11,6 +11,7 @@ import { readVersionedLocalPreference, writeVersionedLocalPreference } from "./l
 import { loadPrinterOverviewData } from "./printer_data_source";
 import { ignoredPrint, listModels, saveModel, type SavedModel } from "./project_library";
 import { closedRounds, previousRunIds } from "./project_rounds";
+import { isProjectPreset } from "./project_filament";
 import type { ProjectRun } from "./tauri_printer_client";
 import type { SelectedProject } from "./tauri_project_client";
 
@@ -102,10 +103,11 @@ export async function historyModel(run: ProjectRun, printer: string, media?: Pri
     }
     preview.seconds = plate.prediction_seconds;
     preview.grams ??= plate.weight_g;
-    if (plate.filaments.length) preview.materials = plate.filaments.map(item => ({
-      id: item.filament_id, color: item.color?.slice(0, 7) ?? null, material: item.material, grams: item.used_g,
-      ...(item.profile_id && /^GFU\d{2}$/i.test(item.profile_id) ? { profileId: item.profile_id.toUpperCase() } : {}),
-    }));
+    if (plate.filaments.length) preview.materials = plate.filaments.map(item => {
+      const profileId = item.profile_id?.toUpperCase();
+      return { id: item.filament_id, color: item.color?.slice(0, 7) ?? null, material: item.material, grams: item.used_g,
+        ...(isProjectPreset(profileId) && { profileId }) };
+    });
   }
   return { project, event, index };
 }

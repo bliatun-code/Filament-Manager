@@ -4,6 +4,7 @@ import { historyModel, unplannedRuns } from "./project_capture";
 import { planKey, saveChanges } from "./inventory_plate_plan";
 import { projectSummary } from "./project_library";
 import { startRound } from "./project_rounds";
+import { projectMaterialType } from "./project_filament";
 
 const run = {
   file: "Snow_plate_3.gcode.3mf", name: "Snow", id: "print1", finished: "2026-12-14T08:00:00Z",
@@ -57,6 +58,9 @@ test("host snapshot enriches only the verified execution and keeps estimates sep
   const tpu = await historyModel(job, "Printer", { ...media, plate: { ...media.plate,
     filaments: [{ ...media.plate.filaments[0], material: "TPU", profile_id: "GFU06" }] } });
   assert.equal(tpu?.project.plates[0].materials[0].profileId, "GFU06");
+  const support = await historyModel(job, "Printer", { ...media, plate: { ...media.plate,
+    filaments: [{ ...media.plate.filaments[0], profile_id: "GFS02" }] } });
+  assert.equal(projectMaterialType(support!.project.plates[0].materials[0]), "PLA-S");
   assert.equal(entry.event.run?.grams, 21);
   assert.equal(entry.event.run?.seconds, 600);
   for (const other of [{ ...media, label: "another" }, { ...media, plate: { ...media.plate, plate_index: 1 } }]) {

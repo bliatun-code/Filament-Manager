@@ -1,7 +1,10 @@
-import { closedRounds, journalKey } from "./project_rounds";
-import { planKey, readJournal, type Change } from "./inventory_plate_plan";
+import { bambuSupportMaterial } from "../../../src-tauri/companion_browser/bambu_support_material.js";
+import { closedRounds, journalKey, preserveRoundPlans } from "./project_rounds";
+import { planKey, readJournal, type Change, type Journal } from "./inventory_plate_plan";
+import { productionTargets, readTargets } from "./inventory_plate_targets";
 import { stem } from "./inventory_project_match";
-import { projectMaterialType } from "./project_filament";
+import { isProjectPreset, projectMaterialType } from "./project_filament";
+import { profileModel } from "./project_printer_choice";
 import { MAX_LOCAL_PREFERENCE_LENGTH, readVersionedLocalPreference, writeVersionedLocalPreference,
   type LocalPreferenceStorage } from "./local_preference_storage";
 import type { SelectedProject } from "./tauri_project_client";
@@ -50,7 +53,7 @@ function validMaterials(rows: unknown): rows is Plate["materials"] {
     m && Number.isSafeInteger(m.id) && m.id > 0 && m.id <= 256 &&
     (m.color === null || (typeof m.color === "string" && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(m.color))) &&
     (m.material === null || (typeof m.material === "string" && m.material.trim() && m.material.length <= 512)) &&
-    (m.profileId == null || (typeof m.profileId === "string" && /^GFU\d{2}$/.test(m.profileId))) &&
+    (m.profileId == null || isProjectPreset(m.profileId)) &&
     (m.diameterMm == null || (Number.isFinite(m.diameterMm) && m.diameterMm > 0)) &&
     Number.isFinite(m.grams) && m.grams >= 0) && new Set(rows.map(m => m.id)).size === rows.length;
 }
@@ -62,14 +65,15 @@ function validEstimates(data: unknown): Estimate[] | null {
     && (p.materials === undefined || validMaterials(p.materials)) && Number.isFinite(p.grams) && p.grams > 0 && Number.isSafeInteger(p.seconds) && p.seconds > 0) ? data : null;
 }
 
-// An older G-code attachment can have the right weights and just "TPU".
+// An older G-code attachment can have the right weights and just "TPU" or "PLA".
 // Only the same export and palette entry may supply the missing details.
 function estimateMaterials(plate: Plate, estimate: Estimate) {
   if (!estimate.materials?.length) return plate.materials;
   const rows: Plate["materials"] = [];
   for (const row of estimate.materials) {
     const base = plate.materials.find(m => m.id === row.id);
-    if (!row.material || !base?.material || (!base.profileId && base.diameterMm == null)) {
+    const support = bambuSupportMaterial(base?.material);
+    if (!row.material || !base?.material || (!support && !base.profileId && base.diameterMm == null)) {
       rows.push(row);
       continue;
     }
@@ -77,6 +81,7 @@ function estimateMaterials(plate: Plate, estimate: Estimate) {
         (base.profileId && row.profileId && base.profileId !== row.profileId) ||
         (base.diameterMm != null && row.diameterMm != null && base.diameterMm !== row.diameterMm)) return null;
     const merged = { ...base, ...row, profileId: row.profileId ?? base.profileId, diameterMm: row.diameterMm ?? base.diameterMm };
+    if (support && /^(PLA|SUPPORT)$/i.test(row.material)) merged.material = base.material;
     if (!projectMaterialType(merged) || projectMaterialType(merged) !== projectMaterialType(base)) return null;
     rows.push(merged);
   }
@@ -119,10 +124,19 @@ function sameLayout(project: SelectedProject, source: SelectedProject, base: Pla
     projectMaterialType(other) === projectMaterialType(m)));
 }
 
-export function attachEstimates(scope: string | null, project: SelectedProject, source: SelectedProject, storage?: LocalPreferenceStorage) {
-  const key = planKey(scope, project.digest);
+// A new printer profile for a finished run belongs to a reprint. Check
+// both file types, whichever the user chooses first.
+function reprint(key: string, project: SelectedProject, source: SelectedProject, storage?: LocalPreferenceStorage, journal?: Journal) {
+  const from = profileModel(project.printer);
+  const to = profileModel(source.printer);
+  if (!from || !to || from === to) return false;
+  const current = journal ?? readJournal(journalKey(key, closedRounds(key, storage).length), project.plates.map(p => p.index), storage);
+  return productionTargets(project.plates, current, null, readTargets(key, storage)).outstanding === 0;
+}
+
+function matchingSlice(project: SelectedProject, source: SelectedProject) {
   const restoringOriginal = project.slicedDigest && project.slicedDigest !== source.digest && /\.gcode\.3mf$/i.test(project.filename);
-  if (!key || !source.filename.toLowerCase().endsWith(".gcode.3mf") ||
+  if (!source.filename.toLowerCase().endsWith(".gcode.3mf") ||
       (project.digest === source.digest && !restoringOriginal)) return null;
   if (source.plates.some(plate => {
     const base = project.plates.find(p => p.index === plate.index);
@@ -139,8 +153,22 @@ export function attachEstimates(scope: string | null, project: SelectedProject, 
       ...(!i && hash(source.digest) && { sliceDigest: source.digest, profile: source.printer }) };
   }));
   const merged = estimates && merge(project, estimates);
-  if (!merged || !estimates) return null;
-  if (JSON.stringify(estimates).length + 32 > MAX_LOCAL_PREFERENCE_LENGTH || !writeVersionedLocalPreference({
+  return merged && estimates ? { merged, estimates } : null;
+}
+
+export function sliceForReprint(scope: string, project: SelectedProject, source: SelectedProject, storage?: LocalPreferenceStorage) {
+  const key = planKey(scope, project.digest);
+  return !!key && reprint(key, project, source, storage) && !!matchingSlice(project, source);
+}
+
+export function attachEstimates(scope: string | null, project: SelectedProject, source: SelectedProject, storage?: LocalPreferenceStorage) {
+  const key = planKey(scope, project.digest);
+  if (!key || reprint(key, project, source, storage)) return null;
+  const match = matchingSlice(project, source);
+  if (!match) return null;
+  const { merged, estimates } = match;
+  if (JSON.stringify(estimates).length + 32 > MAX_LOCAL_PREFERENCE_LENGTH ||
+      !preserveRoundPlans(key, project, storage) || !writeVersionedLocalPreference({
     key: key + ":estimates", storage, version: 1, normalize: validEstimates, value: estimates,
   })) throw new Error("Storage unavailable");
   return merged;
@@ -174,20 +202,36 @@ export function alternativePlate(scope: string | null, project: SelectedProject,
     historyPrinterId: project.historyPrinterId, historyName: project.historyName, slicedDigest: source.digest };
 }
 
-// Keep the project key (photos, notes, targets and tags). Do not reinterpret
-// recorded prints as a different set of parts when a design changes.
-export function replaceModel(scope: string, project: SelectedProject, source: SelectedProject, storage?: LocalPreferenceStorage) {
+// A retry can change the parts on a plate. Keep the plate numbers used by
+// journals, targets and previously linked jobs stable across all rounds.
+export function modelRevision(scope: string, project: SelectedProject, source: SelectedProject, storage?: LocalPreferenceStorage) {
   const key = planKey(scope, project.digest);
   if (!key || !hash(source.digest) || !source.plates.length || !/\.3mf$/i.test(source.filename) ||
-      /\.gcode\.3mf$/i.test(source.filename)) return null;
+      /\.gcode\.3mf$/i.test(source.filename)) return "invalid";
   const indices = project.plates.map(p => p.index);
-  const recorded = closedRounds(key, storage).length || Object.values(readJournal(key, indices, storage)).some(r => r.length);
-  if (recorded && (source.plates.length !== indices.length || !project.plates.every(p => {
-    const next = source.plates.find(row => row.index === p.index);
-    return next && ((project.historyRun && !project.modelDigest) ||
-      (p.parts === next.parts && ((p.revision && p.revision === next.revision) || (p.exportKey && p.exportKey === next.exportKey) ||
-        sameLayout(project, source, p, next))));
-  }))) return null;
+  const past = closedRounds(key, storage);
+  const journal = readJournal(journalKey(key, past.length), indices, storage);
+  const events = Object.values(journal).flat();
+  if (!past.length && !events.length) return "ready";
+  const incoming = new Map(source.plates.map(p => [p.index, p]));
+  if (source.plates.length !== indices.length || indices.some(i => !incoming.has(i))) return "invalid";
+  // Failed jobs retain their own consumption and produce no completed parts.
+  const locked = events.some(event =>
+    !event.run?.failed && (event.stage === "completed" || event.stage === "partial" || event.reviewOf != null));
+  if (!locked || (project.historyRun && !project.modelDigest)) return "ready";
+  if (reprint(key, project, source, storage, journal)) return "newRun";
+  const compatible = project.plates.every(p => {
+    const next = incoming.get(p.index)!;
+    return p.parts === next.parts && ((p.revision && p.revision === next.revision) ||
+      (p.exportKey && p.exportKey === next.exportKey) || sameLayout(project, source, p, next));
+  });
+  return compatible ? "ready" : "newRun";
+}
+
+// Keep the project key (photos, notes, targets and tags). Recheck the
+// journal on confirmation, including after the user starts a new run.
+export function replaceModel(scope: string, project: SelectedProject, source: SelectedProject, storage?: LocalPreferenceStorage) {
+  if (modelRevision(scope, project, source, storage) !== "ready") return null;
   return withEstimates(scope, { ...source, digest: project.digest, modelDigest: source.digest, historyRun: project.historyRun,
     historyPrinterId: project.historyPrinterId, historyName: project.historyName }, storage);
 }

@@ -542,7 +542,7 @@ fn live_preset_signal_note(tray: &BambuLiveObservedTrayRow) -> Option<String> {
 }
 
 // Keep the exact aliases in sync with companion_browser/bambu_support_material.js.
-fn support_material(value: &str) -> Option<&'static str> {
+pub(crate) fn support_material(value: &str) -> Option<&'static str> {
     let key: String = value
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '+')

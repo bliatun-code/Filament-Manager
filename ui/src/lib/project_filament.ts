@@ -1,3 +1,4 @@
+import { bambuSupportMaterial } from "../../../src-tauri/companion_browser/bambu_support_material.js";
 import { formatDisplayNumber } from "./number_display";
 
 // Bambu Studio uses TPU-AMS for the 1.75 mm product, but plain TPU for
@@ -22,13 +23,29 @@ function label(value?: string | null) {
   return typeof value === "string" ? value.trim().toUpperCase().replace(/\s+/g, " ") : "";
 }
 
+export function isProjectPreset(value: unknown): value is string {
+  return typeof value === "string" && /^(?:GFU\d{2}|GFS0[25])$/.test(value);
+}
+
 export function projectMaterialType({ material, vendor, filamentName, profileId, diameterMm }: Filament) {
   const raw = label(material);
+  const profile = label(profileId);
+  // Studio can list both the white model filament and its support as PLA.
+  // Only a support alias or an explicit preset can distinguish them.
+  const family = bambuSupportMaterial(raw);
+  const productSupport = bambuSupportMaterial(filamentName);
+  const support = family ?? productSupport ??
+    (profile === "GFS02" ? "supportforpla" : profile === "GFS05" ? "supportforplapetg" : null);
+  if (support) {
+    const pla = support === "supportforpla";
+    if ((!family && raw !== "PLA" && raw !== "SUPPORT") || (productSupport && productSupport !== support) ||
+        (profile && profile !== (pla ? "GFS02" : "GFS05"))) return "";
+    return pla ? "PLA-S" : "SUPPORT FOR PLA/PETG";
+  }
   const type = raw.replace(brandPrefix, "");
   if (!/^TPU(?:$|[ (/-])/.test(type)) return raw;
   const product = label(filamentName);
   const name = product.replace(brandPrefix, "");
-  const profile = label(profileId);
   const bambu = /^BAMBU(?: LAB)?$/.test(label(vendor)) || product.startsWith("BAMBU ") || raw.startsWith("BAMBU ");
   const forAms = amsProduct.test(type) || amsProduct.test(name) || profile === "GFU02" || profile === "GFU98";
   const large = diameterMm === 2.85 || wideDiameter.test(type) || wideDiameter.test(name) ||

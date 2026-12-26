@@ -25,6 +25,7 @@ import { useI18n } from "../lib/i18n";
 import { readProjects, saveProjects, type Project } from "../lib/inventory_ams_projects";
 import { paletteStorageKey } from "../lib/inventory_palette_library";
 import { planKey } from "../lib/inventory_plate_plan";
+import { attachEstimates, withEstimates } from "../lib/inventory_plate_revision";
 import { loadLibrarySyncPageState, type LibrarySyncPageState } from "../lib/library_sync_state";
 import { isModelFavorite, saveModelFavorite, listModels, projectSummary, saveModel, type SavedModel, type ProjectStatus } from "../lib/project_library";
 import type { LibraryReadTarget } from "../lib/tauri_library_sync_client";
@@ -257,7 +258,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     origin.current = { link: trigger?.dataset.projectLink ?? "", top: trigger?.getBoundingClientRect().top ?? 0 };
     setNotice(undefined);
     setPast(past ? round : undefined);
-    setSelected({ ...row, project });
+    setSelected({ ...row, project: past ? projectSummary(row).project : project });
   }
   if (selected) {
     const digest = selected.project.digest!;
@@ -265,7 +266,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     const closed = summaries.find(s => s.row.project.digest === digest && s.past && s.round === past);
     const changed = () => setEntries(old => [...old]);
     return <Suspense fallback={loading}>
-      <ProjectDetail source={source} db={db} selected={selected} current={current} closed={closed}
+      <ProjectDetail key={scope + ":" + digest} source={source} db={db} selected={selected} current={current} closed={closed}
         review={review} albums={albums} materials={materials} ams={ams} failed={failed}
         archiving={archiving} activePrinters={current?.live ?? []} back={back}
         backLabel={backLabel ?? (closed && filter === "archived" ? labels.archived : t("nav.projects", "Projects"))}
@@ -283,15 +284,18 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
           setFavorites(old => { const next = new Set(old); next.delete(digest); return next; });
           back();
         }}
-        restart={async (round, printerId) => {
+        restart={async (round, printerId, slice) => {
           setArchiving(true);
           try {
-            if (selected.archived) setSelected(await store(selected.project));
+            const active = selected.archived ? await store(selected.project) : selected;
+            if (selected.archived) setSelected(active);
             const key = planKey(scope, digest)!;
             await db.updatePreferences(scope, storage => {
-              if (!startRound(key, round, storage) ||
+              if (!startRound(key, round, storage, selected.project) ||
                   (printerId && !savePrinter(journalKey(key, round + 1)!, printerId, storage))) throw new Error("Round changed");
-            });
+              if (slice && !attachEstimates(scope, active.project, slice.source, storage)) throw new Error("Slice changed");
+            }, slice?.file);
+            if (slice) setSelected({ ...active, project: withEstimates(scope, active.project) });
             setReview(undefined);
             changed();
             setFilter("all");

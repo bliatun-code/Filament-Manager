@@ -66,9 +66,9 @@ export function projectYear(models: SavedModel[], year: number, storage?: LocalP
     let preview: string | undefined;
     let finished = false;
     for (let i = 0; i <= rounds.length; i++) {
-      const current = i === rounds.length ? plan : roundPlan(project, key, i, rounds[i].goal, storage);
+      const current = i === rounds.length ? { ...plan, project } : roundPlan(project, key, i, rounds[i].goal, storage);
       let last = 0;
-      for (const plate of project.plates) {
+      for (const plate of current.project.plates) {
         const row = current.rows.get(plate.index)!;
         const times = row.prints.map(copy => copy.run ? Date.parse(copy.run.finished) : copy.at).sort((a,b) => a-b);
         if (times.length >= row.target) last = Math.max(last, times[row.target - 1]);

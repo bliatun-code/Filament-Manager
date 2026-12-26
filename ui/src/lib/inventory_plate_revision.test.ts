@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { planKey, printCount, readJournal, recordPrint, saveChanges, type Change } from "./inventory_plate_plan";
-import { startRound } from "./project_rounds";
+import { closedRounds, journalKey, previousRunIds, roundPlan, startRound } from "./project_rounds";
+import { productionTargets, saveTargets, singleSet } from "./inventory_plate_targets";
+import { productionReport, projectHistory } from "./project_history";
+import { projectMaterialType } from "./project_filament";
+import { preferredPrinter, printerChoice, savePrinter } from "./project_printer_choice";
 import { inspectProject } from "./tauri_project_client";
-import { alternativePlate, attachEstimates, replaceModel, previousPlates, rememberPlate, withEstimates } from "./inventory_plate_revision";
+import { alternativePlate, attachEstimates, modelRevision, replaceModel, previousPlates, rememberPlate, sliceForReprint, withEstimates } from "./inventory_plate_revision";
 
 const done: Change = { stage: "completed", at: 100 };
 const linked = (id: string): Change => ({ ...done, run: { id, printer: "P", finished: "2026-12-13T02:00:00Z", grams: 39.65 } });
@@ -104,6 +108,47 @@ test("a different part count cannot be attached or adopted even with the same fi
   assert.equal(withEstimates("scope", base, storage), base);
 });
 
+test("sliced support on palette entry 5 stays distinct from the model's white PLA after reopening", () => {
+  const storage = memory();
+  const support = { ...painted.plates[0].materials[0], id: 5, profileId: "GFS02", grams: 0.72 };
+  const slice = { ...exported, plates: [{ ...exported.plates[0], grams: 19.02, materials: [
+    ...exported.plates[0].materials.map((m, i) => ({ ...m, grams: [10.02, 4.24, 3.37, 0.67][i] })), support,
+  ] }] };
+  assert.ok(attachEstimates("scope", painted, slice, storage));
+  const loaded = withEstimates("scope", painted, storage);
+  assert.deepEqual(loaded.plates[0].materials[4], support);
+  assert.equal(loaded.plates[0].materials[0].grams, 10.02);
+  support.profileId = "GFS05";
+  assert.equal(attachEstimates("scope", loaded, slice, storage), null);
+  assert.deepEqual(withEstimates("scope", painted, storage), loaded);
+});
+
+test("updating the same 3MF restores support details from the matching palette over legacy PLA estimates", () => {
+  for (const [label, profileId] of [["PLA-S", "GFS02"], ["Support for PLA/PETG", "GFS05"], ["PLA-S", undefined]] as const) {
+    const storage = memory();
+    const white = { id: 1, color: "#FFFFFF", material: "PLA", grams: null };
+    const legacy = { ...white, id: 5 };
+    const initial = { ...model, plates: [{ ...plate, materials: [white, legacy] }] };
+    const oldSlice = { ...sliced, plates: [{ ...sliced.plates[0], materials: [
+      { ...white, grams: 38.93 }, { ...legacy, grams: 0.72 },
+    ] }] };
+    const saved = attachEstimates("scope", initial, oldSlice, storage)!;
+    const refreshed = { ...model, plates: [{ ...plate, materials: [
+      { ...legacy, material: label, profileId }, white,
+    ] }] };
+    const updated = replaceModel("scope", saved, refreshed, storage)!;
+    const [ordinary, support] = withEstimates("scope", updated, storage).plates[0].materials;
+    assert.equal(projectMaterialType(ordinary), "PLA");
+    assert.equal(ordinary.grams, 38.93);
+    assert.equal(projectMaterialType(support), label.toUpperCase());
+    assert.equal(support.material, label);
+    assert.equal(support.profileId, profileId);
+    assert.equal(support.grams, 0.72);
+    const other = { ...refreshed, plates: [{ ...refreshed.plates[0], exportKey: "f".repeat(64) }] };
+    assert.equal(replaceModel("scope", saved, other, storage)?.plates[0].grams, null);
+  }
+});
+
 test("TPU diameter and profile survive attached estimates and constrain alternative exports", () => {
   const storage = memory();
   const material = { id: 1, color: "#000000", material: "TPU", diameterMm: 2.85, profileId: "GFU06", grams: null };
@@ -146,11 +191,17 @@ test("a profile-only re-slice updates upcoming estimates without rewriting a com
     plates: [{ ...exported.plates[0], parts: 2, layoutKey: "7".repeat(64), shapeKey: "8".repeat(64) }] };
   const key = planKey("scope", before.digest)!;
   assert.ok(saveChanges(key, 1, [linked("printed")], storage));
-  assert.ok(startRound(key, 0, storage));
   const sourcePlate = { ...before.plates[0], grams: 112, seconds: 22000, layers: 312,
     revision: "3".repeat(64), exportKey: "4".repeat(64) };
   const after = { ...sliced, digest: "9".repeat(64), printer: "Bambu Lab P1S 0.4 nozzle", plates: [sourcePlate] };
   const original = readJournal(key, [1], storage);
+  assert.ok(sliceForReprint("scope", before, after, storage));
+  assert.equal(sliceForReprint("other", before, after, storage), false);
+  assert.equal(sliceForReprint("scope", before, { ...after, plates: [{ ...sourcePlate, parts: 5 }] }, storage), false);
+  assert.equal(attachEstimates("scope", before, after, storage), null);
+  assert.equal(storage.getItem(key + ":estimates"), null);
+  assert.ok(startRound(key, 0, storage, before));
+  assert.equal(sliceForReprint("scope", before, after, storage), false);
   const refreshed = attachEstimates("scope", before, after, storage)!;
   assert.equal(refreshed?.printer, after.printer);
   assert.equal(refreshed.slicedDigest, after.digest);
@@ -158,6 +209,9 @@ test("a profile-only re-slice updates upcoming estimates without rewriting a com
   assert.equal(refreshed.plates[0].exportKey, before.plates[0].exportKey);
   assert.equal(refreshed.plates[0].grams, 112);
   assert.equal(refreshed.plates[0].layers, 312);
+  const first = roundPlan(refreshed, key, 0, singleSet, storage);
+  assert.equal(first.targetGrams, 104.82);
+  assert.equal(first.savedProfile, before.printer);
   assert.deepEqual(withEstimates("scope", before, storage), refreshed);
   assert.deepEqual(readJournal(key, [1], storage), original);
   assert.equal(printCount(original[1]).used, 39.65);
@@ -238,4 +292,124 @@ test("a verified export keeps its own printer profile without overwriting the de
   const changed = { ...model, plates: [{ ...plate, exportKey: "f".repeat(64) }] };
   assert.equal(withEstimates("lib", changed, storage), changed);
   assert.equal(withEstimates("other", model, storage), model);
+});
+
+const failure: Change = { stage: "planned", at: 200, run: {
+  id: "failed-job", printer: "First", printerId: "p1", failed: true, finished: "2026-12-16T03:49:36Z",
+  grams: 99.579, estimated: true, seconds: 25497, cost: { NOK: 24 },
+} };
+const seven = { ...model, plates: [{ ...plate, parts: 7 }] };
+const three = { ...revised, printer: "Bambu Lab P3C 0.4 nozzle",
+  plates: [{ ...plate, parts: 3, revision: "1".repeat(64), exportKey: "2".repeat(64) }] };
+
+test("a failed P1S attempt stays on the original printer when a revised model is sliced for P3C", () => {
+  const storage = memory();
+  const key = planKey("scope", seven.digest)!;
+  const oldCode = { ...sliced, plates: [{ ...sliced.plates[0], parts: 7, grams: 104.82 }] };
+  const before = attachEstimates("scope", seven, oldCode, storage)!;
+  assert.ok(saveChanges(key, 1, [failure], storage));
+  assert.ok(savePrinter(key, "p3", storage));
+  const code = { ...sliced, digest: "9".repeat(64), printer: three.printer,
+    plates: [{ ...three.plates[0], seconds: 5146, grams: 19.02, layers: 160 }] };
+  assert.equal(attachEstimates("scope", before, code, storage), null);
+  const updated = replaceModel("scope", before, three, storage);
+  assert.ok(updated);
+  assert.equal(updated.digest, seven.digest);
+  assert.equal(updated.modelDigest, three.digest);
+  assert.equal(updated.printer, three.printer);
+  assert.equal(updated.plates[0].grams, null);
+  assert.equal(updated.slicedDigest, undefined);
+  assert.equal(attachEstimates("scope", updated, oldCode, storage), null);
+  assert.ok(attachEstimates("scope", updated, code, storage));
+  const reopened = withEstimates("scope", updated, storage);
+  assert.equal(reopened.slicedDigest, code.digest);
+  assert.equal(reopened.plates[0].parts, 3);
+  const choice = printerChoice([{ id: "p1", name: "First", model: "P1S" }, { id: "p3", name: "Next", model: "P3C" }],
+    { preferred: preferredPrinter(key, storage), profile: reopened.printer, active: [] });
+  assert.equal(choice.selected?.id, "p3");
+  assert.equal(choice.mismatch, false);
+  const journal = readJournal(key, [1], storage);
+  assert.deepEqual(journal[1], [failure]);
+  const plan = productionTargets(reopened.plates, journal, null, singleSet);
+  assert.deepEqual([plan.jobs, plan.outstanding, plan.grams, plan.seconds], [0, 1, 19.02, 5146]);
+  const history = projectHistory(plan);
+  assert.deepEqual(history.prints.map(p => p.run), [failure.run]);
+  assert.equal(history.grams, 99.579);
+});
+
+test("a failed link never permits dropping plates or rewriting completed, partial or rejected production", () => {
+  const storage = memory();
+  const key = planKey("scope", seven.digest)!;
+  for (const event of [done, linked("ok"), { ...done, defect: "other" as const }, { ...done, stage: "partial" as const }]) {
+    assert.ok(saveChanges(key, 1, [event, failure], storage));
+    assert.equal(replaceModel("scope", seven, three, storage), null);
+  }
+  assert.ok(saveChanges(key, 1, [failure], storage));
+  const moved = { ...three.plates[0], index: 2 };
+  assert.equal(replaceModel("scope", seven, { ...three, plates: [moved] }, storage), null);
+  assert.equal(replaceModel("scope", { ...seven, plates: [...seven.plates, moved] }, three, storage), null);
+  assert.ok(startRound(key, 0, storage));
+  assert.equal(replaceModel("scope", seven, { ...three, plates: [moved] }, storage), null);
+  assert.ok(replaceModel("scope", seven, three, storage));
+  assert.deepEqual(readJournal(key, [1], storage)[1], [failure]);
+});
+
+test("an identical layout on a different machine starts a new run only after the target is met", () => {
+  const storage = memory();
+  const key = planKey("scope", seven.digest)!;
+  const switched = { ...seven, digest: three.digest, printer: three.printer };
+  assert.ok(saveChanges(key, 1, [linked("ok")], storage));
+  assert.equal(modelRevision("scope", seven, switched, storage), "newRun");
+  assert.equal(replaceModel("scope", seven, switched, storage), null);
+  assert.ok(saveTargets(key, { sets: 2, perSet: {} }, storage));
+  assert.equal(modelRevision("scope", seven, switched, storage), "ready");
+  assert.ok(saveChanges(key, 1, [linked("ok"), linked("ok2")], storage));
+  assert.equal(modelRevision("scope", seven, switched, storage), "newRun");
+  assert.ok(startRound(key, 0, storage, seven));
+  assert.equal(modelRevision("scope", seven, switched, storage), "ready");
+});
+
+test("a successful P1S run keeps its own plan when reprinted with a new P3C layout and slice", () => {
+  const storage = memory();
+  const key = planKey("scope", seven.digest)!;
+  const first = attachEstimates("scope", seven, { ...sliced,
+    plates: [{ ...sliced.plates[0], parts: 7, grams: 104.82, layers: 180 }] }, storage)!;
+  const success: Change = { ...done, run: { ...failure.run!, failed: false, id: "success", grams: 104 } };
+  assert.ok(saveChanges(key, 1, [failure, success], storage));
+  assert.ok(savePrinter(key, "p1", storage));
+  assert.equal(replaceModel("scope", first, three, storage), null);
+  assert.ok(startRound(key, 0, storage, first));
+  const secondKey = journalKey(key, 1)!;
+  assert.ok(savePrinter(secondKey, "p3", storage));
+  const newer = replaceModel("scope", first, three, storage);
+  assert.ok(newer);
+  assert.equal(newer.slicedDigest, undefined);
+  assert.ok(attachEstimates("scope", newer, { ...sliced, digest: "9".repeat(64), printer: three.printer,
+    plates: [{ ...three.plates[0], grams: 19.02, seconds: 5146, layers: 160 }] }, storage));
+  const reopened = withEstimates("scope", newer, storage);
+  assert.equal(reopened.printer, three.printer);
+  assert.equal(reopened.plates[0].grams, 19.02);
+  assert.equal(preferredPrinter(key, storage), "p1");
+  assert.equal(preferredPrinter(secondKey, storage), "p3");
+  assert.deepEqual(previousRunIds(key, [1], 1, storage), new Set(["success", "failed-job"]));
+  assert.deepEqual(readJournal(secondKey, [1], storage)[1], []);
+  const goal = closedRounds(key, storage)[0].goal;
+  const saved = roundPlan(reopened, key, 0, goal, storage);
+  assert.equal(saved.project.printer, seven.printer);
+  assert.equal(saved.project.plates[0].parts, 7);
+  assert.equal(saved.project.plates[0].layers, 180);
+  assert.equal(saved.targetGrams, 104.82);
+  const report = productionReport(projectHistory(saved), saved.project.plates, saved.readySets);
+  assert.equal(report.total.grams, 104 + 99.579);
+  assert.equal(report.total.plannedGrams, 104.82);
+  assert.equal(report.total.plannedSeconds, 8513);
+  assert.equal(report.total.costs.get("NOK"), 48);
+  assert.equal(report.total.completed, 1);
+  assert.ok(saveChanges(secondKey, 1, [done], storage));
+  assert.equal(replaceModel("scope", reopened, seven, storage), null);
+  assert.ok(startRound(key, 1, storage, reopened));
+  const again = replaceModel("scope", reopened, seven, storage);
+  assert.ok(again);
+  assert.equal(roundPlan(again, key, 1, goal, storage).targetGrams, 19.02);
+  assert.equal(roundPlan(again, key, 0, goal, storage).targetGrams, 104.82);
 });
