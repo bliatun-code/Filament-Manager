@@ -95,20 +95,33 @@ Update the contract and its executable test together when a gate changes.
 
 ## Local Build And QA Cleanup
 
-Preview and apply the repository's local cleanup policy with these commands.
-Stop local builds and test app instances before applying it.
+To preview the disposable Rust caches under `target/debug`, run the first
+command. Stop local builds and test apps before running the second command.
 
 ```bash
-npm run cleanup:local
-npm run cleanup:local -- --apply
+npm run cleanup:local -- --scope cache
+npm run cleanup:local -- --scope cache --apply
 ```
 
-The default policy selects inactive Cargo profiles after 14 days, QA runs after
-14 days while keeping the newest five, and local versioned release artifacts
-after 90 days while keeping the newest three. It checks `target/` and
-`release-artifacts/` in this checkout and leaves loose files in QA output alone.
-Place an empty `.cleanup-keep` file in a directory to retain it. Use
-`npm run cleanup:local -- --help` for other retention and scope options.
+The cache policy ages each recognized Cargo build and incremental compilation
+directory separately. It selects entries unchanged for 14 days, then the
+oldest entries until the estimated cache fits in 20 GiB. The size limit
+protects the last 24 hours. Hard links count once. A `.cleanup-keep` file
+protects its directory from cleanup. Use `--verbose` to see decisions and
+`--cache-limit-mib` to adjust the limit for a manual run.
+
+On macOS, create an empty `.cleanup-on-verify` file at the repository root to
+apply this cache policy before `npm run verify`. Remove the file to opt out.
+The file is ignored by Git. The hook skips CI, custom Cargo targets and busy
+builds. It leaves `tmp/`, installed apps, release profiles and QA artifacts
+alone. It runs only with npm lifecycle scripts enabled.
+
+For a broader preview, run `npm run cleanup:local`. Add `-- --apply` to
+apply the plan. This scope also selects whole inactive Cargo profiles after
+14 days, QA runs after 14 days while keeping the newest five, and local
+versioned releases after 90 days while keeping the newest three. Review
+`tmp/` separately as it can contain development databases and original files.
+See `npm run cleanup:local -- --help` for all options.
 
 ## Pull Requests
 
