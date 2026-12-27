@@ -501,13 +501,24 @@ fn respond_once(head: &str, body_start: &str, padding: usize) -> (Url, thread::J
 
         let chunk = vec![b' '; 64 * 1024];
         stream.write_all(start.as_bytes()).expect("response start");
-        (0..padding / chunk.len()).any(|_| stream.write_all(&chunk).is_err())
+        (0..padding / chunk.len()).any(|_| match stream.write_all(&chunk) {
+            Ok(()) => false,
+            Err(error) => {
+                let stuck = [io::ErrorKind::TimedOut, io::ErrorKind::WouldBlock];
+                assert!(!stuck.contains(&error.kind()), "the client never hung up");
+                true
+            }
+        })
     });
     (url, server)
 }
 
+/// Far more than the system buffers. Windows has accepted 32 MiB before the
+/// client hung up, and the server then saw no error.
+const OVERSIZED_PADDING: usize = 256 * 1024 * 1024;
+
 fn oversized_response(head: &str, body_start: &str) -> (Url, thread::JoinHandle<bool>) {
-    respond_once(head, body_start, ESUN_MAX_RESPONSE_BYTES * 8)
+    respond_once(head, body_start, OVERSIZED_PADDING)
 }
 
 fn local_client() -> Client {
