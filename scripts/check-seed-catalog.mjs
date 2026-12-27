@@ -55,6 +55,9 @@ for (const [index, entry] of seed.entries.entries()) {
   }
   identities.add(identity);
 
+  if (String(entry.material ?? "").trim().toUpperCase() === "UNKNOWN") {
+    errors.push(`${label}.material must name the filament material`);
+  }
   if (isShoutingAsciiLabel(entry.color_name)) {
     errors.push(`${label}.color_name should be normalized from all-caps display text`);
   }
@@ -74,6 +77,29 @@ for (const [index, entry] of seed.entries.entries()) {
   }
 }
 
+if (!Array.isArray(seed.retired)) {
+  fail("retired must be an array");
+}
+const retiredIdentities = new Set();
+for (const [index, entry] of seed.retired.entries()) {
+  const label = `retired[${index}]`;
+  for (const field of ["vendor", "material", "filament_name", "color_name"]) {
+    if (!isNonEmptyString(entry[field])) {
+      errors.push(`${label}.${field} must be a non-empty string`);
+    }
+  }
+  const identity = seedCatalogIdentityKey(entry);
+  if (retiredIdentities.has(identity)) {
+    errors.push(`${label} is listed more than once`);
+  }
+  retiredIdentities.add(identity);
+  if (identities.has(identity)) {
+    errors.push(
+      `${label} is also a current entry: ${entry.material} / ${entry.filament_name} / ${entry.color_name}`,
+    );
+  }
+}
+
 if (errors.length > 0) {
   for (const error of errors.slice(0, 25)) {
     console.error(`  - ${error}`);
@@ -84,4 +110,4 @@ if (errors.length > 0) {
   fail(`${errors.length} validation error${errors.length === 1 ? "" : "s"}`);
 }
 
-console.log(`Seed catalog check ok (${seed.entries.length} entries, ${ids.size} unique ids).`);
+console.log(`Seed catalog check ok (${seed.entries.length} entries, ${ids.size} unique ids, ${seed.retired.length} retired).`);

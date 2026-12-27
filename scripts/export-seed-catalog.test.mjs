@@ -241,3 +241,52 @@ test("seed catalog export derives a current default version from its output", ()
   assert.match(payload.version, /^\d{4}\.\d{2}\.\d{2}-local-1-[a-f0-9]{8}$/);
   assert.doesNotThrow(() => rmSync(fixtureDirectory, { force: true, recursive: true }));
 });
+
+test("seed catalog export leaves out retired rows and keeps the list of them", () => {
+  const { retired } = JSON.parse(
+    readFileSync(new URL("../src/data/seed_filament_catalog.json", import.meta.url), "utf8"),
+  );
+  assert.ok(retired.length > 0);
+  const fixtureDirectory = mkdtempSync(path.join(tmpdir(), "seed-retired-export-"));
+  const dbPath = path.join(fixtureDirectory, "source.db");
+  const outputPath = path.join(fixtureDirectory, "catalog.json");
+  const db = new Database(dbPath);
+  db.exec(`
+    CREATE TABLE filament_master_list (
+      material TEXT,
+      filament_name TEXT,
+      color_name TEXT,
+      hex_color TEXT,
+      product_url TEXT,
+      default_weight INTEGER,
+      vendor TEXT,
+      is_discontinued INTEGER
+    );
+    INSERT INTO filament_master_list VALUES (
+      'PETG', 'Basic', 'Blue', '#0000FF', NULL, 1000, 'Generic', 0
+    );
+  `);
+  const insert = db.prepare(
+    "INSERT INTO filament_master_list VALUES (?, ?, ?, NULL, NULL, 1000, ?, 0)",
+  );
+  for (const entry of retired) {
+    insert.run(entry.material, entry.filament_name, entry.color_name, entry.vendor);
+  }
+  db.close();
+
+  const originalLog = console.log;
+  try {
+    console.log = () => {};
+    exportSeedCatalog([dbPath, outputPath]);
+  } finally {
+    console.log = originalLog;
+  }
+
+  const payload = JSON.parse(readFileSync(outputPath, "utf8"));
+  assert.deepEqual(
+    payload.entries.map((entry) => entry.vendor),
+    ["Generic"],
+  );
+  assert.deepEqual(payload.retired, retired);
+  rmSync(fixtureDirectory, { force: true, recursive: true });
+});

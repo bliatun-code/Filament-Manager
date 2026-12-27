@@ -679,7 +679,7 @@ fn build_esun_source_discovery(
 ) -> Result<EsunCatalogSourceDiscovery, String> {
     let mut material_is_complete: HashMap<String, bool> = HashMap::new();
     for product in products {
-        if is_esun_resin_product(&product.name) {
+        if is_esun_resin_product(&product.name) || is_esun_test_product(&product.name) {
             continue;
         }
         let material = infer_material(&product.name);
@@ -725,7 +725,9 @@ fn build_esun_scoped_snapshot(
 ) -> Result<EsunCatalogRefreshSnapshot, String> {
     let matching_products = products
         .into_iter()
-        .filter(|product| !is_esun_resin_product(&product.name))
+        .filter(|product| {
+            !is_esun_resin_product(&product.name) && !is_esun_test_product(&product.name)
+        })
         .filter(|product| infer_material(&product.name) == requested_material)
         .collect::<Vec<_>>();
     if matching_products.is_empty() {

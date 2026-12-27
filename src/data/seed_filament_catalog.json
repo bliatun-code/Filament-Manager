@@ -1,6 +1,6 @@
 {
-  "version": "2026.08.29-host-1607",
-  "generated_at": "2026-08-29",
+  "version": "2026.12.27-host-1532",
+  "generated_at": "2026-12-27",
   "description": "Sanitized master filament catalog seed generated from the local Filament Manager catalog. Contains only vendor/material/name/color/swatch/default-weight/catalog URL metadata; no spool, loan, printer, RFID, location, or user history data.",
   "entries": [
     {
@@ -4781,6 +4781,17 @@
       "vendor": "eSUN",
       "material": "ABS",
       "filament_name": "ABS",
+      "color_name": "Clear",
+      "hex_color": "#B1A1A2",
+      "product_url": "https://www.esun3d.com/abs-product/",
+      "default_weight": 1000,
+      "is_discontinued": true,
+      "id": "seed_7123cb6424b2d565e5"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "ABS",
+      "filament_name": "ABS",
       "color_name": "Cold White",
       "hex_color": "#DBD6DC",
       "product_url": "https://www.esun3d.com/abs-product",
@@ -4798,6 +4809,17 @@
       "default_weight": 1000,
       "is_discontinued": false,
       "id": "seed_10768ae9e746073e1f"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "ABS",
+      "filament_name": "ABS",
+      "color_name": "Purple",
+      "hex_color": "#45295A",
+      "product_url": "https://www.esun3d.com/abs-product/",
+      "default_weight": 1000,
+      "is_discontinued": true,
+      "id": "seed_c37f06a39ea16d6c9b"
     },
     {
       "vendor": "eSUN",
@@ -4842,17 +4864,6 @@
       "default_weight": 1000,
       "is_discontinued": false,
       "id": "seed_d1ecbeb25bd569177d"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "ASA",
-      "filament_name": "ASA (Customizable)",
-      "color_name": "Black",
-      "hex_color": "#191919",
-      "product_url": "https://www.esun3d.com/easa-product/",
-      "default_weight": 1000,
-      "is_discontinued": false,
-      "id": "seed_6026b2d88cabdb1b2a"
     },
     {
       "vendor": "eSUN",
@@ -4977,6 +4988,17 @@
     },
     {
       "vendor": "eSUN",
+      "material": "ASA",
+      "filament_name": "ASA",
+      "color_name": "Black",
+      "hex_color": "#191919",
+      "product_url": "https://www.esun3d.com/easa-product/",
+      "default_weight": 1000,
+      "is_discontinued": false,
+      "id": "seed_a630ef89ba20425678"
+    },
+    {
+      "vendor": "eSUN",
       "material": "HIPS",
       "filament_name": "HIPS",
       "color_name": "White",
@@ -4989,13 +5011,13 @@
     {
       "vendor": "eSUN",
       "material": "PA12",
-      "filament_name": "PA12-CF(Customizable)",
+      "filament_name": "PA12-CF",
       "color_name": "Black",
       "hex_color": "#1A1B1D",
       "product_url": "https://www.esun3d.com/epa12-cf-product/",
       "default_weight": 1000,
       "is_discontinued": false,
-      "id": "seed_1a70f47145c5d508bb"
+      "id": "seed_77bc0f9ec87e5902ec"
     },
     {
       "vendor": "eSUN",
@@ -5738,39 +5760,6 @@
       "vendor": "eSUN",
       "material": "PETG",
       "filament_name": "PETG-Basic",
-      "color_name": "Black+Black",
-      "hex_color": "#2837BD",
-      "product_url": "https://esun3dstore.com/products/petg-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_b071be9b05fa6290f6"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PETG",
-      "filament_name": "PETG-Basic",
-      "color_name": "Black+Grey",
-      "hex_color": "#9CA3AF",
-      "product_url": "https://esun3dstore.com/products/petg-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_5c264967335ba84862"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PETG",
-      "filament_name": "PETG-Basic",
-      "color_name": "Black+White",
-      "hex_color": "#DFA753",
-      "product_url": "https://esun3dstore.com/products/petg-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_1ee68487159a0a2071"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PETG",
-      "filament_name": "PETG-Basic",
       "color_name": "Black",
       "hex_color": "#272729",
       "product_url": "https://www.esun3d.com/epetg-lite-product",
@@ -5799,17 +5788,6 @@
       "default_weight": 1000,
       "is_discontinued": false,
       "id": "seed_e8f410887f4689372f"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PETG",
-      "filament_name": "PETG-Basic",
-      "color_name": "Grey+Grey",
-      "hex_color": "#9CA3AF",
-      "product_url": "https://esun3dstore.com/products/petg-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_dd4b5a94fcfbbd80b0"
     },
     {
       "vendor": "eSUN",
@@ -5942,17 +5920,6 @@
       "default_weight": 1000,
       "is_discontinued": false,
       "id": "seed_40e4d10480cfa08e98"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PETG",
-      "filament_name": "PETG-Basic",
-      "color_name": "White+white",
-      "hex_color": "#2DD2C2",
-      "product_url": "https://esun3dstore.com/products/petg-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_88c747fec8593f566f"
     },
     {
       "vendor": "eSUN",
@@ -7266,116 +7233,6 @@
     {
       "vendor": "eSUN",
       "material": "PET",
-      "filament_name": "PET (Customizable)",
-      "color_name": "Natural",
-      "hex_color": "#D1D1D3",
-      "product_url": "https://www.esun3d.com/pet-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_1e6972f372f35592dc"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PET",
-      "filament_name": "PET (Customizable)",
-      "color_name": "Solid Black",
-      "hex_color": "#151517",
-      "product_url": "https://www.esun3d.com/pet-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_6dde793310fbdb9c4d"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PET",
-      "filament_name": "PET (Customizable)",
-      "color_name": "Solid Orange",
-      "hex_color": "#FE823C",
-      "product_url": "https://www.esun3d.com/pet-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_732fdbdba4f1c79d7a"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PET",
-      "filament_name": "PET (Customizable)",
-      "color_name": "Solid Red",
-      "hex_color": "#DA2216",
-      "product_url": "https://www.esun3d.com/pet-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_488336b408b3ba2746"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PET",
-      "filament_name": "PET (Customizable)",
-      "color_name": "Solid Silver",
-      "hex_color": "#959492",
-      "product_url": "https://www.esun3d.com/pet-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_2f7e78c3e86f1b7bcb"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PET",
-      "filament_name": "PET (Customizable)",
-      "color_name": "Solid White",
-      "hex_color": "#E4E4E6",
-      "product_url": "https://www.esun3d.com/pet-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_86ee7d101374e7cbe6"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PET",
-      "filament_name": "PET (Customizable)",
-      "color_name": "Translucent Grey",
-      "hex_color": "#535971",
-      "product_url": "https://www.esun3d.com/pet-product/",
-      "default_weight": 1000,
-      "is_discontinued": false,
-      "id": "seed_40e538e1b001e5dd26"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PET",
-      "filament_name": "PET (Customizable)",
-      "color_name": "Transparent Blue",
-      "hex_color": "#2022B5",
-      "product_url": "https://www.esun3d.com/pet-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_421f6b1138d4266d2c"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PET",
-      "filament_name": "PET (Customizable)",
-      "color_name": "Transparent Green",
-      "hex_color": "#156832",
-      "product_url": "https://www.esun3d.com/pet-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_ba755816f706ead4ce"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PET",
-      "filament_name": "PET (Customizable)",
-      "color_name": "Transparent Orange",
-      "hex_color": "#DB3A04",
-      "product_url": "https://www.esun3d.com/pet-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_cc3c926a608e5a424c"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PET",
       "filament_name": "PET-Basic",
       "color_name": "Black",
       "hex_color": "#101010",
@@ -7575,6 +7432,17 @@
       "vendor": "eSUN",
       "material": "PET",
       "filament_name": "PET",
+      "color_name": "Solid Red",
+      "hex_color": "#DA2216",
+      "product_url": "https://www.esun3d.com/pet-product/",
+      "default_weight": 1000,
+      "is_discontinued": true,
+      "id": "seed_c0ba305c1778824ca6"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PET",
+      "filament_name": "PET",
       "color_name": "Solid Silver",
       "hex_color": "#9CA3AF",
       "product_url": "https://esun3dstore.com/products/pet",
@@ -7608,6 +7476,17 @@
       "vendor": "eSUN",
       "material": "PET",
       "filament_name": "PET",
+      "color_name": "Transparent Green",
+      "hex_color": "#156832",
+      "product_url": "https://www.esun3d.com/pet-product/",
+      "default_weight": 1000,
+      "is_discontinued": true,
+      "id": "seed_1d62f4a59adbd38750"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PET",
+      "filament_name": "PET",
       "color_name": "Transparent Grey",
       "hex_color": "#9CA3AF",
       "product_url": "https://esun3dstore.com/products/pet",
@@ -7629,90 +7508,13 @@
     {
       "vendor": "eSUN",
       "material": "PLA",
-      "filament_name": "ABS",
-      "color_name": "Black",
-      "hex_color": "#181818",
-      "product_url": "https://www.esun3d.com/abs-product/",
+      "filament_name": "e4D-1",
+      "color_name": "Natural",
+      "hex_color": "#EEE8DE",
+      "product_url": "https://www.esun3d.com/e4d-1-product/",
       "default_weight": 1000,
       "is_discontinued": true,
-      "id": "seed_cc644c556d73830feb"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "ABS",
-      "color_name": "Clear",
-      "hex_color": "#B1A1A2",
-      "product_url": "https://www.esun3d.com/abs-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_61f105e07ec4c5c45a"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "ABS",
-      "color_name": "Cold White",
-      "hex_color": "#E4DAE2",
-      "product_url": "https://www.esun3d.com/abs-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_c1bbce2e911a8900db"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "ABS",
-      "color_name": "Grey",
-      "hex_color": "#535969",
-      "product_url": "https://www.esun3d.com/abs-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_fa9663099be693010d"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "ABS",
-      "color_name": "Purple",
-      "hex_color": "#45295A",
-      "product_url": "https://www.esun3d.com/abs-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_4554d649a8d708fae6"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "ABS",
-      "color_name": "Silver",
-      "hex_color": "#BCB2B3",
-      "product_url": "https://www.esun3d.com/abs-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_6cd962333aed2af418"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "ABS",
-      "color_name": "Warm White",
-      "hex_color": "#E1D7D6",
-      "product_url": "https://www.esun3d.com/abs-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_24382db209a9b2df1a"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "ABS",
-      "color_name": "White",
-      "hex_color": "#D2C5BD",
-      "product_url": "https://www.esun3d.com/abs-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_62ed86c9ff4c3d97bf"
+      "id": "seed_1137adc5f61dc169f4"
     },
     {
       "vendor": "eSUN",
@@ -8356,45 +8158,12 @@
       "vendor": "eSUN",
       "material": "PLA",
       "filament_name": "PLA-Basic",
-      "color_name": "Black*4rolls",
-      "hex_color": "#D93A7A",
-      "product_url": "https://esun3dstore.com/products/pla-basic-4rolls",
-      "default_weight": 4000,
-      "is_discontinued": false,
-      "id": "seed_e453c538eee369776f"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
-      "color_name": "Black+Black",
-      "hex_color": "#3DBD6C",
-      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_42e0744f4b96b28dbe"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
       "color_name": "Black",
       "hex_color": "#272729",
       "product_url": "https://www.esun3d.com/pla-basic-product",
       "default_weight": 1000,
       "is_discontinued": false,
       "id": "seed_b813d29b43872029eb"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
-      "color_name": "Blue*4rolls",
-      "hex_color": "#2563EB",
-      "product_url": "https://esun3dstore.com/products/pla-basic-4rolls",
-      "default_weight": 4000,
-      "is_discontinued": false,
-      "id": "seed_e6ab8e06745e0a151c"
     },
     {
       "vendor": "eSUN",
@@ -8433,39 +8202,6 @@
       "vendor": "eSUN",
       "material": "PLA",
       "filament_name": "PLA-Basic",
-      "color_name": "Cold White*4rolls",
-      "hex_color": "#A42ED6",
-      "product_url": "https://esun3dstore.com/products/pla-basic-4rolls",
-      "default_weight": 4000,
-      "is_discontinued": false,
-      "id": "seed_070e73cfb805820e00"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
-      "color_name": "Cold White+Black",
-      "hex_color": "#D33656",
-      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_a6523010ae1e6ec05f"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
-      "color_name": "Cold White+Cold White",
-      "hex_color": "#F8FAFC",
-      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_6aed16eeb76ea1ed45"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
       "color_name": "Cold White",
       "hex_color": "#DBD6DC",
       "product_url": "https://www.esun3d.com/pla-basic-product",
@@ -8494,72 +8230,6 @@
       "default_weight": 1000,
       "is_discontinued": false,
       "id": "seed_7206584da3488c4685"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
-      "color_name": "Fire Engine Red*4rolls",
-      "hex_color": "#DC2626",
-      "product_url": "https://esun3dstore.com/products/pla-basic-4rolls",
-      "default_weight": 4000,
-      "is_discontinued": false,
-      "id": "seed_b4087a16009ff19512"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
-      "color_name": "Fire Engine Red+Black",
-      "hex_color": "#DC2626",
-      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_18c6d37524d4a4384c"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
-      "color_name": "Fire Engine Red+Blue+Cold White+Black",
-      "hex_color": "#DC2626",
-      "product_url": "https://esun3dstore.com/products/pla-basic-4rolls",
-      "default_weight": 4000,
-      "is_discontinued": false,
-      "id": "seed_23f1bc98f1c63f98f9"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
-      "color_name": "Fire Engine Red+Cold White",
-      "hex_color": "#F8FAFC",
-      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_2a2a0bf7f0be0bd5d1"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
-      "color_name": "Fire Engine Red+Fire Engine Red",
-      "hex_color": "#DC2626",
-      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_ca9276d587bd344810"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
-      "color_name": "Fire Engine Red+Grey",
-      "hex_color": "#9CA3AF",
-      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_c93fe9c79fc0110406"
     },
     {
       "vendor": "eSUN",
@@ -8604,39 +8274,6 @@
       "default_weight": 1000,
       "is_discontinued": false,
       "id": "seed_43d76146d7eed7c776"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
-      "color_name": "Grey+Black",
-      "hex_color": "#9CA3AF",
-      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_e824a8d2a2cc71a231"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
-      "color_name": "Grey+Cold White",
-      "hex_color": "#F8FAFC",
-      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_0a3fbe91d1d0afb49d"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Basic",
-      "color_name": "Grey+Grey",
-      "hex_color": "#9CA3AF",
-      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_9e107a193d10155f95"
     },
     {
       "vendor": "eSUN",
@@ -10309,39 +9946,6 @@
       "default_weight": 1000,
       "is_discontinued": false,
       "id": "seed_e9c841e77dd429f51d"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Matte---test-test",
-      "color_name": "Deep Black",
-      "hex_color": "#000000",
-      "product_url": "https://www.esun3d.com/esun-pla-matte-1-75mm-3d-filament-1kges-1-11",
-      "default_weight": 1000,
-      "is_discontinued": false,
-      "id": "seed_aef8ebee10fee3537b"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Matte---test-test",
-      "color_name": "Light Khaki",
-      "hex_color": "#C6C0A8",
-      "product_url": "https://www.esun3d.com/esun-pla-matte-1-75mm-3d-filament-1kges-1-11",
-      "default_weight": 1000,
-      "is_discontinued": false,
-      "id": "seed_3951534b97e0e06ebb"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Matte---test-test",
-      "color_name": "Milky White",
-      "hex_color": "#C9C9C9",
-      "product_url": "https://www.esun3d.com/esun-pla-matte-1-75mm-3d-filament-1kges-1-11",
-      "default_weight": 1000,
-      "is_discontinued": false,
-      "id": "seed_aad27a28690eed7347"
     },
     {
       "vendor": "eSUN",
@@ -14461,61 +14065,6 @@
       "vendor": "eSUN",
       "material": "PLA",
       "filament_name": "PLA+",
-      "color_name": "Black 4rolls",
-      "hex_color": "#1F2937",
-      "product_url": "https://esun3dstore.com/products/pla-pro-4rolls",
-      "default_weight": 4000,
-      "is_discontinued": false,
-      "id": "seed_7282d658269f50843b"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
-      "color_name": "Black+Black",
-      "hex_color": "#B639D5",
-      "product_url": "https://esun3dstore.com/products/pla-pro-2-rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_6a44d05ec13caf0109"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
-      "color_name": "Black+Cold White",
-      "hex_color": "#F8FAFC",
-      "product_url": "https://esun3dstore.com/products/pla-pro-2-rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_48d2af6fe808f30234"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
-      "color_name": "Black+Fire Engine Red",
-      "hex_color": "#DC2626",
-      "product_url": "https://esun3dstore.com/products/pla-pro-2-rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_8f3af5980fad45ed80"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
-      "color_name": "Black+Grey",
-      "hex_color": "#9CA3AF",
-      "product_url": "https://esun3dstore.com/products/pla-pro-2-rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_5830fbed2e2bd84c22"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
       "color_name": "Black",
       "hex_color": "#272729",
       "product_url": "https://www.esun3d.com/pla-pro-product",
@@ -14533,17 +14082,6 @@
       "default_weight": 1000,
       "is_discontinued": false,
       "id": "seed_2f8201cad0a006b4c4"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
-      "color_name": "Bone White+Bone White",
-      "hex_color": "#F8FAFC",
-      "product_url": "https://esun3dstore.com/products/pla-pro-2-rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_509202c8f11c09cc80"
     },
     {
       "vendor": "eSUN",
@@ -14670,28 +14208,6 @@
       "vendor": "eSUN",
       "material": "PLA",
       "filament_name": "PLA+",
-      "color_name": "Cold White 4rolls",
-      "hex_color": "#F8FAFC",
-      "product_url": "https://esun3dstore.com/products/pla-pro-4rolls",
-      "default_weight": 4000,
-      "is_discontinued": false,
-      "id": "seed_fae841075efc81200a"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
-      "color_name": "Cold White+Cold White",
-      "hex_color": "#F8FAFC",
-      "product_url": "https://esun3dstore.com/products/pla-pro-2-rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_f0abfb2a41ebbea9e3"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
       "color_name": "Cold White",
       "hex_color": "#DBD6DC",
       "product_url": "https://www.esun3d.com/pla-pro-product",
@@ -14758,50 +14274,6 @@
       "vendor": "eSUN",
       "material": "PLA",
       "filament_name": "PLA+",
-      "color_name": "Fire Engine Red 4rolls",
-      "hex_color": "#DC2626",
-      "product_url": "https://esun3dstore.com/products/pla-pro-4rolls",
-      "default_weight": 4000,
-      "is_discontinued": false,
-      "id": "seed_5e229b94c5364ff294"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
-      "color_name": "Fire Engine Red+Blue+Cold White+Black",
-      "hex_color": "#DC2626",
-      "product_url": "https://esun3dstore.com/products/pla-pro-4rolls",
-      "default_weight": 4000,
-      "is_discontinued": false,
-      "id": "seed_9265dde7303d11c7ab"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
-      "color_name": "Fire Engine Red+Fire Engine Red",
-      "hex_color": "#DC2626",
-      "product_url": "https://esun3dstore.com/products/pla-pro-2-rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_0dab332d565a21e423"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
-      "color_name": "Fire Engine Red+Grey+Cold White+Black",
-      "hex_color": "#9CA3AF",
-      "product_url": "https://esun3dstore.com/products/pla-pro-4rolls",
-      "default_weight": 4000,
-      "is_discontinued": false,
-      "id": "seed_f8739aba3a7b629be0"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
       "color_name": "Fire Engine Red",
       "hex_color": "#BB2028",
       "product_url": "https://www.esun3d.com/pla-pro-product",
@@ -14841,39 +14313,6 @@
       "default_weight": 1000,
       "is_discontinued": false,
       "id": "seed_238c132f32bd34f7fe"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
-      "color_name": "Grey 4rolls",
-      "hex_color": "#9CA3AF",
-      "product_url": "https://esun3dstore.com/products/pla-pro-4rolls",
-      "default_weight": 4000,
-      "is_discontinued": false,
-      "id": "seed_f7a5ad20fd75ff31b0"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
-      "color_name": "Grey+Cold White",
-      "hex_color": "#F8FAFC",
-      "product_url": "https://esun3dstore.com/products/pla-pro-2-rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_3153a582ca828a09b9"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
-      "color_name": "Grey+Grey",
-      "hex_color": "#9CA3AF",
-      "product_url": "https://esun3dstore.com/products/pla-pro-2-rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_14bb759c0db017507a"
     },
     {
       "vendor": "eSUN",
@@ -16727,17 +16166,6 @@
       "vendor": "eSUN",
       "material": "PLA",
       "filament_name": "PLA+",
-      "color_name": "Silver+Silver",
-      "hex_color": "#9CA3AF",
-      "product_url": "https://esun3dstore.com/products/pla-pro-2-rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_e2eddec4ab1d628622"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
       "color_name": "Silver",
       "hex_color": "#68676C",
       "product_url": "https://www.esun3d.com/pla-pro-product",
@@ -16788,17 +16216,6 @@
       "default_weight": 1000,
       "is_discontinued": false,
       "id": "seed_00a122311c04a3b558"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+",
-      "color_name": "White+White",
-      "hex_color": "#C337C3",
-      "product_url": "https://esun3dstore.com/products/pla-pro-2-rolls",
-      "default_weight": 2000,
-      "is_discontinued": false,
-      "id": "seed_dbf1105166e5d92f3a"
     },
     {
       "vendor": "eSUN",
@@ -17362,248 +16779,6 @@
       "id": "seed_ccaf54fc220836904f"
     },
     {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "Clean(Customizable)",
-      "color_name": "eClean 0.1kg_Natural",
-      "hex_color": "#EFEFEF",
-      "product_url": "https://www.esun3d.com/eclean-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_68e3a7e0aabe7204d5"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "Clean",
-      "color_name": "eClean 0.1kg_Natural",
-      "hex_color": "#EFEFEF",
-      "product_url": "https://www.esun3d.com/eclean-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_b01d1762411a6b00db"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "e4D-1 (Customizable)",
-      "color_name": "4D FILAMENT_Natural",
-      "hex_color": "#EEE8DE",
-      "product_url": "https://www.esun3d.com/e4d-1-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_16db57370cee9e1601"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "eBOX Lite",
-      "color_name": "Standard",
-      "hex_color": "#C8A97E",
-      "product_url": "https://www.esun3d.com/ebox_lite-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_b854b91edb387586f9"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "eBOX Pro",
-      "color_name": "Standard",
-      "hex_color": "#C8A97E",
-      "product_url": "https://www.esun3d.com/ebox-pro-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_52ba8f2e2f5cf5201a"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "HIPS",
-      "color_name": "White",
-      "hex_color": "#BFBEBC",
-      "product_url": "https://www.esun3d.com/hips-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_de0f529ebed00f09a3"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "PEBA-85A",
-      "color_name": "Black",
-      "hex_color": "#1F2937",
-      "product_url": "https://esun3dstore.com/products/peba-85a",
-      "default_weight": 800,
-      "is_discontinued": false,
-      "id": "seed_62d16b60e08998bded"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "PEBA-85A",
-      "color_name": "Clear",
-      "hex_color": "#ECE9D6",
-      "product_url": "https://www.esun3d.com/peba-85a-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_7baeb753bf283f2524"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "PEBA-85A",
-      "color_name": "Grey",
-      "hex_color": "#9CA3AF",
-      "product_url": "https://esun3dstore.com/products/peba-85a",
-      "default_weight": 800,
-      "is_discontinued": false,
-      "id": "seed_412bcd8a4ea35c7aba"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "PEBA-85A",
-      "color_name": "White",
-      "hex_color": "#F8FAFC",
-      "product_url": "https://esun3dstore.com/products/peba-85a",
-      "default_weight": 800,
-      "is_discontinued": false,
-      "id": "seed_058122ad1790d9b73f"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "PEBA-90A",
-      "color_name": "Black",
-      "hex_color": "#1F2937",
-      "product_url": "https://esun3dstore.com/products/peba-90a",
-      "default_weight": 800,
-      "is_discontinued": false,
-      "id": "seed_ef2812be864592f754"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "PEBA-90A",
-      "color_name": "Grey",
-      "hex_color": "#9CA3AF",
-      "product_url": "https://esun3dstore.com/products/peba-90a",
-      "default_weight": 800,
-      "is_discontinued": false,
-      "id": "seed_4f9de479078bc2db56"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "PEBA-90A",
-      "color_name": "White",
-      "hex_color": "#F8FAFC",
-      "product_url": "https://esun3dstore.com/products/peba-90a",
-      "default_weight": 800,
-      "is_discontinued": false,
-      "id": "seed_6b1b04501fa8ef8c96"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "PEBA-LW",
-      "color_name": "Black",
-      "hex_color": "#1F2937",
-      "product_url": "https://esun3dstore.com/products/peba-lw",
-      "default_weight": 800,
-      "is_discontinued": false,
-      "id": "seed_224a10adcde1505930"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "PEBA-LW",
-      "color_name": "Grey",
-      "hex_color": "#9CA3AF",
-      "product_url": "https://esun3dstore.com/products/peba-lw",
-      "default_weight": 800,
-      "is_discontinued": false,
-      "id": "seed_fd9cae6a2e8b46cf33"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "PEBA-LW",
-      "color_name": "White",
-      "hex_color": "#F1EEE7",
-      "product_url": "https://www.esun3d.com/peba-lw-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_e003f2483ae415785c"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "PEEK-Industrial",
-      "color_name": "Yellow",
-      "hex_color": "#79665E",
-      "product_url": "https://www.esun3d.com/epeek-industrial-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_3cf63bd02355ff0031"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "PVA",
-      "color_name": "Natural",
-      "hex_color": "#D4BF90",
-      "product_url": "https://www.esun3d.com/pva-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_ed0fce0143d6da622c"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "TPE-83A",
-      "color_name": "Black",
-      "hex_color": "#0E0E0C",
-      "product_url": "https://www.esun3d.com/elastic-tpe-83a-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_382b02d716876f70bd"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "TPE-83A",
-      "color_name": "Buttery Salmon",
-      "hex_color": "#EAB394",
-      "product_url": "https://www.esun3d.com/elastic-tpe-83a-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_f9b4f188ba16eb7f4a"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "TPE-83A",
-      "color_name": "Standard",
-      "hex_color": "#C8A97E",
-      "product_url": "https://esun3dstore.com/products/tpe-83a",
-      "default_weight": 1000,
-      "is_discontinued": false,
-      "id": "seed_a96450f20dde34a130"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "UNKNOWN",
-      "filament_name": "TPE-83A",
-      "color_name": "White",
-      "hex_color": "#C6C2BF",
-      "product_url": "https://www.esun3d.com/elastic-tpe-83a-product/",
-      "default_weight": 1000,
-      "is_discontinued": true,
-      "id": "seed_e0b049777d1e5800d4"
-    },
-    {
       "vendor": "filamentum",
       "material": "CPE",
       "filament_name": "CPE HG100",
@@ -17679,6 +16854,500 @@
       "default_weight": 1000,
       "is_discontinued": false,
       "id": "seed_bdc1184c20611c9fb8"
+    }
+  ],
+  "retired": [
+    {
+      "vendor": "eSUN",
+      "material": "ASA",
+      "filament_name": "ASA (Customizable)",
+      "color_name": "Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PA12",
+      "filament_name": "PA12-CF(Customizable)",
+      "color_name": "Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PETG",
+      "filament_name": "PETG-Basic",
+      "color_name": "Black+Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PETG",
+      "filament_name": "PETG-Basic",
+      "color_name": "Black+Grey"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PETG",
+      "filament_name": "PETG-Basic",
+      "color_name": "Black+White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PETG",
+      "filament_name": "PETG-Basic",
+      "color_name": "Grey+Grey"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PETG",
+      "filament_name": "PETG-Basic",
+      "color_name": "White+white"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PET",
+      "filament_name": "PET (Customizable)",
+      "color_name": "Natural"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PET",
+      "filament_name": "PET (Customizable)",
+      "color_name": "Solid Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PET",
+      "filament_name": "PET (Customizable)",
+      "color_name": "Solid Orange"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PET",
+      "filament_name": "PET (Customizable)",
+      "color_name": "Solid Red"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PET",
+      "filament_name": "PET (Customizable)",
+      "color_name": "Solid Silver"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PET",
+      "filament_name": "PET (Customizable)",
+      "color_name": "Solid White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PET",
+      "filament_name": "PET (Customizable)",
+      "color_name": "Translucent Grey"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PET",
+      "filament_name": "PET (Customizable)",
+      "color_name": "Transparent Blue"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PET",
+      "filament_name": "PET (Customizable)",
+      "color_name": "Transparent Green"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PET",
+      "filament_name": "PET (Customizable)",
+      "color_name": "Transparent Orange"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "ABS",
+      "color_name": "Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "ABS",
+      "color_name": "Clear"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "ABS",
+      "color_name": "Cold White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "ABS",
+      "color_name": "Grey"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "ABS",
+      "color_name": "Purple"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "ABS",
+      "color_name": "Silver"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "ABS",
+      "color_name": "Warm White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "ABS",
+      "color_name": "White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Black*4rolls"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Black+Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Blue*4rolls"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Cold White*4rolls"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Cold White+Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Cold White+Cold White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Fire Engine Red*4rolls"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Fire Engine Red+Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Fire Engine Red+Blue+Cold White+Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Fire Engine Red+Cold White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Fire Engine Red+Fire Engine Red"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Fire Engine Red+Grey"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Grey+Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Grey+Cold White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Grey+Grey"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Matte---test-test",
+      "color_name": "Deep Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Matte---test-test",
+      "color_name": "Light Khaki"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Matte---test-test",
+      "color_name": "Milky White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Black 4rolls"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Black+Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Black+Cold White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Black+Fire Engine Red"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Black+Grey"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Bone White+Bone White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Cold White 4rolls"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Cold White+Cold White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Fire Engine Red 4rolls"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Fire Engine Red+Blue+Cold White+Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Fire Engine Red+Fire Engine Red"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Fire Engine Red+Grey+Cold White+Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Grey 4rolls"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Grey+Cold White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Grey+Grey"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Silver+Silver"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "White+White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "Clean(Customizable)",
+      "color_name": "eClean 0.1kg_Natural"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "Clean",
+      "color_name": "eClean 0.1kg_Natural"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "e4D-1 (Customizable)",
+      "color_name": "4D FILAMENT_Natural"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "eBOX Lite",
+      "color_name": "Standard"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "eBOX Pro",
+      "color_name": "Standard"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "HIPS",
+      "color_name": "White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "PEBA-85A",
+      "color_name": "Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "PEBA-85A",
+      "color_name": "Clear"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "PEBA-85A",
+      "color_name": "Grey"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "PEBA-85A",
+      "color_name": "White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "PEBA-90A",
+      "color_name": "Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "PEBA-90A",
+      "color_name": "Grey"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "PEBA-90A",
+      "color_name": "White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "PEBA-LW",
+      "color_name": "Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "PEBA-LW",
+      "color_name": "Grey"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "PEBA-LW",
+      "color_name": "White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "PEEK-Industrial",
+      "color_name": "Yellow"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "PVA",
+      "color_name": "Natural"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "TPE-83A",
+      "color_name": "Black"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "TPE-83A",
+      "color_name": "Buttery Salmon"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "TPE-83A",
+      "color_name": "Standard"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "TPE-83A",
+      "color_name": "White"
     }
   ]
 }
