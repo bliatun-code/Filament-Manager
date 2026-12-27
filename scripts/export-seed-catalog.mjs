@@ -3,17 +3,27 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import Database from "better-sqlite3";
 import {
   dedupeSeedCatalogEntries,
   normalizeSeedColorName,
   normalizeSwatchValue,
+  seedCatalogIdentityKey,
 } from "./seed-catalog-utils.mjs";
 
 const APP_IDENTIFIER = "no.bliatun.filamentmanager";
 const APP_DATABASE_FILE = "filament-manager.db";
 const LEGACY_APP_DATABASE_FILE = "bambu.db";
+const BUNDLED_SEED_CATALOG_PATH = fileURLToPath(
+  new URL("../src/data/seed_filament_catalog.json", import.meta.url),
+);
+
+// Retired rows can still be in use in the exported library. They must not
+// return to the bundled catalog.
+function readRetiredSeedEntries() {
+  return JSON.parse(fs.readFileSync(BUNDLED_SEED_CATALOG_PATH, "utf8")).retired ?? [];
+}
 
 function nonEmptyEnvValue(env, name) {
   const value = env[name];
@@ -101,6 +111,8 @@ export function exportSeedCatalog(argv = process.argv.slice(2)) {
   const outputPath =
     argv[1] ?? path.join("src", "data", "seed_filament_catalog.json");
   const requestedVersion = argv[2];
+  const retired = readRetiredSeedEntries();
+  const retiredIdentities = new Set(retired.map(seedCatalogIdentityKey));
 
   const db = new Database(dbPath, { readonly: true });
   let rows;
@@ -143,7 +155,13 @@ export function exportSeedCatalog(argv = process.argv.slice(2)) {
           id: `seed_${crypto.createHash("sha256").update(idKey).digest("hex").slice(0, 18)}`,
         };
       })
-      .filter((entry) => entry.material && entry.filament_name && entry.color_name),
+      .filter(
+        (entry) =>
+          entry.material &&
+          entry.filament_name &&
+          entry.color_name &&
+          !retiredIdentities.has(seedCatalogIdentityKey(entry)),
+      ),
   );
 
   const generatedAt = new Date().toISOString().slice(0, 10);
@@ -162,6 +180,7 @@ export function exportSeedCatalog(argv = process.argv.slice(2)) {
     description:
       "Sanitized master filament catalog seed generated from the local Filament Manager catalog. Contains only vendor/material/name/color/swatch/default-weight/catalog URL metadata; no spool, loan, printer, RFID, location, or user history data.",
     entries,
+    retired,
   };
 
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });

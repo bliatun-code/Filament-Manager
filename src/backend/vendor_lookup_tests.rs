@@ -1,11 +1,11 @@
 use super::{
     build_esun_scoped_snapshot, build_esun_source_discovery, fetch_esun_graphql_catalog_under_gate,
     fetch_text_under_gate, has_cloudflare_challenge, infer_material, is_anti_bot_response,
-    normalize_esun_swatch_value, parse_esun_graphql_catalog_response, read_esun_response_body,
-    validate_esun_graphql_http_response, validate_single_esun_material_filter,
-    with_esun_registry_fallback, EsunGraphqlHttpError, EsunGraphqlRequestGate,
-    ESUN_DISCOVERY_QUERY, ESUN_GRAPHQL_MAX_REQUESTS_PER_OPERATION, ESUN_MAGENTO_GRAPHQL_URL,
-    ESUN_MAX_RESPONSE_BYTES, ESUN_SCOPED_CATALOG_QUERY, ESUN_USER_AGENT,
+    is_esun_test_product, normalize_esun_swatch_value, parse_esun_graphql_catalog_response,
+    read_esun_response_body, validate_esun_graphql_http_response,
+    validate_single_esun_material_filter, with_esun_registry_fallback, EsunGraphqlHttpError,
+    EsunGraphqlRequestGate, ESUN_DISCOVERY_QUERY, ESUN_GRAPHQL_MAX_REQUESTS_PER_OPERATION,
+    ESUN_MAGENTO_GRAPHQL_URL, ESUN_MAX_RESPONSE_BYTES, ESUN_SCOPED_CATALOG_QUERY, ESUN_USER_AGENT,
 };
 use reqwest::blocking::Client;
 use reqwest::Url;
@@ -136,6 +136,30 @@ fn scoped_refresh_filters_one_exact_material_and_reads_magento_swatches() {
         snapshot.entries[0].product_url,
         "https://www.esun3d.com/epla-hs-product"
     );
+}
+
+#[test]
+fn refresh_and_discovery_ignore_the_test_copies_esun_has_published() {
+    let mut products =
+        parse_esun_graphql_catalog_response(COMPLETE_MAGENTO_FIXTURE).expect("valid fixture");
+    for product in &mut products {
+        if infer_material(&product.name) == "PETG" {
+            product.name = "eSUN PLA-Matte---test-test 1.75mm 3D Filament".to_string();
+        }
+    }
+
+    let discovery = build_esun_source_discovery(&products).expect("discovery");
+    assert_eq!(discovery.discovered_materials, ["PLA", "PA12"]);
+    let snapshot = build_esun_scoped_snapshot(products, "PLA").expect("PLA snapshot");
+    assert_eq!(snapshot.handles_found, 1);
+    assert!(snapshot
+        .entries
+        .iter()
+        .all(|entry| !entry.filament_name.contains("test")));
+
+    for name in ["eSUN PLA-Matte Latest Filament", "eSUN PETG+HS Filament"] {
+        assert!(!is_esun_test_product(name), "{name}");
+    }
 }
 
 #[test]
@@ -477,13 +501,24 @@ fn respond_once(head: &str, body_start: &str, padding: usize) -> (Url, thread::J
 
         let chunk = vec![b' '; 64 * 1024];
         stream.write_all(start.as_bytes()).expect("response start");
-        (0..padding / chunk.len()).any(|_| stream.write_all(&chunk).is_err())
+        (0..padding / chunk.len()).any(|_| match stream.write_all(&chunk) {
+            Ok(()) => false,
+            Err(error) => {
+                let stuck = [io::ErrorKind::TimedOut, io::ErrorKind::WouldBlock];
+                assert!(!stuck.contains(&error.kind()), "the client never hung up");
+                true
+            }
+        })
     });
     (url, server)
 }
 
+/// Far more than the system buffers. Windows has accepted 32 MiB before the
+/// client hung up, and the server then saw no error.
+const OVERSIZED_PADDING: usize = 256 * 1024 * 1024;
+
 fn oversized_response(head: &str, body_start: &str) -> (Url, thread::JoinHandle<bool>) {
-    respond_once(head, body_start, ESUN_MAX_RESPONSE_BYTES * 8)
+    respond_once(head, body_start, OVERSIZED_PADDING)
 }
 
 fn local_client() -> Client {

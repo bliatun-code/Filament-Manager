@@ -45,6 +45,12 @@ separate recurring data-maintenance operation after structural migration
 succeeds; catalog data and swatch backfills are deliberately outside the
 structural source lock.
 
+To withdraw a bundled filament, move its vendor, material, name and color from
+`entries` to `retired` in `src/data/seed_filament_catalog.json`. Startup then
+removes that row from existing libraries, unless a roll or a purchase uses it
+or the user edited or created it. Never empty `retired`: older libraries still
+need it.
+
 ## Append the next migration
 
 Read the last sequence and `currentSchemaVersion` from the

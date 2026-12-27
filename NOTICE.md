@@ -30,6 +30,16 @@ and is available under the
 [MIT license](https://github.com/OpenFilamentCollective/open-filament-database/blob/main/LICENSE).
 No copy of the database is included with the app.
 
+## Filament data from TigerTag
+
+When eSUN's own catalog cannot be reached, the app can add missing eSUN colors
+from the [TigerTag public registry](https://github.com/TigerTag-Project/TigerTag-RFID-Guide),
+which is maintained by TigerSystem. The registry data is dedicated to the public
+domain under
+[CC0 1.0](https://github.com/TigerTag-Project/TigerTag-RFID-Guide/blob/main/LICENSING.md).
+No copy of the registry is included with the app. TigerTag is a trademark of
+TigerSystem, which is not affiliated with Filament Manager and does not endorse it.
+
 ## Interface icons
 
 Lucide icons are used under the ISC license, with notices for icons derived

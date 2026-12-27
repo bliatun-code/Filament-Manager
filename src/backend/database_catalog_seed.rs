@@ -12,6 +12,16 @@ const SEED_CATALOG_JSON: &str = include_str!("../data/seed_filament_catalog.json
 struct SeedCatalog {
     version: String,
     entries: Vec<SeedCatalogEntry>,
+    retired: Vec<RetiredSeedEntry>,
+}
+
+/// A row that earlier versions bundled by mistake.
+#[derive(Debug, Deserialize)]
+struct RetiredSeedEntry {
+    vendor: String,
+    material: String,
+    filament_name: String,
+    color_name: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -157,9 +167,41 @@ pub(crate) fn apply_seed_catalog(conn: &Connection) -> InventoryResult<CatalogSe
         }
     }
 
+    remove_unused_retired_rows(&tx, &seed.retired)?;
     dedupe_seeded_catalog_case_variants(&tx)?;
     tx.commit()?;
     Ok(stats)
+}
+
+/// A retired row stays when a roll or a purchase uses it, or when the user has
+/// edited or created it. The sources are those the seed above also manages.
+fn remove_unused_retired_rows(
+    conn: &Connection,
+    retired: &[RetiredSeedEntry],
+) -> InventoryResult<i64> {
+    let mut remove = conn.prepare(
+        "DELETE FROM filament_master_list
+         WHERE material = ?1 AND filament_name = ?2 AND color_name = ?3
+           AND vendor = ?4 COLLATE NOCASE
+           AND catalog_source IN ('unknown', 'scraped', 'seeded')
+           AND catalog_user_edited = 0
+           AND NOT EXISTS (
+             SELECT 1 FROM filament_spools WHERE master_id = filament_master_list.id
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM wishlist_items WHERE master_id = filament_master_list.id
+           )",
+    )?;
+    let mut removed_count = 0;
+    for entry in retired {
+        removed_count += remove.execute(params![
+            entry.material,
+            entry.filament_name,
+            entry.color_name,
+            entry.vendor
+        ])? as i64;
+    }
+    Ok(removed_count)
 }
 
 #[derive(Debug, Clone)]
@@ -336,6 +378,10 @@ fn dedupe_seeded_catalog_case_variants(conn: &Connection) -> InventoryResult<i64
 #[cfg(test)]
 #[path = "database_catalog_seed_collision_tests.rs"]
 mod collision_tests;
+
+#[cfg(test)]
+#[path = "database_catalog_seed_retired_tests.rs"]
+mod retired_tests;
 
 #[cfg(test)]
 mod tests {

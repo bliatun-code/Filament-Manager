@@ -174,6 +174,13 @@ pub(super) fn is_esun_resin_product(title: &str) -> bool {
     title.to_ascii_lowercase().contains("resin")
 }
 
+/// eSUN has published its own test copies of products in the filament category.
+pub(super) fn is_esun_test_product(title: &str) -> bool {
+    title
+        .split(|ch: char| !ch.is_ascii_alphanumeric())
+        .any(|token| token.eq_ignore_ascii_case("test"))
+}
+
 pub(super) fn is_supported_esun_material(material: &str) -> bool {
     ESUN_OFFICIAL_MATERIAL_FAMILIES
         .iter()
