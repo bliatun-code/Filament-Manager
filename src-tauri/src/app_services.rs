@@ -544,10 +544,17 @@ impl CompanionService {
     where
         Func: FnOnce(InventoryEngine) -> InventoryResult<Output>,
     {
+        self.with_authoritative_database(|db| func(InventoryEngine::new(db)))
+    }
+
+    pub(crate) fn with_authoritative_database<Output>(
+        &self,
+        func: impl FnOnce(FilamentDatabase) -> InventoryResult<Output>,
+    ) -> InventoryResult<Output> {
         let _authority_gate = lock_secure_credential_mutation().map_err(authority_error)?;
         let db = FilamentDatabase::open(&self.db_path)?;
         self.require_authority_under_gate(&db)?;
-        func(InventoryEngine::new(db))
+        func(db)
     }
 
     pub(crate) fn with_authoritative_write<Output>(

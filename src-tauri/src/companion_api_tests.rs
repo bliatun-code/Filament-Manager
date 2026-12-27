@@ -46,6 +46,8 @@ mod companion_borrowed_catalog_create_tests;
 mod companion_access_recovery_tests;
 #[path = "companion_catalog_batch_tests.rs"]
 mod companion_catalog_batch_tests;
+#[path = "companion_catalog_brand_tests.rs"]
+mod companion_catalog_brand_tests;
 
 #[path = "companion_studio_profile_tests.rs"]
 mod companion_studio_profile_tests;

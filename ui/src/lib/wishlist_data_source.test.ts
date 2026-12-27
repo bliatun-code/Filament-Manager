@@ -198,6 +198,18 @@ test("buildWishlistDraft maps selected catalog masters", () => {
   );
 });
 
+test("buildWishlistDraft keeps the brand of other catalog filaments", () => {
+  const selectedEsunMaster = catalogMaster({ id: "esun-1", vendor: "eSUN" });
+  assert.equal(buildWishlistDraft({ source: "other", selectedEsunMaster }), null);
+  const draft = buildWishlistDraft({
+    source: "other",
+    selectedEsunMaster,
+    selectedOtherMaster: catalogMaster({ id: "spectrum-1", vendor: "Spectrum" }),
+  });
+  assert.equal(draft?.master_id, "spectrum-1");
+  assert.equal(draft?.vendor, "Spectrum");
+});
+
 test("buildWishlistDraft maps manual details with defaults", () => {
   assert.equal(
     buildWishlistDraft({

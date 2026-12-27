@@ -31,17 +31,20 @@ type BuildMissingSwatchesPanelPropsInput = Omit<
 };
 
 type BuildSettingsCatalogRoutePropsInput = {
+  brandsPanel: SettingsCatalogRouteProps["brandsPanel"];
   helpText: string;
   missingSwatchesPanel: BuildMissingSwatchesPanelPropsInput;
   refreshPanel: BuildCatalogRefreshPanelPropsInput;
 };
 
 export function buildSettingsCatalogRouteProps({
+  brandsPanel,
   helpText,
   missingSwatchesPanel,
   refreshPanel,
 }: BuildSettingsCatalogRoutePropsInput): SettingsCatalogRouteProps {
   return {
+    brandsPanel,
     helpText,
     missingSwatchesPanel: {
       ...missingSwatchesPanel,

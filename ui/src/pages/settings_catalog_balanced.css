@@ -19,3 +19,18 @@
 .settings-catalog-choices [aria-pressed=true] { background:var(--app-theme-primary-action-background); color:var(--app-theme-primary-action-text); }
 .settings-catalog-sections button[aria-pressed=true] svg { color:var(--app-theme-accent); }
 .settings-swatch-review-list > div { border-radius:.8rem; background:var(--app-theme-data-card-base); }
+.settings-catalog-brands { display:grid; gap:1rem; }
+.settings-catalog-brands-choice { display:grid; grid-template-columns:minmax(0,24rem); gap:.5rem; }
+.settings-catalog-brands-source { display:inline-flex; align-items:center; gap:.35rem; justify-self:start; border-radius:.25rem; font-size:.8rem; text-align:start; text-decoration:underline; text-underline-offset:2px; color:var(--app-theme-control-placeholder); }
+.settings-catalog-brands-source svg { flex:none; }
+.settings-catalog-brands-preview { display:grid; gap:1rem; min-width:0; }
+.settings-catalog-brands-summary { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1.25rem; font-size:.875rem; }
+.settings-catalog-brands-summary h3 { font-size:1.05rem; font-weight:600; overflow-wrap:anywhere; }
+.settings-catalog-brands-summary > span { font-variant-numeric:tabular-nums; color:var(--app-theme-control-placeholder); }
+.settings-catalog-brands-summary > button { margin-inline-start:auto; }
+.settings-catalog-brands-series { min-width:0; padding:.85rem; background:var(--app-theme-data-card-base); border:1px solid var(--app-theme-subtle-border); border-radius:.8rem; }
+.settings-catalog-brands-series h4 { display:flex; flex-wrap:wrap; gap:.25rem .75rem; font-size:.875rem; font-weight:600; overflow-wrap:anywhere; }
+.settings-catalog-brands-series h4 > span, .settings-catalog-brands-series li > span:not([aria-hidden]) { font-weight:400; color:var(--app-theme-control-placeholder); }
+.settings-catalog-brands-series li > span:not([aria-hidden]) { flex:none; white-space:nowrap; }
+.settings-catalog-brands-series ul { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr)); gap:.5rem 1rem; margin-top:.75rem; font-size:.8rem; }
+.settings-catalog-brands-series li { display:flex; align-items:center; gap:.5rem; min-width:0; overflow-wrap:anywhere; }

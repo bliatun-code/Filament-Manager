@@ -190,6 +190,7 @@ export function InventoryAddModal({
     mode: createMode,
     selectedBambuMaster: createMode === "bambu" ? selectedCatalogMaster : null,
     selectedEsunMaster: createMode === "esun" ? selectedCatalogMaster : null,
+    selectedOtherMaster: createMode === "other" ? selectedCatalogMaster : null,
     manualVendor,
     manualMaterial,
     manualFilamentName,

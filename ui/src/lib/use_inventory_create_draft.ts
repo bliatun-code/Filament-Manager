@@ -35,7 +35,12 @@ export function filterCreateCatalogMasters(
 ): MasterCatalogRow[] {
   const term = query.trim().toLowerCase();
   const bambuCode = vendorToken === "bambu" ? buildBambuFilamentCodeLookup(masters, catalogCodeQuery(query)).code : null;
-  const vendorRows = masters.filter((master) => master.vendor.toLowerCase().includes(vendorToken));
+  const vendorRows = masters.filter((master) => {
+    const vendor = master.vendor.toLowerCase();
+    return vendorToken === "other"
+      ? !vendor.includes("bambu") && !vendor.includes("esun")
+      : vendor.includes(vendorToken);
+  });
   // Box scans keep their own matching and explicit-selection rules.
   const matches = bambuCode
     ? vendorRows.filter(master => createCatalogSearchText(master).includes(term) ||
@@ -82,8 +87,11 @@ export function useInventoryCreateDraft(masters: MasterCatalogRow[]) {
   const [manualHexColor, setManualHexColor] = useState("");
   const [esunCatalogQuery, setEsunCatalogQuery] = useState("");
   const [newEsunMasterId, setNewEsunMasterId] = useState("");
+  const [otherCatalogQuery, setOtherCatalogQuery] = useState("");
+  const [newOtherMasterId, setNewOtherMasterId] = useState("");
   const deferredBambuCatalogQuery = useDeferredValue(bambuCatalogQuery);
   const deferredEsunCatalogQuery = useDeferredValue(esunCatalogQuery);
+  const deferredOtherCatalogQuery = useDeferredValue(otherCatalogQuery);
 
   const filteredBambuMasters = useMemo(
     () => filterCreateCatalogMasters(masters, "bambu", deferredBambuCatalogQuery),
@@ -182,22 +190,47 @@ export function useInventoryCreateDraft(masters: MasterCatalogRow[]) {
     }
   }, [createMode, selectedEsunMaster]);
 
+  const filteredOtherMasters = useMemo(
+    () => filterCreateCatalogMasters(masters, "other", deferredOtherCatalogQuery),
+    [deferredOtherCatalogQuery, masters],
+  );
+  const selectedOtherMaster = useMemo(
+    () => selectedCreateCatalogMaster(filteredOtherMasters, newOtherMasterId),
+    [filteredOtherMasters, newOtherMasterId],
+  );
+
+  useEffect(() => {
+    if (createMode === "other") {
+      setNewOtherMasterId(selectedOtherMaster?.id ?? "");
+      if (selectedOtherMaster) {
+        setNewInitialWeight(String(selectedOtherMaster.default_weight));
+      }
+    }
+  }, [createMode, selectedOtherMaster]);
+
   const activeCatalogMasters = activeCatalogMastersForMode(
     createMode,
     filteredBambuMasters,
     filteredEsunMasters,
+    filteredOtherMasters,
   );
   const selectedCatalogMaster = selectedCatalogMasterForMode(
     createMode,
     selectedBambuMaster,
     selectedEsunMaster,
+    selectedOtherMaster,
   );
   const currentCreateSwatchHex = currentCreateSwatchHexForMode({
     mode: createMode,
     manualHexColor,
     selectedCatalogMaster,
   });
-  const catalogQuery = createMode === "bambu" ? bambuCatalogQuery : esunCatalogQuery;
+  const catalogQuery =
+    createMode === "bambu"
+      ? bambuCatalogQuery
+      : createMode === "esun"
+        ? esunCatalogQuery
+        : otherCatalogQuery;
   const isCatalogCreateMode = isInventoryCatalogCreateMode(createMode);
 
   const applyCatalogDefaults = useCallback((catalogMasters: MasterCatalogRow[]) => {
@@ -249,8 +282,10 @@ export function useInventoryCreateDraft(masters: MasterCatalogRow[]) {
         ) {
           setNewBambuMasterId("");
         }
-      } else {
+      } else if (createMode === "esun") {
         setEsunCatalogQuery(value);
+      } else {
+        setOtherCatalogQuery(value);
       }
     },
     [createMode, masters],
@@ -260,8 +295,10 @@ export function useInventoryCreateDraft(masters: MasterCatalogRow[]) {
     (master: MasterCatalogRow) => {
       if (createMode === "bambu") {
         setNewBambuMasterId(master.id);
-      } else {
+      } else if (createMode === "esun") {
         setNewEsunMasterId(master.id);
+      } else {
+        setNewOtherMasterId(master.id);
       }
       setNewInitialWeight(String(master.default_weight));
     },
@@ -270,7 +307,13 @@ export function useInventoryCreateDraft(masters: MasterCatalogRow[]) {
 
   const useManualFromCatalog = useCallback(() => {
     setCreateMode("manual");
-    setManualVendor(createMode === "bambu" ? "Bambu" : "eSUN");
+    setManualVendor(
+      createMode === "bambu"
+        ? "Bambu"
+        : createMode === "esun"
+          ? "eSUN"
+          : selectedCatalogMaster?.vendor ?? "Generic",
+    );
     if (selectedCatalogMaster) {
       setManualMaterial(selectedCatalogMaster.material);
     }
@@ -307,6 +350,7 @@ export function useInventoryCreateDraft(masters: MasterCatalogRow[]) {
     selectedBambuMaster,
     selectedCatalogMaster,
     selectedEsunMaster,
+    selectedOtherMaster,
     setBorrowedFromContact,
     setBorrowedFromName,
     setBorrowedInNote,

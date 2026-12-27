@@ -106,6 +106,12 @@ export function InventoryStockSourcePanel({
   const catalogLoading =
     catalogLoadState === "IDLE" || catalogLoadState === "LOADING";
   const catalogReady = catalogLoadState === "READY";
+  const searchLabel =
+    createMode === "bambu"
+      ? t("wishlist.searchBambu", "Search Bambu material/color or filament code")
+      : createMode === "esun"
+        ? t("wishlist.searchEsun", "Search eSUN material/color")
+        : t("wishlist.searchOther", "Search brand, material or color");
 
   return (
     <div className="catalog-source space-y-3">
@@ -126,6 +132,10 @@ export function InventoryStockSourcePanel({
                 {
                   value: "esun",
                   label: t("vendor.esun", "eSUN"),
+                },
+                {
+                  value: "other",
+                  label: t("vendor.other", "Other brands"),
                 },
                 {
                   value: "manual",
@@ -153,11 +163,7 @@ export function InventoryStockSourcePanel({
                   ref={search}
                   type="search"
                   autoFocus={autoFocusCatalogSearch}
-                  aria-label={
-                    createMode === "bambu"
-                      ? t("wishlist.searchBambu", "Search Bambu material/color or filament code")
-                      : t("wishlist.searchEsun", "Search eSUN material/color")
-                  }
+                  aria-label={searchLabel}
                   onKeyDown={event => {
                     if (event.nativeEvent.isComposing) return;
                     if (event.key === "Escape" && catalogQuery) {
@@ -177,11 +183,7 @@ export function InventoryStockSourcePanel({
                   }}
                   value={catalogQuery}
                   onChange={(event) => onCatalogQueryChange(event.target.value)}
-                  placeholder={
-                    createMode === "bambu"
-                      ? t("wishlist.searchBambu", "Search Bambu material/color or filament code")
-                      : t("wishlist.searchEsun", "Search eSUN material/color")
-                  }
+                  placeholder={searchLabel}
                   className="page-header-search !w-full"
                   disabled={!tauriAvailable || !catalogReady}
                 />
@@ -269,6 +271,7 @@ export function InventoryStockSourcePanel({
                         {formatMasterDisplayTitle(master)}
                       </span>
                       <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        {createMode === "other" ? <span className="font-semibold">{master.vendor}</span> : null}
                         {master.hex_color && <span className="catalog-color-code">{master.hex_color}</span>}
                         <span>{formatGrams(master.default_weight, "zero", locale)}</span>
                         {master.is_discontinued ? (

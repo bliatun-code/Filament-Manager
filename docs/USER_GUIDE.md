@@ -123,6 +123,16 @@ In the desktop app and Companion, you can enter search terms in any order. For e
 
 Select the roll count beside a location to see which rolls are there or have it as their home location. Search includes all rolls linked to that location, including those on later pages.
 
+### Add another brand to the catalogue
+
+1. Open **Settings → Filament catalogue → Add a brand** and choose a brand. The app shows the colours your catalogue is missing.
+2. Select **Add … colors** to add all of them. Filaments already in the catalogue keep their names, colours and weights.
+3. When you add a roll, choose **Other brands** as the vendor source to find them.
+
+The colours come from [Open Filament Database](https://openfilamentdatabase.org), which volunteers maintain. Some brands have no colours there yet; enter those rolls under **Generic**. The app only fetches 1.75 mm filament, and the catalogue holds up to 5,000 filaments. Bambu and eSUN are updated under **Vendor catalog updates** instead. In Companion, enter rolls from other brands manually.
+
+On a Client, the brand is added to the Host’s catalogue. If the connection drops before the Host answers, choose the brand again to see whether anything is still missing.
+
 ### Use inventory colours in Bambu Studio on Mac
 
 1. In Inventory, select **Export color palette to Bambu Studio**. Each brand gets its own `.clr` file in a new **Downloads** folder. The export includes all on-hand rolls, including loaded rolls, regardless of search or filters. Identical rolls share a colour entry.

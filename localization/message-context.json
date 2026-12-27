@@ -3,6 +3,24 @@
   "messages": [
     {
       "surface": "desktop",
+      "key": "vendor.other",
+      "meaning": "Choice beside Bambu, eSUN and Generic (manual entry) when adding a roll. Lists catalog filaments from every other manufacturer.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "wishlist.searchOther",
+      "meaning": "Search placeholder for catalog filaments from manufacturers other than Bambu and eSUN.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.error.selectOtherFirst",
+      "meaning": "Validation error when no catalog filament from the other brands is selected before adding a roll.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
       "key": "inventory.printProfile",
       "meaning": "Label before the Bambu Studio printer profile in the project header. The profile describes the file.",
       "screenshot": "docs/images/v0.50.0/projects.png"
@@ -4186,6 +4204,12 @@
       "surface": "desktop",
       "keyPrefix": "access.",
       "meaning": "Browser access recovery. Host means the computer running Companion, not another desktop Client. Device names and browser hints are untrusted suggestions, never proof of identity. Approval in the native Host app precedes entry of a six-digit, five-minute, three-attempt code on the requesting browser; the code alone cannot grant access. Pairing links remain an alternative.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "keyPrefix": "settings.catalogBrands",
+      "meaning": "Adding filaments from another manufacturer to the local filament catalog. A brand is a filament manufacturer such as Spectrum or SUNLU. Colors are catalog entries, not rolls in stock. Host means the computer that owns the shared library. Open Filament Database is the name of the public data source and is not translated.",
       "screenshot": "docs/images/v0.40.0/settings.png"
     },
     {

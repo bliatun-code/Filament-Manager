@@ -212,6 +212,7 @@ export const esDictionary: DictionaryNode = {
   vendor: {
     bambu: "Bambu",
     esun: "eSUN",
+    other: "Otras marcas",
     generic: "Genérico",
   },
   nav: {
@@ -1444,6 +1445,7 @@ export const esDictionary: DictionaryNode = {
       saveRfid: "No se pudo guardar la etiqueta RFID.",
       saveRollChanges: "No se pudieron guardar los cambios de rollo.",
       selectBambuFirst: "Seleccione primero un filamento Bambu.",
+      selectOtherFirst: "Selecciona primero un filamento.",
       selectEsunFirst: "Ejecute la búsqueda de eSUN y seleccione un producto.",
       stockFromWishlist:
         "No se pudo almacenar el rollo del artículo de la lista de deseos.",
@@ -1550,6 +1552,7 @@ export const esDictionary: DictionaryNode = {
     refreshPreparingEsun: "Preparando actualización del catálogo eSUN...",
     refreshing: "Refrescante",
     searchBambu: "Buscar material/color o código de filamento Bambu",
+    searchOther: "Buscar marca, material o color",
     searchEsun: "Buscar material/color de eSUN",
     vendor: "Proveedor",
     vendorPlaceholder: "Proveedor (por ejemplo, genérico, eSUN)",
@@ -3026,6 +3029,24 @@ export const esDictionary: DictionaryNode = {
       "No se pudieron buscar los materiales Bambu disponibles. Se conservó la lista anterior.",
     catalogAuditEsunFailed:
       "No se pudieron buscar los materiales eSUN disponibles. Se conservó la lista anterior.",
+    catalogBrandsTitle: "Añadir una marca",
+    catalogBrandsHelp: "Elige una marca para ver qué colores faltan en el catálogo y añádelos. Los filamentos existentes no se modifican. Bambu y eSUN se actualizan en {section}.",
+    catalogBrandsLabel: "Marca",
+    catalogBrandsChoose: "Elige una marca",
+    catalogBrandsCredit: "Datos de filamentos de Open Filament Database",
+    catalogBrandsNew: "{count, plural, one {# color nuevo} other {# colores nuevos}}",
+    catalogBrandsExisting: "{count} ya en el catálogo",
+    catalogBrandsLeftOut: "{count, plural, one {# color no se incluye porque está descatalogado o no se vende en 1,75 mm.} other {# colores no se incluyen porque están descatalogados o no se venden en 1,75 mm.}}",
+    catalogBrandsAdd: "{count, plural, one {Añadir # color} other {Añadir # colores}}",
+    catalogBrandsAdded: "{count, plural, one {Se añadió # color de {brand} al catálogo.} other {Se añadieron # colores de {brand} al catálogo.}}",
+    catalogBrandsComplete: "El catálogo ya tiene todos los colores de esta marca.",
+    catalogBrandsEmpty: "La base de datos de filamentos aún no tiene colores de esta marca.",
+    catalogBrandsLimit: "El catálogo admite {limit} filamentos y no hay espacio para todos los colores nuevos.",
+    catalogBrandsUnavailable: "No se pudo acceder a la base de datos de filamentos. Inténtalo más tarde.",
+    catalogBrandsChanged: "La base de datos de filamentos ha cambiado. Vuelve a elegir la marca para ver los colores actuales.",
+    catalogBrandsFull: "El catálogo no tiene espacio para todos los colores nuevos. No se añadió nada.",
+    catalogBrandsHostUnsupported: "Actualiza Filament Manager en el host para añadir marcas desde este ordenador.",
+    catalogBrandsUnconfirmed: "El host no confirmó si se añadieron los colores. Vuelve a elegir la marca para ver qué falta.",
     catalogRefreshTitle: "Actualizaciones del catálogo de proveedores",
     catalogTabClientHelp:
       "Este cliente muestra el catálogo de hosts. Las correcciones de muestras y las actualizaciones del catálogo de proveedores se guardan en el host.",

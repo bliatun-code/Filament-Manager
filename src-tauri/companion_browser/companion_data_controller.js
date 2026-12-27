@@ -219,7 +219,7 @@ export function createCompanionDataController(options) {
       const [spoolsResult, catalogResult, wishlistResult, printersResult, loansResult, healthResult] =
         await Promise.allSettled([
           fetchAllSpoolRows(fetchJson),
-          fetchJson("/api/v1/catalog/masters?limit=2000"),
+          fetchJson("/api/v1/catalog/masters?limit=5000"),
           fetchJson("/api/v1/wishlist?limit=500"),
           fetchJson("/api/v1/printers/overview"),
           fetchJson("/api/v1/loans?limit=300&include_returned=true"),

@@ -1,11 +1,18 @@
 use super::{
-    build_esun_scoped_snapshot, build_esun_source_discovery, has_cloudflare_challenge,
-    infer_material, is_anti_bot_response, normalize_esun_swatch_value,
-    parse_esun_graphql_catalog_response, validate_esun_graphql_http_response,
-    validate_single_esun_material_filter, with_esun_registry_fallback, EsunGraphqlHttpError,
+    build_esun_scoped_snapshot, build_esun_source_discovery, fetch_esun_graphql_catalog_under_gate,
+    fetch_text_under_gate, has_cloudflare_challenge, infer_material, is_anti_bot_response,
+    normalize_esun_swatch_value, parse_esun_graphql_catalog_response, read_esun_response_body,
+    validate_esun_graphql_http_response, validate_single_esun_material_filter,
+    with_esun_registry_fallback, EsunGraphqlHttpError, EsunGraphqlRequestGate,
     ESUN_DISCOVERY_QUERY, ESUN_GRAPHQL_MAX_REQUESTS_PER_OPERATION, ESUN_MAGENTO_GRAPHQL_URL,
-    ESUN_SCOPED_CATALOG_QUERY, ESUN_USER_AGENT,
+    ESUN_MAX_RESPONSE_BYTES, ESUN_SCOPED_CATALOG_QUERY, ESUN_USER_AGENT,
 };
+use reqwest::blocking::Client;
+use reqwest::Url;
+use std::io::{self, BufRead, BufReader, Cursor, Read, Write};
+use std::net::TcpListener;
+use std::thread;
+use std::time::{Duration, Instant};
 
 const COMPLETE_MAGENTO_FIXTURE: &str = r##"
 {
@@ -395,4 +402,180 @@ fn normalize_esun_color_name_repairs_known_magic_green_typos() {
         super::normalize_esun_color_name_for_catalog("GRREN PURPLE", "PLA", "PLA-Silk Magic"),
         "GREEN PURPLE"
     );
+}
+
+#[test]
+fn response_body_is_kept_up_to_the_size_limit_and_cut_after_it() {
+    let deadline = Instant::now() + Duration::from_secs(60);
+
+    let exact = vec![b'a'; ESUN_MAX_RESPONSE_BYTES];
+    let body = read_esun_response_body(Cursor::new(exact), deadline).expect("exact limit");
+    assert_eq!(body.text.len(), ESUN_MAX_RESPONSE_BYTES);
+    assert!(!body.truncated);
+
+    let too_large = io::repeat(b'a').take(ESUN_MAX_RESPONSE_BYTES as u64 + 1);
+    let body = read_esun_response_body(too_large, deadline).expect("one byte too many");
+    assert_eq!(body.text.len(), ESUN_MAX_RESPONSE_BYTES);
+    assert!(body.truncated);
+}
+
+#[test]
+fn response_body_with_invalid_utf8_stays_readable() {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let body = read_esun_response_body(Cursor::new(b"Gr\xfcn".to_vec()), deadline).unwrap();
+    assert_eq!(body.text, "Gr\u{fffd}n");
+    assert!(!body.truncated);
+}
+
+#[test]
+fn response_body_that_trickles_in_stops_at_the_deadline() {
+    struct Trickle;
+    impl Read for Trickle {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            thread::sleep(Duration::from_millis(5));
+            buffer[0] = b'a';
+            Ok(1)
+        }
+    }
+
+    // The byte cap only keeps this test finite if the deadline is ignored.
+    let error = read_esun_response_body(
+        Trickle.take(2_000),
+        Instant::now() + Duration::from_millis(50),
+    )
+    .expect_err("a slow response must not run on");
+    assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+}
+
+/// Answers one request without declaring a length, then sends up to `padding`
+/// more bytes. The thread returns whether the client hung up before the end.
+fn respond_once(head: &str, body_start: &str, padding: usize) -> (Url, thread::JoinHandle<bool>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+    let start = format!("HTTP/1.1 {head}\r\nConnection: close\r\n\r\n{body_start}");
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let timeout = Some(Duration::from_secs(20));
+        stream.set_read_timeout(timeout).unwrap();
+        stream.set_write_timeout(timeout).unwrap();
+
+        let mut request = BufReader::new(stream.try_clone().unwrap());
+        let mut length = 0;
+        loop {
+            let mut line = String::new();
+            request.read_line(&mut line).expect("request header");
+            if line.trim().is_empty() {
+                break;
+            }
+            if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                length = value.trim().parse().unwrap();
+            }
+        }
+        request
+            .read_exact(&mut vec![0; length])
+            .expect("request body");
+
+        let chunk = vec![b' '; 64 * 1024];
+        stream.write_all(start.as_bytes()).expect("response start");
+        (0..padding / chunk.len()).any(|_| stream.write_all(&chunk).is_err())
+    });
+    (url, server)
+}
+
+fn oversized_response(head: &str, body_start: &str) -> (Url, thread::JoinHandle<bool>) {
+    respond_once(head, body_start, ESUN_MAX_RESPONSE_BYTES * 8)
+}
+
+fn local_client() -> Client {
+    Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .unwrap()
+}
+
+#[test]
+fn responses_within_the_limit_are_returned_whole() {
+    let mut gate = EsunGraphqlRequestGate::default();
+    let page = "<html>eSUN PLA</html>";
+    let (url, server) = respond_once("200 OK\r\nContent-Type: text/html", page, 0);
+    let text = fetch_text_under_gate(&local_client(), &mut gate, &url);
+    assert_eq!(text.as_deref(), Ok(page));
+    assert!(!server.join().unwrap());
+
+    let mut gate = EsunGraphqlRequestGate::default();
+    let head = "200 OK\r\nContent-Type: application/json";
+    let (url, server) = respond_once(head, COMPLETE_MAGENTO_FIXTURE, 0);
+    let text = fetch_esun_graphql_catalog_under_gate(
+        &local_client(),
+        &mut gate,
+        url.as_str(),
+        ESUN_DISCOVERY_QUERY,
+    );
+    assert_eq!(text.as_deref(), Ok(COMPLETE_MAGENTO_FIXTURE));
+    assert!(!server.join().unwrap());
+}
+
+#[test]
+fn oversized_store_page_is_refused_without_a_cooldown() {
+    let (url, server) = oversized_response("200 OK\r\nContent-Type: text/html", "<html>");
+    let mut gate = EsunGraphqlRequestGate::default();
+    let error = fetch_text_under_gate(&local_client(), &mut gate, &url).unwrap_err();
+
+    assert!(error.contains("size limit"), "{error}");
+    assert!(server.join().unwrap(), "the rest must stay unread");
+    assert!(gate.last_request_finished.is_some());
+    assert!(gate.blocked_until.is_none());
+}
+
+#[test]
+fn oversized_catalog_response_is_refused_without_a_cooldown() {
+    let head = "200 OK\r\nContent-Type: application/json";
+    let (url, server) = oversized_response(head, "{\"data\":");
+    let mut gate = EsunGraphqlRequestGate::default();
+    let error = fetch_esun_graphql_catalog_under_gate(
+        &local_client(),
+        &mut gate,
+        url.as_str(),
+        ESUN_DISCOVERY_QUERY,
+    )
+    .unwrap_err();
+
+    assert!(error.contains("size limit"), "{error}");
+    assert!(error.contains("local catalog data stays unchanged"));
+    assert!(server.join().unwrap(), "the rest must stay unread");
+    assert!(gate.last_request_finished.is_some());
+    assert!(gate.blocked_until.is_none());
+}
+
+#[test]
+fn oversized_access_challenge_still_starts_the_cooldown() {
+    let challenge_page = "<html><title>Just a moment...</title>";
+    for (head, body_start) in [
+        ("403 Forbidden\r\nContent-Type: text/html", "<html>"),
+        ("200 OK\r\nContent-Type: text/html", challenge_page),
+        (
+            "200 OK\r\nContent-Type: text/html\r\ncf-mitigated: challenge",
+            "<html>",
+        ),
+    ] {
+        let (url, server) = oversized_response(head, body_start);
+        let mut gate = EsunGraphqlRequestGate::default();
+        let error = fetch_text_under_gate(&local_client(), &mut gate, &url).unwrap_err();
+        assert!(error.contains("anti-bot"), "{head}: {error}");
+        assert!(gate.blocked_until.is_some(), "{head}");
+        assert!(server.join().unwrap(), "{head}");
+
+        let (url, server) = oversized_response(head, body_start);
+        let mut gate = EsunGraphqlRequestGate::default();
+        fetch_esun_graphql_catalog_under_gate(
+            &local_client(),
+            &mut gate,
+            url.as_str(),
+            ESUN_DISCOVERY_QUERY,
+        )
+        .unwrap_err();
+        assert!(gate.blocked_until.is_some(), "{head}");
+        assert!(server.join().unwrap(), "{head}");
+    }
 }

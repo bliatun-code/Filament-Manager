@@ -102,6 +102,17 @@ test("catalog search combines material, series and color in any order within one
   assert.deepEqual(filterCreateCatalogMasters(masters, "bambu", "basic matte"), []);
 });
 
+test("other brands are every catalog row that is neither Bambu nor eSUN", () => {
+  const masters = [
+    master("bambu", { vendor: "Bambu Lab" }),
+    master("esun", { vendor: "eSUN 3D" }),
+    master("spectrum", { vendor: "Spectrum", filament_name: "Spectrum PLA Matt" }),
+    master("prima", { vendor: "Prima Select", filament_name: "Premium PLA" }),
+  ];
+  assert.deepEqual(filterCreateCatalogMasters(masters, "other", ""), [masters[3], masters[2]]);
+  assert.deepEqual(filterCreateCatalogMasters(masters, "other", "prima black"), [masters[3]]);
+});
+
 test("a hex swatch containing five digits is not a box scan", () => {
   const swatch = master("blue", {hex_color: "#12345A"});
   const box = master("other", {color_name: "White (12345)"});

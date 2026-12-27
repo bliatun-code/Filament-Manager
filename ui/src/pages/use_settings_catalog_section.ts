@@ -131,6 +131,13 @@ export function useSettingsCatalogSection({
     visibleMissingSwatchIds: JSON.stringify(visibleMissingSwatchMasters.map(row => row.id)),
   });
 
+  const catalogTarget = {
+    clientHostBaseUrl: settingsClientHostBaseUrl,
+    clientLibraryId: settingsClientLibraryId,
+    clientReadOnly: settingsClientReadOnly,
+    clientTargetGeneration: settingsClientTargetGeneration,
+  };
+
   const { startCatalogRefreshJob } = useSettingsCatalogRefreshJobs({
     beginCatalogRefreshResult,
     completeCatalogRefreshResult,
@@ -149,12 +156,7 @@ export function useSettingsCatalogSection({
     settingsCatalogRefreshMessageLabels,
     settingsCatalogRefreshSummaryLabels,
     tauri,
-    target: {
-      clientHostBaseUrl: settingsClientHostBaseUrl,
-      clientLibraryId: settingsClientLibraryId,
-      clientReadOnly: settingsClientReadOnly,
-      clientTargetGeneration: settingsClientTargetGeneration,
-    },
+    target: catalogTarget,
   });
 
   const { handleAuditVendorCatalog, handleRefreshVendorCatalog } =
@@ -211,6 +213,12 @@ export function useSettingsCatalogSection({
     });
 
   const settingsCatalogRouteProps = buildSettingsCatalogRouteProps({
+    brandsPanel: {
+      busy: busy || catalogRefreshBusy || swatchBusy,
+      onCatalogChanged: reloadSettings,
+      target: catalogTarget,
+      tauri,
+    },
     helpText: settingsClientReadOnly
       ? t(
           "settings.catalogTabClientHelp",

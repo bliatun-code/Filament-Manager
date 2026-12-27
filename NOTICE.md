@@ -21,6 +21,15 @@ Some closely related printer revisions share a family image. Models without
 suitable licensed artwork use the application's neutral illustration.
 These images identify supported equipment and do not imply endorsement.
 
+## Filament data from Open Filament Database
+
+When you add a brand to the catalog, the app downloads its colors from
+[Open Filament Database](https://openfilamentdatabase.org). The data is
+Copyright © 2025 SimplyPrint ApS and the Open Filament Database contributors
+and is available under the
+[MIT license](https://github.com/OpenFilamentCollective/open-filament-database/blob/main/LICENSE).
+No copy of the database is included with the app.
+
 ## Interface icons
 
 Lucide icons are used under the ISC license, with notices for icons derived
