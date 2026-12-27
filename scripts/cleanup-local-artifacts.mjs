@@ -9,16 +9,22 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import {
+  inspectBuildTree,
+  isCacheUnit,
+  planCacheRetention,
+} from "./local-build-cache.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RETENTION_MARKER = ".cleanup-keep";
 const RELEASE_DIRECTORY_PATTERN =
   /^v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z][0-9A-Za-z.-]*)?$/;
 const AGGREGATE_QA_DIRECTORIES = new Set(["visual-qa"]);
-const VALID_SCOPES = new Set(["all", "artifacts", "build"]);
+const VALID_SCOPES = new Set(["all", "artifacts", "build", "cache"]);
 
 export const DEFAULT_CLEANUP_POLICY = Object.freeze({
   buildDays: 14,
+  cacheLimitMiB: 20 * 1024,
   keepQaArtifacts: 5,
   keepReleaseArtifacts: 3,
   qaDays: 14,
@@ -28,7 +34,7 @@ export const DEFAULT_CLEANUP_POLICY = Object.freeze({
 
 function nonNegativeInteger(value, label) {
   const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+  if (!String(value).trim() || !Number.isSafeInteger(parsed) || parsed < 0) {
     throw new Error(`${label} must be a non-negative integer.`);
   }
   return parsed;
@@ -43,6 +49,10 @@ export function parseCleanupArguments(argv) {
       "build-days": {
         type: "string",
         default: String(DEFAULT_CLEANUP_POLICY.buildDays),
+      },
+      "cache-limit-mib": {
+        type: "string",
+        default: String(DEFAULT_CLEANUP_POLICY.cacheLimitMiB),
       },
       help: { type: "boolean", default: false },
       "keep-qa": {
@@ -78,6 +88,7 @@ export function parseCleanupArguments(argv) {
     help: values.help,
     policy: {
       buildDays: nonNegativeInteger(values["build-days"], "build-days"),
+      cacheLimitMiB: nonNegativeInteger(values["cache-limit-mib"], "cache-limit-mib"),
       keepQaArtifacts: nonNegativeInteger(values["keep-qa"], "keep-qa"),
       keepReleaseArtifacts: nonNegativeInteger(
         values["keep-releases"],
@@ -155,68 +166,21 @@ function validateCleanupRoot(repoRoot, directoryName) {
   return { exists: true, path, realPath };
 }
 
-function newestTreeMtimeMs(path, initialStat) {
-  let newestMtimeMs = initialStat.mtimeMs;
-  const conservativeMtimeMs = Date.now();
-  const pending = [path];
-
-  while (pending.length > 0) {
-    const directory = pending.pop();
-    const directoryStat = lstatIfPresent(directory);
-    if (!directoryStat) {
-      return Math.max(newestMtimeMs, conservativeMtimeMs);
-    }
-    if (directoryStat.isSymbolicLink()) {
-      continue;
-    }
-    if (!directoryStat.isDirectory()) {
-      return Math.max(newestMtimeMs, conservativeMtimeMs);
-    }
-    newestMtimeMs = Math.max(newestMtimeMs, directoryStat.mtimeMs);
-
-    const entries = readdirSync(directory, { withFileTypes: true });
-    for (const entry of entries) {
-      const childPath = join(directory, entry.name);
-      const childStat = lstatIfPresent(childPath);
-      if (!childStat) {
-        return Math.max(newestMtimeMs, conservativeMtimeMs);
-      }
-      if (childStat.isSymbolicLink()) {
-        continue;
-      }
-      newestMtimeMs = Math.max(newestMtimeMs, childStat.mtimeMs);
-      if (childStat.isDirectory()) {
-        pending.push(childPath);
-      }
-    }
-
-    const finalDirectoryStat = lstatIfPresent(directory);
-    if (!finalDirectoryStat || !finalDirectoryStat.isDirectory()) {
-      return Math.max(newestMtimeMs, conservativeMtimeMs);
-    }
-    newestMtimeMs = Math.max(newestMtimeMs, finalDirectoryStat.mtimeMs);
-  }
-
-  return newestMtimeMs;
-}
-
 function safeDirectoryInfo(
   path,
-  { recursiveMtime = false, retainedByAncestor = false } = {},
+  { recursiveMtime = false, retainedByAncestor = false, ...scanOptions } = {},
 ) {
   const stat = lstatIfPresent(path);
-  if (!stat) {
-    return null;
-  }
-  if (!stat.isDirectory() || stat.isSymbolicLink()) {
-    return null;
-  }
+  if (!stat?.isDirectory()) return null;
+  const info = recursiveMtime
+    ? inspectBuildTree(path, stat, scanOptions)
+    : { path, mtimeMs: stat.mtimeMs, identity: [stat.dev, stat.ino].join(":") };
   return {
+    ...info,
     directoryMtimeMs: stat.mtimeMs,
-    mtimeMs: recursiveMtime ? newestTreeMtimeMs(path, stat) : stat.mtimeMs,
-    path,
-    retainedByMarker:
-      retainedByAncestor || existsSync(join(path, RETENTION_MARKER)),
+    retainedByMarker: Boolean(
+      retainedByAncestor || info.retainedByMarker || lstatIfPresent(join(path, RETENTION_MARKER)),
+    ),
   };
 }
 
@@ -236,6 +200,7 @@ function cleanupDecision({
     action: keep ? "keep" : "remove",
     ageDays,
     category,
+    identity: info.identity,
     mtimeMs: info.mtimeMs,
     path: info.path,
     reason,
@@ -244,71 +209,57 @@ function cleanupDecision({
   };
 }
 
-function buildProfileDirectories(repoRoot) {
+function buildDecisions(repoRoot, nowMs, policy) {
   const target = validateCleanupRoot(repoRoot, "target");
-  const targetRoot = target.path;
-  const profiles = [];
-
-  if (!target.exists) {
-    return { profiles, targetRoot };
-  }
-
-  for (const profile of ["debug", "release"]) {
-    const info = safeDirectoryInfo(join(targetRoot, profile), {
-      recursiveMtime: true,
-    });
-    if (info) {
-      profiles.push(info);
-    }
-  }
-
-  for (const entry of readdirSync(targetRoot, { withFileTypes: true })) {
-    if (
-      !entry.isDirectory() ||
-      entry.isSymbolicLink() ||
-      entry.name === "debug" ||
-      entry.name === "release"
-    ) {
-      continue;
-    }
-    for (const profile of ["debug", "release"]) {
-      const info = safeDirectoryInfo(join(targetRoot, entry.name, profile), {
-        recursiveMtime: true,
-      });
-      if (info) {
-        profiles.push(info);
+  if (!target.exists) return [];
+  const root = target.path;
+  const debug = join(root, "debug");
+  const profiles = [debug];
+  if (policy.scope !== "cache") {
+    profiles.push(join(root, "release"));
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      if (entry.isDirectory() && !["debug", "release"].includes(entry.name)) {
+        profiles.push(join(root, entry.name, "debug"), join(root, entry.name, "release"));
       }
     }
   }
-  return { profiles, targetRoot };
-}
 
-function buildDecisions(repoRoot, nowMs, policy) {
-  const { profiles, targetRoot } = buildProfileDirectories(repoRoot);
-  return profiles.map((info) => {
+  const decisions = [];
+  for (const path of profiles) {
+    const info = safeDirectoryInfo(path, {
+      recursiveMtime: true,
+      collectCache: path === debug,
+      cacheOnly: policy.scope === "cache",
+    });
+    if (!info) continue;
     const ageDays = ageInDays(info.mtimeMs, nowMs);
-    if (info.retainedByMarker) {
-      return cleanupDecision({
-        ageDays,
-        category: "build",
-        info,
-        keep: true,
-        reason: RETENTION_MARKER,
-        root: targetRoot,
+    const marked = info.retainedByMarker || retainedByMarkerInAncestry(root, path);
+    const keep = marked || info.unsafe || ageDays < policy.buildDays;
+    if (policy.scope !== "cache") {
+      let reason = keep
+        ? `newer than ${policy.buildDays} days`
+        : `at least ${policy.buildDays} days old`;
+      if (info.unsafe) reason = "protected content or concurrent changes";
+      if (marked) reason = RETENTION_MARKER;
+      decisions.push(cleanupDecision({ ageDays, category: "build", info, keep, reason, root }));
+      // A profile removal already includes every cache below it.
+      if (!keep) continue;
+    }
+    for (const cache of info.caches) {
+      if (cache.retainedByMarker || retainedByMarkerInAncestry(root, cache.path)) {
+        cache.protection = RETENTION_MARKER;
+      } else if (cache.unsafe) {
+        cache.protection = "protected content or concurrent changes";
+      }
+    }
+    for (const item of planCacheRetention(info.caches, nowMs, policy)) {
+      decisions.push({
+        ...cleanupDecision({ ...item, category: "cache", root }),
+        bytes: item.info.bytes,
       });
     }
-    const keep = ageDays < policy.buildDays;
-    return cleanupDecision({
-      ageDays,
-      category: "build",
-      info,
-      keep,
-      reason: keep
-        ? `newer than ${policy.buildDays} days`
-        : `at least ${policy.buildDays} days old`,
-      root: targetRoot,
-    });
-  });
+  }
+  return decisions;
 }
 
 function artifactCategory(name) {
@@ -433,7 +384,7 @@ export function planLocalArtifactCleanup({
   }
 
   const decisions = [];
-  if (policy.scope === "all" || policy.scope === "build") {
+  if (["all", "build", "cache"].includes(policy.scope)) {
     decisions.push(...buildDecisions(resolvedRoot, nowMs, policy));
   }
   if (policy.scope === "all" || policy.scope === "artifacts") {
@@ -483,8 +434,8 @@ function validateCandidateAncestry(root, candidate) {
 function retainedByMarkerInAncestry(root, candidate) {
   const rootPath = resolve(root);
   let currentPath = resolve(candidate);
-  while (isWithin(rootPath, currentPath)) {
-    if (existsSync(join(currentPath, RETENTION_MARKER))) {
+  while (currentPath === rootPath || isWithin(rootPath, currentPath)) {
+    if (lstatIfPresent(join(currentPath, RETENTION_MARKER))) {
       return true;
     }
     const parentPath = dirname(currentPath);
@@ -517,8 +468,16 @@ function assertSafeRemoval(decision, repoRoot) {
   if (retainedByMarkerInAncestry(root.path, decision.path)) {
     return { remove: false, reason: RETENTION_MARKER };
   }
+  const cacheUnit = decision.category === "cache";
+  if (
+    cacheUnit &&
+    (directoryName !== "target" || !isCacheUnit(join(root.path, "debug"), decision.path))
+  ) {
+    return { remove: false, reason: "unrecognized cache directory" };
+  }
   const current = safeDirectoryInfo(decision.path, {
-    recursiveMtime: decision.category === "build",
+    recursiveMtime: decision.category === "build" || cacheUnit,
+    cacheUnit,
   });
   if (!current) {
     return { remove: false, reason: "already absent or no longer a directory" };
@@ -526,7 +485,11 @@ function assertSafeRemoval(decision, repoRoot) {
   if (current.retainedByMarker) {
     return { remove: false, reason: RETENTION_MARKER };
   }
-  if (current.mtimeMs !== decision.mtimeMs) {
+  if (
+    current.unsafe ||
+    current.identity !== decision.identity ||
+    current.mtimeMs !== decision.mtimeMs
+  ) {
     return { remove: false, reason: "changed after cleanup planning" };
   }
   const finalRoot = validateCleanupRoot(repoRoot, directoryName);
@@ -540,7 +503,10 @@ function assertSafeRemoval(decision, repoRoot) {
   if (retainedByMarkerInAncestry(finalRoot.path, decision.path)) {
     return { remove: false, reason: RETENTION_MARKER };
   }
-  if (finalStat.mtimeMs !== current.directoryMtimeMs) {
+  if (
+    finalStat.mtimeMs !== current.directoryMtimeMs ||
+    [finalStat.dev, finalStat.ino].join(":") !== current.identity
+  ) {
     return { remove: false, reason: "changed during cleanup verification" };
   }
   return { remove: true };
@@ -552,6 +518,9 @@ export function applyLocalArtifactCleanup(
 ) {
   const results = [];
   for (const decision of plan.decisions) {
+    if (plan.policy.scope === "cache" && decision.category !== "cache") {
+      throw new Error("Refusing a non-cache directory in a cache-only plan.");
+    }
     if (decision.action !== "remove") {
       results.push({ ...decision, outcome: "retained" });
       continue;
@@ -581,11 +550,20 @@ export function applyLocalArtifactCleanup(
 }
 
 function formatPolicy(policy) {
-  return [
-    `build profiles: ${policy.buildDays} days`,
-    `QA artifacts: ${policy.qaDays} days, keep newest ${policy.keepQaArtifacts}`,
-    `release artifacts: ${policy.releaseDays} days, keep newest ${policy.keepReleaseArtifacts}`,
-  ].join("; ");
+  const parts = [];
+  if (["all", "build"].includes(policy.scope)) {
+    parts.push(`build profiles: ${policy.buildDays} days`);
+  }
+  if (policy.scope !== "artifacts") {
+    parts.push(`debug cache: ${policy.buildDays} days, soft limit ${policy.cacheLimitMiB} MiB`);
+  }
+  if (["all", "artifacts"].includes(policy.scope)) {
+    parts.push(
+      `QA artifacts: ${policy.qaDays} days, keep newest ${policy.keepQaArtifacts}`,
+      `release artifacts: ${policy.releaseDays} days, keep newest ${policy.keepReleaseArtifacts}`,
+    );
+  }
+  return parts.join(" · ");
 }
 
 export function formatCleanupReport({
@@ -607,12 +585,12 @@ export function formatCleanupReport({
     lines.push(apply ? "Nothing was removed." : "Nothing is eligible for removal.");
   } else {
     lines.push(apply ? "Removed:" : "Would remove:");
-    for (const result of changed.slice(0, 40)) {
+    for (const result of verbose ? changed : changed.slice(0, 40)) {
       lines.push(
-        `  - ${relative(plan.repoRoot, result.path)} (${result.category}, ${result.ageDays.toFixed(1)} days old)`,
+        `  - ${relative(plan.repoRoot, result.path)} (${result.category}, ${result.ageDays.toFixed(1)} days old, ${result.reason})`,
       );
     }
-    if (changed.length > 40) {
+    if (!verbose && changed.length > 40) {
       lines.push(`  - …and ${changed.length - 40} more`);
     }
   }
@@ -620,6 +598,12 @@ export function formatCleanupReport({
   lines.push(
     `Summary: ${changed.length} ${apply ? "removed" : "eligible"}, ${retained.length} retained.`,
   );
+  if (plan.policy.scope === "cache" || results.some((r) => r.category === "cache")) {
+    const mib = (items) => (items.reduce((sum, r) => sum + (r.bytes ?? 0), 0) / 2 ** 20).toFixed(1);
+    lines.push(
+      `Estimated debug cache: ${mib(changed)} MiB ${apply ? "removed" : "eligible"}, ${mib(retained)} MiB retained.`,
+    );
+  }
   if (verbose && retained.length > 0) {
     lines.push("Retained:");
     for (const result of retained) {
@@ -644,16 +628,18 @@ The command is a dry run unless --apply is supplied.
 
 Options:
   --apply                 Remove eligible directories
-  --scope <all|build|artifacts>
+  --scope <all|build|cache|artifacts>
+  --scope cache           Only recognized Cargo caches in target/debug
   --build-days <days>     Remove Cargo profiles after this tree-inactivity age (default: 14)
+  --cache-limit-mib <MiB> Trim oldest debug caches over this soft limit (default: 20480)
   --qa-days <days>        Remove QA run directories after this age (default: 14)
   --release-days <days>   Remove release artifacts after this age (default: 90)
   --keep-qa <count>       Always keep this many newest QA run directories (default: 5)
   --keep-releases <count> Always keep this many newest release directories (default: 3)
-  --verbose               List retained directories and reasons
+  --verbose               List all directories and reasons
   --help                  Show this help
 
-Use an age of 0 only when you intentionally want currently recent outputs to
+The size limit protects the last 24 hours. Use an age of 0 only when you want recent outputs to
 be eligible. A ${RETENTION_MARKER} marker always wins over age and count rules.`;
 }
 

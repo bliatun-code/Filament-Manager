@@ -70,6 +70,7 @@
     "verify:macos-release": "node ./scripts/verify-macos-release.mjs",
     "smoke:macos-dmg": "node ./scripts/smoke-macos-dmg.mjs",
     "smoke": "npm --prefix ./ui run build && npm run lint:ui && npm run test:companion && npm run test:scripts && npm run test:a11y:app-modal && npm run test:a11y:data-backed && npm run test:loans:dialogs && npm run test:ui && npm run test:performance && npm run check:contracts && npm run doctor",
+    "preverify": "node ./scripts/cleanup-verify-cache.mjs",
     "verify": "npm run smoke && npm run test:rust",
     "qa:visual:db": "node ./scripts/visual-qa-db.mjs",
     "qa:release:upgrade-fixture": "node ./scripts/prepare-release-upgrade-fixture.mjs",

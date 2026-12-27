@@ -12,6 +12,7 @@ yarn-debug.log*
 yarn-error.log*
 
 # Rust / Tauri build
+/.cleanup-on-verify
 target/
 src-tauri/target/
 src-tauri/gen/schemas/* 2.json

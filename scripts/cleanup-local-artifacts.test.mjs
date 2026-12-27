@@ -81,6 +81,7 @@ test("cleanup arguments default to a conservative dry run", () => {
   assert.equal(explicit.apply, true);
   assert.deepEqual(explicit.policy, {
     buildDays: 14,
+    cacheLimitMiB: 20480,
     keepQaArtifacts: 2,
     keepReleaseArtifacts: 1,
     qaDays: 0,
