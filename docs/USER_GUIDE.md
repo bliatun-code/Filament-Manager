@@ -4,6 +4,8 @@
 
 Keep track of your filament, remaining weight, loans and loaded printer slots.
 
+[Check a project before printing](#check-filament-before-printing) · [Compare usage and stock](#why-job-usage-and-stock-can-differ) · [Reprint on another printer](#make-more-copies-of-a-model) · [Manage backups](#automatic-backups)
+
 ## Get started
 
 1. Install the macOS DMG or Windows setup EXE from the latest release.
@@ -76,7 +78,7 @@ Model images and camera access are off by default for each printer. You can chan
 3. Select **Model and camera**, then **Save changes**. If the option reads **Model image**, this printer supports the plate preview only.
 4. For printers with local video, enable **LAN Only Liveview** on the printer’s touchscreen. Cloud access can stay on. You can leave the printer’s general LAN Only mode off.
 
-**Model** shows a preview of the active plate from the print file. When the printer is idle, it shows the last successfully printed plate if a preview is available. **Print history** shows when the last job finished.
+**Model** shows a preview of the active plate from the print file. When the printer is idle, the app can show the saved preview of the last successful plate. If the printer still reports 100% but has cleared the file details, the job name must match and the remaining details must agree. **Print history** shows when the last job finished.
 
 On the **Dashboard**, click the model preview or select **Camera**. Use the expand button to see a larger picture.
 
@@ -94,6 +96,8 @@ For RTSPS video on a paired desktop, update both the Host and Client to 0.51.0 o
 A paired desktop Client receives pictures and video from its Host. The printer access code stays on the Host. In the same Client window, the Dashboard resumes your chosen view and refresh interval when the Host reconnects.
 
 When the Host is busy, live video can slow down briefly to give library updates priority. The time below the picture shows when it was captured. The Client automatically resumes normal speed as the Host catches up. You can leave the camera open.
+
+If the Host asks the Client to wait, the Dashboard can keep the last verified connection green for up to 15 seconds. A longer delay shows that live data is unavailable. Pairing problems appear immediately. For repeated delays, [check both builds](#check-the-library-and-build-numbers). The video and connection improvements require version 0.59.0 or later on both desktops.
 
 **Network privacy.** RTSPS encrypts video between the printer and the Host. The Client uses its existing library connection. With an HTTP Host address, images travel unencrypted between the Host and Client. Use a [trusted private network](../SECURITY.md#trusted-lan-companion-safeguards).
 
@@ -253,9 +257,26 @@ Plausible AMS readings can correct a roll’s remaining weight independently of 
 
 An AMS that reports grams directly may be slightly above the inventory balance. Once the same RFID roll has fed the print, a fall from 340 g to 333 g can reduce a 330 g balance to 323 g. Repeated readings and rebounds do not count as additional use. The plate calculation credits the decrease already recorded on that roll.
 
-Inventory shows whole grams. The app carries the rounding remainder forward on the same physical roll. Ten new prints that use 0.40 g each from one identified roll reduce its remaining weight by 4 g in total. Each job keeps its own 0.40 g estimate in history. Statistics add the file estimates before rounding the displayed total to whole grams. The stock remainder starts with prints settled after the update. Earlier prints and stock deductions stay as recorded.
+Inventory shows whole grams. The app carries the rounding remainder forward on the same physical roll. Without AMS corrections, ten prints that use 0.40 g each from one roll reduce its remaining weight by 4 g in total. Each job keeps its own 0.40 g estimate. Statistics add the file estimates before rounding the displayed total to whole grams.
 
 Printing while Filament Manager is closed can leave a gap between stock and the next AMS estimate. The app waits for confirmation of a large change on the same RFID roll. A completed reread, use in a later print, or three consistent reports at least five minutes apart can confirm the change. On a 1 kg roll, readings can vary by up to 20 g. This corrects the inventory balance. A print that ran entirely while the app was offline cannot be reconstructed from the weight difference. To accept a fresh estimate yourself, open **Update weight → Use AMS estimate** on the RFID-matched roll.
+
+#### Why job usage and stock can differ
+
+**Estimated used** comes from the sliced plate. Stock also reflects accepted AMS readings during the print. The app settles each roll separately. An extra gram taken from one roll cannot cover another roll's share.
+
+| Material | AMS slot | Estimated used | Stock decrease during print | Extra deduction at finish |
+| --- | ---: | ---: | ---: | ---: |
+| White PLA | 1 | 10.02 g | 10 g | 0 g |
+| Black PLA | 5 | 4.24 g | 4 g | 0 g |
+| Red PLA | 2 | 3.37 g | 2 g | 1 g |
+| Orange PLA | 3 | 0.67 g | 2 g | 0 g |
+| White Support for PLA | 4 | 0.72 g | 1 g | 0 g |
+| **Total** | | **19.02 g** | **19 g** | **1 g** |
+
+Here the support roll went from 231 g to 230 g during the print. That covered its full 0.72 g share. The AMS reported two separate drops of 1 g on the orange roll. Only the red roll needed another gram deducted at the end.
+
+**Stock fell by 20 g. The project shows 19.02 g.** You can leave both figures as they are. If you are unsure how much is left on a roll, [check its remaining weight](#check-remaining-weight). If a completed job has no usage, [check the linked print](#record-missing-usage-for-a-completed-print).
 
 ### When a roll runs out
 
@@ -289,14 +310,29 @@ During a recognised print, **Printing on** shows which printer is running the jo
 
 On the Dashboard and in **Projects**, **Printing plate 1** shows which plate is running. The percentage next to the printer tracks that plate. In a three-plate project, **Completed** stays at 0/3 until the first print is recorded.
 
-- **Waiting for current print** means upcoming plates share filament with the current print and the loaded rolls have enough for the planned copies. No action is needed while you wait.
-- **Check upcoming plates** means you should open **Upcoming needs** and **Suggested order** in the project before starting the next plate. Check the estimates, available filament and loaded rolls. You can leave the current print running.
+### Check filament before printing
 
-**Support for PLA.** The planner matches `PLA-S` to **Support for PLA**. It counts regular PLA and **Support for PLA/PETG** separately, even when the rolls have the same colour. The filament number in the file can differ from the AMS slot number.
+Open **Upcoming needs** for the selected printer. Each plate shows what the next copy needs. The total covers the remaining copies and excludes the print already in progress.
+
+| Status | What to do |
+| --- | --- |
+| **Ready to print** | The correct rolls are loaded and have enough filament. You can start the print in Bambu Studio. |
+| **Roll loads** | Check the roll reference and location. Load the suggested roll on the selected printer before starting. |
+| **Waiting for current print** | The loaded rolls can cover the planned copies. Wait for the current job to finish. |
+| **Needs review** | Check the printer, slot assignment and remaining weight. For **No sliced estimates**, [add the matching export](#keep-a-design-and-refresh-estimates). |
+| **Waiting for filament** | Check which material is short and how many grams are available after reservations. Verify the roll and its profile before ordering more. |
+
+If the Dashboard shows **Check upcoming plates**, review **Upcoming needs** and **Suggested order** before the next plate. You can leave the current print running.
+
+**Support for PLA.** The planner recognises `PLA-S` and the Bambu `GFS02` profile as **Support for PLA**. It keeps regular PLA and **Support for PLA/PETG** separate even if all three are white.
+
+Filament 5 in the file can feed from AMS slot 4. If a loaded roll still appears missing, [check the roll linked to the slot](#load-or-identify-a-roll), then refresh **Upcoming needs**.
 
 **TPU in projects.** Filament Manager recognises `TPU-AMS` in the file as **TPU for AMS**. It counts standard TPU and 2.85 mm TPU separately, even when all three have the same colour. On the P3C and H3C, select the slot holding the roll in the integrated AMS, including when you use the bypass. On the P1S, use **EXT** for standard TPU. **TPU for AMS** can use the AMS.
 
 For rolls without RFID, a profile such as **Generic TPU** tells you how the slot is configured. If a plate needs review, check that the correct roll is assigned to the slot and that the printer reports the same material and colour as the project. Only confirmed RFID matches show the **RFID** label.
+
+### Link a finished print to a project
 
 **Automatically link confirmed print matches** is on by default. You can turn it off in **Project settings** on the Host or standalone desktop. This setting is independent of automatic history for unplanned prints.
 
@@ -348,7 +384,9 @@ Under **Archived**, each closed run has its own model card. Open a card to revie
 
 Save the edited design in Bambu Studio. Open the existing project, select **Update 3MF**, check the printer profile and part counts, then confirm. If the only attempts in this run failed, you can change the layout and retry in the same run. Those attempts keep their recorded usage. If you already printed parts successfully, choose **New run** before changing the layout.
 
-Use **Add G-code estimates** to select the matching `.gcode.3mf` export. A check mark and **Update G-code** indicate that estimates are linked. The grams apply to the entire plate, including all copies. If the layout changes, export the new plate again.
+Use **Add G-code estimates** to select the matching `.gcode.3mf` export from Bambu Studio. A plain `.gcode` file lacks the project archive that this step requires. A check mark and **Update G-code** indicate that estimates are linked. The grams apply to the entire plate, including all copies. If the layout changes, export the new plate again.
+
+If a shared library reports an unconfirmed save, choose **Refresh**. Wait for the library to update, then reopen the project. Select the same `.gcode.3mf` again only if the estimates are still missing and the layout is unchanged. Attaching estimates keeps the saved design file.
 
 When you attach a G-code export in a shared library, the app sends it to the paired Host for verification. The app keeps the file checksum and plate data for later usage checks. Saving a separate 3MF copy is optional.
 
@@ -512,7 +550,9 @@ Use the tablet layout to check printer slots and select filament beside the prin
 
 [![Spool inventory on a phone](images/v0.39.0/companion-mobile.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/companion-mobile.png)
 
-Find a spool, update its weight or handle a loan from your phone. If access is lost, request it again and enter the six-digit code after approval in the Host app.
+Find a spool, update its weight or handle a loan from your phone. To look up a Bambu roll, type the five-digit Filament Code in the catalog search. Use the [desktop scanner](CAMERA_AND_BATCH_SCANNING.md) for box barcodes. You can also [take project photos](#add-your-own-project-photos) on your phone.
+
+If access is lost, request it again and enter the six-digit code after approval in the Host app.
 
 ## Keep weights and data useful
 

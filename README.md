@@ -1,6 +1,6 @@
 # Filament Manager
 
-[**Download latest release**](https://github.com/bliatun-code/Filament-Manager/releases/latest) · Guides for v0.60.0 · [English](docs/USER_GUIDE.md) · [Norsk](docs/BRUKERVEILEDNING.md)
+[**Download latest release**](https://github.com/bliatun-code/Filament-Manager/releases/latest) · [Recent release notes](CONTRIBUTING.md#recent-release-notes) · Guides for v0.60.0 · [English](docs/USER_GUIDE.md) · [Norsk](docs/BRUKERVEILEDNING.md)
 
 See what filament you have, where it is and which spools are loaded. Import a
 3MF project, check what each plate needs and keep track of the copies you
@@ -8,8 +8,9 @@ still have to print. Save the model and photos together so you can find them
 when you want to print it again.
 
 Use Filament Manager on one Mac or Windows PC, or share a library between
-desktops through a Host. Open Companion on your local network to check stock,
-scan labels and add project photos from your phone.
+desktops through a Host. [Scan Bambu box labels](docs/CAMERA_AND_BATCH_SCANNING.md)
+on the desktop. Open Companion on your local network to look up a filament
+code, check stock and add project photos from your phone.
 
 <table>
 <tr>
