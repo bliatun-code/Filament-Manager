@@ -1053,7 +1053,7 @@ async function lendAndReturnSpool(page, baseUrl, timeoutMs, dbPath, spoolId, rec
       candidate.spool?.status === "IN_STOCK" &&
       candidate.spool?.current_weight_g === record.returnMeasuredWeight &&
       candidate.spool?.remaining_g === record.returnMeasuredWeight &&
-      candidate.spool?.location_name === null &&
+      candidate.spool?.location_name === record.location &&
       candidate.spool?.home_location_name === record.location &&
       candidate.history.some((event) => event.event_type === "LOAN_RETURNED"),
     { record, timeoutMs },
