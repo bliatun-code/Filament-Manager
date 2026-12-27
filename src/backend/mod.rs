@@ -2,6 +2,7 @@ pub(crate) mod app_metadata;
 pub mod bambu_live_settings;
 pub mod bambu_lookup;
 pub mod bambu_print_plate;
+mod bounded_body;
 pub mod catalog_refresh_jobs;
 pub mod catalog_spool_batches;
 pub mod dashboard_stock;

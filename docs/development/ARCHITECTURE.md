@@ -194,7 +194,8 @@ The current seams are:
 - `inventory_engine.rs` remains the public transaction-oriented domain API,
   while Bambu Live context derivation for printer-slot assignments is isolated
   in `inventory_printer_slot_live.rs`;
-- `vendor_lookup.rs` owns vendor lookup orchestration and network behavior;
+- `vendor_lookup.rs` owns vendor lookup orchestration and network behavior,
+  including the 4 MiB limit and the deadline on each eSUN response;
   reusable HTML, color, handle, and weight parsing lives in
   `vendor_lookup_parsing.rs`; pure eSUN material-filter and source selection
   policy lives in `vendor_lookup_material_scope.rs`, and deterministic

@@ -3,11 +3,13 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+use std::io::{self, Read};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::backend::app_metadata::CATALOG_USER_AGENT;
+use crate::backend::bounded_body::read_bounded_body;
 use crate::backend::vendor_lookup_parsing::*;
 
 #[path = "vendor_lookup_esun_registry.rs"]
@@ -21,6 +23,9 @@ const ESUN_GRAPHQL_PAGE_SIZE: usize = 200;
 const ESUN_GRAPHQL_MAX_REQUESTS_PER_OPERATION: usize = 1;
 const ESUN_GRAPHQL_MIN_REQUEST_INTERVAL: Duration = Duration::from_secs(2);
 const ESUN_GRAPHQL_BLOCK_COOLDOWN: Duration = Duration::from_secs(5 * 60);
+const ESUN_REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
+// A full category page with 200 products and 100 colors each is about 2 MiB.
+const ESUN_MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 const ESUN_DISCOVERY_QUERY: &str = r#"
 query EsunFilamentDiscovery($pageSize: Int!) {
   categoryList(filters: { url_key: { eq: "filaments" } }) {
@@ -377,10 +382,27 @@ fn fetch_esun_product_detail_with_client(
 
 fn build_client() -> Result<Client, String> {
     Client::builder()
-        .timeout(Duration::from_secs(20))
+        .timeout(ESUN_REQUEST_TIMEOUT)
         .user_agent(ESUN_USER_AGENT)
         .build()
         .map_err(|error| error.to_string())
+}
+
+#[derive(Debug)]
+struct EsunResponseBody {
+    text: String,
+    /// The server sent more than the limit, so `text` is only the beginning.
+    truncated: bool,
+}
+
+/// Returns the beginning even when the body is too large, because callers must
+/// still recognize an access challenge and start the cooldown.
+fn read_esun_response_body(reader: impl Read, deadline: Instant) -> io::Result<EsunResponseBody> {
+    let body = read_bounded_body(reader, ESUN_MAX_RESPONSE_BYTES, deadline)?;
+    Ok(EsunResponseBody {
+        text: String::from_utf8_lossy(&body.bytes).into_owned(),
+        truncated: body.truncated,
+    })
 }
 
 #[derive(Debug)]
@@ -403,8 +425,17 @@ fn fetch_esun_graphql_catalog(client: &Client, query: &str) -> Result<String, St
     let gate =
         ESUN_GRAPHQL_REQUEST_GATE.get_or_init(|| Mutex::new(EsunGraphqlRequestGate::default()));
     let mut gate = gate.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    ensure_esun_request_gate_ready(&mut gate)?;
-    wait_for_esun_request_interval(&gate);
+    fetch_esun_graphql_catalog_under_gate(client, &mut gate, ESUN_MAGENTO_GRAPHQL_URL, query)
+}
+
+fn fetch_esun_graphql_catalog_under_gate(
+    client: &Client,
+    gate: &mut EsunGraphqlRequestGate,
+    url: &str,
+    query: &str,
+) -> Result<String, String> {
+    ensure_esun_request_gate_ready(gate)?;
+    wait_for_esun_request_interval(gate);
 
     let payload = serde_json::json!({
         "query": query,
@@ -414,7 +445,7 @@ fn fetch_esun_graphql_catalog(client: &Client, query: &str) -> Result<String, St
         .map_err(|error| format!("Could not encode eSUN GraphQL request: {error}"))?;
 
     let response = match client
-        .post(ESUN_MAGENTO_GRAPHQL_URL)
+        .post(url)
         .header("Accept", "application/json")
         .header("Content-Type", "application/json")
         .header("Accept-Language", "en-US,en;q=0.9")
@@ -438,7 +469,7 @@ fn fetch_esun_graphql_catalog(client: &Client, query: &str) -> Result<String, St
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default()
         .to_string();
-    let body = match response.text() {
+    let body = match read_esun_response_body(response, Instant::now() + ESUN_REQUEST_TIMEOUT) {
         Ok(body) => body,
         Err(error) => {
             gate.last_request_finished = Some(Instant::now());
@@ -450,15 +481,20 @@ fn fetch_esun_graphql_catalog(client: &Client, query: &str) -> Result<String, St
     gate.last_request_finished = Some(Instant::now());
 
     if let Err(error) =
-        validate_esun_graphql_http_response(status_code, &content_type, challenge, &body)
+        validate_esun_graphql_http_response(status_code, &content_type, challenge, &body.text)
     {
         if matches!(error, EsunGraphqlHttpError::Blocked(_)) {
             gate.blocked_until = Some(Instant::now() + ESUN_GRAPHQL_BLOCK_COOLDOWN);
         }
         return Err(error.into_message());
     }
+    if body.truncated {
+        return Err(format!(
+            "eSUN GraphQL response exceeded the {ESUN_MAX_RESPONSE_BYTES}-byte size limit; no retry was attempted and local catalog data stays unchanged."
+        ));
+    }
 
-    Ok(body)
+    Ok(body.text)
 }
 
 fn validate_esun_graphql_http_response(
@@ -816,8 +852,16 @@ fn fetch_text_with_client(client: &Client, url: &Url) -> Result<String, String> 
     let gate =
         ESUN_GRAPHQL_REQUEST_GATE.get_or_init(|| Mutex::new(EsunGraphqlRequestGate::default()));
     let mut gate = gate.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    ensure_esun_request_gate_ready(&mut gate)?;
-    wait_for_esun_request_interval(&gate);
+    fetch_text_under_gate(client, &mut gate, url)
+}
+
+fn fetch_text_under_gate(
+    client: &Client,
+    gate: &mut EsunGraphqlRequestGate,
+    url: &Url,
+) -> Result<String, String> {
+    ensure_esun_request_gate_ready(gate)?;
+    wait_for_esun_request_interval(gate);
 
     let response = match client
         .get(url.clone())
@@ -837,7 +881,7 @@ fn fetch_text_with_client(client: &Client, url: &Url) -> Result<String, String> 
     };
     let status = response.status();
     let challenge = has_cloudflare_challenge(response.headers());
-    let body = match response.text() {
+    let body = match read_esun_response_body(response, Instant::now() + ESUN_REQUEST_TIMEOUT) {
         Ok(body) => body,
         Err(error) => {
             gate.last_request_finished = Some(Instant::now());
@@ -847,7 +891,7 @@ fn fetch_text_with_client(client: &Client, url: &Url) -> Result<String, String> 
         }
     };
     gate.last_request_finished = Some(Instant::now());
-    let body_lower = body.to_ascii_lowercase();
+    let body_lower = body.text.to_ascii_lowercase();
     if challenge || is_anti_bot_response(status.as_u16(), &body_lower) {
         gate.blocked_until = Some(Instant::now() + ESUN_GRAPHQL_BLOCK_COOLDOWN);
         return Err(format!(
@@ -855,13 +899,18 @@ fn fetch_text_with_client(client: &Client, url: &Url) -> Result<String, String> 
         ));
     }
     if status.is_success() {
-        if body.trim().is_empty() {
+        if body.truncated {
+            return Err(format!(
+                "Lookup response exceeded the {ESUN_MAX_RESPONSE_BYTES}-byte size limit; no retry was attempted"
+            ));
+        }
+        if body.text.trim().is_empty() {
             return Err("Lookup returned an empty response without retry".to_string());
         }
-        return Ok(body);
+        return Ok(body.text);
     }
 
-    let preview = normalize_whitespace(&strip_tags(&body))
+    let preview = normalize_whitespace(&strip_tags(&body.text))
         .chars()
         .take(120)
         .collect::<String>();
