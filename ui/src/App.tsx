@@ -1,3 +1,4 @@
+import { AppErrorBoundary } from "./components/app_error_boundary";
 import { ProjectStorageNotice } from "./components/project_storage_notice";
 import type { AlbumLink } from "./lib/project_gallery";
 import type { RunReview } from "./lib/project_completion";
@@ -458,38 +459,46 @@ export default function App() {
         </div>
       </nav>
       {availableUpdate ? (
-        <Suspense fallback={null}>
-          <AppUpdateBanner
-            result={availableUpdate}
-            t={t}
-            onDismiss={appUpdate.dismissAvailableUpdate}
-            onViewRelease={() => {
-              void openExternalUrl(trustedReleaseUrl(availableUpdate));
-            }}
-          />
-        </Suspense>
+        <AppErrorBoundary fallback={null}>
+          <Suspense fallback={null}>
+            <AppUpdateBanner
+              result={availableUpdate}
+              t={t}
+              onDismiss={appUpdate.dismissAvailableUpdate}
+              onViewRelease={() => {
+                void openExternalUrl(trustedReleaseUrl(availableUpdate));
+              }}
+            />
+          </Suspense>
+        </AppErrorBoundary>
       ) : null}
-      <Suspense fallback={null}>
-        <CompanionAccessRequestBanner onOpen={() => {
-          const open = () => { companionAccess.setReviewRequested(true); openSettingsTab("LIBRARY"); };
-          if (inventoryNavigationGuardRef.current && !inventoryNavigationGuardRef.current(open)) return;
-          open();
-        }} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <PlateReminderBanner onReview={activePage === "projects" ? undefined : item => navigateToPage("projects", null, item)} />
-      </Suspense>
+      <AppErrorBoundary fallback={null}>
+        <Suspense fallback={null}>
+          <CompanionAccessRequestBanner onOpen={() => {
+            const open = () => { companionAccess.setReviewRequested(true); openSettingsTab("LIBRARY"); };
+            if (inventoryNavigationGuardRef.current && !inventoryNavigationGuardRef.current(open)) return;
+            open();
+          }} />
+        </Suspense>
+      </AppErrorBoundary>
+      <AppErrorBoundary fallback={null}>
+        <Suspense fallback={null}>
+          <PlateReminderBanner onReview={activePage === "projects" ? undefined : item => navigateToPage("projects", null, item)} />
+        </Suspense>
+      </AppErrorBoundary>
       <ProjectStorageNotice />
       <main id="app-main-content" tabIndex={-1}>
-        <Suspense
-          fallback={
-            <div className="surface-card mx-auto mt-4 flex min-h-[14rem] w-[calc(100%-2rem)] max-w-[1500px] items-center justify-center px-6 text-sm font-medium text-slate-500 dark:text-slate-300">
-              {t("app.loadingPage", "Loading page...")} {activePageLabel}
-            </div>
-          }
-        >
-          {content}
-        </Suspense>
+        <AppErrorBoundary resetKey={activePage}>
+          <Suspense
+            fallback={
+              <div className="surface-card mx-auto mt-4 flex min-h-[14rem] w-[calc(100%-2rem)] max-w-[1500px] items-center justify-center px-6 text-sm font-medium text-slate-500 dark:text-slate-300">
+                {t("app.loadingPage", "Loading page...")} {activePageLabel}
+              </div>
+            }
+          >
+            {content}
+          </Suspense>
+        </AppErrorBoundary>
       </main>
     </div>
     </CompanionAccessRequestsContext.Provider>

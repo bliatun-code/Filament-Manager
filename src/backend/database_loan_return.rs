@@ -83,7 +83,7 @@ pub(crate) fn return_spool_loan_in_transaction(
     conn.execute(
         "UPDATE filament_spools
          SET status = ?2,
-             location_id = NULL,
+             location_id = home_location_id,
              current_weight_g = ?3,
              remaining_g = ?3,
              plate_rounding_remainder_mg = 0,

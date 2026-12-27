@@ -71,7 +71,7 @@ successful retry while a temporary lock on the installed uninstaller clears.
 
 ## Automated installer smoke test
 
-Ordinary `Windows Smoke` builds a debug NSIS installer with the per-user
+The Windows job in ordinary CI builds a debug NSIS installer with the per-user
 template used by releases. It verifies the installer and x64 payload, checks
 the installer hash before execution, and exercises a clean install, the
 packaged desktop and Host/Client flows, and uninstall.

@@ -1255,6 +1255,19 @@ test("Windows MSI PATH feature is user-scoped and independently selectable", () 
   );
 });
 
+test("Windows Smoke always runs and rejects skipped migration or Windows jobs", () => {
+  // A skipped required check passes on GitHub, so the required name must belong
+  // to a job that always runs and accepts only successful results.
+  const windowsResult = readSection(ciWorkflow, "  windows-smoke-result:", "  macos-smoke-result:");
+  assert.match(windowsResult, /^    name: Windows Smoke$/m);
+  assert.match(windowsResult, /^    needs: \[migration-integrity, windows-smoke\]$/m);
+  assert.match(windowsResult, /^    if: \$\{\{ always\(\) \}\}$/m);
+  assert.match(windowsResult, /MIGRATION_RESULT: \$\{\{ needs\.migration-integrity\.result \}\}/);
+  assert.match(windowsResult, /WINDOWS_RESULT: \$\{\{ needs\.windows-smoke\.result \}\}/);
+  assert.match(windowsResult, /if \[\[ "\$MIGRATION_RESULT" != "success" \|\| "\$WINDOWS_RESULT" != "success" \]\]; then[\s\S]*?exit 1/);
+  assert.equal((ciWorkflow.match(/^    name: Windows Smoke$/gm) ?? []).length, 1);
+});
+
 test("Windows CI checks portability first and tests the verified NSIS installer", () => {
   const windowsJob = readSection(ciWorkflow, "  windows-smoke:");
 
@@ -1280,7 +1293,7 @@ test("Windows CI checks portability first and tests the verified NSIS installer"
     "Exercise clean NSIS installation",
     "Upload NSIS smoke logs",
   ]);
-  assert.match(windowsJob, /name: Windows Smoke/);
+  assert.match(windowsJob, /name: Windows tests and packaging/);
   assert.match(windowsJob, /timeout-minutes: 60/);
   assert.match(windowsJob, /node \.\/scripts\/prepare-windows-nsis-rehearsal\.mjs --output "\$env:NSIS_CONFIG_PATH"/);
   assert.match(windowsJob, /\$LASTEXITCODE -ne 0 -or \$version -cne \$config\.version/);

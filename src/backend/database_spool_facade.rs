@@ -6,9 +6,7 @@ use super::database_spool_assignment::{
     spool_assigned_to_printer as spool_assigned_to_printer_row,
     spool_assigned_to_specific_printer as spool_assigned_to_specific_printer_row,
 };
-use super::database_spool_delete::{
-    purge_spool as purge_spool_row, soft_delete_spool as soft_delete_spool_row,
-};
+use super::database_spool_delete::{purge_spool_in_transaction, soft_delete_spool_in_transaction};
 use super::database_spool_insert::insert_spool as insert_spool_row;
 use super::database_spool_models::{SpoolRow, SpoolWithMasterRow};
 use super::database_spool_queries::{
@@ -62,11 +60,11 @@ impl FilamentDatabase {
     }
 
     pub fn soft_delete_spool(&self, spool_id: &str) -> InventoryResult<()> {
-        soft_delete_spool_row(self.connection(), spool_id)
+        self.with_inventory_transaction(|conn| soft_delete_spool_in_transaction(conn, spool_id))
     }
 
     pub fn purge_spool(&self, spool_id: &str) -> InventoryResult<()> {
-        purge_spool_row(self.connection(), spool_id)
+        self.with_inventory_transaction(|conn| purge_spool_in_transaction(conn, spool_id))
     }
 
     pub fn ensure_location(&self, name: &str) -> InventoryResult<String> {

@@ -2137,6 +2137,71 @@ fn delete_spool_clears_printer_slot_assignment_and_remains_purgeable() {
 }
 
 #[test]
+fn purge_spool_waits_for_another_writer_to_finish() {
+    let db_path = temp_db_path("purge-spool-waits-for-writer");
+
+    let result = (|| -> Result<(), String> {
+        let db = FilamentDatabase::open(&db_path).map_err(|error| error.to_string())?;
+        db.apply_schema().map_err(|error| error.to_string())?;
+        let engine = InventoryEngine::new(db);
+        engine
+            .create_manual_spool(CreateManualSpoolInput {
+                id: "contended_spool".to_string(),
+                material: "PLA".to_string(),
+                filament_name: "Basic".to_string(),
+                color_name: "Blue".to_string(),
+                hex_color: Some("#2563EB".to_string()),
+                product_url: None,
+                vendor: Some("Generic".to_string()),
+                default_weight_g: Some(1000),
+                qr_code: None,
+                status: Some("IN_STOCK".to_string()),
+                ownership_type: Some("OWNED".to_string()),
+                owner_name: None,
+                owner_contact: None,
+                ownership_note: None,
+                initial_weight_g: Some(1000),
+                location: Some("Shelf".to_string()),
+            })
+            .map_err(|error| error.to_string())?;
+
+        let (locked, writer_is_active) = std::sync::mpsc::channel();
+        let writer_path = db_path.clone();
+        let writer = std::thread::spawn(move || {
+            let writer = FilamentDatabase::open(&writer_path).expect("open second connection");
+            writer
+                .with_write_transaction(|_| {
+                    locked.send(()).expect("report the write lock");
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    Ok(())
+                })
+                .expect("finish the other write");
+        });
+        writer_is_active.recv().map_err(|error| error.to_string())?;
+        let purged = engine.purge_spool(PurgeSpoolInput {
+            spool_id: "contended_spool".to_string(),
+            reason: None,
+        });
+        writer
+            .join()
+            .map_err(|_| "the other writer panicked".to_string())?;
+
+        purged.map_err(|error| error.to_string())?;
+        assert!(engine
+            .db
+            .get_spool_by_id("contended_spool")
+            .map_err(|error| error.to_string())?
+            .is_none());
+        Ok(())
+    })();
+
+    let _ = std::fs::remove_file(&db_path);
+    if let Err(message) = result {
+        panic!("purge_spool_waits_for_another_writer_to_finish failed: {message}");
+    }
+}
+
+#[test]
 fn delete_and_purge_spool_reject_active_loan() {
     let db_path = temp_db_path("delete-spool-active-loan");
 
@@ -3095,6 +3160,9 @@ fn update_spool_details_blocks_home_location_change_and_clear_until_outbound_loa
             .map_err(|error| error.to_string())?
             .ok_or_else(|| "missing returned spool".to_string())?;
         assert_eq!(returned.status, "IN_STOCK");
+        assert!(before.home_location_id.is_some());
+        assert_eq!(returned.home_location_id, before.home_location_id);
+        assert_eq!(returned.location_id, before.home_location_id);
 
         engine
             .update_spool_details(UpdateSpoolDetailsInput {
@@ -6488,6 +6556,8 @@ fn zero_gram_outbound_return_locks_price_and_reactivation_keeps_it_locked() {
             .ok_or_else(|| "missing returned spool".to_string())?;
         assert_eq!(returned.status, "EMPTY");
         assert!(returned.purchase_price_batch_locked);
+        assert!(returned.home_location_id.is_none());
+        assert!(returned.location_id.is_none());
 
         engine
             .update_spool_status("zero-return-spool", "IN_STOCK")
