@@ -354,6 +354,11 @@ pub fn start_background_tasks(app: &App) -> Result<(), String> {
         subscribe_to_shutdown(app),
     );
     register_background_task(app, tauri::async_runtime::spawn(backup))?;
+    let cleanup = crate::printer_event_cleanup::watch(
+        app.state::<AppState>().inner().clone(),
+        subscribe_to_shutdown(app),
+    );
+    register_background_task(app, tauri::async_runtime::spawn(cleanup))?;
     let live_state = app.state::<AppState>().inner().clone();
     let live_shutdown = subscribe_to_shutdown(app);
     register_background_task(

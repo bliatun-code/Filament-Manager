@@ -62,6 +62,7 @@ pub mod database_measured_weight;
 pub mod database_observed_rfid;
 pub mod database_plate_usage;
 pub mod database_print_jobs;
+pub mod database_printer_event_cleanup;
 pub mod database_printer_facade;
 pub mod database_printer_filament_profiles;
 pub mod database_printer_live_events;

@@ -782,6 +782,15 @@ weight-evidence generation when the effective UUID/RFID identity, loaded state,
 or identity-bearing spool metadata changes; an earlier roll's percentage or
 weight timestamp must never carry into a new exact match.
 
+Refused estimates are stored as `LIVE_AUTO_WEIGHT_REJECTED` and
+`LIVE_AUTO_WEIGHT_IGNORED` for troubleshooting. At startup and once a day,
+`database_printer_event_cleanup.rs` keeps the first of each distinct reading
+per UTC day and deletes readings older than 90 days. It skips the last 24
+hours, Client installations and unrecognized payloads. It also keeps every
+reading from the days around a run whose plate usage is still unrecorded,
+because a refused reading can disprove a roll match there. Other printer events
+are never deleted by this cleanup.
+
 ### Built-in Generic filament IDs
 
 Studio adds `Generic` before each preset name below. MQTT reports the ID in

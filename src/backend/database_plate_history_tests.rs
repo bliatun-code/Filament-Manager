@@ -335,6 +335,75 @@ fn rejects_change(change: &str) {
     assert_eq!(balance(&db, "s4"), (231, 117));
 }
 
+// The same refused estimate twice during the run, so cleanup would merge it.
+fn refused_twice(db: &FilamentDatabase, tray: &str) {
+    for (id, at) in [
+        ("refused-1", "2026-12-03T00:30:25Z"),
+        ("refused-2", "2026-12-03T00:30:26Z"),
+    ] {
+        db.connection()
+            .execute(
+                "INSERT INTO printer_live_events(id,printer_id,event_type,created_at,payload_json)
+                 VALUES(?1,'p','LIVE_AUTO_WEIGHT_REJECTED',datetime(?2),?3)",
+                params![
+                    id,
+                    at,
+                    json!({
+                        "source":"BAMBU_AMS","matched_inventory_mode":"exact_rfid","match_status":"clear_match",
+                        "printer_id":"p","slot_id":"p_ams_34_slot_1","spool_id":"s1","tray_uuid":tray,
+                        "usage_session_key":RUN,"reason":"drop_outlier","current_grams":330,
+                        "remaining_grams":90,"weight_observed_at":at,"observed_at":at
+                    })
+                    .to_string()
+                ],
+            )
+            .unwrap();
+    }
+}
+
+fn refused(db: &FilamentDatabase) -> i64 {
+    db.connection()
+        .query_row(
+            "SELECT COUNT(*) FROM printer_live_events WHERE event_type='LIVE_AUTO_WEIGHT_REJECTED'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+#[test]
+fn cleanup_keeps_refused_readings_until_the_run_is_settled() {
+    let (db, id, file) = registered_twice();
+    refused_twice(&db, "tray-1");
+    assert_eq!(db.clean_up_refused_weight_readings().unwrap(), 0);
+    assert_eq!(refused(&db), 2);
+    assert_eq!(
+        db.recent_project_runs("p").unwrap()[0].recovery_layers,
+        Some(625)
+    );
+    assert!(db
+        .record_missing_print_usage("p", &id, &file, 625, None)
+        .unwrap());
+    assert!(db.clean_up_refused_weight_readings().unwrap() >= 1);
+    assert!(refused(&db) < 2);
+}
+
+#[test]
+fn cleanup_never_makes_a_contradicted_run_recoverable() {
+    let (db, id, file) = registered_twice();
+    refused_twice(&db, "another-roll");
+    for _ in 0..2 {
+        assert!(db.recent_project_runs("p").unwrap()[0]
+            .recovery_layers
+            .is_none());
+        assert!(db
+            .record_missing_print_usage("p", &id, &file, 625, None)
+            .is_err());
+        assert_eq!(db.clean_up_refused_weight_readings().unwrap(), 0);
+    }
+    assert_eq!(refused(&db), 2);
+}
+
 #[test]
 fn missing_start_requires_complete_session_specific_feeding_proof() {
     for change in [
