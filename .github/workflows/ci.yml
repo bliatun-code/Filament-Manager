@@ -16,6 +16,25 @@ permissions:
   contents: read
 
 jobs:
+  # GitHub accepts a skipped job as a passing required check. This job always
+  # runs, so a failed migration job cannot let the Windows check be skipped.
+  windows-smoke-result:
+    name: Windows Smoke
+    needs: [migration-integrity, windows-smoke]
+    if: ${{ always() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    steps:
+      - name: Require successful migration and Windows tests
+        env:
+          MIGRATION_RESULT: ${{ needs.migration-integrity.result }}
+          WINDOWS_RESULT: ${{ needs.windows-smoke.result }}
+        run: |
+          if [[ "$MIGRATION_RESULT" != "success" || "$WINDOWS_RESULT" != "success" ]]; then
+            echo "::error::Database migration: $MIGRATION_RESULT. Windows: $WINDOWS_RESULT."
+            exit 1
+          fi
+
   macos-smoke-result:
     name: macOS Smoke
     needs: [macos-ui, macos-smoke]
@@ -411,7 +430,7 @@ jobs:
           echo "$message" >> "$GITHUB_STEP_SUMMARY"
 
   windows-smoke:
-    name: Windows Smoke
+    name: Windows tests and packaging
     needs: migration-integrity
     runs-on: windows-latest
     timeout-minutes: 60
