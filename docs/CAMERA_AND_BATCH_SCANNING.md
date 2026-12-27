@@ -24,7 +24,7 @@ read, keep it steady and adjust its distance until the bars are sharp.
 - **Add from image** reads barcode values from a photo or screenshot.
 - **Scan or type one code** supports a hardware scanner that types like a
   keyboard, as well as normal keyboard entry.
-- **Codes in this batch** accepts one or more pasted five digit Filament Codes.
+- **Codes in this batch** accepts one or more pasted five-digit Filament Codes.
 
 All inputs use the same catalog matching rules. A clear catalog match is marked
 ready. Ambiguous, discontinued, invalid, or unknown values remain visible for
@@ -32,13 +32,14 @@ review and are never silently added as stock.
 
 ## Supported Surfaces
 
-Webcam and image scanning are available in the desktop app. Companion supports
-manual Filament Code lookup and entry. Camera capture is not exposed in
-Companion because ordinary workshop HTTP pages do not receive reliable browser
-camera access.
+Use the desktop app for continuous webcam scanning or barcode decoding from
+an image. If a label has only printed text, type the Filament Code. The
+scanner does not perform OCR.
 
-The scanner reads barcodes and Filament Codes; it does not use OCR to interpret
-arbitrary printed label text.
+In Companion, enter the five-digit Filament Code in the Bambu catalog search
+to look up a roll. **Take photo** and **Choose photo** under **Printers** are
+for [project photos](USER_GUIDE.md#add-your-own-project-photos). These actions
+do not scan box labels.
 
 ## Camera Troubleshooting
 
@@ -46,7 +47,7 @@ arbitrary printed label text.
   operating system privacy settings, then choose **Use webcam** again.
 - Use even light and avoid glare across the barcode.
 - Move closer or farther away until the barcode is sharp in the preview.
-- Use **Add from image** or type the five digit code if the camera cannot read a
+- Use **Add from image** or type the five-digit code if the camera cannot read a
   damaged label.
 
 ## Verification Coverage

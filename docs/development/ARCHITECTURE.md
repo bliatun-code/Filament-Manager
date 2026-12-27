@@ -331,13 +331,28 @@ session IDs against the full usage log. These optional lookups stay in the
 target-scoped repository. A rename leaves journal entries, slicer profiles
 and project revisions intact. Missing links retain the recorded name.
 
-The project planner keeps an explicit printer ID in a per-round preference.
-A single compatible model can supply a suggestion. A matching live execution
-and the printers in a completed journal take precedence for display. Planning
-a new run creates a draft. Confirmation closes the previous round and saves
-any explicit printer choice in the same preferences write. A mismatched
-model suppresses upcoming estimates until a compatible export is attached.
-Existing plate records and their printer identities stay unchanged.
+### Printer changes and production runs
+
+The planner stores an explicit printer ID per production run. A single
+compatible printer can supply a suggestion. A matching live execution and
+the printers in a completed journal take precedence for display. Choosing a
+different printer model hides incompatible estimates until the user attaches
+a matching export. Existing jobs keep their printer identities and usage.
+
+[Project revisions](../../ui/src/lib/inventory_plate_revision.ts) preserve
+the project key and, once there is history, the set of plate numbers. A run
+with only failed attempts can accept a changed layout and part counts in a
+replacement design `.3mf`. Completed, partial or reviewed production protects
+the layout. To change it, start a new run. A `.gcode.3mf` for another printer
+can update estimates directly when the layout, parts and materials match.
+Changing printer model after meeting the production target opens the new-run
+preview, whichever file the user selects first.
+
+Confirmation closes the previous run. Its [saved plan](../../ui/src/lib/project_rounds.ts)
+records the model digest, available printer profile, colours and per-plate
+part counts, grams, time and layers. The journal and costs stay with that run.
+Yearly statistics use the saved part counts. Older runs without a known
+printer profile do not inherit a newer printer's profile.
 
 Live tracking and completion checks use the current G-code estimates from
 the project's preferences. Names and plate identity must agree before a
@@ -350,6 +365,32 @@ production round starts.
 Inspiration and Calendar read the project journals. Linked and automatically
 collected copies of the same printer job share a run ID. Calendar can also
 read recent unlinked jobs from trusted printers without creating projects.
+
+### Project material matching
+
+The [material classifier](../../ui/src/lib/project_filament.ts) uses the
+material, product, preset and diameter. The [planner](../../ui/src/lib/project_materials.ts)
+matches the resulting material and colour to inventory. A file filament
+number identifies a slicer entry. Only assignment and live evidence identify
+the physical slot on the selected printer.
+
+- `PLA-S`, **Support for PLA** and preset `GFS02` identify the same support
+  material. Plain PLA, PLA Silk and **Support for PLA/PETG** (`GFS05`) remain
+  separate even if their colours match. Conflicting profiles require review.
+- **TPU for AMS** (`GFU02` or `GFU98`) needs explicit product or preset
+  evidence. Generic TPU alone cannot establish that variant. Bambu TPU-75A
+  and presets `GFU06` and `GFU97` identify the 2.85 mm series. On P3C and H3C
+  the roll keeps its integrated AMS slot when fed through the bypass. On a
+  P1S the planner checks for external feed for ordinary TPU and flags the
+  wider series for a diameter check.
+
+For a loaded match the printer must have a live MQTT connection and a report
+within two minutes. An exact RFID match takes priority. An explicitly assigned,
+untagged TPU roll can also match with consistent slot metadata no older than
+ten minutes. A suggested profile alone cannot assign a roll. The planner
+subtracts reservations per roll. A ready match needs one roll that can cover
+the requirement. Waiting for a running print also requires enough material
+for the shared demand. See the [status guide](../USER_GUIDE.md#check-filament-before-printing).
 
 ## Data Consistency And Request Responsiveness
 
@@ -611,6 +652,19 @@ The job keeps its file-based quantity, including when its allocation across
 several rolls is unknown. An AMS weight update alone cannot create a job or
 change the usage of a completed job.
 
+For file-based sessions, [plate settlement](../../src/backend/database_plate_usage.rs)
+keeps job attribution and stock changes separate. Use `plate_estimated_mg`
+for the job and `plate_added_mg` for each allocated share. Whole-gram
+`used_g` shares come from successive rounded cumulative totals. The
+`LIVE_PLATE_USAGE_SETTLED` event reports any remaining `unallocated_mg`.
+
+Each roll's positive net AMS decrease covers its own estimate before the
+rounding remainder is applied. In the event, `covered_by_ams_g` is capped at
+each roll's whole-gram share and `inventory_debited_g` counts only the extra
+deduction at settlement. To reconcile stock, compare the actual AMS changes
+on each roll with that extra deduction. Adding the two event fields can miss
+an AMS decrease beyond a roll's share. See the [worked example](../USER_GUIDE.md#why-job-usage-and-stock-can-differ).
+
 For an internal `plate_N.gcode` member, require the exact safe job name, a
 consistent plate index and a matching G-code layer count. Only a 550 for
 both exact paths permits a second suffix on the same pinned FTPS connection.
@@ -627,6 +681,9 @@ A Host advertising `usage_supported` accepts a matching sliced export with
 the project revision in one `save_sliced_project` request. It parses the
 archive itself and stores bounded per-plate metadata, layer counts, a digest
 and the import time in `project_library.usage_slice`. The toolpath is transient.
+Attaching `.gcode.3mf` estimates to a saved design verifies the existing
+source and retains its original `.3mf` even when the request sends only the
+new slice and preferences. A plain `.gcode` file lacks the required archive.
 Project reads omit the private slice. Replacing the estimates invalidates a
 slice whose digest or plate keys no longer match. A desktop paired to an older
 Host can still attach estimates and submit an original file for manual review.
@@ -813,6 +870,12 @@ credential profile and printer binding. An idle printer can display its last
 successful plate even after a later cancellation. Sparse MQTT updates preserve
 the current job's confirmed image. Evidence of a different job or plate clears
 it while the new image is being fetched.
+
+Some printers report `FINISH` at 100% with the task name but no job details.
+With no active execution, the [idle preview lookup](../../src-tauri/src/bambu_live_plate_preview.rs)
+can display the last successful plate if the name matches, both subtask IDs
+agree when present, and no pinned archive or plate conflicts. This lookup
+does not associate an image with an unidentified execution.
 
 **Automatic project history** uses the active plate download on the Host or
 standalone installation when both automatic history and printer media are

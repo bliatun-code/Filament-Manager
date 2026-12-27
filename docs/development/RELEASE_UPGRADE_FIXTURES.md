@@ -12,19 +12,34 @@ then publishes the copy without replacing an existing output. The source file
 and its records remain unchanged. Preparation failures remove private staging
 and do not publish an accepted fixture.
 
-The shared validator is also called before the installed-app upgrade smoke.
-Its safety marker alone is insufficient: the actual settings, runtime records
-and copied diagnostic fields must satisfy the contract. The copy still
-preserves business data such as catalog materials and record IDs; this is not
-an anonymization of the entire library.
+The installed-app upgrade smoke calls the [shared validator](../../scripts/release-upgrade-fixture-contract.mjs)
+before launch. It checks the marker, settings, runtime records and copied
+diagnostic fields. Keep the copy private because it retains business data
+such as catalog materials and record IDs.
 
-For schema 10 and later, fixture preparation removes the job and RFID evidence in
-`bambu_live_slot_feeders`. The slot-to-spool assignments in `ams_slots` are
-preserved for the upgrade checks.
-Schema 12 fixtures also clear `bambu_estimated_slot_assignments`, which records
-the local Host's evidence that an assignment can be corrected without a scale.
-Schema 13 fixtures preserve each spool's signed `plate_rounding_remainder_mg`
-with its inventory weight.
+## Inventory and project data in the test copy
+
+The following rules apply from the listed schema version onward.
+
+| Schema | How preparation handles the data |
+| --- | --- |
+| 10 | Clears job and RFID evidence in `bambu_live_slot_feeders`. Keeps slot-to-spool assignments in `ams_slots`. |
+| 12 | Clears the Host's evidence for weight corrections in `bambu_estimated_slot_assignments`. |
+| 13 | Preserves each spool's signed `plate_rounding_remainder_mg` with its inventory weight. |
+| 14 | Empties `project_capture_settings` and `project_plate_archive`, including saved plate images. |
+| 15 | Empties `project_library`, including journals, albums, original files and deletion markers. |
+| 16 | Clearing the project rows also removes verified `usage_slice` metadata. |
+
+The [upgrade smoke](QUALITY_GATES.md#backup-and-upgrade-authority) compares
+the prepared rows across two launches. To check preservation of populated
+projects, run the [full backup tests](../../src/backend/database_backup_projects.rs)
+and the [project library tests](../../src/backend/database_project_library.rs)
+from the repository root.
+
+```sh
+cargo test --locked -p filament-manager-core --lib database_backup_projects
+cargo test --locked -p filament-manager-core --lib database_project_library
+```
 
 ## Catalog jobs from schema 6
 

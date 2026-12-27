@@ -4,6 +4,8 @@
 
 Hold oversikt over filament, gjenværende vekt, utlån og lastede printerspor.
 
+[Sjekk filament før utskrift](#sjekk-filament-før-utskrift) · [Sammenlign forbruk og lagertrekk](#hvorfor-forbruk-og-lagertrekk-kan-være-ulike) · [Skriv ut på en annen skriver](#lag-flere-av-samme-modell) · [Administrer sikkerhetskopier](#automatiske-sikkerhetskopier)
+
 ## Kom i gang
 
 1. Last ned og åpne DMG-filen for macOS eller installasjonsfilen `.exe` for Windows fra siste versjon.
@@ -43,7 +45,7 @@ mens andre enheter bruker biblioteket.
 
 Se etter **Testbygg**, **Offisielt bygg** eller **Lokalt bygg** ved hver enhet. Eldre enheter kan vise **Ukjent byggtype**. Selv om vert og klient har samme testbygg, kan begge mangle den offisielle utgivelsen.
 
-Velg **Se etter oppdateringer** under **Innstillinger → Generelt → Oppdateringer**. Når du ser **Offisielt bygg tilgjengelig**, kan du installere det selv om versjonsnummeret er uendret. På klienten viser **Appversjoner** under **Bibliotek og webapp** hvilken enhet det gjelder. Last ned og installer på hver maskin for seg, gjerne på verten først.
+Velg **Se etter oppdateringer** under **Innstillinger → Generelt → Oppdateringer**. Når du ser **Offisielt bygg tilgjengelig**, kan du installere det selv om versjonsnummeret er uendret. På klienten viser **Appversjoner** under **Bibliotek og webapp** hvilken enhet det gjelder. Oppdater verten først, deretter hver klient.
 
 Kontroller enhetsnavn og de siste åtte tegnene i bibliotek-ID-en før du gjør store endringer. Oversikten viser prosjekter utenom papirkurven, prosjektbilder, lagrede 3MF-kopier, arkiverte brett, printere og status for automatisk sikkerhetskopiering. På verten ser du også sist rapporterte byggnummer for tilkoblede skrivebordsklienter som har meldt det inn siden oppstart.
 
@@ -74,7 +76,7 @@ Modellbilder og kamera er slått av som standard for hver skriver. Du kan endre 
 3. Velg **Modell og kamera** og deretter **Lagre endringer**. Hvis valget heter **Modellbilde**, kan du se forhåndsvisningen av platen på denne skriveren.
 4. Har du en skriver med lokal video, slå på **LAN Only Liveview** på skriverens berøringsskjerm. Skriveren kan fortsatt bruke skyen. Du trenger ikke å slå på generell LAN-modus.
 
-**Modell** viser et bilde av den aktive platen fra utskriftsfilen. Når skriveren er ledig, ser du den sist fullførte platen hvis et bilde er tilgjengelig. Under **Utskriftshistorikk** ser du når den siste jobben ble avsluttet.
+**Modell** viser et bilde av det aktive brettet fra utskriftsfilen. Når skriveren er ledig, kan appen vise det lagrede bildet av det siste vellykkede brettet. Hvis skriveren fortsatt viser 100 %, men har fjernet filopplysningene, må jobbnavnet og de gjenværende opplysningene stemme med den fullførte jobben. Under **Utskriftshistorikk** ser du når den siste jobben ble avsluttet.
 
 Åpne **Kamera** i **Oversikt** ved å trykke på modellbildet eller kameraknappen. Bruk forstørrelsesknappen for å se mer av bildet.
 
@@ -92,6 +94,8 @@ For å se RTSPS-video på en paret skrivebordsklient må du oppdatere både vert
 En paret skrivebordsklient henter video og bilder fra verten. Skriverens tilgangskode blir på verten. Så lenge det samme klientvinduet er åpent, gjenopptar Oversikt visningen og intervallet du valgte når verten blir tilgjengelig igjen.
 
 Når verten har mye å gjøre, kan livevideoen gå litt saktere en stund for å gi oppdateringer av biblioteket forrang. Klokkeslettet under bildet viser når det ble tatt. Klienten øker hastigheten igjen automatisk når belastningen går ned. Du kan la kameraet stå åpent.
+
+Når verten ber klienten vente, kan **Oversikt** vise den sist bekreftede forbindelsen som grønn i opptil 15 sekunder. Ved lengre ventetid viser appen at direkteoppdateringer er utilgjengelige. Problemer med sammenkoblingen vises med én gang. Ved gjentatte forsinkelser bør du [sjekke begge byggnumrene](#kontroller-bibliotek-og-byggnummer). Forbedringene for video og tilkobling krever versjon 0.59.0 eller nyere på begge maskinene.
 
 **Personvern på nettverket.** RTSPS krypterer videoen mellom skriveren og verten. Klienten bruker den eksisterende forbindelsen til biblioteket. Hvis vertsadressen bruker HTTP, sendes bildene ukryptert mellom verten og klienten. Bruk et [privat nettverk du stoler på](../SECURITY.md#trusted-lan-companion-safeguards).
 
@@ -251,9 +255,26 @@ En AMS som rapporterer gram direkte, kan vise litt mer enn lageret. Når en RFID
 
 Plausible AMS-avlesninger kan korrigere restvekten på en rull uavhengig av jobbhistorikken. Når utskriften avsluttes, registrerer appen plateforbruket én gang og trekker den delen som gjenstår på hver identifisert rull. En plate på 7,68 g gir dermed 7,68 g på jobben. Hvis rullen starter uten avrundingsrest og en AMS-korreksjon allerede har trukket 5 g under utskriften, gjenstår 3 g å trekke fra lageret.
 
-Lageret viser hele gram. Appen tar med avrundingsresten videre på den samme fysiske rullen. Ti nye utskrifter på 0,40 g fra én kjent rull reduserer restvekten med til sammen 4 g. Hver jobb beholder sitt eget estimat på 0,40 g i historikken. Statistikken summerer filestimatene før totalsummen avrundes til hele gram. Lageret begynner å samle avrundingsrest med utskrifter som avsluttes etter oppdateringen. Tidligere utskrifter og lagertrekk beholdes slik de ble registrert.
+Lageret viser hele gram. Appen tar med avrundingsresten videre på den samme fysiske rullen. Uten AMS-korreksjoner vil ti utskrifter på 0,40 g fra samme rull redusere restvekten med til sammen 4 g. Hver jobb beholder sitt eget estimat på 0,40 g. Statistikken summerer filestimatene før totalsummen avrundes til hele gram.
 
 Har du skrevet ut mens Filament Manager var avslått, kan neste AMS-estimat avvike fra lageret. Appen venter på bekreftelse av et stort avvik på samme RFID-rull. En fullført ny avlesning, bruk i en senere utskrift eller tre samsvarende rapporter med minst fem minutter mellom hver kan bekrefte endringen. På en kilosrull kan avlesningene variere med opptil 20 g. Dette korrigerer restvekten i lageret. En utskrift som foregikk i sin helhet mens appen var frakoblet, kan ikke rekonstrueres fra vektforskjellen. Vil du bruke et ferskt estimat selv, åpner du **Oppdater vekt → Bruk AMS-estimat** på den RFID-identifiserte rullen.
+
+#### Hvorfor forbruk og lagertrekk kan være ulike
+
+**Anslått forbruk** hentes fra utskriftsfilen. På lageret teller også vektendringer som appen har godkjent fra AMS underveis. Appen gjør opp hver rull for seg. Et ekstra gram trukket fra én rull kan derfor ikke dekke forbruket på en annen.
+
+| Materiale | AMS-spor | Anslått forbruk | Trukket underveis | Trukket ved avslutning |
+| --- | ---: | ---: | ---: | ---: |
+| Hvit PLA | 1 | 10,02 g | 10 g | 0 g |
+| Svart PLA | 5 | 4,24 g | 4 g | 0 g |
+| Rød PLA | 2 | 3,37 g | 2 g | 1 g |
+| Oransje PLA | 3 | 0,67 g | 2 g | 0 g |
+| Hvit Support for PLA | 4 | 0,72 g | 1 g | 0 g |
+| **Totalt** | | **19,02 g** | **19 g** | **1 g** |
+
+Her gikk støtterullen fra 231 til 230 g under utskriften. Det dekket hele andelen på 0,72 g. AMS meldte at den oransje rullen gikk ned 1 g to ganger. Bare den røde rullen trengte et ekstra trekk da jobben var ferdig.
+
+**Lageret gikk ned 20 g. Prosjektet viser 19,02 g.** Du trenger ikke justere vekten for å få tallene til å stemme overens. Er du usikker på hvor mye som er igjen på rullen, kan du [kontrollere restvekten](#kontroller-restvekten). Hvis en fullført jobb mangler forbruk, kan du [sjekke den koblede utskriften](#etterregistrer-forbruk-for-en-fullført-utskrift).
 
 ### Når en rull går tom
 
@@ -285,14 +306,29 @@ Under en gjenkjent utskrift viser **Skriver ut på** hvilken skriver som jobber.
 
 I **Oversikt** og **Prosjekter** viser **Skriver ut brett 1** hvilket brett som er i gang. Prosenttallet ved skriveren gjelder dette brettet. I et prosjekt med tre brett står **Fullført** på 0/3 til den første utskriften er registrert.
 
-- **Venter til utskriften er ferdig** betyr at kommende brett bruker samme filament som brettet som skrives ut, og at rullene i skriveren har nok til de planlagte kopiene. Du trenger ikke gjøre noe mens du venter.
-- **Sjekk kommende brett** betyr at du bør åpne **Kommende behov** og **Foreslått rekkefølge** i prosjektet før neste brett. Sjekk estimatene, lagerbeholdningen og hvilke ruller som står i skriveren. Utskriften som pågår, kan fortsette.
+### Sjekk filament før utskrift
 
-**Support for PLA.** Planleggeren kjenner igjen `PLA-S` som **Support for PLA**. Den beregner behovet for vanlig PLA, **Support for PLA** og **Support for PLA/PETG** hver for seg, selv om rullene har samme farge. Filamentnummeret i fila kan være forskjellig fra spornummeret i AMS-et.
+Åpne **Kommende behov** for den valgte skriveren. Hvert brett viser hva som trengs til neste kopi. Totalen gjelder alle gjenstående kopier og utelater utskriften som allerede er i gang.
+
+| Status | Hva du kan gjøre |
+| --- | --- |
+| **Klar til utskrift** | Riktige ruller står i skriveren og har nok filament. Du kan starte utskriften i Bambu Studio. |
+| **Ruller å sette inn** | Sjekk rullnummer og plassering. Sett den foreslåtte rullen i valgt skriver før du starter. |
+| **Venter til utskriften er ferdig** | Rullene i skriveren dekker de planlagte kopiene. Vent til jobben er ferdig. |
+| **Må sjekkes** | Sjekk skriver, tildelte ruller og restvekt. Ved **Mangler estimat fra skiving** kan du [legge til riktig eksport](#ta-vare-på-modellen-og-oppdater-estimatene). |
+| **Venter på filament** | Se hvilket materiale som mangler og hvor mange gram som er tilgjengelige etter reservasjoner. Sjekk rullen og profilen før du kjøper mer. |
+
+Hvis **Oversikt** viser **Sjekk kommende brett**, går du gjennom **Kommende behov** og **Foreslått rekkefølge** før neste brett. Utskriften som pågår, kan fortsette.
+
+**Support for PLA.** Planleggeren kjenner igjen `PLA-S` og Bambu-profilen `GFS02` som **Support for PLA**. Den beregner behovet for vanlig PLA, **Support for PLA** og **Support for PLA/PETG** hver for seg selv om alle tre er hvite.
+
+Filament 5 i fila kan komme fra AMS-spor 4. Hvis appen likevel melder at det mangler filament, [sjekk hvilken rull som er koblet til sporet](#sett-inn-eller-identifiser-en-rull) og oppdater **Kommende behov**.
 
 **TPU i prosjekter.** Filament Manager kjenner igjen `TPU-AMS` i filen som **TPU for AMS**. Vanlig TPU og TPU på 2,85 mm har hver sin beholdning, selv om alle tre har samme farge. På P3C og H3C velger du sporet der rullen står i det integrerte AMS-et, også når du bruker bypass. På P1S bruker du **EXT** for vanlig TPU og kan bruke AMS for **TPU for AMS**.
 
 Uten RFID viser en profil som **Generic TPU** hva sporet er satt opp for. Hvis brettet må sjekkes, se etter at riktig rull er tildelt sporet, og at skriveren rapporterer samme materiale og farge som prosjektet. Bare bekreftede RFID-treff får merket **RFID**.
+
+### Koble en fullført utskrift til et prosjekt
 
 **Koble sikre utskriftstreff automatisk** er på som standard. Du kan slå det av under **Prosjektinnstillinger** på verten eller den frittstående maskinen. Dette valget er uavhengig av historikken for uplanlagte utskrifter.
 
@@ -344,7 +380,9 @@ Under **Arkivert** får hver avsluttet runde sitt eget modellkort. Åpne kortet 
 
 Lagre endringene i Bambu Studio. Åpne prosjektet og velg **Oppdater 3MF**. Sjekk utskriftsprofilen og antallet deler før du bekrefter. Hvis alle forsøkene i runden mislyktes, kan du endre oppsettet og prøve igjen i samme runde. Forsøkene beholder sitt registrerte forbruk. Har du allerede fullført deler av produksjonen, velger du **Ny produksjon** før du endrer oppsettet.
 
-Velg **Hent estimater fra G-kode** og åpne den tilhørende `.gcode.3mf`-fila. Et hakemerke og **Oppdater G-kode** viser at estimatene er koblet til. Gramforbruket gjelder hele brettet med alle kopiene. Eksporter på nytt hvis du endrer oppsettet.
+Velg **Hent estimater fra G-kode** og åpne den tilhørende `.gcode.3mf`-fila fra Bambu Studio. En ren `.gcode`-fil mangler prosjektarkivet som trengs her. Et hakemerke og **Oppdater G-kode** viser at estimatene er koblet til. Gramforbruket gjelder hele brettet med alle kopiene. Eksporter på nytt hvis du endrer oppsettet.
+
+Hvis verten ikke har bekreftet lagringen, velger du **Oppdater**. Vent til biblioteket er oppdatert, og åpne prosjektet igjen. Velg samme `.gcode.3mf` på nytt bare hvis estimatene fortsatt mangler og brettoppsettet er uendret. Appen beholder den lagrede 3MF-kopien av modellen når du legger til estimater.
 
 I et delt bibliotek sendes G-kodeeksporten til den sammenkoblede verten for kontroll når du legger den til. Appen lagrer filens kontrollsum og brettdata for senere kontroll av forbruk. Valget om å beholde en egen 3MF-kopi gjelder separat.
 
@@ -508,7 +546,9 @@ Bruk nettbrettvisningen til å sjekke printerspor og velge filament ved printere
 
 [![Filamentlageret på mobil](images/v0.39.0/nb/companion-mobile.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/companion-mobile.png)
 
-Finn en rull, oppdater vekt eller håndter et utlån fra mobilen. Mister du tilgang, ber du om den på nytt og skriver inn den sekssifrede koden etter godkjenning på verten.
+Finn en rull, oppdater vekten eller håndter et utlån fra mobilen. For å finne en Bambu-rull kan du skrive den femsifrede filamentkoden i katalogsøket. Bruk [skanneren i skrivebordsappen](CAMERA_AND_BATCH_SCANNING.md) til strekkoder på eskene. Du kan også [ta prosjektbilder](#legg-til-egne-prosjektbilder) med mobilen.
+
+Mister du tilgang, ber du om den på nytt og skriver inn den sekssifrede koden etter godkjenning på verten.
 
 ## Hold vektene og dataene nyttige
 

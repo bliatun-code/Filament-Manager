@@ -47,17 +47,20 @@ structural source lock.
 
 ## Append the next migration
 
-Assume the manifest ends at sequence `011` and schema version 10:
+Read the last sequence and `currentSchemaVersion` from the
+[migration manifest](../../src/database/migrations/manifest.json). The two
+counters advance separately. With sequence `017` and schema version 16, the
+next migration would follow these steps.
 
-1. Add `src/database/migrations/012_short_description.sql`. Use the next
-   sequence exactly once. Do not add `BEGIN`, `COMMIT`, or `PRAGMA user_version`;
-   the Rust runner owns the transaction and version update.
-2. Append one `StructuralMigration` row with `from_version: 10` and
-   `to_version: 11`. Never insert or reorder rows in the existing sequence.
+1. Add `src/database/migrations/018_short_description.sql`. Use the next
+   sequence exactly once. Leave `BEGIN`, `COMMIT` and `PRAGMA user_version`
+   to the Rust runner.
+2. Append one `StructuralMigration` row with `from_version: 16` and
+   `to_version: 17`. Never insert or reorder rows in the existing sequence.
 3. Do not edit `src/database/schema.sql` or add new structural DDL to the legacy
    normalization helpers. A clean database reaches the current structure by
    applying the frozen baseline and the same migration sequence as an upgrade.
-4. Append the matching manifest entry, set `currentSchemaVersion` to 11, and
+4. Append the matching manifest entry, set `currentSchemaVersion` to 17, and
    record the lowercase SHA-256 of the exact SQL bytes. Leave
    `publishedThroughSequence` and `publishedReference` unchanged while the
    migration is unreleased.
