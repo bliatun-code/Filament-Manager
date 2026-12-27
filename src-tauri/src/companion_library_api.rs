@@ -1,3 +1,4 @@
+use crate::backend::database_catalog_queries::CATALOG_LIST_MAX_ROWS;
 use crate::backend::database_loan_picker::{LoanPickerPage, LoanPickerQuery};
 use crate::backend::database_location_spools::{LocationSpoolPage, LocationSpoolQuery};
 use crate::backend::database_printer_picker::{PrinterPickerPage, PrinterPickerQuery};
@@ -14,7 +15,7 @@ use crate::companion_http::require_allowed_host;
 use crate::companion_models::{
     CatalogListQuery, CompanionHealthResponse, CompanionLibrarySnapshotResponse,
     CompanionPrinterSettingsResponse, FilamentConsumptionQuery, LoanListQuery, PaginationQuery,
-    CATALOG_REFRESH_JOBS_CAPABILITY, CATALOG_SPOOL_BATCH_CAPABILITY,
+    CATALOG_BRANDS_CAPABILITY, CATALOG_REFRESH_JOBS_CAPABILITY, CATALOG_SPOOL_BATCH_CAPABILITY,
     FILAMENT_PRICE_STANDARDS_CAPABILITY, INVENTORY_BULK_MUTATION_CAPABILITY,
     INVENTORY_LOCATIONS_CAPABILITY, INVENTORY_MARK_EMPTY_CAPABILITY,
     INVENTORY_ROLL_STATUS_CAPABILITY, INVENTORY_ROLL_WEIGHT_CAPABILITY, LOAN_METADATA_CAPABILITY,
@@ -71,6 +72,7 @@ pub(super) async fn handle_health(
                     crate::companion_models::DEFAULT_PURCHASE_CURRENCY_CAPABILITY,
                     VENDOR_CATALOG_DISCOVERY_CAPABILITY,
                     CATALOG_REFRESH_JOBS_CAPABILITY,
+                    CATALOG_BRANDS_CAPABILITY,
                     CATALOG_SPOOL_BATCH_CAPABILITY,
                     crate::companion_models::AMS_REGISTRATION_CAPABILITY,
                     crate::companion_models::EXISTING_SPOOL_RFID_CAPABILITY,
@@ -541,7 +543,7 @@ pub(super) async fn handle_library_catalog_masters(
     Query(query): Query<CatalogListQuery>,
 ) -> Result<Json<Vec<FilamentMasterCatalogRow>>, CompanionApiError> {
     require_allowed_host(&headers, &state.runtime)?;
-    let limit = query.limit.unwrap_or(1_000).clamp(1, 5_000);
+    let limit = query.limit.unwrap_or(1_000).clamp(1, CATALOG_LIST_MAX_ROWS);
     let search = query.search;
     let rows = state
         .run_blocking("library catalog list", move |state| {

@@ -200,6 +200,9 @@ The current seams are:
   `vendor_lookup_parsing.rs`; pure eSUN material-filter and source selection
   policy lives in `vendor_lookup_material_scope.rs`, and deterministic
   known-entry reuse and freshness policy lives in `vendor_lookup_cache.rs`;
+- `open_filament_database.rs` downloads and interprets other brands with a size
+  limit and a total deadline. `database_catalog_brands.rs` compares a brand with
+  the library and only inserts rows it is missing;
 - `inventory_bambu_batch_modal.tsx` owns camera/image state, effects, timers,
   and modal composition; the state-free batch review surface lives in
   `inventory_bambu_batch_review_panel.tsx`, while pure labels, previews,
@@ -404,6 +407,15 @@ The worker survives request cancellation and ordinary server restart. Vendor
 network work runs outside the credential/authority gate. The worker reacquires
 that gate and validates its original library, target generation and credential
 profile before atomically importing catalog rows and recording success.
+
+Adding a brand is one request, not a job. The preview and the insert use the
+same comparison, and the insert must name the dataset version that was shown.
+The Host downloads the brand itself and rechecks its authority before the
+insert, which is a single transaction that never updates an existing row. The
+catalog stops at `CATALOG_LIST_MAX_ROWS`, the most rows any catalog list
+returns, so an added brand cannot push other rows out of sight. A Client
+requires the `catalog-brands-v1` capability and reports a lost answer as
+uncertain without repeating it.
 
 Read-only job status recovers orphaned process owners and workers that have
 finished without recording a terminal failure. A process-local registry tracks

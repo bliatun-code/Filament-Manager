@@ -99,6 +99,7 @@ type InventoryCreateActionsInput = {
   restoreBambuBatchDraft?: (draft: BambuBatchRegistrationDraft) => void;
   selectedBambuMaster: MasterCatalogRow | null;
   selectedEsunMaster: MasterCatalogRow | null;
+  selectedOtherMaster: MasterCatalogRow | null;
   setBusy: Dispatch<SetStateAction<boolean>>;
   setConfirmWishlistRemoveId: (itemId: string | null) => void;
   setError: Dispatch<SetStateAction<string | null>>;
@@ -144,6 +145,7 @@ export function useInventoryCreateActions({
   restoreBambuBatchDraft,
   selectedBambuMaster,
   selectedEsunMaster,
+  selectedOtherMaster,
   setBusy,
   setConfirmWishlistRemoveId,
   setError,
@@ -221,6 +223,7 @@ export function useInventoryCreateActions({
         source: createMode,
         selectedBambuMaster,
         selectedEsunMaster,
+        selectedOtherMaster,
         manualVendor,
         manualMaterial,
         manualFilamentName,
@@ -234,6 +237,7 @@ export function useInventoryCreateActions({
       manualVendor,
       selectedBambuMaster,
       selectedEsunMaster,
+      selectedOtherMaster,
     ],
   );
 
@@ -277,6 +281,8 @@ export function useInventoryCreateActions({
       setError(t("inventory.error.selectBambuFirst", "Select a Bambu filament first."));
     } else if (error === "ESUN_MASTER_REQUIRED") {
       setError(t("inventory.error.selectEsunFirst", "Select an eSUN filament first."));
+    } else if (error === "OTHER_MASTER_REQUIRED") {
+      setError(t("inventory.error.selectOtherFirst", "Select a filament first."));
     } else if (error === "INITIAL_WEIGHT_INVALID") {
       setError(t("inventory.error.invalidWeight", "Weight value is invalid."));
     } else if (error === "BATCH_EMPTY") {
@@ -307,6 +313,7 @@ export function useInventoryCreateActions({
       mode: createMode,
       selectedBambuMaster,
       selectedEsunMaster,
+      selectedOtherMaster,
       manualVendor,
       manualMaterial,
       manualFilamentName,

@@ -17,6 +17,7 @@ mod bambu_mqtt;
 mod bambu_printer_discovery;
 mod bambu_studio_filament_profiles;
 mod bambu_thermal;
+mod catalog_brands;
 mod catalog_commands;
 mod catalog_refresh_jobs;
 mod companion_access_recovery;
@@ -24,6 +25,7 @@ mod companion_access_recovery_api;
 mod companion_api;
 mod companion_assets;
 mod companion_catalog_batch_api;
+mod companion_catalog_brand_api;
 mod companion_catalog_job_api;
 mod companion_error;
 mod companion_http;
@@ -70,6 +72,7 @@ mod library_sync_blocking_executor;
 mod library_sync_cache_commands;
 mod library_sync_cache_refresh;
 mod library_sync_catalog_batch_commands;
+mod library_sync_catalog_brand_commands;
 mod library_sync_catalog_job_commands;
 mod library_sync_command_support;
 mod library_sync_danger_zone_commands;
@@ -348,6 +351,12 @@ fn main() {
             trusted_lan_browser_revoke_commands::revoke_trusted_lan_paired_browser,
             trusted_lan_browser_revoke_all_commands::revoke_all_trusted_lan_paired_browsers,
             inventory_read_commands::list_master_catalog,
+            catalog_brands::list_catalog_brands,
+            catalog_brands::preview_catalog_brand,
+            catalog_brands::add_catalog_brand,
+            library_sync_catalog_brand_commands::list_library_sync_host_catalog_brands,
+            library_sync_catalog_brand_commands::preview_library_sync_host_catalog_brand,
+            library_sync_catalog_brand_commands::add_library_sync_host_catalog_brand,
             catalog_commands::refresh_bambu_catalog,
             catalog_refresh_jobs::start_catalog_refresh_job,
             catalog_refresh_jobs::get_catalog_refresh_job,

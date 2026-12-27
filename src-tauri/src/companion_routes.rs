@@ -1,6 +1,9 @@
 use crate::companion_access_recovery_api::*;
 use crate::companion_api::*;
 use crate::companion_catalog_batch_api::handle_create_catalog_spool_batch;
+use crate::companion_catalog_brand_api::{
+    handle_add_catalog_brand, handle_list_catalog_brands, handle_preview_catalog_brand,
+};
 use crate::companion_catalog_job_api::{
     handle_active_catalog_refresh_job, handle_get_catalog_refresh_job,
     handle_start_catalog_refresh_job,
@@ -126,6 +129,11 @@ fn build_router_with_security_config(
         .route("/catalog/masters", get(handle_list_catalog_masters))
         .route("/catalog/audit", post(handle_audit_vendor_catalog))
         .route("/catalog/refresh", post(handle_refresh_vendor_catalog))
+        .route("/catalog/brands", get(handle_list_catalog_brands))
+        .route(
+            "/catalog/brands/{slug}",
+            get(handle_preview_catalog_brand).post(handle_add_catalog_brand),
+        )
         .route("/catalog/refresh-jobs", post(handle_start_catalog_refresh_job))
         .route("/catalog/refresh-jobs/active", get(handle_active_catalog_refresh_job))
         .route("/catalog/refresh-jobs/{job_id}", get(handle_get_catalog_refresh_job))

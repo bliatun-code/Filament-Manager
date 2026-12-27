@@ -121,6 +121,16 @@ I skrivebordsappen og Companion kan du skrive søkeordene i valgfri rekkefølge.
 
 Klikk på antallet ruller ved en lokasjon for å se hva som står der eller har lokasjonen som hjemmeplassering. Du kan søke i alle rullene som er knyttet til lokasjonen, også dem som ligger på neste side.
 
+### Legg til et annet merke i katalogen
+
+1. Åpne **Innstillinger → Filamentkatalog → Legg til merke** og velg et merke. Appen viser hvilke farger som mangler i katalogen din.
+2. Velg **Legg inn … farger** for å legge inn alle sammen. Filament som allerede ligger i katalogen, beholder navn, farge og vekt.
+3. Når du legger til en rull, velger du **Andre merker** som leverandørkilde for å finne dem.
+
+Fargene kommer fra [Open Filament Database](https://openfilamentdatabase.org), som vedlikeholdes av frivillige. Noen merker har ingen farger der ennå. Slike ruller legger du inn under **Generisk**. Appen henter bare filament på 1,75 mm, og katalogen har plass til 5000 filamenter. Bambu og eSUN oppdateres under **Oppdatering av leverandørkatalog**. I Companion legger du inn ruller fra andre merker manuelt.
+
+På en klient legges merket inn i katalogen på verten. Hvis forbindelsen brytes før verten svarer, velger du merket på nytt for å se om noe fortsatt mangler.
+
 ### Bruk lagerfargene i Bambu Studio på Mac
 
 1. Velg **Eksporter fargepalett til Bambu Studio** i Lager. Du får én `.clr`-fil per merke i en ny mappe under **Nedlastinger**. Eksporten bruker alle tilgjengelige ruller, også de som står i en printer, uavhengig av søk og filtre. Like ruller deler fargeoppføring.

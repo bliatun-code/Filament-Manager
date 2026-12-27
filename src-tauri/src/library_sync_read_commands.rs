@@ -1,4 +1,5 @@
 use crate::app_services::CompanionSpoolDetail;
+use crate::backend::database_catalog_queries::CATALOG_LIST_MAX_ROWS;
 use crate::backend::filament_database::{
     FilamentMasterCatalogRow, FilamentStandardsSnapshot, PrinterOverviewRow, SpoolWithMasterRow,
     WishlistItemRow,
@@ -467,7 +468,7 @@ fn fetch_library_sync_catalog_masters_blocking(
     let (_, _, target) =
         prepare_library_sync_host_write_for_generation(state, &host_input, expected_generation)?;
 
-    let limit = input.limit.unwrap_or(1_000).clamp(1, 5_000);
+    let limit = input.limit.unwrap_or(1_000).clamp(1, CATALOG_LIST_MAX_ROWS);
     let primary_path = library_sync_catalog_masters_path(
         "/api/v1/library/catalog/masters",
         limit,

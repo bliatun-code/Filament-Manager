@@ -1,4 +1,5 @@
 use crate::app_services::CompanionSpoolDetail;
+use crate::backend::database_catalog_queries::CATALOG_LIST_MAX_ROWS;
 use crate::backend::filament_database::{
     ActiveSpoolLoanRow, FilamentMasterCatalogRow, SpoolLoanDetailsRow, SpoolWithMasterRow,
     WishlistItemRow,
@@ -36,7 +37,7 @@ pub(super) async fn handle_list_catalog_masters(
     State(state): State<CompanionApiState>,
     Query(query): Query<CatalogListQuery>,
 ) -> Result<Json<Vec<FilamentMasterCatalogRow>>, CompanionApiError> {
-    let limit = query.limit.unwrap_or(1_000).clamp(1, 5_000);
+    let limit = query.limit.unwrap_or(1_000).clamp(1, CATALOG_LIST_MAX_ROWS);
     let search = query.search;
     let rows = state
         .run_blocking("catalog list", move |state| {

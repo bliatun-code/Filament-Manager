@@ -457,6 +457,7 @@ export function buildSlotCatalogOnboardingCreateRequest(
     mode: "bambu",
     selectedBambuMaster: prompt.master,
     selectedEsunMaster: null,
+    selectedOtherMaster: null,
     initialWeightRaw: prompt.initialWeight,
     ownershipType: prompt.ownershipType,
     borrowedFromName: prompt.borrowedFromName,

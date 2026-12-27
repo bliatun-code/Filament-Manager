@@ -205,6 +205,18 @@ test("InventoryStockSourcePanel renders the active Bambu code catalog row after 
   assert.doesNotMatch(html, /One active Bambu catalog entry matched/);
 });
 
+test("InventoryStockSourcePanel names the brand when it lists several of them", () => {
+  const masters = [
+    master({ id: "prima", vendor: "Prima Select", filament_name: "Premium PLA", color_name: "White" }),
+  ];
+  const html = renderPanel({ mode: "other", masters, catalogQuery: "white" });
+
+  assert.match(html, /Other brands/);
+  assert.match(html, /placeholder="Search brand, material or color"/);
+  assert.match(html, />Prima Select</);
+  assert.doesNotMatch(renderPanel({ mode: "bambu", masters }), />Prima Select</);
+});
+
 test("InventoryStockSourcePanel hides Bambu code controls outside Bambu catalog mode", () => {
   const esunHtml = renderPanel({
     mode: "esun",

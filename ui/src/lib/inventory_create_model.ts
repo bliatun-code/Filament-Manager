@@ -4,7 +4,7 @@ import type { OwnershipType } from "./inventory_list_model";
 import type { CreateManualSpoolInput, CreateSpoolInput, MasterCatalogRow } from "./tauri_client";
 import { parsePositiveWeight } from "./weight_display";
 
-export type InventoryCreateMode = "bambu" | "esun" | "manual";
+export type InventoryCreateMode = "bambu" | "esun" | "other" | "manual";
 
 export type InventoryCreateSelectionSummary = {
   title: string;
@@ -14,19 +14,23 @@ export type InventoryCreateSelectionSummary = {
 };
 
 export function isInventoryCatalogCreateMode(mode: InventoryCreateMode): boolean {
-  return mode === "bambu" || mode === "esun";
+  return mode !== "manual";
 }
 
 export function activeCatalogMastersForMode(
   mode: InventoryCreateMode,
   bambuMasters: MasterCatalogRow[],
   esunMasters: MasterCatalogRow[],
+  otherMasters: MasterCatalogRow[],
 ): MasterCatalogRow[] {
   if (mode === "bambu") {
     return bambuMasters;
   }
   if (mode === "esun") {
     return esunMasters;
+  }
+  if (mode === "other") {
+    return otherMasters;
   }
   return [];
 }
@@ -35,12 +39,16 @@ export function selectedCatalogMasterForMode(
   mode: InventoryCreateMode,
   selectedBambuMaster: MasterCatalogRow | null,
   selectedEsunMaster: MasterCatalogRow | null,
+  selectedOtherMaster: MasterCatalogRow | null,
 ): MasterCatalogRow | null {
   if (mode === "bambu") {
     return selectedBambuMaster;
   }
   if (mode === "esun") {
     return selectedEsunMaster;
+  }
+  if (mode === "other") {
+    return selectedOtherMaster;
   }
   return null;
 }
@@ -62,6 +70,7 @@ export function isInventoryCreateDisabled(input: {
   mode: InventoryCreateMode;
   selectedBambuMaster?: MasterCatalogRow | null;
   selectedEsunMaster?: MasterCatalogRow | null;
+  selectedOtherMaster?: MasterCatalogRow | null;
   manualFilamentName?: string | null;
   manualColorName?: string | null;
   initialWeightRaw: string;
@@ -77,6 +86,10 @@ export function isInventoryCreateDisabled(input: {
     }
   } else if (input.mode === "esun") {
     if (!input.selectedEsunMaster) {
+      return true;
+    }
+  } else if (input.mode === "other") {
+    if (!input.selectedOtherMaster) {
       return true;
     }
   } else if (
@@ -96,6 +109,7 @@ export function formatInventoryCreateAddedLabel(input: {
   mode: InventoryCreateMode;
   selectedBambuMaster?: MasterCatalogRow | null;
   selectedEsunMaster?: MasterCatalogRow | null;
+  selectedOtherMaster?: MasterCatalogRow | null;
   manualFilamentName?: string | null;
   manualColorName?: string | null;
 }): string {
@@ -103,6 +117,7 @@ export function formatInventoryCreateAddedLabel(input: {
     input.mode,
     input.selectedBambuMaster ?? null,
     input.selectedEsunMaster ?? null,
+    input.selectedOtherMaster ?? null,
   );
   if (master) {
     return `${master.filament_name} · ${master.color_name}`;
@@ -114,6 +129,7 @@ export function buildInventoryCreateSelectionSummary(input: {
   mode: InventoryCreateMode;
   selectedBambuMaster?: MasterCatalogRow | null;
   selectedEsunMaster?: MasterCatalogRow | null;
+  selectedOtherMaster?: MasterCatalogRow | null;
   manualVendor?: string | null;
   manualMaterial?: string | null;
   manualFilamentName?: string | null;
@@ -125,6 +141,7 @@ export function buildInventoryCreateSelectionSummary(input: {
     input.mode,
     input.selectedBambuMaster ?? null,
     input.selectedEsunMaster ?? null,
+    input.selectedOtherMaster ?? null,
   );
   if (master) {
     return {
@@ -159,6 +176,7 @@ export type InventoryCreateSpoolError =
   | "BORROWED_OWNER_REQUIRED"
   | "BAMBU_MASTER_REQUIRED"
   | "ESUN_MASTER_REQUIRED"
+  | "OTHER_MASTER_REQUIRED"
   | "INITIAL_WEIGHT_INVALID"
   | "MANUAL_FIELDS_REQUIRED";
 
@@ -195,11 +213,18 @@ export type InventoryCreateCatalogBatchRequest =
       error: InventoryCreateBatchError;
     };
 
+const missingMasterError = {
+  bambu: "BAMBU_MASTER_REQUIRED",
+  esun: "ESUN_MASTER_REQUIRED",
+  other: "OTHER_MASTER_REQUIRED",
+} as const;
+
 export function buildInventoryCreateSpoolRequest(input: {
   id: string;
   mode: InventoryCreateMode;
   selectedBambuMaster?: MasterCatalogRow | null;
   selectedEsunMaster?: MasterCatalogRow | null;
+  selectedOtherMaster?: MasterCatalogRow | null;
   manualVendor?: string | null;
   manualMaterial?: string | null;
   manualFilamentName?: string | null;
@@ -229,14 +254,15 @@ export function buildInventoryCreateSpoolRequest(input: {
 
   const location = (input.location ?? "").trim() || null;
 
-  if (input.mode === "bambu" || input.mode === "esun") {
-    const master =
-      input.mode === "bambu" ? input.selectedBambuMaster : input.selectedEsunMaster;
+  if (input.mode !== "manual") {
+    const master = selectedCatalogMasterForMode(
+      input.mode,
+      input.selectedBambuMaster ?? null,
+      input.selectedEsunMaster ?? null,
+      input.selectedOtherMaster ?? null,
+    );
     if (!master) {
-      return {
-        ok: false,
-        error: input.mode === "bambu" ? "BAMBU_MASTER_REQUIRED" : "ESUN_MASTER_REQUIRED",
-      };
+      return { ok: false, error: missingMasterError[input.mode] };
     }
     const initialWeight = parsePositiveWeight(input.initialWeightRaw);
     if (initialWeight === null) {

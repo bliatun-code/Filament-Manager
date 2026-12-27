@@ -361,6 +361,14 @@ mod tests {
                 ][..],
             ),
             (
+                include_str!("library_sync_catalog_brand_commands.rs"),
+                &[
+                    "list_library_sync_host_catalog_brands",
+                    "preview_library_sync_host_catalog_brand",
+                    "add_library_sync_host_catalog_brand",
+                ][..],
+            ),
+            (
                 include_str!("library_sync_spool_write_commands.rs"),
                 &[
                     "update_library_sync_host_spool_weight",

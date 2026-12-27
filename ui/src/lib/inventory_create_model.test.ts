@@ -33,13 +33,46 @@ function master(overrides: Partial<MasterCatalogRow> = {}): MasterCatalogRow {
 test("inventory create mode helpers select catalog state by mode", () => {
   const bambu = master({ id: "bambu", vendor: "Bambu" });
   const esun = master({ id: "esun", vendor: "eSUN" });
+  const other = master({ id: "other", vendor: "Spectrum" });
 
   assert.equal(isInventoryCatalogCreateMode("bambu"), true);
+  assert.equal(isInventoryCatalogCreateMode("other"), true);
   assert.equal(isInventoryCatalogCreateMode("manual"), false);
-  assert.deepEqual(activeCatalogMastersForMode("bambu", [bambu], [esun]), [bambu]);
-  assert.deepEqual(activeCatalogMastersForMode("manual", [bambu], [esun]), []);
-  assert.equal(selectedCatalogMasterForMode("esun", bambu, esun), esun);
-  assert.equal(selectedCatalogMasterForMode("manual", bambu, esun), null);
+  assert.deepEqual(activeCatalogMastersForMode("bambu", [bambu], [esun], [other]), [bambu]);
+  assert.deepEqual(activeCatalogMastersForMode("other", [bambu], [esun], [other]), [other]);
+  assert.deepEqual(activeCatalogMastersForMode("manual", [bambu], [esun], [other]), []);
+  assert.equal(selectedCatalogMasterForMode("esun", bambu, esun, other), esun);
+  assert.equal(selectedCatalogMasterForMode("other", bambu, esun, other), other);
+  assert.equal(selectedCatalogMasterForMode("manual", bambu, esun, other), null);
+});
+
+test("a filament from another brand is registered from its catalog row", () => {
+  const input = {
+    id: "roll-1",
+    mode: "other" as const,
+    selectedBambuMaster: master(),
+    selectedEsunMaster: master({ vendor: "eSUN" }),
+    initialWeightRaw: "750",
+    ownershipType: "OWNED" as const,
+  };
+  assert.deepEqual(
+    buildInventoryCreateSpoolRequest(input),
+    { ok: false, error: "OTHER_MASTER_REQUIRED" },
+  );
+  assert.equal(isInventoryCreateDisabled({ ...input, tauriAvailable: true, busy: false }), true);
+
+  const selected = {
+    ...input,
+    selectedOtherMaster: master({
+      id: "spectrum-red", vendor: "Spectrum", filament_name: "Spectrum PLA Matt", color_name: "Red",
+    }),
+  };
+  const request = buildInventoryCreateSpoolRequest(selected);
+  assert.ok(request.ok && request.kind === "catalog");
+  assert.equal(request.input.master_id, "spectrum-red");
+  assert.equal(request.input.initial_weight_g, 750);
+  assert.equal(request.addedLabel, "Spectrum PLA Matt · Red");
+  assert.equal(isInventoryCreateDisabled({ ...selected, tauriAvailable: true, busy: false }), false);
 });
 
 test("currentCreateSwatchHexForMode normalizes manual hex and uses catalog swatches", () => {

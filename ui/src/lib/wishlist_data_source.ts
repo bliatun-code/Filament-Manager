@@ -55,12 +55,13 @@ export type WishlistQueueSummary = {
   received: number;
 };
 
-export type WishlistDraftSource = "bambu" | "esun" | "manual";
+export type WishlistDraftSource = "bambu" | "esun" | "other" | "manual";
 
 export type WishlistDraftInput = {
   source: WishlistDraftSource;
   selectedBambuMaster?: MasterCatalogRow | null;
   selectedEsunMaster?: MasterCatalogRow | null;
+  selectedOtherMaster?: MasterCatalogRow | null;
   manualVendor?: string | null;
   manualMaterial?: string | null;
   manualFilamentName?: string | null;
@@ -241,8 +242,9 @@ export function buildWishlistDraft(input: WishlistDraftInput): WishlistDraft | n
     };
   }
 
-  if (input.source === "esun") {
-    const master = input.selectedEsunMaster;
+  if (input.source === "esun" || input.source === "other") {
+    const master =
+      input.source === "esun" ? input.selectedEsunMaster : input.selectedOtherMaster;
     if (!master) {
       return null;
     }

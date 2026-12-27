@@ -940,6 +940,7 @@ export const itITDictionary: DictionaryNode = {
       saveRfid: "Impossibile salvare il tag RFID.",
       saveRollChanges: "Impossibile salvare le modifiche alla bobina.",
       selectBambuFirst: "Seleziona prima un filamento Bambu.",
+      selectOtherFirst: "Seleziona prima un filamento.",
       selectEsunFirst: "Esegui la ricerca eSUN e seleziona un prodotto.",
       stockFromWishlist:
         "Impossibile immagazzinare la bobina dall'articolo della lista dei desideri.",
@@ -2213,6 +2214,24 @@ export const itITDictionary: DictionaryNode = {
       "Impossibile trovare i materiali Bambu disponibili. È stato mantenuto l’elenco precedente.",
     catalogAuditEsunFailed:
       "Impossibile trovare i materiali eSUN disponibili. È stato mantenuto l’elenco precedente.",
+    catalogBrandsTitle: "Aggiungi una marca",
+    catalogBrandsHelp: "Scegli una marca per vedere quali colori mancano nel catalogo e aggiungili. I filamenti esistenti non vengono modificati. Bambu ed eSUN si aggiornano in {section}.",
+    catalogBrandsLabel: "Marca",
+    catalogBrandsChoose: "Scegli una marca",
+    catalogBrandsCredit: "Dati sui filamenti da Open Filament Database",
+    catalogBrandsNew: "{count, plural, one {# nuovo colore} other {# nuovi colori}}",
+    catalogBrandsExisting: "{count} già nel catalogo",
+    catalogBrandsLeftOut: "{count, plural, one {# colore non è incluso perché è fuori produzione o non è venduto da 1,75 mm.} other {# colori non sono inclusi perché sono fuori produzione o non sono venduti da 1,75 mm.}}",
+    catalogBrandsAdd: "{count, plural, one {Aggiungi # colore} other {Aggiungi # colori}}",
+    catalogBrandsAdded: "{count, plural, one {# colore di {brand} è stato aggiunto al catalogo.} other {# colori di {brand} sono stati aggiunti al catalogo.}}",
+    catalogBrandsComplete: "Il catalogo contiene già tutti i colori di questa marca.",
+    catalogBrandsEmpty: "Il database dei filamenti non ha ancora colori per questa marca.",
+    catalogBrandsLimit: "Il catalogo può contenere {limit} filamenti e non c’è spazio per tutti i nuovi colori.",
+    catalogBrandsUnavailable: "Impossibile raggiungere il database dei filamenti. Riprova più tardi.",
+    catalogBrandsChanged: "Il database dei filamenti è cambiato. Scegli di nuovo la marca per vedere i colori attuali.",
+    catalogBrandsFull: "Il catalogo non ha spazio per tutti i nuovi colori. Non è stato aggiunto nulla.",
+    catalogBrandsHostUnsupported: "Aggiorna Filament Manager sull’host per aggiungere marche da questo computer.",
+    catalogBrandsUnconfirmed: "L’host non ha confermato se i colori sono stati aggiunti. Scegli di nuovo la marca per vedere cosa manca.",
     catalogRefreshTitle: "Aggiornamenti del catalogo dei fornitori",
     catalogResetDone: "Riparazione del catalogo effettuata",
     catalogTabClientHelp:
@@ -3206,6 +3225,7 @@ export const itITDictionary: DictionaryNode = {
   vendor: {
     bambu: "Bambu",
     esun: "eSUN",
+    other: "Altre marche",
     generic: "Generico",
   },
   wishlist: {
@@ -3261,6 +3281,7 @@ export const itITDictionary: DictionaryNode = {
     resultCountMany: "elementi",
     resultCountOne: "articolo",
     searchBambu: "Cerca il codice materiale/colore o filamento Bambu",
+    searchOther: "Cerca marca, materiale o colore",
     searchEsun: "Cerca materiale/colore eSUN",
     searchQueueLabel: "Cerca coda di acquisto",
     searchQueuePlaceholder: "Cerca per nome, colore o fornitore",

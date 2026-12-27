@@ -3,6 +3,10 @@ use rusqlite::{params, Connection};
 use super::database_result::InventoryResult;
 use super::filament_master_models::FilamentMasterCatalogRow;
 
+/// The most catalog rows a Host sends to its Clients and to the Companion.
+/// Rows past this limit would be missing from their lists.
+pub const CATALOG_LIST_MAX_ROWS: i64 = 5_000;
+
 pub(crate) fn list_master_catalog(
     conn: &Connection,
     limit: i64,
