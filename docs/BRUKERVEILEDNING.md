@@ -15,7 +15,7 @@ Hold oversikt over filament, gjenværende vekt, utlån og lastede printerspor.
 
 ### Fra filamentprøver til en palett
 
-Passer kritthvitt eller varmhvitt best til mørkegrønt? Legg fram fargeprøvene fra Bambu Lab eller prøver du har skrevet ut selv. I **Lager → Fargekart** ser du hvilke kombinasjoner du kan lage med rullene du har.
+Passer kritthvitt eller varmhvitt best til mørkegrønt? Legg fram fargeprøvene fra Bambu Lab eller prøver du har skrevet ut selv. I **Lager → Mer → Fargekart** ser du hvilke kombinasjoner du kan lage med rullene du har.
 
 Slå på **Printstruktur** ved siden av antall ruller for å se topplaget på en simulert utskrift. Fargekartet bruker materialtype og filamentnavn til å gjenkjenne matt, silke og metallic. Andre varianter får standardstruktur. Den lille prøven ved HEX-koden viser den flate originalfargen. Appen husker valget på denne enheten for det aktive biblioteket.
 
@@ -36,16 +36,16 @@ Vil du planlegge en flerfarget utskrift, åpner du **AMS-studio** og fyller inn 
 
 **Enkeltstående** lagrer biblioteket på denne maskinen. **Vert** deler biblioteket
 med andre enheter. **Klient** kobler en annen datamaskin til verten.
-Velg rollen under **Innstillinger → Bibliotek og webapp**, og la verten være på
+Velg rollen under **Innstillinger → Bibliotek og Companion**, og la verten være på
 mens andre enheter bruker biblioteket.
 
 ### Kontroller bibliotek og byggnummer
 
-Åpne **Innstillinger → Bibliotek og webapp → Bibliotekstatus**. På klienten ser du både vertens og klientens versjon og byggnummer. De kan ha samme versjon og likevel være ulike bygg. Velg **Oppdater** for å sjekke på nytt. En tidligere lagret versjon er merket som sådan. Hvis verten er eldre og mangler støtte for bibliotekstatus, oppdaterer du verten først.
+Åpne **Innstillinger → Bibliotek og Companion → Bibliotekstatus**. På klienten ser du både vertens og klientens versjon og byggnummer. De kan ha samme versjon og likevel være ulike bygg. Velg **Oppdater** for å sjekke på nytt. En tidligere lagret versjon er merket som sådan. Hvis verten er eldre og mangler støtte for bibliotekstatus, oppdaterer du verten først.
 
 Se etter **Testbygg**, **Offisielt bygg** eller **Lokalt bygg** ved hver enhet. Eldre enheter kan vise **Ukjent byggtype**. Selv om vert og klient har samme testbygg, kan begge mangle den offisielle utgivelsen.
 
-Velg **Se etter oppdateringer** under **Innstillinger → Generelt → Oppdateringer**. Når du ser **Offisielt bygg tilgjengelig**, kan du installere det selv om versjonsnummeret er uendret. På klienten viser **Appversjoner** under **Bibliotek og webapp** hvilken enhet det gjelder. Oppdater verten først, deretter hver klient.
+Velg **Se etter oppdateringer** under **Innstillinger → Generelt → Oppdateringer**. Når du ser **Offisielt bygg tilgjengelig**, kan du installere det selv om versjonsnummeret er uendret. På klienten viser **Appversjoner** under **Bibliotek og Companion** hvilken enhet det gjelder. Oppdater verten først, deretter hver klient.
 
 Kontroller enhetsnavn og de siste åtte tegnene i bibliotek-ID-en før du gjør store endringer. Oversikten viser prosjekter utenom papirkurven, prosjektbilder, lagrede 3MF-kopier, arkiverte brett, printere og status for automatisk sikkerhetskopiering. På verten ser du også sist rapporterte byggnummer for tilkoblede skrivebordsklienter som har meldt det inn siden oppstart.
 
@@ -115,7 +115,7 @@ Når verten ber klienten vente, kan **Oversikt** vise den sist bekreftede forbin
 
 [![Rullkort med farger, plassering og gjenværende vekt](images/v0.40.0/nb/inventory.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/nb/inventory.png)
 
-Søk eller filtrer etter materiale og farge, og åpne en rull for å se plassering og gjenværende vekt. Utlån, lokasjoner og bestillinger har egne faner i Lager. I **Fargekart** kan du [sammenligne filamentprøver og lagre en palett](#fra-filamentprøver-til-en-palett).
+Søk eller filtrer etter materiale og farge, og åpne en rull for å se plassering og gjenværende vekt. Under **Sorter etter** velger du navn, sist endret, gjenværende vekt eller plassering. Appen husker valget på denne maskinen. Utlån, lokasjoner og bestillinger har egne faner i Lager. Under **Mer → Fargekart** kan du [sammenligne filamentprøver og lagre en palett](#fra-filamentprøver-til-en-palett).
 
 I skrivebordsappen og Companion kan du skrive søkeordene i valgfri rekkefølge. Med `blue PETG hylle` finner du for eksempel en PETG-rull i fargen «Deep Blue» på «Hylle 2». Har du flere like ruller, kan du legge til rullreferansen, for eksempel `#100003`. Det fungerer også når du velger rull til en printer eller et utlån. I utlånshistorikken kan du kombinere referansen med navnet på låntakeren.
 
@@ -141,7 +141,7 @@ Versjon 0.60.0 og eldre lagret farger fra **Autoutfyll synlige manglende fargepr
 
 ### Bruk lagerfargene i Bambu Studio på Mac
 
-1. Velg **Eksporter fargepalett til Bambu Studio** i Lager. Du får én `.clr`-fil per merke i en ny mappe under **Nedlastinger**. Eksporten bruker alle tilgjengelige ruller, også de som står i en printer, uavhengig av søk og filtre. Like ruller deler fargeoppføring.
+1. Velg **Mer → Eksporter fargepalett til Bambu Studio** i Lager. Du får én `.clr`-fil per merke i en ny mappe under **Nedlastinger**. Eksporten bruker alle tilgjengelige ruller, også de som står i en printer, uavhengig av søk og filtre. Like ruller deler fargeoppføring.
 2. Åpne AMS-sporet i Bambu Studio, velg materialprofil, og trykk **+** i fargevelgeren. Velg **Fargepaletter → … → Åpne…** og åpne filen for merket, for eksempel `Filament Manager - eSUN.clr`.
 3. Velg filamentet ved navn og bekreft. For en tofarget rull som **PLA-Silk Magic · Gold Silver** kan du velge en av de to lagrede fargekodene. Live MQTT bruker fargen sammen med materialprofilen når det leter etter rullen i lageret.
 
@@ -189,7 +189,7 @@ Oppdater både verten og den parede skrivebordsklienten til 0.52.0 eller nyere f
 
 Har du Bambu Studio på Mac-en og biblioteket på en Windows-PC, kan du dele filamentprofilene fra Mac-en. Da kan verten for eksempel skille hvit eSUN PETG+HS fra hvit PETG Basic selv når fargene ser like ut.
 
-1. Åpne **Innstillinger → Bibliotek og webapp → Filamentprofiler fra Bambu Studio** på den parede klienten. Sjekk vertsnavnet og listen. Like profiler for flere dysestørrelser vises én gang.
+1. Åpne **Innstillinger → Bibliotek og Companion → Filamentprofiler fra Bambu Studio** på den parede klienten. Sjekk vertsnavnet og listen. Like profiler for flere dysestørrelser vises én gang.
 2. Velg **Del profiler**. Verten får en kopi av profil-ID, navn, produsent og materiale. Det er disse feltene du ser i listen. Temperaturer, utskriftsinnstillinger og kontofiler blir på klienten. Verten kan bruke kopien når klienten er avslått. Du kan se hva verten har mottatt ved å åpne samme panel der.
 3. Etter endringer i Studio velger du **Oppdater** for å lese listen på nytt, så **Oppdater profiler** for å erstatte kopien på verten. **Stopp deling** fjerner kopien fra denne klienten hos verten. Originalene i Studio blir liggende.
 
@@ -552,7 +552,7 @@ I 0.50.0 åpner hjelpelenkene fortsatt dokumentasjonen fra utgivelsen. Du finner
 
 [![Filamentlageret i en nettleser på datamaskinen](images/v0.39.0/nb/companion-desktop.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/companion-desktop.png)
 
-Aktiver Companion under Bibliotek og webapp, og åpne en parringslenke eller skann QR-koden. Godkjente nettlesere bruker samme bibliotek og kan sperres fra verten.
+Aktiver Companion under Bibliotek og Companion, og åpne en parringslenke eller skann QR-koden. Godkjente nettlesere bruker samme bibliotek og kan sperres fra verten.
 
 Nye enheter kan endre biblioteket. Vil du at en enhet bare skal kunne se, slår du på **Bare lesetilgang** for den under **Parede klienter** på verten. Det gjelder med en gang, også for parede klienter på datamaskin. Enheten kan fortsatt se og eksportere alt.
 
@@ -566,13 +566,13 @@ Bruk nettbrettvisningen til å sjekke printerspor og velge filament ved printere
 
 [![Filamentlageret på mobil](images/v0.39.0/nb/companion-mobile.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/companion-mobile.png)
 
-Finn en rull, oppdater vekten eller håndter et utlån fra mobilen. For å finne en Bambu-rull kan du skrive den femsifrede filamentkoden i katalogsøket. Bruk [skanneren i skrivebordsappen](CAMERA_AND_BATCH_SCANNING.md) til strekkoder på eskene. Du kan også [ta prosjektbilder](#legg-til-egne-prosjektbilder) med mobilen.
+Finn en rull, oppdater vekten eller håndter et utlån fra mobilen. I listen ved siden av søkefeltet kan du velge å se bare ruller med lav beholdning, utlånte ruller eller ruller som står i en printer. For å finne en Bambu-rull kan du skrive den femsifrede filamentkoden i katalogsøket. Bruk [skanneren i skrivebordsappen](CAMERA_AND_BATCH_SCANNING.md) til strekkoder på eskene. Du kan også [ta prosjektbilder](#legg-til-egne-prosjektbilder) med mobilen.
 
 Mister du tilgang, ber du om den på nytt og skriver inn den sekssifrede koden etter godkjenning på verten.
 
 ## Hold vektene og dataene nyttige
 
-Det er valgfritt å veie når du bytter rull, også for Generic og eSUN. Vil du registrere en veiing, velger du **Oppdater vekt** på rullen i sporet eller åpner rullen i lageret etter uttak. Oppgi totalvekten med spolen og kontroller tomspolevekten. Appen trekker fra tomspolevekten og lagrer resten som gjenværende filament. Dette korrigerer rullens vekt i lageret.
+Det er valgfritt å veie når du bytter rull, også for Generic og eSUN. Vil du registrere en veiing, velger du **Oppdater vekt** på rullen i sporet eller åpner rullen i lageret etter uttak. Oppgi totalvekten med spolen og kontroller tomspolevekten. Appen trekker fra tomspolevekten og lagrer resten som gjenværende filament. Dette korrigerer rullens vekt i lageret. I rulldetaljene lagres vekten for seg når du velger **Oppdater vekt**. **Lagre endringer** gjelder de andre feltene.
 
 ## Forny tilgang eller ta sikkerhetskopi
 
@@ -588,7 +588,7 @@ En eldre v1-kopi mangler prosjektdata. Gjenopprett den i et nytt, tomt bibliotek
 
 ### Automatiske sikkerhetskopier
 
-Åpne **Innstillinger → Bibliotek og webapp → Bibliotekstatus → Administrer sikkerhetskopier**. Maskinen som har biblioteket, tar kopiene. Klienten kan være slått av. Oppdater begge maskinene for å kunne styre planen fra klienten. Har du allerede valgt en mappe i Programvedlikehold, finner du den her også.
+Åpne **Innstillinger → Bibliotek og Companion → Bibliotekstatus → Administrer sikkerhetskopier**. Maskinen som har biblioteket, tar kopiene. Klienten kan være slått av. Oppdater begge maskinene for å kunne styre planen fra klienten. Har du allerede valgt en mappe i Programvedlikehold, finner du den her også.
 
 1. **På verten** eller en frittstående maskin oppretter du en privat mappe, gjerne på en egen disk. Velg **Legg til mappe for sikkerhetskopier**, skriv inn hele stien og velg **Legg til**. Hopp over dette hvis mappen allerede står på listen.
 2. **På en paret skrivebordsklient** åpner du **Administrer sikkerhetskopier** for å se klientkoden. På verten åpner du **Klienttilgang til sikkerhetskopier**, sammenligner kodene og velger **Gi tilgang** for riktig enhet. Bekreft og velg deretter **Oppdater status** på klienten. Tilgangen lar klienten endre planen og laste ned hele kopier fra mappene på listen. Verten kan når som helst trekke tilbake tilgangen.

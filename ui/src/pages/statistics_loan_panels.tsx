@@ -54,7 +54,7 @@ export function StatisticsOutboundLoanUsagePanel({
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="app-filter-row flex flex-wrap gap-1.5">
             {(["ALL", "ACTIVE", "COMPLETED"] as const).map((mode) => (
               <button
                 key={mode}

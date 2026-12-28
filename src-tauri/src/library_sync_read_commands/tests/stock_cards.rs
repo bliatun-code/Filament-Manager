@@ -1,6 +1,9 @@
 use super::{fake_health, fake_host_state, spawn_fake_host_with, FakeHostResponse};
 use crate::{
-    backend::{database_stock_cards::StockCardQuery, filament_database::FilamentDatabase},
+    backend::{
+        database_stock_cards::{StockCardQuery, StockSort},
+        filament_database::FilamentDatabase,
+    },
     companion_models::{
         STOCK_CARDS_CAPABILITY, STOCK_CARD_FILTER_CAPABILITY, STOCK_CARD_SEARCH_CAPABILITY,
     },
@@ -10,20 +13,25 @@ use serde_json::json;
 
 #[test]
 fn stock_card_pages_distinguish_old_hosts_and_offline_and_reject_late_a_b_a_reads() {
-    check_card_target(false, false);
+    check_card_target(false, false, None);
 }
 
 #[test]
 fn filtered_stock_cards_fall_back_on_search_only_hosts_and_reject_a_b_a() {
-    check_card_target(true, false);
+    check_card_target(true, false, None);
 }
 
 #[test]
 fn stock_list_requires_list_capability_and_rejects_stale_target_generations() {
-    check_card_target(true, true);
+    check_card_target(true, true, None);
 }
 
-fn check_card_target(filter: bool, list_rows: bool) {
+#[test]
+fn sorted_stock_requires_sort_capability_instead_of_accepting_another_order() {
+    check_card_target(true, true, Some(StockSort::Least));
+}
+
+fn check_card_target(filter: bool, list_rows: bool, sort: Option<StockSort>) {
     const POST: &str = "POST /api/v1/library/stock-cards ";
     let health = |modern| {
         let mut body: serde_json::Value = serde_json::from_str(&fake_health()).unwrap();
@@ -40,6 +48,16 @@ fn check_card_target(filter: bool, list_rows: bool) {
         }
         if list_rows && modern {
             body["capabilities"] = json!([crate::companion_models::STOCK_LIST_CAPABILITY]);
+        }
+        if sort.is_some() {
+            body["capabilities"] = if modern {
+                json!([crate::companion_models::STOCK_SORT_CAPABILITY])
+            } else {
+                json!([
+                    STOCK_CARD_FILTER_CAPABILITY,
+                    crate::companion_models::STOCK_LIST_CAPABILITY
+                ])
+            };
         }
         FakeHostResponse {
             expected_request_prefix: "GET /api/v1/health ",
@@ -87,6 +105,7 @@ fn check_card_target(filter: bool, list_rows: bool) {
     let query = || StockCardQuery {
         filters: filter.then(|| crate::backend::database_stock_cards::StockCardFilters {
             list_rows,
+            sort,
             ..Default::default()
         }),
         member_of: None,

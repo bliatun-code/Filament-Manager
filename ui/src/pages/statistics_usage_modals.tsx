@@ -1,3 +1,4 @@
+import { ContentState } from "../components/feedback_content";
 import { useId, type Dispatch, type SetStateAction } from "react";
 import { AppModal } from "../components/app_modal";
 import { FeedbackBanner } from "../components/feedback_banner";
@@ -113,9 +114,9 @@ export function StatisticsConsumptionModal({
       />
 
       {consumptionLoading ? (
-        <div className="mt-4 text-sm text-slate-500">
+        <ContentState kind="loading" className="mt-4">
           {t("statistics.loadingFilamentBreakdown", "Loading filament breakdown...")}
-        </div>
+        </ContentState>
       ) : null}
       {consumptionError ? (
         <FeedbackBanner tone="danger" className="mt-4">
@@ -359,11 +360,11 @@ export function StatisticsBorrowerUsageModal({
       />
 
       {borrowerLoading ? (
-        <div className="mt-4 text-sm text-slate-500">
+        <ContentState kind="loading" className="mt-4">
           {inboundDirection
             ? t("statistics.loadingInboundBreakdown", "Loading owner breakdown...")
             : t("statistics.loadingBorrowerBreakdown", "Loading borrower breakdown...")}
-        </div>
+        </ContentState>
       ) : null}
       {borrowerError ? (
         <FeedbackBanner tone="danger" className="mt-4">

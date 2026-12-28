@@ -49,7 +49,8 @@ function GalleryTile({ scrapbook, card, open, featured, album }: { scrapbook: bo
   return <article data-testid="gallery-card" className={"surface-card min-w-0 overflow-hidden rounded-2xl !p-0 " +
     (featured ? "grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:items-center" : "flex flex-col")}>
     <button type="button" aria-haspopup="dialog" aria-label={(main && main.index < 0 ? main.label : t("inventory.threePreview", "Preview 3MF")) + " · " + title + " · " + date}
-      className="app-control-focus group relative grid aspect-[4/3] w-full place-items-center overflow-hidden bg-gradient-to-br from-slate-100 to-slate-300 focus-visible:-outline-offset-4"
+      className={"app-control-focus group relative grid aspect-[4/3] w-full place-items-center overflow-hidden focus-visible:-outline-offset-4 " +
+        (main?.image ? "bg-gradient-to-br from-slate-100 to-slate-300" : "project-art-empty")}
       onClick={() => setSelected(main?.index ?? photos[0]?.index)}>
       {main?.image ? <img alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-contain motion-safe:transition-transform motion-safe:group-hover:scale-105"
         src={"data:image/png;base64," + main.image} /> : <Layers className="text-slate-500" size={46} />}

@@ -154,8 +154,8 @@ test("storage shell localizes hidden selection recovery in norwegian", () => {
     selectedSpool: createSpoolRow("spool-1"),
   });
 
-  assert.match(html, /role="status">\s*1 spole\s*</);
-  assert.match(html, /Valgt spole er skjult/);
+  assert.match(html, /role="status">\s*1 rull\s*</);
+  assert.match(html, /Valgt rull er skjult/);
   assert.match(html, /forblir valgt for detaljer, printerspor og utlån/);
   assert.match(html, /Tøm søk/);
   assert.match(html, /data-root-flow="loans"[\s\S]*Utlån/);
@@ -656,7 +656,7 @@ test("add filament task sheet localizes key copy in norwegian", () => {
   assert.match(html, /data-action="set-filament-source"/);
   assert.match(html, /Materiale/);
   assert.match(html, /Filamentnavn/);
-  assert.match(html, /Legg spole i lager/);
+  assert.match(html, /Legg rull i lager/);
   assert.match(html, /Hjemmeplassering \(valgfritt\)/);
   assert.match(html, /Ønskeliste \/ bestillingskø/);
 });
@@ -689,4 +689,22 @@ test("catalog searches combine words and swatch codes without selecting another 
     assert.match(html, /#12345A · 750 g/);
     assert.doesNotMatch(html, /data-master-id="white"/);
   }
+});
+
+test("storage offers only filters that find rolls and explains an empty result", () => {
+  const spools = [
+    createSpoolRow("spool-1"),
+    createSpoolRow("spool-2", { spool: { status: "BORROWED" } }),
+  ];
+  const html = renderShell({ state: { spools }, spools });
+  assert.match(html, /<select[^>]*name="inventory-filter" aria-label="Filters"/);
+  assert.match(html, /<option value="ALL" selected>All 2<\/option>\s*<option value="LOANED">Loaned out 1<\/option>\s*<\/select>/);
+
+  const plain = renderShell({ state: { spools: [spools[0]] }, spools: [spools[0]] });
+  assert.doesNotMatch(plain, /inventory-filter/);
+
+  const empty = renderShell({ state: { spools: [spools[0]], inventoryFilter: "LOANED" }, spools: [] });
+  assert.match(empty, /No spools match current filters\./);
+  assert.match(empty, /<option value="LOANED" selected>Loaned out 0</);
+  assert.match(empty, /Selected spool hidden/);
 });

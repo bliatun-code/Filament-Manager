@@ -695,7 +695,8 @@ export const daDKDictionary: DictionaryNode = {
     "restoreLowStockSuggestion": "Vis igen",
     "atOrBelowThreshold": "På eller under {count, number} g",
     "materialLowStockThresholds": "Grænser pr. materiale",
-    "legacyLowStockFallback": "Reserveværdi på 200 g for ældre vært"
+    "legacyLowStockFallback": "Reserveværdi på 200 g for ældre vært",
+    "last90": "Sidste 90 dage",
   },
   "printers": {
       replaceRoll: "Skift rulle",
@@ -1168,7 +1169,6 @@ export const daDKDictionary: DictionaryNode = {
     "clientReadOnlyLive": "Viser live-værtens beholdning.",
     "spoolResult": "spole",
     "clientWriteRequiresPairing": "Par denne desktop-klient med værten, før du kører beskyttede synkroniseringsoperationer.",
-    "activeFilters": "aktiv",
     "clientReadOnlyOffline": "Værten er utilgængelig, og der er endnu ikke et snapshot af det cachelagrede beholdning tilgængeligt.",
     "clientLoanOutUnpairedHint": "Par denne desktop-klient med værten, før du opretter et lån fra denne enhed.",
     "clientLoanOutPairedHint": "Tilgængelige ruller indlæses fra værten, og lånet oprettes der.",
@@ -1187,7 +1187,7 @@ export const daDKDictionary: DictionaryNode = {
     "statusAssigned": "Tildelt",
     "spoolResults": "spoler",
     "resetFilters": "Nulstil filter",
-    "hideAdvancedFilters": "Skjul detaljer",
+    "hideAdvancedFilters": "Skjul filtre",
     "statusInUse": "I brug",
     "ownership": "Ejerskab",
     "statusEmpty": "Tom",
@@ -1781,7 +1781,17 @@ export const daDKDictionary: DictionaryNode = {
       "loadInPrinterStale": "Den valgte printerplads er ikke længere tilgængelig. Opdater, og vælg en anden plads.",
       "expectedReturnInvalid": "Vælg en gyldig forventet returdato.",
       "expectedReturnPast": "Den forventede returdato må ikke ligge før i dag."
-    }
+    },
+    "activeFilterCount": "{count, plural, one {# aktivt filter} other {# aktive filtre}}",
+    "moreActions": "Mere",
+    "sortLabel": "Sortér efter",
+    "sortName": "Navn",
+    "sortRecent": "Senest ændret",
+    "sortLeast": "Mindst tilbage",
+    "sortMost": "Mest tilbage",
+    "quickPlaceholder": "Søg efter ruller, sider og handlinger",
+    "weightSavesSeparately": "Vægten gemmes separat, når du vælger {action}.",
+    "weightNotSaved": "Den nye vægt er ikke gemt endnu. Vælg {action}.",
   },
   "settings": {
     themeGraySoft: "Grå · Blød",

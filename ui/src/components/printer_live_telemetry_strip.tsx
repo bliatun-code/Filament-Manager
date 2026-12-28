@@ -46,9 +46,6 @@ export function PrinterLiveTelemetryStrip({ telemetry }: PrinterLiveTelemetryStr
   const { t } = useI18n();
   const printing = telemetry.state === "printing";
   const humidity = telemetry.humidityPercentLabel ?? telemetry.humidity?.letter;
-  const progressDetails = [telemetry.progressLabel, telemetry.remainingLabel]
-    .filter(Boolean)
-    .join(" · ");
 
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[11px] leading-none text-slate-600 dark:text-slate-300">
@@ -59,9 +56,6 @@ export function PrinterLiveTelemetryStrip({ telemetry }: PrinterLiveTelemetryStr
         <span className="font-semibold text-slate-800 dark:text-slate-100">
           {telemetry.stateLabel}
         </span>
-        {progressDetails ? (
-          <span className="ml-1.5 text-slate-500 dark:text-slate-400">{progressDetails}</span>
-        ) : null}
       </TelemetrySegment>
 
       {telemetry.nozzleTempLabel ? (

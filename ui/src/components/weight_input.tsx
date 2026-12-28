@@ -7,6 +7,7 @@ import {
   inventoryDetailLabelClassName,
   inventoryDetailSaveButtonClassName,
 } from "./inventory_detail_panel_class";
+import { appSoftButtonClassName, joinClassNames } from "./ui_class_names";
 
 type WeightInputProps = {
   label?: string;
@@ -15,6 +16,8 @@ type WeightInputProps = {
   value?: number;
   onChange?: (grams: number) => void;
   onSubmit?: (grams: number) => void;
+  /** Tells the dialog that a typed weight has not been sent yet. */
+  onPendingChange?: (pending: boolean) => void;
   style?: CSSProperties;
   compact?: boolean;
   disabled?: boolean;
@@ -30,6 +33,7 @@ export function WeightInput({
   value = 0,
   onChange,
   onSubmit,
+  onPendingChange,
   style,
   compact = false,
   disabled = false,
@@ -48,6 +52,12 @@ export function WeightInput({
     setInternalValue(value);
     setNumberDraft(String(value));
   }, [value]);
+
+  const pending = numberDraft.trim() === "" || Math.round(Number(numberDraft)) !== Math.round(value);
+  useEffect(() => {
+    onPendingChange?.(pending);
+    return () => onPendingChange?.(false);
+  }, [onPendingChange, pending]);
 
   const displayValue = useMemo(
     () => (Number.isFinite(internalValue) ? internalValue : value),
@@ -76,10 +86,11 @@ export function WeightInput({
         </div>
         <div className="inventory-balanced-weight-result">
           <span>{valid && !submitDisabled ? <>{formatGrams(Number(numberDraft), "dash", locale)} − {formatGrams(tareWeight, "dash", locale)} = <strong>{formatGrams(Math.max(0, Math.round(Number(numberDraft)) - Math.round(tareWeight)), "dash", locale)}</strong></> : "—"}</span>
-          <button type="button" disabled={!valid || submitDisabled} className={inventoryDetailSaveButtonClassName} onClick={() => { if (valid && !submitDisabled) onSubmit?.(Number(numberDraft)); }}>
+          <button type="button" disabled={!valid || submitDisabled} className={joinClassNames(appSoftButtonClassName, "px-4 py-2 text-sm")} onClick={() => { if (valid && !submitDisabled) onSubmit?.(Number(numberDraft)); }}>
             {t("inventory.detailUpdateWeight", "Update weight")}
           </button>
         </div>
+        <p className="inventory-balanced-weight-note">{t("inventory.weightSavesSeparately", "The weight is saved on its own when you select {action}.", { action: t("inventory.detailUpdateWeight", "Update weight") })}</p>
         <details className="inventory-balanced-weight-slider">
           <summary className="app-control-focus">{t("inventory.adjustWeight", "Adjust weight")}</summary>
           <label htmlFor={rangeId} className="sr-only">{t("inventory.adjustWeight", "Adjust weight")}</label>

@@ -566,3 +566,10 @@ test("duplicate saved RFID shows both rolls without registration or selection ac
   assert.match(html,/#551609/); assert.match(html,/#984684/);
   assert.doesNotMatch(html,/Save RFID|Select roll|RFID is not registered|<button/);
 });
+
+test("a row offers to link the observed roll once", () => {
+  const saved = spoolRow("saved", {material:"PLA", filamentName:"Basic", colorName:"Black"});
+  const html = renderSlotRow(slot({spool_id:"saved", spool_material:"PLA", spool_remaining_g:820}),
+    unknownRfidTray({last_identity_seen_at:new Date().toISOString()}), [saved]);
+  assert.equal(html.match(/Link observed roll/g)?.length, 1);
+});

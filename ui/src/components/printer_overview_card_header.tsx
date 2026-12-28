@@ -1,3 +1,4 @@
+import { Clock3 } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { buildPrinterLiveTelemetry } from "../lib/printer_live_telemetry";
 import {
@@ -46,6 +47,10 @@ export function PrinterOverviewCardHeader({
   );
   const usageMetrics = buildPrinterUsageMetrics(printer.usage, t, locale);
   const liveTelemetry = buildPrinterLiveTelemetry(liveConfig, t, locale);
+  const jobActive = !!(liveTelemetry?.jobName || liveTelemetry?.progressLabel || liveTelemetry?.remainingLabel);
+  const observedProgress = liveConfig?.observed_state?.progress_percent;
+  const progressPercent = liveTelemetry?.progressLabel && observedProgress != null
+    ? Math.max(0, Math.min(100, observedProgress)) : null;
 
   return (
     <div className="printer-balanced-header">
@@ -76,28 +81,42 @@ export function PrinterOverviewCardHeader({
           </div>
         </div>
       </div>
-      <div className="printer-balanced-metrics">
-        {usageMetrics.map((metric) => (
-          <div
-            key={metric.key}
-            className="printer-balanced-metric"
-          >
-            <div className="printer-metric-label">
-              {metric.label}
-            </div>
-            <div className="printer-metric-value">
-              {metric.value}
-            </div>
-          </div>
-        ))}
-      </div>
       {liveTelemetry ? (
         <div className="printer-balanced-telemetry">
-          {liveTelemetry.jobName && <p className="mt-2 break-all text-xs font-medium">{liveTelemetry.jobName}</p>}
+          {jobActive && (
+            <div className="printer-current-job">
+              <div className="printer-current-job-line">
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  {liveTelemetry.jobName ?? t("dashboard.currentJob", "Current print")}
+                </span>
+                {liveTelemetry.progressLabel && <strong className="printer-current-progress">{liveTelemetry.progressLabel}</strong>}
+              </div>
+              {progressPercent != null && (
+                <div role="progressbar" aria-label={t("dashboard.printerPrintProgress", "Print progress")}
+                  aria-valuenow={progressPercent} aria-valuemin={0} aria-valuemax={100} className="printer-current-track">
+                  <span style={{ width: `${progressPercent}%` }} />
+                </div>
+              )}
+              {liveTelemetry.remainingLabel && (
+                <p className="printer-current-remaining">
+                  <Clock3 size={15} aria-hidden="true" />
+                  {t("dashboard.printerRemaining", "{time} remaining", { time: liveTelemetry.remainingLabel })}
+                </p>
+              )}
+            </div>
+          )}
           <PrinterJobDetails details={liveTelemetry.jobDetails} />
           <PrinterLiveTelemetryStrip telemetry={liveTelemetry} />
         </div>
       ) : null}
+      <dl className="printer-balanced-metrics">
+        {usageMetrics.map((metric) => (
+          <div key={metric.key} className="printer-balanced-metric">
+            <dt className="printer-metric-label">{metric.label}</dt>
+            <dd className="printer-metric-value">{metric.value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

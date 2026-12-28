@@ -48,13 +48,24 @@ test("Inventory exports all on-hand colors once and discards reads from a previo
     await page.addScriptTag({ content: chunk.code });
     await page.evaluate("Palette.mount(1)");
     await page.getByRole("searchbox").fill("Copper");
-    const button = page.getByRole("button", { name: "Export color palette to Bambu Studio" });
+    const menu = page.getByRole("button", { name: "More", exact: true });
+    const button = page.getByRole("menuitem", { name: "Export color palette to Bambu Studio" });
+    const exportPalettes = async () => {
+      await menu.click();
+      await button.click();
+    };
+    await menu.click();
     await button.evaluate(element => {
       (element as HTMLButtonElement).click();
       (element as HTMLButtonElement).click();
     });
     await context.waitFor(() => assert.equal(requests.length, 1));
+    assert.equal(await button.count(), 0, "choosing an action closes the menu");
+    assert.equal(await menu.evaluate(element => element === document.activeElement), true);
+    await menu.click();
     assert.equal(await button.isDisabled(), true);
+    await page.keyboard.press("Escape");
+    assert.equal(await button.count(), 0);
     read.resolve(rows);
     await page.waitForFunction(() => document.querySelector("output")?.textContent?.includes("/exports/brand-palettes"));
     assert.deepEqual(writes, [[
@@ -64,7 +75,7 @@ test("Inventory exports all on-hand colors once and discards reads from a previo
     assert.deepEqual(requests, [{ base_url: "http://host", expected_library_id: "library", target_generation: 1 }]);
 
     read = Promise.withResolvers<typeof rows>();
-    await button.click();
+    await exportPalettes();
     read.resolve([]);
     await page.waitForFunction(() => document.querySelector("output")?.textContent?.includes("No spools"));
     assert.equal(writes.length, 1);
@@ -72,17 +83,18 @@ test("Inventory exports all on-hand colors once and discards reads from a previo
     // The owning UI can change before the backend has observed the change. Late results
     // must not open the native export or clear a newer request's busy state or feedback.
     const oldRead = read = Promise.withResolvers<typeof rows>();
-    await button.click();
+    await exportPalettes();
     await context.waitFor(() => assert.equal(requests.length, 3));
     await page.evaluate("Palette.mount(2)");
     read = Promise.withResolvers<typeof rows>();
-    await button.click();
+    await exportPalettes();
     await context.waitFor(() => assert.equal(requests.at(-1)?.target_generation, 2));
     oldRead.resolve(rows);
     await context.waitFor(() => assert.equal(verifyCount, 3));
     activeGeneration = 2;
     read.resolve([]);
     await page.waitForFunction(() => document.querySelector("output")?.textContent?.includes("No spools"));
+    await menu.click();
     assert.equal(await button.isEnabled(), true);
     assert.equal(writes.length, 1);
   } finally {

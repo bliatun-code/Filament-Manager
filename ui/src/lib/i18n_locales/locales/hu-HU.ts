@@ -423,7 +423,8 @@ export const huHUDictionary: DictionaryNode = {
     "restoreLowStockSuggestion": "Újbóli megjelenítés",
     "atOrBelowThreshold": "Legfeljebb {count, number} g",
     "materialLowStockThresholds": "Küszöbértékek anyagonként",
-    "legacyLowStockFallback": "200 g-os tartalékérték régebbi gazdagéphez"
+    "legacyLowStockFallback": "200 g-os tartalékérték régebbi gazdagéphez",
+    "last90": "Az elmúlt 90 nap",
   },
   "loans": {
     person: "Személy",
@@ -1167,7 +1168,6 @@ export const huHUDictionary: DictionaryNode = {
     "clientWriteRequiresPairing": "A védett szinkronizálási műveletek futtatása előtt párosítsa ezt az asztali klienst a gazdagéppel.",
     "spoolResult": "cséve",
     "filters": "Szűrők",
-    "activeFilters": "aktív",
     "clientTareWeightUpdated": "Üres tekercssúly frissítve a gazdagép könyvtárban.",
     "clientReadOnlyCached": "A gazdagép nem elérhető. Az utolsó gyorsítótárazott készlet pillanatképe.",
     "clientReadOnlyLive": "Élő házigazda-készlet megjelenítése.",
@@ -1190,7 +1190,7 @@ export const huHUDictionary: DictionaryNode = {
     "statusEmpty": "Üres",
     "showAdvancedFilters": "További szűrők",
     "ownership": "Tulajdon",
-    "hideAdvancedFilters": "Részletek elrejtése",
+    "hideAdvancedFilters": "Szűrők elrejtése",
     "statusBorrowed": "Kikölcsönözve",
     "statusInUse": "Használatban",
     "borrowedIn": "Kölcsönözve",
@@ -1781,7 +1781,17 @@ export const huHUDictionary: DictionaryNode = {
       "loadInPrinterStale": "A kijelölt nyomtatóhely már nem érhető el. Frissítsen, majd válasszon másik helyet.",
       "expectedReturnInvalid": "Válasszon érvényes várható visszaadási dátumot.",
       "expectedReturnPast": "A várható visszaadási dátum nem lehet a mai napnál korábbi."
-    }
+    },
+    "activeFilterCount": "{count, plural, one {# aktív szűrő} other {# aktív szűrő}}",
+    "moreActions": "Továbbiak",
+    "sortLabel": "Rendezés alapja",
+    "sortName": "Név",
+    "sortRecent": "Utolsó módosítás",
+    "sortLeast": "Legkevesebb maradék",
+    "sortMost": "Legtöbb maradék",
+    "quickPlaceholder": "Tekercsek, oldalak és műveletek keresése",
+    "weightSavesSeparately": "A súly külön mentődik, amikor ezt választod: {action}.",
+    "weightNotSaved": "Az új súly még nincs mentve. Válaszd ezt: {action}.",
   },
   "settings": {
     themeGraySoft: "Szürke · Lágy",

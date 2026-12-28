@@ -358,7 +358,8 @@ export const zhCNDictionary: DictionaryNode = {
     "badgeSlotReadiness": "Slot 准备情况",
     "badgeSlotReadinessDesc": "配置时请保持AMS/MMU slots准备就绪；单材料打印机计数 EXT。",
     "badgeSlotsLoaded": "slots 已加载",
-    "badgeNoPrinterSlots": "尚未配置打印机 slots。"
+    "badgeNoPrinterSlots": "尚未配置打印机 slots。",
+    "last90": "过去 90 天",
   },
   "inventory": {
     labelsAction: "标签",
@@ -661,10 +662,9 @@ export const zhCNDictionary: DictionaryNode = {
     "filters": "过滤器",
     "spoolResult": "线轴",
     "spoolResults": "线轴",
-    "activeFilters": "积极的",
     "resetFilters": "重置过滤器",
     "showAdvancedFilters": "更多过滤器",
-    "hideAdvancedFilters": "隐藏详细信息",
+    "hideAdvancedFilters": "隐藏筛选条件",
     "viewGroup": "看法",
     "viewCards": "卡片视图",
     "viewList": "列表视图",
@@ -1268,7 +1268,17 @@ export const zhCNDictionary: DictionaryNode = {
       "toggleLost": "无法更新丢失状态。",
       "refill": "无法重新激活滚动。",
       "refillRequiresWeight": "在重新激活之前，将测得的总重量设置为高于空线轴重量。"
-    }
+    },
+    "activeFilterCount": "{count, plural, other {# 个已启用的筛选条件}}",
+    "moreActions": "更多",
+    "sortLabel": "排序方式",
+    "sortName": "名称",
+    "sortRecent": "最近更改",
+    "sortLeast": "剩余最少",
+    "sortMost": "剩余最多",
+    "quickPlaceholder": "搜索耗材卷、页面和操作",
+    "weightSavesSeparately": "选择“{action}”时会单独保存重量。",
+    "weightNotSaved": "新重量尚未保存。请选择“{action}”。",
   },
   "chart": {
     "rollUsageAria": "卷筒使用表",

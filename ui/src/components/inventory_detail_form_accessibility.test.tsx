@@ -11,6 +11,7 @@ import {
   InventorySpoolOwnershipPanel,
   InventorySpoolTarePanel,
 } from "./inventory_spool_maintenance_panels";
+import { InventorySpoolDetailFooter } from "./inventory_spool_detail_footer";
 import { WeightInput } from "./weight_input";
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
@@ -260,4 +261,16 @@ test("weight range and numeric value have distinct labels and ids", () => {
   assert.equal((html.match(/>Adjust weight</g) ?? []).length, 2);
   assert.equal((html.match(/>Weight value \(g\)</g) ?? []).length, 2);
   assert.match(html, /<fieldset[^>]*><legend[^>]*>Measured total weight \(g\)<\/legend>/);
+});
+
+test("the dialog says when a typed weight still needs its own save", () => {
+  const footer = (weightPending: boolean, hasCommonChanges: boolean) => renderWithI18n(<InventorySpoolDetailFooter
+    discardConfirmationOpen={false} hasCommonChanges={hasCommonChanges} hasUnsavedChanges
+    manageBusy={false} onCancel={() => {}} onCancelDiscardConfirmation={() => {}} onConfirmDiscard={() => {}}
+    onSaveCommonDetails={() => {}} runtimeAvailable weightPending={weightPending} />);
+  assert.match(footer(true, false), /The new weight is not saved yet/);
+  assert.match(footer(false, true), /You have unsaved changes/);
+  const field = renderWithI18n(<WeightInput compact label="Measured total weight (g)" value={869} />);
+  assert.match(field, /The weight is saved on its own/);
+  assert.doesNotMatch(field, /app-primary-action/, "the footer has the only primary save button");
 });

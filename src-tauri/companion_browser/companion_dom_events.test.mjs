@@ -50,6 +50,7 @@ function createBaseOptions(overrides = {}) {
     openSpoolDetail() {},
     clearInventorySearch() {},
     showAllLoans() {},
+    setInventoryFilter() {},
     setLoanStatusFilter() {},
     submitPrinterSlotAssignment() {},
     render() {},
@@ -457,4 +458,24 @@ test("installed submit listener sends the tare-weight form to its mutation handl
   });
   assert.equal(prevented, true);
   assert.deepEqual(calls, [["review-roll", "200"]]);
+});
+
+test("the inventory filter follows the list, and loan filters keep focus after rendering", () => {
+  const chosen = [];
+  assert.equal(handleCompanionChangeEvent(
+    { target: { name: "inventory-filter", value: "LOANED" } },
+    { setInventoryFilter: (value) => chosen.push(value) },
+  ), true);
+  assert.deepEqual(chosen, ["LOANED"]);
+  assert.equal(handleCompanionChangeEvent({ target: { name: "status", value: "EMPTY" } }, {}), false);
+
+  const steps = [];
+  handleCompanionClickEvent(
+    { target: createActionTarget({ "data-action": "set-loan-status", "data-loan-status": "RETURNED" }) },
+    createBaseOptions({
+      setLoanStatusFilter: (value) => steps.push(value),
+      documentRef: { querySelector: (selector) => ({ focus: () => steps.push(selector) }) },
+    }),
+  );
+  assert.deepEqual(steps, ["RETURNED", '[data-loan-status][aria-pressed="true"]']);
 });

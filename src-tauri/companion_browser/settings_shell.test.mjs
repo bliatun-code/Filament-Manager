@@ -123,9 +123,9 @@ test("settings shell localizes visible controls in norwegian", () => {
   assert.doesNotMatch(html, /Lys modus · Lys/);
   assert.match(html, /Norsk/);
   assert.match(html, /English/);
-  assert.match(html, /1 spole · 2 printere · 1 aktivt utlån/);
+  assert.match(html, /1 rull · 2 printere · 1 aktivt utlån/);
   assert.match(html, /<h2>Lisens<\/h2>/);
   assert.match(html, /Kildekode/);
   assert.match(html, /Vis lisens/);
-  assert.match(html, /Refresh companion data|Oppdater kompanjongdata/);
+  assert.match(html, /Refresh companion data|Oppdater Companion/);
 });

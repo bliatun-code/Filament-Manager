@@ -1,5 +1,5 @@
 import { focusGroupButton } from "../lib/button_group_navigation";
-import { Plus, Tags, Palette, Download, TriangleAlert, LayoutGrid, List, Search, SlidersHorizontal, ListChecks, X } from "lucide-react";
+import { ArrowUpDown, Plus, Tags, Palette, Download, TriangleAlert, LayoutGrid, List, Search, SlidersHorizontal, ListChecks, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { neutralChipClass } from "../lib/chip_styles";
 import { useI18n } from "../lib/i18n";
@@ -10,6 +10,8 @@ import type {
 } from "../lib/inventory_list_model";
 import type { InventoryViewMode } from "../lib/inventory_page_preferences";
 import { materialTone } from "../lib/material_theme";
+import { inventorySorts, isInventorySort, type InventorySort } from "../lib/inventory_sort";
+import { ActionMenu } from "./action_menu";
 import { PageHeaderButton } from "./page_header_button";
 
 export type { InventoryViewMode };
@@ -42,7 +44,7 @@ function InventoryAdvancedFilterRow({
   return (
     <div className="flex flex-col gap-2 min-[920px]:flex-row min-[920px]:items-center">
       <div className={advancedFilterLabelClassName}>{label}</div>
-      <div role="group" aria-label={label} onKeyDown={focusGroupButton} className="flex flex-wrap items-center gap-1.5">{children}</div>
+      <div role="group" aria-label={label} onKeyDown={focusGroupButton} className="app-filter-row flex flex-wrap items-center gap-1.5">{children}</div>
     </div>
   );
 }
@@ -70,12 +72,14 @@ type InventoryControlsPanelProps = {
   advancedFiltersOpen: boolean;
   bulkSelectionActive: boolean;
   bulkSelectionDisabled: boolean;
+  inventorySort: InventorySort;
   inventoryView: InventoryViewMode;
   locationFilter: InventoryLocationFilter | null;
   materialFilter: string;
   materialOptions: string[];
   onAdvancedFiltersOpenChange: (value: boolean) => void;
   onBulkSelectionActiveChange: (value: boolean) => void;
+  onInventorySortChange: (value: InventorySort) => void;
   onInventoryViewChange: (value: InventoryViewMode) => void;
   onLocationFilterClear: () => void;
   onMaterialFilterChange: (value: string) => void;
@@ -105,6 +109,14 @@ function statusLabel(status: StatusFilter, t: ReturnType<typeof useI18n>["t"]) {
     return t("inventory.statusEmpty", "Empty");
   }
   return t("inventory.statusLost", "Lost");
+}
+
+function sortLabel(sort: InventorySort, t: ReturnType<typeof useI18n>["t"]) {
+  if (sort === "NAME") return t("inventory.sortName", "Name");
+  if (sort === "RECENT") return t("inventory.sortRecent", "Last changed");
+  if (sort === "LEAST") return t("inventory.sortLeast", "Least remaining");
+  if (sort === "MOST") return t("inventory.sortMost", "Most remaining");
+  return t("inventory.location", "Location");
 }
 
 function ownershipLabel(ownership: OwnershipFilter, t: ReturnType<typeof useI18n>["t"]) {
@@ -144,26 +156,16 @@ export function InventoryHeaderActions({
         >
           <Plus size={16} aria-hidden="true" /> {t("inventory.addSpoolAction", "Add spool")}
         </PageHeaderButton>
-        <PageHeaderButton
-          onClick={onCreateLabelSheet}
-          responsive={false}
-          disabled={labelSheetDisabled}
-        >
-          <Tags size={16} aria-hidden="true" /> {t("inventory.labelsAction", "Labels")}
-        </PageHeaderButton>
-        {onColorMap && <PageHeaderButton onClick={onColorMap} responsive={false} disabled={labelSheetDisabled}>
-          <Palette size={16} aria-hidden="true" /> {t("inventory.colorMap", "Color map")}
-        </PageHeaderButton>}
-        <PageHeaderButton
-          title={t("inventory.exportBambuPalette", "Export color palette to Bambu Studio")}
-          onClick={onExportPalettes}
-          responsive={false}
-          disabled={paletteExportDisabled}
-        >
-          <Download size={16} aria-hidden="true" />
-          <span className="sm:hidden">{t("inventory.exportPaletteShort", "Export palette")}</span>
-          <span className="hidden sm:inline">{t("inventory.exportBambuPalette", "Export color palette to Bambu Studio")}</span>
-        </PageHeaderButton>
+        <ActionMenu items={[
+          { key: "labels", label: t("inventory.labelsAction", "Labels"), Icon: Tags,
+            disabled: labelSheetDisabled, onSelect: onCreateLabelSheet },
+          ...(onColorMap ? [{ key: "map", label: t("inventory.colorMap", "Color map"), Icon: Palette,
+            disabled: labelSheetDisabled, onSelect: onColorMap }] : []),
+          { key: "palettes", label: t("inventory.exportBambuPalette", "Export color palette to Bambu Studio"), Icon: Download,
+            disabled: paletteExportDisabled, onSelect: onExportPalettes },
+        ]}>
+          {t("inventory.moreActions", "More")}
+        </ActionMenu>
       </div>
     </div>
   );
@@ -241,7 +243,7 @@ export function InventoryStockFilters({
             <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400 sr-only">
               {t("inventory.status", "Status")}
             </div>
-            <div className="inventory-status-filters" onKeyDown={focusGroupButton} role="group" aria-label={t("inventory.status", "Status")}>
+            <div className="inventory-status-filters app-filter-row" onKeyDown={focusGroupButton} role="group" aria-label={t("inventory.status", "Status")}>
               <button
                 type="button"
                 aria-pressed={lowStockOnly}
@@ -307,12 +309,14 @@ export function InventoryControlsPanel({
   advancedFiltersOpen,
   bulkSelectionActive,
   bulkSelectionDisabled,
+  inventorySort,
   inventoryView,
   locationFilter,
   materialFilter,
   materialOptions,
   onAdvancedFiltersOpenChange,
   onBulkSelectionActiveChange,
+  onInventorySortChange,
   onInventoryViewChange,
   onLocationFilterClear,
   onMaterialFilterChange,
@@ -367,7 +371,7 @@ export function InventoryControlsPanel({
             >
               <SlidersHorizontal size={16} aria-hidden="true" />
               {advancedFiltersOpen
-                ? t("inventory.hideAdvancedFilters", "Hide details")
+                ? t("inventory.hideAdvancedFilters", "Hide filters")
                 : t("inventory.showAdvancedFilters", "More filters")}
             </button>
           </div>
@@ -381,7 +385,7 @@ export function InventoryControlsPanel({
             </div>
             {activeFilterCount > 0 ? (
               <span className="rounded-full border border-sky-300/65 bg-sky-50/70 px-2.5 py-1 text-[11px] font-semibold text-sky-700 dark:border-sky-400/35 dark:bg-sky-500/10 dark:text-sky-200">
-                {activeFilterCount} {t("inventory.activeFilters", "active")}
+                {t("inventory.activeFilterCount", "{count, plural, one {# active filter} other {# active filters}}", { count: activeFilterCount })}
               </span>
             ) : null}
             <div className="inventory-active-filters" onKeyDown={focusGroupButton}>
@@ -402,6 +406,21 @@ export function InventoryControlsPanel({
                   value={materialFilter} onClick={() => onMaterialFilterChange("ALL")} />
               )}
             </div>
+            <label className="inventory-sort">
+              <ArrowUpDown size={16} aria-hidden="true" />
+              <span>{t("inventory.sortLabel", "Sort by")}</span>
+              <select
+                className="app-form-control app-control-focus rounded-lg border"
+                value={inventorySort}
+                onChange={(event) => {
+                  if (isInventorySort(event.target.value)) onInventorySortChange(event.target.value);
+                }}
+              >
+                {inventorySorts.map((sort) => (
+                  <option key={sort} value={sort}>{sortLabel(sort, t)}</option>
+                ))}
+              </select>
+            </label>
             <div className="inventory-view-switch" onKeyDown={focusGroupButton}>
               <button
                 type="button"

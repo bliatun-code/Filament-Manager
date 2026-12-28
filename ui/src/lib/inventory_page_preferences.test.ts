@@ -24,7 +24,7 @@ class MemoryStorage implements LocalPreferenceStorage {
 
 test("inventory page preferences round trip with an explicit version", () => {
   const storage = new MemoryStorage();
-  const preferences = { advancedFiltersOpen: true, inventoryView: "LIST" } as const;
+  const preferences = { advancedFiltersOpen: true, inventorySort: "LEAST", inventoryView: "LIST" } as const;
 
   assert.equal(writeInventoryPagePreferences(preferences, { storage }), true);
   assert.deepEqual(readInventoryPagePreferences({ storage }), preferences);
@@ -37,12 +37,16 @@ test("inventory page preferences round trip with an explicit version", () => {
 test("inventory page preference fields are independently sanitized", () => {
   assert.deepEqual(normalizeInventoryPagePreferences({ advancedFiltersOpen: true }), {
     advancedFiltersOpen: true,
+    inventorySort: null,
     inventoryView: "CARDS",
   });
   assert.deepEqual(normalizeInventoryPagePreferences({ inventoryView: "LIST" }), {
     advancedFiltersOpen: false,
+    inventorySort: null,
     inventoryView: "LIST",
   });
+  assert.equal(normalizeInventoryPagePreferences({ inventorySort: "MOST" })?.inventorySort, "MOST");
+  assert.equal(normalizeInventoryPagePreferences({ inventorySort: "PRICE" })?.inventorySort, null);
   assert.deepEqual(
     normalizeInventoryPagePreferences({ advancedFiltersOpen: "yes", inventoryView: "list" }),
     DEFAULT_INVENTORY_PAGE_PREFERENCES,
@@ -67,18 +71,19 @@ test("inventory page preferences ignore malformed and future stored records", ()
 test("deterministic inventory preferences neither consume nor update storage", () => {
   const storage = new MemoryStorage();
   writeInventoryPagePreferences(
-    { advancedFiltersOpen: true, inventoryView: "LIST" },
+    { advancedFiltersOpen: true, inventorySort: "LEAST", inventoryView: "LIST" },
     { storage },
   );
   const original = storage.values.get(INVENTORY_PAGE_PREFERENCES_STORAGE_KEY);
 
   assert.deepEqual(readInventoryPagePreferences({ deterministic: true, storage }), {
     advancedFiltersOpen: false,
+    inventorySort: null,
     inventoryView: "CARDS",
   });
   assert.equal(
     writeInventoryPagePreferences(
-      { advancedFiltersOpen: false, inventoryView: "CARDS" },
+      { advancedFiltersOpen: false, inventorySort: null, inventoryView: "CARDS" },
       { deterministic: true, storage },
     ),
     false,

@@ -1,3 +1,4 @@
+import { ContentState } from "./feedback_content";
 import { FileBox, Link2 } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { formatDateTime } from "../lib/date_time";
@@ -215,13 +216,13 @@ export function UsageRecovery({ jobs, changed, children, db, source }: Props) {
         </li>)}
       </ul>}
       {uncertain ? <div className="flex flex-wrap items-center justify-between gap-2">
-        {busy ? <p role="status">{t("common.loading", "Loading...")}</p>
+        {busy ? <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>
           : <p role="alert">{status === "failed" ? t("printers.error.load", "Failed to load printer overview.")
             : t("settings.backupUnconfirmed", "The host did not confirm the change. Refresh and check before trying again.")}</p>}
         <button type="button" className={control} disabled={busy} onClick={() => void check()}>{t("common.refresh", "Refresh")}</button>
       </div> : <>
         {status === "mismatch" && <p role="alert">{t("printers.usageMismatch", "Could not verify usage. Check the selected print and the original .gcode.3mf file.")}</p>}
-        {status === "reading" && <p role="status">{t("common.loading", "Loading...")}</p>}
+        {status === "reading" && <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}
         <input type="file" accept=".3mf" ref={input} hidden onChange={event => {
           const file = event.target.files?.[0];
           event.target.value = "";

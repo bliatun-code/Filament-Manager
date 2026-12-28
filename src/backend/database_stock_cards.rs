@@ -33,7 +33,37 @@ pub struct StockCardFilters {
     pub location_id: Option<String>,
     pub low_stock: bool,
     pub include_options: bool,
+    pub sort: Option<StockSort>,
 }
+
+/// Without a choice, cards are ordered by name and list rows by the latest change.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum StockSort {
+    Name,
+    Recent,
+    Least,
+    Most,
+    Location,
+}
+
+impl StockSort {
+    /// Rolls without a known weight or place come last in every direction.
+    /// The name, the latest change and the ID keep pages stable between equal rows.
+    fn order_by(self) -> &'static str {
+        match self {
+            Self::Name => "",
+            Self::Recent => "newest DESC, first_id DESC,",
+            Self::Least => "grams IS NULL, grams,",
+            Self::Most => "grams IS NULL, grams DESC,",
+            Self::Location => "place IS NULL, place COLLATE stock_card_order,",
+        }
+    }
+}
+
+const STOCK_NAME_ORDER: &str =
+    "material COLLATE stock_card_order, filament_name COLLATE stock_card_order,
+             color_name COLLATE stock_card_order, newest DESC, first_id DESC";
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 pub struct StockFilterOptions {
@@ -63,6 +93,7 @@ pub struct StockCardPage {
 const FILTERED_STOCK: &str = "
     WITH stock AS (
         SELECT s.id, m.material, m.filament_name, m.color_name, s.updated_at, s.remaining_g,
+               nullif(trim(coalesce(l.name, s.location_id, '')), '') AS place,
                json_array(m.vendor, m.material, m.filament_name, m.color_name, coalesce(m.hex_color, ''),
                           CASE WHEN replace(replace(upper(trim(s.ownership_type)), '-', '_'), ' ', '_') = 'BORROWED_IN'
                                THEN 'BORROWED_IN' ELSE 'OWNED' END, coalesce(s.owner_name, '')) AS product
@@ -92,15 +123,12 @@ const STOCK_CARD_GROUPS: &str = ", numbered AS (
         WHERE ?2 IS NULL OR product = (SELECT product FROM stock WHERE id = ?2)
     ), grouped AS (
         SELECT product, material, filament_name, color_name, count(*) AS size,
-               coalesce(sum(remaining_g), 0.0) AS grams,
+               sum(remaining_g) AS grams, min(place COLLATE stock_card_order) AS place,
                json_group_array(id ORDER BY n) FILTER (WHERE n > ?3 AND n <= ?4) AS ids,
                max(updated_at) AS newest, max(CASE WHEN n = 1 THEN id END) AS first_id
         FROM numbered GROUP BY product
     )
-    SELECT size, grams, ids, count(*) OVER (), sum(size) OVER () FROM grouped
-    ORDER BY material COLLATE stock_card_order, filament_name COLLATE stock_card_order,
-             color_name COLLATE stock_card_order, newest DESC, first_id DESC, product
-    LIMIT 96 OFFSET ?1";
+    SELECT size, coalesce(grams, 0.0), ids, count(*) OVER (), sum(size) OVER () FROM grouped";
 
 fn stock_filter_options(conn: &Connection) -> InventoryResult<StockFilterOptions> {
     let mut options = StockFilterOptions::default();
@@ -199,14 +227,29 @@ impl FilamentDatabase {
                 filters.is_some_and(|f| f.low_stock),
             )
         };
+        let locale = query
+            .locale
+            .as_deref()
+            .and_then(|locale| locale.parse::<Locale>().ok());
+        let collator = Collator::try_new(
+            locale.map(CollatorPreferences::from).unwrap_or_default(),
+            Default::default(),
+        )
+        .map_err(|err| InventoryError::Db(err.to_string()))?;
+        conn.create_collation("stock_card_order", move |left, right| {
+            collator.compare(left, right)
+        })?;
+        let sort = filters.and_then(|f| f.sort);
         let mut select = conn.prepare(&format!("{SPOOL_WITH_MASTER_SELECT} JOIN json_each(?1) page ON page.value=s.id ORDER BY page.key"))?;
         if filters.is_some_and(|f| f.list_rows) {
             // Count the entire filtered list, but hydrate only the visible window.
+            let order = sort.unwrap_or(StockSort::Recent).order_by();
             let (visible, ids): (i64, String) = conn.query_row(
                 &format!("{FILTERED_STOCK}
                     SELECT (SELECT count(*) FROM stock),
                            (SELECT json_group_array(id) FROM
-                              (SELECT id FROM stock ORDER BY updated_at DESC, id DESC LIMIT 200 OFFSET ?1))"),
+                              (SELECT id, updated_at AS newest, id AS first_id, remaining_g AS grams, * FROM stock
+                               ORDER BY {order} {STOCK_NAME_ORDER} LIMIT 200 OFFSET ?1))"),
                 parameters(query.offset.into(), 0, 0), |row| Ok((row.get(0)?, row.get(1)?)),
             )?;
             page.visible = visible;
@@ -223,19 +266,11 @@ impl FilamentDatabase {
             }
             return Ok(page);
         }
-        let locale = query
-            .locale
-            .as_deref()
-            .and_then(|locale| locale.parse::<Locale>().ok());
-        let collator = Collator::try_new(
-            locale.map(CollatorPreferences::from).unwrap_or_default(),
-            Default::default(),
-        )
-        .map_err(|err| InventoryError::Db(err.to_string()))?;
-        conn.create_collation("stock_card_order", move |left, right| {
-            collator.compare(left, right)
-        })?;
-        let mut stmt = conn.prepare(&format!("{FILTERED_STOCK}{STOCK_CARD_GROUPS}"))?;
+        let order = sort.unwrap_or(StockSort::Name).order_by();
+        let mut stmt = conn.prepare(&format!(
+            "{FILTERED_STOCK}{STOCK_CARD_GROUPS}
+             ORDER BY {order} {STOCK_NAME_ORDER}, product LIMIT 96 OFFSET ?1"
+        ))?;
         let (offset, member_offset, limit) = if query.member_of.is_some() {
             (0, i64::from(query.offset), 100)
         } else {
@@ -370,6 +405,7 @@ mod tests {
             low_stock: true,
             include_options: true,
             location_id: Some("home".into()),
+            sort: None,
         });
         let hit = db.stock_card_page(&query).unwrap();
         assert_eq!(
@@ -388,6 +424,78 @@ mod tests {
                 .id,
             "empty"
         );
+    }
+
+    #[test]
+    fn sorting_orders_cards_and_rows_across_pages_with_unknown_values_last() {
+        let db = FilamentDatabase::open(":memory:").unwrap();
+        db.apply_schema().unwrap();
+        db.connection()
+            .execute_batch(
+                "INSERT INTO filament_master_list(id,vendor,material,filament_name,color_name) VALUES
+                   ('a','V','PLA','Basic','Amber'), ('b','V','PLA','Basic','Blue'),
+                   ('c','V','PLA','Basic','Coral'), ('d','V','PLA','Basic','Dune');
+                 INSERT INTO inventory_locations(id,name,type) VALUES ('x','Ærlig','SHELF'),('y','Zulu','SHELF');
+                 INSERT INTO filament_spools(id,master_id,status,remaining_g,location_id,updated_at) VALUES
+                   ('a1','a','IN_STOCK',500,'x','2026-01-01'), ('a2','a','IN_STOCK',400,'y','2026-01-02'),
+                   ('b1','b','IN_STOCK',700,NULL,'2026-01-05'), ('c1','c','IN_STOCK',NULL,'y','2026-01-04'),
+                   ('d1','d','IN_STOCK',50,'y','2026-01-03');",
+            )
+            .unwrap();
+        let read = |list_rows, sort| {
+            db.stock_card_page(&StockCardQuery {
+                filters: Some(StockCardFilters {
+                    list_rows,
+                    sort,
+                    ..Default::default()
+                }),
+                search: String::new(),
+                locale: Some("nb-NO".into()),
+                offset: 0,
+                member_of: None,
+            })
+            .unwrap()
+            .cards
+            .iter()
+            .map(|card| card.rows[0].spool.id.clone())
+            .collect::<Vec<_>>()
+        };
+        for (sort, cards, rows) in [
+            (
+                None,
+                ["a2", "b1", "c1", "d1"],
+                ["b1", "c1", "d1", "a2", "a1"],
+            ),
+            (
+                Some(StockSort::Name),
+                ["a2", "b1", "c1", "d1"],
+                ["a2", "a1", "b1", "c1", "d1"],
+            ),
+            (
+                Some(StockSort::Recent),
+                ["b1", "c1", "d1", "a2"],
+                ["b1", "c1", "d1", "a2", "a1"],
+            ),
+            (
+                Some(StockSort::Least),
+                ["d1", "b1", "a2", "c1"],
+                ["d1", "a2", "a1", "b1", "c1"],
+            ),
+            (
+                Some(StockSort::Most),
+                ["a2", "b1", "d1", "c1"],
+                ["b1", "a1", "a2", "d1", "c1"],
+            ),
+            (
+                // Norwegian order puts Æ after Z.
+                Some(StockSort::Location),
+                ["a2", "c1", "d1", "b1"],
+                ["a2", "c1", "d1", "a1", "b1"],
+            ),
+        ] {
+            assert_eq!(read(false, sort), cards, "cards by {sort:?}");
+            assert_eq!(read(true, sort), rows, "rows by {sort:?}");
+        }
     }
 
     #[test]

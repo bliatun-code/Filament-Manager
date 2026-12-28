@@ -1,3 +1,4 @@
+import { ContentState } from "./feedback_content";
 import { Clock3, Printer, ShoppingBasket, Truck } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import type { WishlistPurchaseTarget } from "../lib/tauri_wishlist_client";
@@ -174,7 +175,7 @@ export function DashboardActionPanel({
         </button>}
       </div>
       {planning ? (
-        <Suspense fallback={<p role="status">{t("common.loading", "Loading...")}</p>}>
+        <Suspense fallback={<ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}>
           <RestockPlanner target={target} pending={false} preferShortages />
         </Suspense>
       ) : rows.length > 0 && (

@@ -695,7 +695,8 @@ export const svSEDictionary: DictionaryNode = {
     "restoreLowStockSuggestion": "Visa igen",
     "atOrBelowThreshold": "På eller under {count, number} g",
     "materialLowStockThresholds": "Gränser per material",
-    "legacyLowStockFallback": "Reservvärde på 200 g för äldre värd"
+    "legacyLowStockFallback": "Reservvärde på 200 g för äldre värd",
+    "last90": "Senaste 90 dagarna",
   },
   "printers": {
       replaceRoll: "Byt rulle",
@@ -1168,7 +1169,6 @@ export const svSEDictionary: DictionaryNode = {
     "clientReadOnlyLive": "Visar livevärdens inventering.",
     "spoolResult": "spole",
     "clientWriteRequiresPairing": "Para ihop den här skrivbordsklienten med värden innan du kör skyddade synkroniseringsåtgärder.",
-    "activeFilters": "aktiv",
     "clientReadOnlyOffline": "Värden är otillgänglig och ingen cachad ögonblicksbild av lager är tillgänglig ännu.",
     "clientLoanOutUnpairedHint": "Para ihop den här stationära klienten med värden innan du skapar ett lån från den här enheten.",
     "clientLoanOutPairedHint": "Tillgängliga rullar laddas från värden och lånet skapas där.",
@@ -1187,7 +1187,7 @@ export const svSEDictionary: DictionaryNode = {
     "statusAssigned": "Tilldelad",
     "spoolResults": "spolar",
     "resetFilters": "Återställ filter",
-    "hideAdvancedFilters": "Dölj detaljer",
+    "hideAdvancedFilters": "Dölj filter",
     "statusInUse": "I bruk",
     "ownership": "Äganderätt",
     "statusEmpty": "Tömma",
@@ -1781,7 +1781,17 @@ export const svSEDictionary: DictionaryNode = {
       "loadInPrinterStale": "Den valda skrivarplatsen är inte längre tillgänglig. Uppdatera och välj en annan plats.",
       "expectedReturnInvalid": "Välj ett giltigt förväntat returdatum.",
       "expectedReturnPast": "Det förväntade returdatumet får inte ligga före i dag."
-    }
+    },
+    "activeFilterCount": "{count, plural, one {# aktivt filter} other {# aktiva filter}}",
+    "moreActions": "Mer",
+    "sortLabel": "Sortera efter",
+    "sortName": "Namn",
+    "sortRecent": "Senast ändrad",
+    "sortLeast": "Minst kvar",
+    "sortMost": "Mest kvar",
+    "quickPlaceholder": "Sök rullar, sidor och åtgärder",
+    "weightSavesSeparately": "Vikten sparas separat när du väljer {action}.",
+    "weightNotSaved": "Den nya vikten är inte sparad ännu. Välj {action}.",
   },
   "settings": {
     themeGraySoft: "Grå · Mjuk",

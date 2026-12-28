@@ -358,7 +358,8 @@ export const ukUADictionary: DictionaryNode = {
     "badgeSlotReadiness": "Готовність слота",
     "badgeSlotReadinessDesc": "Тримайте слоти AMS/MMU готовими після налаштування; кількість одноматеріальних принтерів EXT.",
     "badgeSlotsLoaded": "завантажених слотів",
-    "badgeNoPrinterSlots": "Ще не налаштовано жодного слота для принтера."
+    "badgeNoPrinterSlots": "Ще не налаштовано жодного слота для принтера.",
+    "last90": "Останні 90 днів",
   },
   "inventory": {
     labelsAction: "Етикетки",
@@ -661,10 +662,9 @@ export const ukUADictionary: DictionaryNode = {
     "filters": "Фільтри",
     "spoolResult": "котушка",
     "spoolResults": "котушки",
-    "activeFilters": "активний",
     "resetFilters": "Скинути фільтри",
     "showAdvancedFilters": "Більше фільтрів",
-    "hideAdvancedFilters": "Приховати деталі",
+    "hideAdvancedFilters": "Сховати фільтри",
     "viewGroup": "Переглянути",
     "viewCards": "Перегляд картки",
     "viewList": "Перегляд списку",
@@ -1268,7 +1268,17 @@ export const ukUADictionary: DictionaryNode = {
       "toggleLost": "Не вдалося оновити статус втрати.",
       "refill": "Не вдалося повторно активувати рол.",
       "refillRequiresWeight": "Перед повторним увімкненням установіть виміряну загальну вагу вище ваги порожньої котушки."
-    }
+    },
+    "activeFilterCount": "{count, plural, one {# активний фільтр} few {# активні фільтри} many {# активних фільтрів} other {# активного фільтра}}",
+    "moreActions": "Більше",
+    "sortLabel": "Сортувати за",
+    "sortName": "Назва",
+    "sortRecent": "Остання зміна",
+    "sortLeast": "Найменший залишок",
+    "sortMost": "Найбільший залишок",
+    "quickPlaceholder": "Пошук котушок, сторінок і дій",
+    "weightSavesSeparately": "Вага зберігається окремо, коли ви вибираєте {action}.",
+    "weightNotSaved": "Нову вагу ще не збережено. Виберіть {action}.",
   },
   "chart": {
     "rollUsageAria": "Таблиця використання рулонів",

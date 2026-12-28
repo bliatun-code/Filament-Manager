@@ -452,7 +452,7 @@ test("actual StatisticsPage keeps its range, keyboard navigation, filters and de
     raceReport = 1;
     assert.equal(calls.filter(call => call.command === "list_spools").length, 0, "opening Statistics needs no local spool list");
     const raceStart = calls.length;
-    await page.getByRole("button", { name: "90 d", exact: true }).click();
+    await page.getByRole("button", { name: "Last 90 days", exact: true }).click();
     await slowStarted.promise;
     assert.equal(await chart.count(), 0);
     await page.getByRole("button", { name: "Last 12 months", exact: true }).click();
@@ -619,7 +619,7 @@ test("Statistics keeps its layout and last report visible while changing periods
           const originalPanelBounds = await panel.boundingBox();
           assert.ok(originalTabBounds && originalPanelBounds);
 
-          const nextPreset = page.getByRole("button", { name: "90 d", exact: true });
+          const nextPreset = page.getByRole("button", { name: "Last 90 days", exact: true });
           await nextPreset.click();
           await reportStarted.promise;
           await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));

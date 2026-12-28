@@ -1,3 +1,4 @@
+import { ContentState } from "../components/feedback_content";
 import {
   Suspense,
   useCallback,
@@ -932,7 +933,7 @@ export default function SettingsPage({
         title={pageChromeLabels.title}
       />
       {backupImportConfirmation.fileName !== null && (
-        <Suspense fallback={<span role="status">{t("common.loading", "Loading...")}</span>}>
+        <Suspense fallback={<ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}>
           <SettingsBackupImportConfirmation {...backupImportConfirmation} locale={locale} t={t} />
         </Suspense>
       )}

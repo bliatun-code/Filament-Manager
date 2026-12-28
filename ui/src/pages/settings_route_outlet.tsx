@@ -1,3 +1,4 @@
+import { ContentState } from "../components/feedback_content";
 import { Suspense, useState, type ReactNode } from "react";
 import { useI18n } from "../lib/i18n";
 import type { SettingsTabKey } from "./settings_page_model";
@@ -38,9 +39,9 @@ export function SettingsRouteOutlet({ activeTab, routes }: SettingsRouteOutletPr
         >
           <Suspense
             fallback={
-              <div className={`surface-subtle px-4 py-6 text-sm font-medium text-slate-600 dark:text-slate-300 ${settingsRouteOutletFallbackSpanClass(tab)}`}>
+              <ContentState kind="loading" className={settingsRouteOutletFallbackSpanClass(tab)}>
                 {t("app.loadingPage", "Loading page...")}
-              </div>
+              </ContentState>
             }
           >
             {routes[tab]}

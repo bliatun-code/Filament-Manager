@@ -1,3 +1,4 @@
+import { ContentState } from "./feedback_content";
 import { Crop, Images, Smartphone, Upload } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
 import { photoPng } from "../../../src-tauri/companion_browser/project_photo.js";
@@ -97,7 +98,7 @@ export function ProjectPhotos({ source, album, onSave }: {
             </button>
           </form>}
       </div>}
-      {busy && <p role="status">{t("common.loading", "Loading...")}</p>}
+      {busy && <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}
       {error && <p role="alert">{error}</p>}
       {!!album.images.length && !preview && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {album.images.map((image, i) => <article key={i} className="min-w-0 space-y-2">
@@ -119,7 +120,7 @@ export function ProjectPhotos({ source, album, onSave }: {
         </article>)}
       </div>}
     </fieldset>
-    {editing !== undefined && <Suspense fallback={<p role="status">{t("common.loading", "Loading...")}</p>}>
+    {editing !== undefined && <Suspense fallback={<ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}>
       <PhotoEditor source={crop?.source ?? (editing === "preview" ? preview : album.images[editing])}
         initial={crop?.frame} preview={editing === "preview"} close={() => setEditing(undefined)}
         apply={async (png, next) => {

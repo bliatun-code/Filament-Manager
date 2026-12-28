@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 
 import {
   formatDate,
@@ -10,6 +11,7 @@ import {
   formatPrinterSlotTokenLabel,
   formatRollReference,
   parsePlacementLocation,
+  parseStoredTime,
   sortCatalogMastersAlphabetically,
   sortSpoolRowsAlphabetically,
 } from "./formatters.js";
@@ -24,6 +26,21 @@ test("missing formatter values follow the selected Companion locale", () => {
   assert.equal(formatInventoryDisplayTitle("", "", "", "nb"), "Ukjent filament");
   assert.equal(formatRollReference({}, "nb"), "Ingen referanse");
   assert.equal(formatDate(null, "nb"), "Ukjent");
+});
+
+test("stored times without a zone are read as UTC and shown in local time", () => {
+  const instant = Date.UTC(2026, 11, 28, 23, 30);
+  for (const stored of ["2026-12-28 23:30:00", "2026-12-28T23:30:00Z", "2026-12-29T00:30:00+01:00", "2026-12-29 00:30:00+0100"]) {
+    assert.equal(parseStoredTime(stored), instant, stored);
+  }
+  assert.ok(Number.isNaN(parseStoredTime("not a time")));
+  assert.equal(formatDate("not <a> time", "nb"), "not &lt;a&gt; time");
+
+  const formattersUrl = new URL("./formatters.js", import.meta.url).href;
+  const inOslo = execFileSync(process.execPath, ["--input-type=module", "-e",
+    `import { formatDate } from ${JSON.stringify(formattersUrl)}; console.log(formatDate("2026-12-28 23:30:00", "nb"));`,
+  ], { encoding: "utf8", env: { ...process.env, TZ: "Europe/Oslo" } });
+  assert.match(inOslo, /29\. des\. 2026.*00:30/);
 });
 
 test("formatInventoryDisplayTitle narrowly normalizes catalog color presentation", () => {

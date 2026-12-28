@@ -174,8 +174,9 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
     {key && printer && warnings.length > 0 && <ProjectEstimateReview key={printerId} planId={key}
       printer={printer} items={warnings} verdict={verdict} />}
     {detail?.photos}
-    {timeline && detail && <ProjectUsageStats {...detail.usage} project={project.digest!} plan={plan} next={order?.next} history={timeline} />}
-    <PlateGoals goal={goal} plan={plan} active={active} disabled={!key} onSave={value => {
+    <PlateGoals goal={goal} plan={plan} active={active} disabled={!key}
+      stats={timeline && detail && <ProjectUsageStats {...detail.usage} project={project.digest!} plan={plan} next={order?.next} history={timeline} />}
+      onSave={value => {
       const saved = saveTargets(key, value);
       setFailed(!saved);
       if (saved) { setGoal(value); detail?.changed(); window.dispatchEvent(new Event("fm-project-changed")); }
@@ -187,15 +188,7 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
       <span>{t("inventory.printsLeft", "Prints remaining")} · {plan.outstanding}</span>
       {next != null && <span className="rounded-lg bg-sky-500/10 px-2 py-1">{t("inventory.plateNext", "Next plate")} · {next}</span>}
     </div>}
-    {timeline && <ProductionReport history={timeline} plates={project.plates} sets={plan.readySets} />}
-    {detail?.cost(plan.grams)}
     {detail && plan.future > 0 && <MaterialSummary supply={supply} refresh={detail.refresh} />}
-    {order && plan.future > 0 && (order.jobs.length > 1 || preference.length > 0 || project.plates.length > 1) && <ProjectOrder order={order} custom={preference.length > 0} onChange={ids => {
-      const saved = saveOrder(key, ids);
-      setFailed(!saved);
-      if (saved) { setPreference(ids); window.dispatchEvent(new Event("fm-project-changed")); }
-    }} />}
-    {detail && <ProjectSchedule planId={key} order={order} plates={plates} busyUntil={detail.busyUntil} />}
     {(!key || failed) && <p role="alert">{t("inventory.paletteSaveError", "Could not save changes.")}</p>}
     <div className={detail && timeline?.prints.length ? "grid gap-3 lg:grid-cols-[minmax(0,1fr)_19rem]" : undefined}>
     <div className={detail ? "grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] content-start gap-3" : "grid gap-2 sm:grid-cols-2 lg:grid-cols-4"}>
@@ -298,6 +291,14 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
     </div>
     {!!timeline?.prints.length && <ProjectTimeline history={timeline} {...actions} />}
     </div>
+    {order && plan.future > 0 && (order.jobs.length > 1 || preference.length > 0 || project.plates.length > 1) && <ProjectOrder order={order} custom={preference.length > 0} onChange={ids => {
+      const saved = saveOrder(key, ids);
+      setFailed(!saved);
+      if (saved) { setPreference(ids); window.dispatchEvent(new Event("fm-project-changed")); }
+    }} />}
+    {detail && <ProjectSchedule planId={key} order={order} plates={plates} busyUntil={detail.busyUntil} />}
+    {timeline && <ProductionReport history={timeline} plates={project.plates} sets={plan.readySets} />}
+    {plan.future > 0 && detail?.cost(plan.grams)}
     <p>{t("inventory.threeHint", "File colors do not indicate AMS slots.")}</p>
   </section>;
 }

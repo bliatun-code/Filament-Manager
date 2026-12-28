@@ -245,7 +245,8 @@ export function PrinterSlotCard({
             ? t("inventory.unassigned", "Unassigned") : "—"}</span>
           {!observed && assignmentLabel ? <div className="printer-secondary">{assignmentLabel}</div> : null}
           {slotDisplay.liveSlotInUse ? <div className="printer-in-use">{t("inventory.statusInUse", "In use")}</div> : null}
-          {hasDetails ? <div className="printer-observation-label">{duplicateRfidWarning ? <span title={duplicateRfidWarning}><span aria-hidden="true">⚠ </span>{t("inventory.rfidButton", "RFID")}</span> : observationLabel}</div> : null}
+          {/* The line below the row already offers to link the observed roll. */}
+          {hasDetails && (duplicateRfidWarning || reviewRemoval) ? <div className="printer-observation-label">{duplicateRfidWarning ? <span title={duplicateRfidWarning}><span aria-hidden="true">⚠ </span>{t("inventory.rfidButton", "RFID")}</span> : observationLabel}</div> : null}
         </td>
         <td className="printer-weight-cell">
           <span>{observed ? amsGrams != null ? formatGrams(amsGrams, "dash", locale)

@@ -16,6 +16,7 @@ type InventorySpoolDetailFooterProps = {
   onSaveCommonDetails: () => void;
   runtimeAvailable: boolean;
   showSavedStatus?: boolean;
+  weightPending?: boolean;
 };
 
 export function InventorySpoolDetailFooter({
@@ -29,6 +30,7 @@ export function InventorySpoolDetailFooter({
   onSaveCommonDetails,
   runtimeAvailable,
   showSavedStatus = true,
+  weightPending = false,
 }: InventorySpoolDetailFooterProps) {
   const { t } = useI18n();
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -89,7 +91,9 @@ export function InventorySpoolDetailFooter({
       ) : (
         <>
           <div className="text-xs text-slate-500 dark:text-slate-400" aria-live="polite">
-            {hasUnsavedChanges
+            {weightPending
+              ? t("inventory.weightNotSaved", "The new weight is not saved yet. Select {action}.", { action: t("inventory.detailUpdateWeight", "Update weight") })
+              : hasUnsavedChanges
               ? t("inventory.unsavedChanges", "You have unsaved changes.")
               : showSavedStatus ? t("inventory.allChangesSaved", "All changes are saved.") : null}
           </div>

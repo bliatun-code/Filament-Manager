@@ -98,7 +98,8 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
   await page.locator(".inventory-product-card").first().waitFor();
   assert.ok(calls.some(call => call.command === "get_stock_card_page"));
   assert.equal(calls.some(call => call.command === "list_spools"), false);
-  await page.getByRole("button", { name: "Fargekart" }).click();
+  await page.getByRole("button", { name: "Mer", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Fargekart" }).click();
   const map = page.getByRole("dialog", { name: "Fargekart" });
   await map.locator('button[aria-pressed][title*="#145DCA"]').click();
   assert.match(await map.innerText(), /303 g/);
@@ -316,7 +317,8 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
   await name.fill(" kystlys ");
   assert.ok(await save.isDisabled());
   await map.getByRole("button", { name: "Lukk" }).click();
-  await page.getByRole("button", { name: "Fargekart" }).click();
+  await page.getByRole("button", { name: "Mer", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Fargekart" }).click();
   assert.equal(await texture.getAttribute("aria-pressed"), "true");
   await texture.click();
   await map.locator('button[aria-pressed][title*="#145DCA"]').click();
@@ -434,7 +436,8 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
   await page.reload();
   await page.getByRole("navigation").getByRole("button", { name: "Lager", exact: true }).click();
   await page.locator(".inventory-product-card").first().waitFor();
-  await page.getByRole("button", { name: "Fargekart" }).click();
+  await page.getByRole("button", { name: "Mer", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Fargekart" }).click();
   await toggle.click();
   await gallery.click();
   await saved.click();
@@ -552,7 +555,7 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
   assert.match(await stats.innerText(), /14 g/);
   assert.match(await stats.innerText(), /1\/2/);
   const manual = timeline.locator("li").filter({ hasText: "Manuell jobb" });
-  await manual.getByRole("button", { name: "Feil print" }).click();
+  await manual.getByRole("button", { name: "Feilprint" }).click();
   await manual.getByRole("button", { name: "Feil farge" }).click();
   const waste = page.getByTestId("print-waste");
   await waste.locator("summary").click();

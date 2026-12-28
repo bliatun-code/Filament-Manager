@@ -1,3 +1,4 @@
+import { ContentState } from "./feedback_content";
 import { intlLocaleFor } from "../../../src-tauri/companion_browser/supported_locales.js";
 import type { LoanPickerPage } from "../lib/tauri_loan_client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -385,9 +386,7 @@ function LoanOutSession({
             ) : null}
 
             {loading && !page ? (
-              <ModalNotice className="border-dashed">
-                {t("inventory.loading", "Loading...")}
-              </ModalNotice>
+              <ContentState kind="loading">{t("inventory.loading", "Loading...")}</ContentState>
             ) : loadFailed ? null : (page?.total ?? spools.length) === 0 ? (
               <ModalNotice className="border-dashed">
                 {t(

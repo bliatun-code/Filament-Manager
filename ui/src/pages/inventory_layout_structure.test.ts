@@ -117,7 +117,7 @@ test("inventory add workflow stays out of the initial inventory bundle", () => {
   );
   assert.match(
     inventoryPageWorkspaceSource,
-    /<Suspense[\s\S]*fallback=\{[\s\S]*<AppModal[\s\S]*role="status"[\s\S]*<InventoryAddModalView/,
+    /<Suspense[\s\S]*fallback=\{[\s\S]*<AppModal[\s\S]*<ContentState kind="loading"[\s\S]*<InventoryAddModalView/,
   );
   assert.match(inventoryPageWorkspaceSource, /returnFocusElement=\{returnFocusElement\}/);
 });
