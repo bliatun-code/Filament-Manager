@@ -106,12 +106,12 @@ test("the fallback copy matches the catalogs and the app's language choice", () 
 });
 
 test("the shell loads the fallback before the module graph without inline script", () => {
-  const scripts = [...html.matchAll(/<script\b([^>]*)>([^<]*)<\/script>/g)];
+  const [, ...scripts] = html.toLowerCase().split("<script");
   assert.deepEqual(
-    scripts.map(([, attributes, body]) => [attributes.trim(), body.trim()]),
+    scripts.map((tail) => tail.split("</script>")[0].trim()),
     [
-      ['src="/companion/companion_load_fallback.js"', ""],
-      ['type="module" src="/companion/app.js"', ""],
+      'src="/companion/companion_load_fallback.js">',
+      'type="module" src="/companion/app.js">',
     ],
   );
   assert.doesNotMatch(source, /\bimport\b\s*[("'{]/);
