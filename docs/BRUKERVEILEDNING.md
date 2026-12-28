@@ -67,7 +67,7 @@ Velg en skriver i sidefeltet på **Oversikt** for å se tildelte ruller og utskr
 
 Har du flere skrivere, kan du åpne **Innstillinger → 3D-printere → Printerrekkefølge** og flytte dem med pilene. **Oversikt** og **Printere** bruker samme rekkefølge. Endringene lagres automatisk for dette biblioteket på denne enheten. Velg **Standardrekkefølge** for å vise skriverne i rekkefølgen de ble lagt til.
 
-[![Benchy skrives ut på Brutus, med forbruksgrafen under skriverkortet](images/v0.39.0/nb/overview.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/overview.png)
+[![Modellbilde og fremdrift for utskriften på Borealis, med forbruksgrafen under skriverkortet](images/v0.60.0/nb/overview.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/nb/overview.png)
 
 Modellbilder og kamera er slått av som standard for hver skriver. Du kan endre innstillingen på verten eller på en enkeltstående maskin. På en paret skrivebordsklient er avkrysningsboksen låst.
 
@@ -87,7 +87,7 @@ Modellbilder og kamera er slått av som standard for hver skriver. Du kan endre 
 
 Velg **Manuell** og trykk på **Oppdater** for å hente ett bilde, eller velg 10, 30 eller 60 sekunder mellom bildene. Automatisk oppdatering tar pause når du forlater kameravisningen eller skjuler vinduet. Filament Manager lagrer ingen kameraopptak.
 
-[![Kamerabilde av Benchy på byggeplaten](images/v0.39.0/nb/overview-camera.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/overview-camera.png)
+[![Kamerabilde av en hvit utskrift på byggeplaten](images/v0.60.0/nb/overview-camera.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/nb/overview-camera.png)
 
 For å se RTSPS-video på en paret skrivebordsklient må du oppdatere både verten og klienten til 0.51.0 eller nyere.
 
@@ -113,7 +113,7 @@ Når verten ber klienten vente, kan **Oversikt** vise den sist bekreftede forbin
 
 ## Lager
 
-[![Rullkort med farger, plassering og gjenværende vekt](images/v0.40.0/nb/inventory.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/nb/inventory.png)
+[![Rullkort med farger, plassering og gjenværende vekt](images/v0.60.0/nb/inventory.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/nb/inventory.png)
 
 Søk eller filtrer etter materiale og farge, og åpne en rull for å se plassering og gjenværende vekt. Under **Sorter etter** velger du navn, sist endret, gjenværende vekt eller plassering. Appen husker valget på denne maskinen. Utlån, lokasjoner og bestillinger har egne faner i Lager. Under **Mer → Fargekart** kan du [sammenligne filamentprøver og lagre en palett](#fra-filamentprøver-til-en-palett).
 
@@ -149,7 +149,7 @@ Du kan også eksportere filene på Windows og ta dem med til en Mac. Bambu Studi
 
 ## Printere
 
-[![Brutus skriver ut Benchy med kobberfarget PLA fra AMS-spor 3](images/v0.40.0/nb/printers.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/nb/printers.png)
+[![Aurora med AMS 3P og Borealis som skriver ut med hvit PLA fra AMS-spor 3](images/v0.60.0/nb/printers.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/nb/printers.png)
 
 ### Finn en rull på P3C eller H3C
 
@@ -310,7 +310,7 @@ Rullen vises under lav beholdning når vekten er innenfor den valgte grensen. N�
 
 ## Prosjekter og produksjonskostnad
 
-[![Prosjektbibliotek med etiketter, modellbilder og estimater for tre planlagte utskrifter](images/v0.50.0/nb/projects.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.50.0/nb/projects.png)
+[![Prosjektbibliotek med etiketter, sist brukte prosjekter og en pågående utskrift på Borealis](images/v0.60.0/nb/projects.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/nb/projects.png)
 
 Åpne **Bibliotek** for å søke og filtrere. Velg **Importer 3MF** for en ny modell eller **AMS-studio** for å lage en fargeplan. Knappen med skyvebryterne ved siden av importknappen åpner **Prosjektinnstillinger**. Her finner du automatisk lagring av 3MF, utskriftshistorikk, etiketter og papirkurv.
 
@@ -492,7 +492,7 @@ Velg **Beskjær bilde** på et bilde du har lagt inn. Flytt rammen og juster st�
 
 ## Statistikk
 
-[![Filamentforbruk fordelt på materiale og farge de siste 12 månedene](images/v0.40.0/nb/statistics.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/nb/statistics.png)
+[![Filamentforbruk fordelt på materiale og farge de siste 12 månedene](images/v0.60.0/nb/statistics.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/nb/statistics.png)
 
 Følg forbruk, lagerverdi og printerbruk. Velg en periode for å se tallene bak aktiviteten i verkstedet.
 
@@ -540,7 +540,7 @@ Filamentlisten teller hvert registrerte filament én gang per feiljobb, også n�
 
 ## Innstillinger
 
-[![Generelle innstillinger med forhåndsvisning av temaer og valg av språk](images/v0.40.0/nb/settings.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/nb/settings.png)
+[![Generelle innstillinger med forhåndsvisning av temaer og valg av språk](images/v0.60.0/nb/settings.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/nb/settings.png)
 
 Velg språk, tema, grenser for lav beholdning og filamentstandarder. Aktiver Bambu Live og deling av biblioteket når du trenger det.
 
@@ -550,7 +550,7 @@ I 0.50.0 åpner hjelpelenkene fortsatt dokumentasjonen fra utgivelsen. Du finner
 
 ## Companion i nettleseren
 
-[![Filamentlageret i en nettleser på datamaskinen](images/v0.39.0/nb/companion-desktop.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/companion-desktop.png)
+[![Filamentlageret i en nettleser på datamaskinen](images/v0.60.0/nb/companion-desktop.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/nb/companion-desktop.png)
 
 Aktiver Companion under Bibliotek og Companion, og åpne en parringslenke eller skann QR-koden. Godkjente nettlesere bruker samme bibliotek og kan sperres fra verten.
 
@@ -558,13 +558,13 @@ Nye enheter kan endre biblioteket. Vil du at en enhet bare skal kunne se, slår 
 
 ## Companion på nettbrett
 
-[![Fremdrift for Benchy og innlastede ruller på nettbrett](images/v0.39.0/nb/companion-tablet.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/companion-tablet.png)
+[![Fremdrift og innlastede ruller for Borealis på nettbrett](images/v0.60.0/nb/companion-tablet.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/nb/companion-tablet.png)
 
 Bruk nettbrettvisningen til å sjekke printerspor og velge filament ved printeren. Verten må være på og tilgjengelig i lokalnettet.
 
 ## Companion på mobil
 
-[![Filamentlageret på mobil](images/v0.39.0/nb/companion-mobile.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/companion-mobile.png)
+[![Filamentlageret på mobil](images/v0.60.0/nb/companion-mobile.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/nb/companion-mobile.png)
 
 Finn en rull, oppdater vekten eller håndter et utlån fra mobilen. I listen ved siden av søkefeltet kan du velge å se bare ruller med lav beholdning, utlånte ruller eller ruller som står i en printer. For å finne en Bambu-rull kan du skrive den femsifrede filamentkoden i katalogsøket. Bruk [skanneren i skrivebordsappen](CAMERA_AND_BATCH_SCANNING.md) til strekkoder på eskene. Du kan også [ta prosjektbilder](#legg-til-egne-prosjektbilder) med mobilen.
 

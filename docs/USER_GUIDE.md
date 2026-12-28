@@ -23,7 +23,7 @@ A layers icon marks colours available in more than one finish. Select the swatch
 
 | Colours and grams on hand | Four palettes for the same design |
 | --- | --- |
-| [![Colour tiles showing remaining grams across 44 spools](images/v0.50.0/color-map.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/08318fe2f18743046b0cc75e5e883ebe09002c3a/docs/images/v0.50.0/color-map.png) | [![Orbit previews in Nature, Retro, Pastel and Neon using PLA from inventory](images/v0.50.0/palette-ideas.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/08318fe2f18743046b0cc75e5e883ebe09002c3a/docs/images/v0.50.0/palette-ideas.png) |
+| [![Colour tiles showing remaining grams across 44 spools](images/v0.60.0/color-map.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/color-map.png) | [![Orbit previews in Nature, Retro, Pastel and Neon using PLA from inventory](images/v0.60.0/palette-ideas.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/palette-ideas.png) |
 
 1. Filter by material, for example **PLA**. Spools with the same colour code share a tile. If each matching spool has a known weight, the tile shows the total grams left. Select a solid colour to see the individual spools and similar shades.
 2. Open **Palette**. The first colour sets the background. Add up to three more, then try **Mountains**, **Lighthouse** or **Orbit**. Choose **Rotate colors** to swap the colours around.
@@ -69,7 +69,7 @@ Choose a printer in the Dashboard sidebar to see its assigned rolls and print hi
 
 If you have several printers, open **Settings → 3D printers → Printer order** and use the arrows to move them. **Dashboard** and **Printers** share this order. Changes are saved automatically for this library on this device. Choose **Default order** to show printers in the order you added them.
 
-[![Benchy printing on Brutus, with the filament consumption chart below](images/v0.39.0/overview.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/overview.png)
+[![Model preview and print progress on Borealis, with the filament consumption chart below](images/v0.60.0/overview.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/overview.png)
 
 Model images and camera access are off by default for each printer. You can change it on the Host or a standalone computer. On a paired desktop Client, the checkbox is read-only.
 
@@ -89,7 +89,7 @@ On the **Dashboard**, click the model preview or select **Camera**. Use the expa
 
 Choose **Manual** and click **Refresh** for a single picture, or select 10, 30 or 60 seconds between pictures. Automatic refresh pauses when you leave the camera view or hide the window. Filament Manager does not record camera footage.
 
-[![Camera view of Benchy on the build plate](images/v0.39.0/overview-camera.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/overview-camera.png)
+[![Camera view of a white print on the build plate](images/v0.60.0/overview-camera.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/overview-camera.png)
 
 For RTSPS video on a paired desktop, update both the Host and Client to 0.51.0 or later.
 
@@ -115,7 +115,7 @@ If the Host asks the Client to wait, the Dashboard can keep the last verified co
 
 ## Inventory
 
-[![Spool cards with colours, locations and remaining weights](images/v0.40.0/inventory.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/inventory.png)
+[![Spool cards with colours, locations and remaining weights](images/v0.60.0/inventory.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/inventory.png)
 
 Search or filter by material and colour, then open a spool for its location and remaining weight. **Sort by** orders the stock by name, last change, remaining weight or location, and the app remembers the choice on this computer. Loans, storage locations and orders have their own Inventory tabs. Use **More → Color map** to [compare filament swatches and save a palette](#from-filament-swatches-to-a-palette).
 
@@ -151,7 +151,7 @@ You can also export on Windows and transfer the files to a Mac. The named palett
 
 ## Printers
 
-[![Brutus printing Benchy with copper PLA from AMS slot 3](images/v0.40.0/printers.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/printers.png)
+[![Aurora with its AMS 3P rack and Borealis printing with white PLA from AMS slot 3](images/v0.60.0/printers.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/printers.png)
 
 ### Find a roll on the P3C or H3C
 
@@ -314,7 +314,7 @@ The roll appears under low stock when its weight meets your threshold. Once you 
 
 ## Projects and production costs
 
-[![Project library with tags, model previews and estimates for three planned prints](images/v0.50.0/projects.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.50.0/projects.png)
+[![Project library with tags, recent projects and a print in progress on Borealis](images/v0.60.0/projects.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/projects.png)
 
 Open **Library** to search and filter. Choose **Import 3MF** for a new model or **AMS Studio** to plan a palette. The sliders button next to import opens **Project settings**. It contains the 3MF copy preference, print history, tags and Trash.
 
@@ -496,7 +496,7 @@ Select **Crop photo** on an uploaded image. Move or resize the frame, choose a f
 
 ## Statistics
 
-[![Filament use by material and colour over 12 months](images/v0.40.0/statistics.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/statistics.png)
+[![Filament use by material and colour over 12 months](images/v0.60.0/statistics.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/statistics.png)
 
 Follow consumption, inventory value and printer use. Select a period to see the figures behind your workshop activity.
 
@@ -544,7 +544,7 @@ The filament list counts each recorded filament once per failed or rejected prin
 
 ## Settings
 
-[![General settings with theme previews and language selection](images/v0.40.0/settings.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/settings.png)
+[![General settings with theme previews and language selection](images/v0.60.0/settings.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/settings.png)
 
 Choose language, theme, low-stock limits and filament defaults. Enable optional Bambu Live and library sharing when you need them.
 
@@ -554,7 +554,7 @@ In 0.50.0 the help links still open the documentation from that release. You can
 
 ## Companion in the browser
 
-[![Spool inventory in a desktop browser](images/v0.39.0/companion-desktop.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/companion-desktop.png)
+[![Spool inventory in a desktop browser](images/v0.60.0/companion-desktop.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/companion-desktop.png)
 
 Enable Companion under Library & web app, then open a pairing link or scan its QR code. Approved browsers use the same library and can be revoked from the Host.
 
@@ -562,13 +562,13 @@ New devices can change the library. To let a device look but not change anything
 
 ## Companion on a tablet
 
-[![Benchy print progress and loaded spools on a tablet](images/v0.39.0/companion-tablet.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/companion-tablet.png)
+[![Print progress and loaded spools for Borealis on a tablet](images/v0.60.0/companion-tablet.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/companion-tablet.png)
 
 Use the tablet layout to check printer slots and select filament beside the printer. The Host must stay running and reachable on your local network.
 
 ## Companion on a phone
 
-[![Spool inventory on a phone](images/v0.39.0/companion-mobile.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/companion-mobile.png)
+[![Spool inventory on a phone](images/v0.60.0/companion-mobile.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/companion-mobile.png)
 
 Find a spool, update its weight or handle a loan from your phone. The list beside the search field can show only spools that are low, loaned out or loaded in a printer. To look up a Bambu roll, type the five-digit Filament Code in the catalog search. Use the [desktop scanner](CAMERA_AND_BATCH_SCANNING.md) for box barcodes. You can also [take project photos](#add-your-own-project-photos) on your phone.
 
