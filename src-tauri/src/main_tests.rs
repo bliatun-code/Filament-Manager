@@ -354,6 +354,31 @@ fn recovery_snapshot_count(app_dir: &Path, name_fragment: &str) -> Result<usize,
 
 #[test]
 #[cfg(debug_assertions)]
+fn only_the_ams_weight_view_shows_the_saved_printer_state() {
+    use super::{normalize_visual_qa_scenario, visual_qa_uses_saved_printer_state};
+
+    let scenarios: serde_json::Value = serde_json::from_str(include_str!(
+        "../../ui/src/lib/desktop_visual_qa_scenarios.json"
+    ))
+    .unwrap();
+    let ids = scenarios["scenarios"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|scenario| scenario["id"].as_str().unwrap())
+        .filter(|id| visual_qa_uses_saved_printer_state(normalize_visual_qa_scenario(id)))
+        .collect::<Vec<_>>();
+    assert_eq!(ids, ["printer-ams-weight-estimate"]);
+
+    // Every other run, and one with an unknown view, connects as usual.
+    assert!(!visual_qa_uses_saved_printer_state(None));
+    assert!(visual_qa_uses_saved_printer_state(
+        normalize_visual_qa_scenario("ams-weight-estimate")
+    ));
+}
+
+#[test]
+#[cfg(debug_assertions)]
 fn visual_qa_scenario_normalizer_accepts_known_stateful_scenarios() {
     use super::normalize_visual_qa_scenario;
 

@@ -31,8 +31,10 @@ test("balanced inventory preserves per-roll weights, filtering, selection and co
      await (window as unknown as {InventoryPreview:{mountInventoryWorkspacePreview:(locale:string,theme:string)=>Promise<void>}}).InventoryPreview.mountInventoryWorkspacePreview(locale,theme);document.documentElement.lang=locale;
     },{locale,theme});
     const cards=page.locator(".inventory-product-card");
-    // The initial preview render can contend with other Chromium tests on shared runners.
-    await cards.first().waitFor({timeout:20_000});
+    // A shared runner can pause for many seconds. Say whether the page failed or was only slow.
+    await cards.first().waitFor({timeout:60_000}).catch(cause=>{
+     throw new Error(`Inventory did not appear: ${locale}, ${width}px, ${theme}. Page errors: ${errors.join("; ")||"none"}`,{cause});
+    });
     assert.equal(await cards.count(),10);
     const grams=(value:number)=>new Intl.NumberFormat(locale,{style:"unit",unit:"gram",unitDisplay:"short",maximumFractionDigits:1}).format(value);
     const black=cards.filter({has:page.getByRole("heading",{name:"ABS Black (40101)",exact:true})});

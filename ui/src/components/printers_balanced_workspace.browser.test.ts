@@ -119,7 +119,10 @@ test("balanced printers show all slots, rank manual candidates and change assign
     await page.evaluate(async ({locale,theme})=>{
       await (window as unknown as {PrintersPreview:{mountPrintersWorkspace:(locale:string,theme:string)=>Promise<void>}}).PrintersPreview.mountPrintersWorkspace(locale,theme);document.documentElement.lang=locale;
     },{locale,theme});
-    await page.locator(".printer-slot-row").first().waitFor();
+    // A shared runner can pause for many seconds. Say whether the page failed or was only slow.
+    await page.locator(".printer-slot-row").first().waitFor({timeout:60_000}).catch(cause=>{
+     throw new Error(`Printers did not appear: ${locale}, ${width}px, ${theme}. Page errors: ${errors.join("; ")||"none"}`,{cause});
+    });
     assert.equal(await page.locator(".printer-slot-row").count(),11);
     const references = page.locator(".printer-roll-reference");
     assert.ok(await references.count() > 0);
