@@ -56,15 +56,15 @@ languages. Keep the original pixels and avoid cutting through rows or charts.
 
 | Desktop view | Published PNG size |
 | --- | --- |
-| [Control room, model](../images/v0.39.0/overview.png) | 3420 × 2055 |
-| [Control room, camera](../images/v0.39.0/overview-camera.png) | 2400 × 1599 |
-| [Inventory](../images/v0.40.0/inventory.png) | 2400 × 1523 |
-| [Printers](../images/v0.40.0/printers.png) | 2400 × 1548 |
-| [Project library](../images/v0.50.0/projects.png) | 2400 × 1382 |
+| [Control room, model](../images/v0.60.0/overview.png) | 3420 × 2146 |
+| [Control room, camera](../images/v0.60.0/overview-camera.png) | 2400 × 1706 |
+| [Inventory](../images/v0.60.0/inventory.png) | 2400 × 1600 |
+| [Printers](../images/v0.60.0/printers.png) | 2400 × 1800 |
+| [Project library](../images/v0.60.0/projects.png) | 2400 × 1652 |
 | [Year poster](../images/v0.50.0/poster.png) | 2400 × 1550 |
-| [Statistics](../images/v0.40.0/statistics.png) | 3420 × 2146 |
-| [Settings](../images/v0.40.0/settings.png) | 2400 × 1379 |
-| [Companion in a desktop browser](../images/v0.39.0/companion-desktop.png) | 1440 × 1000 |
+| [Statistics](../images/v0.60.0/statistics.png) | 3420 × 2112 |
+| [Settings](../images/v0.60.0/settings.png) | 2400 × 1384 |
+| [Companion in a desktop browser](../images/v0.60.0/companion-desktop.png) | 1440 × 1000 |
 
 Keep the real printer names, inventory, charts and Live readings visible.
 Withhold the names of people the maintainer has lent filament to **or borrowed
@@ -78,8 +78,8 @@ save a flattened PNG. Leave the underlying library records intact.
 The original English and Norwegian captures show the real Companion page at
 the viewport sizes below. The published PNGs place that viewport at its
 original scale inside a generic device frame. Compare the result with the
-published [phone](../images/v0.39.0/companion-mobile.png) and
-[tablet](../images/v0.39.0/companion-tablet.png) captures.
+published [phone](../images/v0.60.0/companion-mobile.png) and
+[tablet](../images/v0.60.0/companion-tablet.png) captures.
 
 | Device and view | Viewport | Top-left on canvas | Bezel including outline | Corner radius, body / screen (approx.) |
 | --- | --- | --- | --- | --- |
