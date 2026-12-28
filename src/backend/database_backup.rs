@@ -11,6 +11,7 @@ use super::database_tables::{
     FULL_BACKUP_TABLES,
 };
 use super::database_values::json_value_to_sql;
+use super::project_files;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BackupValidationStats {
@@ -345,6 +346,12 @@ fn insert_portable_backup_row(
             let value = row.get(column).unwrap_or(&Value::Null);
             if table == "project_plate_archive" && column == "picture" {
                 return decode_picture(value);
+            }
+            if table == "project_library"
+                && column == "original"
+                && let Some(original) = value.as_str()
+            {
+                return project_files::store(conn, original).map(rusqlite::types::Value::Text);
             }
             Ok(json_value_to_sql(value))
         })

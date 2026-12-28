@@ -12,6 +12,7 @@ use super::database_tables::{
     FULL_BACKUP_TABLES,
 };
 use super::database_values::sqlite_value_to_json;
+use super::project_files;
 
 #[derive(Serialize)]
 struct Backup<'a> {
@@ -84,6 +85,7 @@ impl Serialize for BackupRows<'_> {
                 continue;
             }
             sequence.serialize_element(&PortableRow {
+                conn: self.conn,
                 row,
                 columns: &columns,
             })?;
@@ -93,6 +95,7 @@ impl Serialize for BackupRows<'_> {
 }
 
 struct PortableRow<'a> {
+    conn: &'a Connection,
     row: &'a rusqlite::Row<'a>,
     columns: &'a [(usize, String)],
 }
@@ -106,6 +109,11 @@ impl Serialize for PortableRow<'_> {
                 && name == "picture"
             {
                 object.serialize_entry(name, &STANDARD.encode(bytes))?;
+            } else if name == "original"
+                && let Ok(Some(stored)) = value.as_str_or_null()
+            {
+                let original = project_files::load(self.conn, stored).map_err(S::Error::custom)?;
+                object.serialize_entry(name, &original)?;
             } else {
                 object.serialize_entry(name, &sqlite_value_to_json(value))?;
             }

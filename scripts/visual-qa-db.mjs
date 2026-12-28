@@ -16,6 +16,7 @@ import { basename, dirname, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
+import { copyProjectFiles, removeProjectFiles } from "./project-files.mjs";
 import { formatShellEnvironmentCommand } from "./shell-environment-command.mjs";
 
 export const VISUAL_QA_DB_PATH_ENV_VAR = "FILAMENT_MANAGER_VISUAL_QA_DB_PATH";
@@ -297,6 +298,7 @@ async function copySqliteDatabase(sourcePath, targetPath, options = {}) {
     platform,
     privateDirectory: options.privateDirectory,
   });
+  copyProjectFiles(sourcePath, targetPath, platform);
   try {
     await copyWithBetterSqlite(sourcePath, targetPath);
     enforcePrivateVisualQaCopyMode(targetPath, platform);
@@ -2102,6 +2104,11 @@ export function cleanupVisualQaDatabase(dbPath) {
     } catch (error) {
       errors.push(error);
     }
+  }
+  try {
+    removeProjectFiles(dbPath);
+  } catch (error) {
+    errors.push(error);
   }
   if (errors.length === 1) {
     throw errors[0];

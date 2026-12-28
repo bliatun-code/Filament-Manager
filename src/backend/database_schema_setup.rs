@@ -21,6 +21,7 @@ use super::database_spool_schema::{
     ensure_spool_weight_schema,
 };
 use super::database_trusted_lan_schema::ensure_trusted_lan_schema;
+use super::project_files;
 
 const BASELINE_SCHEMA_VERSION: i64 = 1;
 
@@ -125,6 +126,12 @@ const STRUCTURAL_MIGRATIONS: &[StructuralMigration] = &[
         sql: include_str!("../database/migrations/017_project_usage_slice.sql"),
         to_version: 16,
     },
+    StructuralMigration {
+        from_version: 16,
+        name: "018_project_files.sql",
+        sql: include_str!("../database/migrations/018_project_files.sql"),
+        to_version: 17,
+    },
 ];
 
 pub(crate) fn apply_schema_migrations(conn: &Connection, schema_sql: &str) -> InventoryResult<()> {
@@ -139,6 +146,7 @@ pub(crate) fn apply_schema_migrations(conn: &Connection, schema_sql: &str) -> In
     apply_seed_catalog(conn)?;
     backfill_official_bambu_composite_swatches(conn)?;
     backfill_historical_spool_price_locks(conn)?;
+    project_files::maintain(conn)?;
     Ok(())
 }
 
@@ -255,7 +263,7 @@ mod tests {
         let last = STRUCTURAL_MIGRATIONS.last().expect("last migration");
         assert_eq!(first.name, "003_library_domain_revisions.sql");
         assert_eq!(first.from_version, BASELINE_SCHEMA_VERSION);
-        assert_eq!(last.name, "017_project_usage_slice.sql");
+        assert_eq!(last.name, "018_project_files.sql");
         assert_eq!(last.to_version, CURRENT_SCHEMA_VERSION);
     }
 

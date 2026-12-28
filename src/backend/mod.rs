@@ -133,6 +133,7 @@ pub mod low_stock_policy;
 pub mod open_filament_database;
 pub mod printer_slot_live_mapping;
 pub mod printer_slot_location;
+mod project_files;
 pub mod purchase_receipt_metadata;
 pub mod shared_contracts;
 pub mod spool_defaults;

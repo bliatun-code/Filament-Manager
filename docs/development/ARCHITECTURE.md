@@ -955,6 +955,17 @@ imports. Each desktop remembers this choice per library. Clients fetch
 the original separately when requested.
 The Host verifies the SHA-256 before saving each source.
 
+The authority keeps each original in `<database name>-projects/` beside the
+database, named by its SHA-256. The row holds the file name, SHA-256 and size.
+[`project_files.rs`](../../src/backend/project_files.rs) flushes and rereads a
+file before the row refers to it. Startup moves originals out of rows written
+by version 0.60.0 and earlier and leaves a row as it was when that fails. A
+missing or changed file shows the project without a saved copy, and the user
+can add it again. Portable backups and the project endpoints still carry the
+whole file. A file no project uses moves to `unused/` at startup and is deleted
+after 30 days, so a recovery snapshot of the database can be put back until
+then. Copy the folder along with the database file.
+
 Project edits, production journals, favorites, tags, albums, AMS projects
 and deletion markers have monotonically increasing revisions. A transaction
 checks all expected revisions before committing the batch. The desktop
