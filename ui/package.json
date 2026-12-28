@@ -18,7 +18,7 @@
     "@tauri-apps/api": "^2.13.0",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
-    "lucide-react": "^1.95.0",
+    "lucide-react": "^1.96.0",
     "pdf-lib": "^1.17.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
@@ -39,6 +39,6 @@
     "typescript": "npm:@typescript/typescript6@~6.0.2",
     "typescript-eslint": "^8.77.0",
     "typescript7": "npm:typescript@~7.1.2",
-    "vite": "^8.4.5"
+    "vite": "^8.4.6"
   }
 }
