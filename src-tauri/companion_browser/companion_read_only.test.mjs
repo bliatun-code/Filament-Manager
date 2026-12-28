@@ -65,7 +65,7 @@ function client(responses) {
       const [status, body, readOnly] = responses.shift();
       return new Response(JSON.stringify(body), {
         status,
-        headers: readOnly ? { "x-fm-read-only": "1" } : {},
+        headers: readOnly === undefined ? {} : { "x-fm-read-only": readOnly ? "1" : "0" },
       });
     },
   });
@@ -80,6 +80,23 @@ test("access follows the latest answer from the Host", async () => {
   await api.fetchJson("/api/v1/loans");
   assert.equal(session.readOnly, true);
   await api.fetchJson("/api/v1/loans");
+  assert.equal(session.readOnly, false);
+});
+
+test("an answer that does not depend on the device leaves its access alone", async () => {
+  const { api, session } = client([
+    [200, [], true],
+    [200, { ok: true }],
+    [200, { ok: true, authenticated: true }],
+    [200, [], false],
+    [200, { ok: true }],
+  ]);
+  await api.fetchJson("/api/v1/loans");
+  await api.fetchJson("/api/v1/health");
+  await api.fetchJson("/api/v1/auth/session");
+  assert.equal(session.readOnly, true);
+  await api.fetchJson("/api/v1/loans");
+  await api.fetchJson("/api/v1/health");
   assert.equal(session.readOnly, false);
 });
 

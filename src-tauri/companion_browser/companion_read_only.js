@@ -32,11 +32,14 @@ export const INFORMATIVE_FORMS = Object.freeze([
   "update-borrowed-in-form",
 ]);
 
+// Public answers, such as the health check, carry no header and say nothing
+// about this device. They can arrive after the answers that do.
 export function noteReadOnlyAccess(session, response, code = "") {
-  if (response.ok) {
-    session.readOnly = response.headers?.get?.(READ_ONLY_HEADER) === "1";
-  } else if (code === READ_ONLY_CODE) {
+  const access = response.headers?.get?.(READ_ONLY_HEADER);
+  if (access === "1" || code === READ_ONLY_CODE) {
     session.readOnly = true;
+  } else if (access === "0") {
+    session.readOnly = false;
   }
 }
 

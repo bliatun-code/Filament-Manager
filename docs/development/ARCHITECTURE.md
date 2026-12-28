@@ -80,9 +80,11 @@ the paired device (`read_only`) and read again on every request, so it applies
 to sessions that are already open. `require_companion_session` refuses anything
 that is not listed in `is_allowed_for_read_only` with `companion.read_only`; a
 new endpoint is therefore refused until someone decides that it only reads.
-Answers to such a device carry `x-fm-read-only: 1`, which the browser Companion
-uses to remove what it cannot do. The rule covers paired desktop Clients too,
-and it limits changes, not reading: the device can still export the library.
+Every answer that requires a session says which access the device has:
+`x-fm-read-only: 1` or `0`. The browser Companion uses it to remove what the
+device cannot do, and ignores answers without the header, such as the health
+check. The rule covers paired desktop Clients too, and it limits changes, not
+reading: the device can still export the library.
 Pairing again or recovering access keeps the limit, because the browser or the
 desktop Client sends its earlier credential along. A Client does that only after
 it has verified the address and library ID of the Host. A device that has lost

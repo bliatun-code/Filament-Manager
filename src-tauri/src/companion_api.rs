@@ -1812,11 +1812,10 @@ pub(super) async fn require_companion_session(
     } else {
         next.run(request).await
     };
-    if read_only {
-        response
-            .headers_mut()
-            .insert(READ_ONLY_HEADER, HeaderValue::from_static("1"));
-    }
+    response.headers_mut().insert(
+        READ_ONLY_HEADER,
+        HeaderValue::from_static(if read_only { "1" } else { "0" }),
+    );
     if revalidate_authority_after_response
         && let Err(error) = state
             .run_blocking("session authority revalidation", move |state| {

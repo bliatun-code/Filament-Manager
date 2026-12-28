@@ -77,7 +77,7 @@ async fn read_only_device_sees_the_library_and_changes_nothing() {
     let spools = "/api/v1/inventory/spools?limit=5";
     let full = send(&router, &session, "GET", spools, "").await;
     assert_eq!(full.status(), StatusCode::OK);
-    assert!(full.headers().get("x-fm-read-only").is_none());
+    assert_eq!(full.headers()["x-fm-read-only"], "0");
 
     db.set_trusted_lan_paired_browser_read_only(&browser.id, true)
         .unwrap();
@@ -131,7 +131,14 @@ async fn read_only_device_sees_the_library_and_changes_nothing() {
     )
     .await;
     assert_eq!(created.status(), StatusCode::OK);
-    assert!(created.headers().get("x-fm-read-only").is_none());
+    assert_eq!(created.headers()["x-fm-read-only"], "0");
+
+    // Answers that any device gets say nothing about this one.
+    for uri in ["/api/v1/health", "/api/v1/auth/session"] {
+        let open = send(&router, &session, "GET", uri, "").await;
+        assert_eq!(open.status(), StatusCode::OK);
+        assert!(open.headers().get("x-fm-read-only").is_none(), "{uri}");
+    }
 }
 
 #[tokio::test]
