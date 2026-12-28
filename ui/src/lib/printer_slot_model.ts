@@ -327,7 +327,7 @@ export function buildIncomingWeightPrompt(
     targetColorName: row.master.color_name,
     targetHexColor: row.master.hex_color,
     targetVendor: row.master.vendor,
-    targetTareWeightGrams: row.spool.spool_tare_weight_g,
+    targetTareWeightGrams: row.spool.spool_tare_weight_g ?? null,
     amsWeightEstimate: buildAcceptableAmsWeightEstimate(slot, row, liveTray, nowMs),
   };
 }
