@@ -94,6 +94,7 @@ export const nbDictionary: DictionaryNode = {
       invalidRequest: "Forespørselen kunne ikke fullføres.",
       unauthorized: "Autentisering er påkrevd.",
       forbidden: "Denne handlingen er ikke tillatt.",
+      companionReadOnly: "Denne enheten har bare lesetilgang. Gjør endringer på datamaskinen som har biblioteket.",
       notFound: "Den forespurte posten ble ikke funnet.",
       unavailable: "Tjenesten er midlertidig utilgjengelig.",
       internal: "Noe gikk galt. Prøv igjen.",
@@ -974,6 +975,7 @@ export const nbDictionary: DictionaryNode = {
       initialWeight: "Startvekt (g)",
       remainingWeight: "Gjenværende vekt (g)",
       emptySpoolWeight: "Rullens tomvekt (g)",
+      emptySpoolWeightMissing: "Rullens tomvekt mangler, så selve spolen regnes som filament. Legg inn tomvekten i rulledetaljene, eller trekk den fra den målte totalvekten.",
       emptySpoolWeightHelp:
         "Brukes til å trekke rullens tomvekt fra målt totalvekt slik at gjenværende filament blir korrekt.",
       quickActions: "Hurtighandlinger",
@@ -2594,6 +2596,8 @@ export const nbDictionary: DictionaryNode = {
         "Hold dette skjult med mindre du trenger å kontrollere eldre klienttilgang.",
       trustedLanShowRevoked: "Vis {count} tilbakekalte",
       trustedLanHideRevoked: "Skjul {count} tilbakekalte",
+      trustedLanReadOnly: "Bare lesetilgang",
+      trustedLanReadOnlyHint: "Klienten kan se alt i biblioteket, men ikke endre noe.",
       trustedLanRevoke: "Tilbakekall",
       trustedLanRevokeBrowserAria: "Tilbakekall klienttilgang for {name}",
       trustedLanConfirmRevokeBrowser:
@@ -3172,6 +3176,7 @@ export const nbDictionary: DictionaryNode = {
         createTrustedLanPairing: "Kunne ikke opprette en trusted-LAN-parringlenke.",
         copyTrustedLanPairing: "Kunne ikke kopiere trusted-LAN-parringlenken.",
         loadTrustedLanPairedBrowsers: "Kunne ikke oppdatere parede klienter.",
+        changeTrustedLanBrowserAccess: "Kunne ikke endre tilgangen til klienten.",
         revokeTrustedLanBrowser: "Kunne ikke tilbakekalle trusted-LAN-klienten.",
         revokeAllTrustedLanBrowsers: "Kunne ikke tilbakekalle trusted-LAN-klienter.",
         librarySyncSave: "Kunne ikke lagre bibliotekrolle.",

@@ -131,3 +131,25 @@ scheduled job fail rather than silently accepting an unknown result.
 When a dependency introduces a new license, review its actual terms and how the
 package is shipped before changing an allowlist. Do not add a broad exception
 or suppress an advisory merely to make CI green.
+
+## Open advisories
+
+`cargo audit` reads the whole `Cargo.lock`, which also lists packages for
+platforms the app is not shipped on. An advisory without a usable fix is
+described here and stays visible in the audit until it is fixed.
+
+- **RUSTSEC-2026-0724, `zbus` 5.19.0.** A message with an unknown header field
+  can cut a program off from D-Bus. The package comes from
+  `tauri-plugin-single-instance` 2.5.5 and is compiled for Linux only; it is not
+  part of the macOS or Windows app. The fix is `zbus` 6.9.0 or later, which the
+  plugin cannot use until
+  [tauri-apps/plugins-workspace#3759](https://github.com/tauri-apps/plugins-workspace/pull/3759)
+  is released. Update the plugin then and remove this entry. To confirm that a
+  shipped platform is still unaffected:
+
+  ```bash
+  cargo tree --locked --workspace --target aarch64-apple-darwin --invert zbus
+  cargo tree --locked --workspace --target x86_64-pc-windows-msvc --invert zbus
+  ```
+
+  Both must report that the package is not in the graph.

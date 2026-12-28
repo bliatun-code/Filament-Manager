@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import Database from "better-sqlite3";
 import { chromium } from "playwright";
@@ -1175,7 +1176,7 @@ async function verifyReadOnlyDevice(browser, options, spoolId) {
     for (const flow of ["storage", "loans", "printers", "settings"]) {
       await openFlow(flow);
       if (options.readOnlyScreenshotDirectory) {
-        await page.screenshot({ path: `${options.readOnlyScreenshotDirectory}/${flow}.png`, fullPage: true });
+        await page.screenshot({ path: join(options.readOnlyScreenshotDirectory, `${flow}.png`), fullPage: true });
       }
       const left = await countChangingControls(page);
       if (left.actions.length > 0 || left.forms.length > 0 || left.photo) {
@@ -1186,7 +1187,7 @@ async function verifyReadOnlyDevice(browser, options, spoolId) {
     await page.locator(`[data-action="select-spool"][data-spool-id="${spoolId}"]`).click();
     await page.locator('form[data-action="update-spool-details-form"]').waitFor({ state: "attached", timeout: timeoutMs });
     if (options.readOnlyScreenshotDirectory) {
-      await page.screenshot({ path: `${options.readOnlyScreenshotDirectory}/detail.png` });
+      await page.screenshot({ path: join(options.readOnlyScreenshotDirectory, "detail.png") });
     }
     const detail = await countChangingControls(page);
     if (detail.actions.length > 0 || detail.forms.length > 0) {

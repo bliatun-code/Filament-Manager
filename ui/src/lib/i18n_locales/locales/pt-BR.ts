@@ -320,6 +320,7 @@ export const ptBRDictionary: DictionaryNode = {
     exportInvalidPayload: "A exportação gerada é inválida.",
     exportWriteFailed: "A exportação não pôde ser salva.",
     forbidden: "Esta ação não é permitida.",
+    companionReadOnly: "Este dispositivo tem acesso somente leitura. Faça as alterações no computador que contém a biblioteca.",
     internal: "Algo deu errado. Tente novamente.",
     invalidRequest: "A solicitação não pôde ser concluída.",
     loadedSpoolEditBlocked:
@@ -915,6 +916,7 @@ export const ptBRDictionary: DictionaryNode = {
     editLocation: "Editar local",
     editOwnership: "Propriedade",
     emptySpoolWeight: "Peso da bobina vazia (g)",
+    emptySpoolWeightMissing: "Falta o peso da bobina vazia, então a própria bobina conta como filamento. Informe o peso nos detalhes da bobina ou subtraia-o do peso total medido.",
     emptySpoolWeightHelp:
       "Usado para subtrair a tara da bobina do total medido para que o filamento restante permaneça preciso.",
     lowStockFilter: "Estoque baixo",
@@ -2573,6 +2575,7 @@ export const ptBRDictionary: DictionaryNode = {
       resetCatalogs: "Falha ao reparar o catálogo.",
       revokeAllTrustedLanBrowsers:
         "Falha ao revogar clientes de LAN confiáveis.",
+      changeTrustedLanBrowserAccess: "Não foi possível alterar o acesso do cliente.",
       revokeTrustedLanBrowser: "Falha ao revogar o cliente de LAN confiável.",
       saveSwatch: "Falha ao salvar a amostra do filamento selecionado.",
       saveTrustedLanConfig:
@@ -2990,6 +2993,8 @@ export const ptBRDictionary: DictionaryNode = {
       "Executa apenas na interface privada selecionada.",
     trustedLanRecentlyActive: "Recentemente ativo",
     trustedLanRefreshStatus: "Atualizar status",
+    trustedLanReadOnly: "Acesso somente leitura",
+    trustedLanReadOnlyHint: "O cliente pode ver tudo na biblioteca, mas não alterar nada.",
     trustedLanRevoke: "Revogar",
     trustedLanRevokeAll: "Revogar tudo",
     trustedLanRevokeAllAria:

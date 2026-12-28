@@ -147,10 +147,13 @@
   background: var(--info-soft);
 }
 
-form[data-read-only] :is(input, select, textarea):disabled {
+:root:root form[data-read-only] :is(input, select, textarea):disabled {
+  appearance: none;
+  padding-inline: 0;
   background: transparent;
-  border-color: var(--border);
-  color: var(--muted);
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--text);
   opacity: 1;
   -webkit-text-fill-color: currentColor;
 }
