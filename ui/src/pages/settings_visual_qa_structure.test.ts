@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const source = readFileSync(new URL("./settings.tsx", import.meta.url), "utf8");
-const inventorySource = readFileSync(new URL("./inventory.tsx", import.meta.url), "utf8");
+const inventorySource = readFileSync(
+  new URL("../lib/use_inventory_desktop_visual_qa.ts", import.meta.url),
+  "utf8",
+);
 const printersSectionSource = readFileSync(
   new URL("./use_settings_printers_section.ts", import.meta.url),
   "utf8",
@@ -51,9 +54,9 @@ test("general settings visual QA waits for and reveals background controls", () 
 test("inventory label sheet visual QA opens the real data-backed modal from Inventory", () => {
   assert.match(
     inventorySource,
-    /desktopVisualQaScenario !== "settings-inventory-label-sheet"/,
+    /scenario !== "settings-inventory-label-sheet"/,
   );
-  assert.match(inventorySource, /void openInventoryLabelSheet\(\)/);
+  assert.match(inventorySource, /void openLabelSheet\(\)/);
   assert.doesNotMatch(source, /inventoryLabelSheetModalProps/);
   assert.match(labelSheetModalSource, /id="inventory-label-sheet-builder"/);
   assert.match(labelSheetModalSource, /visibleItems\.map/);

@@ -21,7 +21,7 @@ const lowStockPreferencesSource = readFileSync(
 );
 const appSource = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
 const inventorySource = readFileSync(
-  new URL("./inventory.tsx", import.meta.url),
+  new URL("../lib/use_inventory_navigation_intent.ts", import.meta.url),
   "utf8",
 );
 const dashboardDataHookSource = readFileSync(
