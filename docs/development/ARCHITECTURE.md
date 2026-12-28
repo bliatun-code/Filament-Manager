@@ -1054,10 +1054,10 @@ A batch contains up to 60 pictures. A paired desktop normally requests one
 batch per second. Manual and interval reads omit the cursor.
 
 Each paired read verifies the Host before sending credentials. Camera reads,
-health checks and ordinary library traffic use [separate per-peer
-budgets](../../SECURITY.md#trusted-lan-companion-safeguards). The Client slows
-down live JPEG and RTSPS reads on slow replies, yields to Dashboard retries,
-and backs off on HTTP 429. The native read path supplies a bounded
+health checks, bundled Companion files and ordinary library traffic use
+[separate per-peer budgets](../../SECURITY.md#trusted-lan-companion-safeguards).
+The Client slows down live JPEG and RTSPS reads on slow replies, yields to
+Dashboard retries, and backs off on HTTP 429. The native read path supplies a bounded
 `retry_after_seconds` hint from the response header. Writes are never replayed
 by this mechanism. After a pause the decoder rejoins at a keyframe.
 

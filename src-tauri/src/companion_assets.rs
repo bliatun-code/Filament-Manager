@@ -11,6 +11,7 @@ mod companion_locale_assets;
 use companion_locale_assets::COMPANION_BROWSER_LOCALE_ASSETS;
 
 pub(crate) const COMPANION_BROWSER_HTML: &str = include_str!("../companion_browser/index.html");
+pub(crate) const COMPANION_LOAD_FALLBACK_ASSET: &str = "companion_load_fallback.js";
 
 const COMPANION_BROWSER_APP_JS: &str = include_str!("../companion_browser/app.js");
 const COMPANION_BROWSER_APP_ERROR_JS: &str = include_str!("../companion_browser/app_error.js");
@@ -597,6 +598,13 @@ const COMPANION_BROWSER_BASE_ASSETS: &[(&str, CompanionBrowserAsset)] = &[
         CompanionBrowserAsset {
             content_type: "application/javascript; charset=utf-8",
             content: COMPANION_BROWSER_STORAGE_SHELL_JS,
+        },
+    ),
+    (
+        COMPANION_LOAD_FALLBACK_ASSET,
+        CompanionBrowserAsset {
+            content_type: "application/javascript; charset=utf-8",
+            content: include_str!("../companion_browser/companion_load_fallback.js"),
         },
     ),
     (

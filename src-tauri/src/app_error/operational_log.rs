@@ -28,6 +28,7 @@ pub(crate) enum OperationalLogContext {
     CompanionRateLimited,
     CompanionCameraRateLimited,
     CompanionHealthRateLimited,
+    CompanionAssetRateLimited,
     CompanionAuthRateLimited,
     ClientHostReadRateLimited,
     ClientHostCheckRateLimited,
