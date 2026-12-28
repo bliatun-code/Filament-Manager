@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { extname, join, normalize, resolve } from "node:path";
+import nodePath, { extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import * as playwright from "playwright";
@@ -53,12 +53,20 @@ export function contentPolicyWeaknesses(directives) {
   return weaknesses;
 }
 
+/** The built file for an address, or null outside the build. */
+export function builtFilePath(address, dist = DIST, path = nodePath) {
+  // Compare the address before it becomes a file path: Windows turns "/" into "\\".
+  const name = decodeURIComponent(new URL(address, "http://localhost").pathname);
+  const file = path.join(dist, name === "/" ? "index.html" : name);
+  const inside = path.relative(dist, file);
+  return inside && !inside.startsWith("..") && !path.isAbsolute(inside) ? file : null;
+}
+
 async function serveBuiltUi(policy) {
   const server = createServer((request, response) => {
-    const path = normalize(decodeURIComponent(new URL(request.url, "http://localhost").pathname));
-    const file = join(DIST, path === "/" ? "index.html" : path);
     try {
-      if (!file.startsWith(DIST)) throw new Error("outside the build");
+      const file = builtFilePath(request.url);
+      if (!file) throw new Error("outside the build");
       const body = readFileSync(file);
       response.writeHead(200, {
         "Content-Security-Policy": policy,
@@ -103,7 +111,11 @@ async function openEveryPage(browserName, url, fixture) {
       }
       await page
         .getByRole("heading", { exact: true, name: spec.heading })
-        .waitFor({ state: "visible", timeout: TIMEOUT_MS });
+        .waitFor({ state: "visible", timeout: TIMEOUT_MS })
+        .catch((error) => {
+          const seen = problems.length > 0 ? `\n${problems.join("\n")}` : " Nothing was reported as blocked.";
+          throw new Error(`${browserName} did not show ${spec.label}: ${error.message}${seen}`);
+        });
       await page.waitForLoadState("networkidle");
       const missing = await page.evaluate(() =>
         [...document.images].filter((image) => image.complete && !image.naturalWidth).map((image) => image.src.slice(0, 120)),
