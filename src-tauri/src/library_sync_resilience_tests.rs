@@ -478,7 +478,7 @@ async fn pair_client_with_host(client: &AppState, client_db_path: &Path, base_ur
             );
             assert_eq!(health.build_number.as_deref(), Some(build.build_number));
             assert_eq!(health.build_kind, Some(build.build_kind));
-            pair_library_sync_host_session(target.verified_peer()?, PAIRING_TOKEN)
+            pair_library_sync_host_session(target.verified_peer()?, PAIRING_TOKEN, None)
         })
         .await
     };

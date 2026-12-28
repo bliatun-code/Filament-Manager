@@ -218,6 +218,35 @@ fn edits_that_disagree_and_other_vendors_stay_apart() {
 }
 
 #[test]
+fn edited_links_that_only_differ_in_upper_and_lower_case_stay_apart() {
+    let db = database();
+    let conn = db.connection();
+    for (id, color, link) in [
+        ("loud", "OAK", "https://example.com/p/AbC"),
+        ("calm", "Oak", "https://example.com/p/aBc"),
+    ] {
+        add(
+            conn,
+            New {
+                id,
+                color,
+                edited: true,
+                ..OAK
+            },
+        );
+        conn.execute(
+            "UPDATE filament_master_list SET product_url = ?2 WHERE id = ?1",
+            [id, link],
+        )
+        .unwrap();
+    }
+
+    db.apply_schema().unwrap();
+
+    assert_eq!(rows(conn).len(), 2);
+}
+
+#[test]
 fn equal_edits_are_joined() {
     let db = database();
     let conn = db.connection();

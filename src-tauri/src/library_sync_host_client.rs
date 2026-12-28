@@ -954,20 +954,27 @@ fn start_resolution_attempt(state: &mut MdnsHostState) -> u64 {
 pub(crate) fn pair_library_sync_host_session(
     peer: &VerifiedLibrarySyncPeer,
     pairing_token: &str,
+    previous_device_token: Option<&str>,
 ) -> Result<LibrarySyncAuthenticatedSessionState, String> {
     let base_url = peer.base_url.as_str();
     ensure_library_sync_credential_transport(base_url)?;
     let host_header = library_sync_host_header_value(base_url)?;
     let request_url = format!("{base_url}/api/v1/auth/pair");
     let request_body = serde_json::json!({ "pairing_token": pairing_token }).to_string();
+    // Lets the Host recognize the device, so pairing again keeps its access.
+    let cookie_header = build_library_sync_cookie_header(None, previous_device_token);
     let response = send_library_sync_auth_request(peer, "Host pairing request", |client| {
-        client
+        let request = client
             .post(&request_url)
             .headers(crate::desktop_build::client_headers())
             .header(HOST, host_header.as_str())
             .header(ORIGIN, base_url)
             .header(CONTENT_TYPE, "application/json")
-            .body(request_body.clone())
+            .body(request_body.clone());
+        match cookie_header.as_deref() {
+            Some(cookie) => request.header(reqwest::header::COOKIE, cookie),
+            None => request,
+        }
     })?;
 
     if !response.status().is_success() {

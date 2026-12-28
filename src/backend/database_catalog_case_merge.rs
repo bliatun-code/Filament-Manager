@@ -35,8 +35,9 @@ impl CatalogRow {
     }
 
     fn has_same_values(&self, other: &Self) -> bool {
-        let text = |value: &Option<String>| value.as_deref().unwrap_or("").trim().to_lowercase();
-        text(&self.hex_color) == text(&other.hex_color)
+        let text = |value: &Option<String>| value.as_deref().unwrap_or("").trim().to_owned();
+        // Upper and lower case mean the same in a color, but not in a link.
+        text(&self.hex_color).eq_ignore_ascii_case(&text(&other.hex_color))
             && text(&self.product_url) == text(&other.product_url)
             && self.default_weight == other.default_weight
             && self.is_discontinued == other.is_discontinued

@@ -61,7 +61,10 @@ export default function ProjectFiles({ client, row, control, disabled, removed, 
       {mismatch && <p role="alert" className="basis-full text-xs">{t("inventory.exactModel", "Choose the exact 3MF file imported for this project.")}</p>}
     </>}
     {available && <button className={control} disabled={busy} type="button" onClick={() => run(async () => {
-      const copy = await originalModel(row.scope, digest);
+      const copy = await originalModel(row.scope, digest).catch(async (failure: unknown) => {
+        setAvailable(await hasOriginal(row.scope, digest));
+        throw failure;
+      });
       if (!copy) throw new Error("Missing file");
       setPath(await downloadProjectModel(copy.name, copy.bytes));
     })}><Download size={16} />{t("inventory.downloadModel", "Download saved 3MF")}</button>}

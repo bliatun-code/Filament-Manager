@@ -18,6 +18,7 @@ use crate::library_sync_target_guard::{
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::state::AppState;
 use crate::with_inventory;
+use zeroize::Zeroizing;
 
 #[tauri::command]
 pub(crate) async fn pair_library_sync_host(
@@ -61,16 +62,22 @@ fn pair_library_sync_host_at_current_target(
     };
 
     let (health, target) = verify_library_sync_target(target)?;
-    {
+    let previous_device_token = {
         let _guard = lock_secure_credential_mutation()?;
         state
             .library_sync_auth
             .require_current_requests(&requests)?;
         ensure_library_sync_target_current(state, &target)?;
-    }
-    // This one-use token goes only to the peer verified above. A lost reply
-    // or a target change after dispatch must never trigger a second POST.
-    let auth_state = pair_library_sync_host_session(target.verified_peer()?, pairing_token)?;
+        previous_device_token(state, normalized_base_url)?
+    };
+    // This one-use token goes only to the peer verified above, and so does the
+    // credential from the last pairing with it. A lost reply or a target change
+    // after dispatch must never trigger a second POST.
+    let auth_state = pair_library_sync_host_session(
+        target.verified_peer()?,
+        pairing_token,
+        previous_device_token.as_deref().map(String::as_str),
+    )?;
     let _guard = lock_secure_credential_mutation()?;
     state
         .library_sync_auth
@@ -82,6 +89,18 @@ fn pair_library_sync_host_at_current_target(
         auth_state,
         health.device_name.as_deref(),
     )
+}
+
+/// `None` also for a damaged credential, which pairing again replaces.
+fn previous_device_token(
+    state: &AppState,
+    normalized_base_url: &str,
+) -> Result<Option<Zeroizing<String>>, String> {
+    let stored = load_library_sync_device_token_bytes_optional(state, normalized_base_url)?;
+    Ok(stored
+        .filter(|token| token.iter().all(u8::is_ascii_hexdigit))
+        .and_then(|token| String::from_utf8(token.to_vec()).ok())
+        .map(Zeroizing::new))
 }
 
 #[cfg(test)]
@@ -367,7 +386,7 @@ mod tests {
         let _ = std::fs::remove_file(&state.db_path);
     }
 
-    fn read_test_request(stream: &TcpStream) -> (String, String) {
+    fn read_test_request(stream: &TcpStream) -> (String, Option<String>, String) {
         stream
             .set_read_timeout(Some(Duration::from_secs(5)))
             .unwrap();
@@ -375,21 +394,24 @@ mod tests {
         let mut request_line = String::new();
         reader.read_line(&mut request_line).unwrap();
         let mut content_length = 0;
+        let mut cookie = None;
         loop {
             let mut line = String::new();
             if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
                 break;
             }
-            if let Some((name, value)) = line.split_once(':')
-                && name.eq_ignore_ascii_case("Content-Length")
-            {
-                content_length = value.trim().parse().unwrap();
+            if let Some((name, value)) = line.split_once(':') {
+                if name.eq_ignore_ascii_case("Content-Length") {
+                    content_length = value.trim().parse().unwrap();
+                } else if name.eq_ignore_ascii_case("Cookie") {
+                    cookie = Some(value.trim().to_string());
+                }
             }
         }
         assert!(content_length < 4096);
         let mut body = vec![0; content_length];
         reader.read_exact(&mut body).unwrap();
-        (request_line, String::from_utf8(body).unwrap())
+        (request_line, cookie, String::from_utf8(body).unwrap())
     }
 
     fn write_test_response(stream: &mut TcpStream, headers: &str, body: &str) {
@@ -401,20 +423,22 @@ mod tests {
         .unwrap();
     }
 
-    fn test_pairing_host(library_id: &'static str) -> (String, thread::JoinHandle<()>) {
+    /// The thread returns the cookie that came with the pairing request.
+    fn test_pairing_host(library_id: &'static str) -> (String, thread::JoinHandle<Option<String>>) {
         test_pairing_host_with(library_id, || {})
     }
 
     fn test_pairing_host_with(
         library_id: &'static str,
         before_pair_reply: impl FnOnce() + Send + 'static,
-    ) -> (String, thread::JoinHandle<()>) {
+    ) -> (String, thread::JoinHandle<Option<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind pairing Host");
         let address = listener.local_addr().expect("read pairing Host address");
         let server = thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("accept Host check");
-            let (request, body) = read_test_request(&stream);
+            let (request, cookie, body) = read_test_request(&stream);
             assert_eq!(request.trim_end(), "GET /api/v1/health HTTP/1.1");
+            assert_eq!(cookie, None, "the Host is not verified yet");
             assert!(body.is_empty());
             let health = serde_json::json!({
                 "ok": true,
@@ -431,7 +455,7 @@ mod tests {
 
             if library_id == "library-a" {
                 let (mut stream, _) = listener.accept().expect("accept pairing");
-                let (request, body) = read_test_request(&stream);
+                let (request, cookie, body) = read_test_request(&stream);
                 assert_eq!(request.trim_end(), "POST /api/v1/auth/pair HTTP/1.1");
                 assert_eq!(
                     serde_json::from_str::<serde_json::Value>(&body).unwrap(),
@@ -443,7 +467,9 @@ mod tests {
                     "Set-Cookie: bfm_companion_session=session-secret; Path=/; HttpOnly\r\nSet-Cookie: bfm_trusted_lan_device=device-secret; Path=/; HttpOnly\r\n",
                     r#"{"ok":true,"csrf_token":"csrf-secret"}"#,
                 );
+                return cookie;
             }
+            None
         });
         (format!("http://{address}"), server)
     }
@@ -507,6 +533,39 @@ mod tests {
         assert!(!settings.client_auth_paired);
 
         let _ = std::fs::remove_file(&state.db_path);
+    }
+
+    #[test]
+    fn pairing_again_tells_the_same_host_which_device_it_was() {
+        for (stored, sent) in [
+            (Some("0123abcd"), Some("bfm_trusted_lan_device=0123abcd")),
+            // A damaged credential must not get in the way of a new one.
+            (Some("not hex\r\n"), None),
+            (None, None),
+        ] {
+            let (base_url, server) = test_pairing_host("library-a");
+            let state = test_state();
+            configure_pairing_target(&state, &base_url);
+            if let Some(stored) = stored {
+                store_library_sync_device_token_bytes(&state, &base_url, stored.as_bytes())
+                    .unwrap();
+            }
+
+            pair_library_sync_host_at_current_target(
+                &state,
+                &base_url,
+                "pairing-token",
+                &super::LibrarySettingsReview::current(&state),
+            )
+            .expect("pair again");
+
+            assert_eq!(server.join().unwrap().as_deref(), sent);
+            assert_eq!(
+                load_library_sync_device_token(&state, &base_url).unwrap(),
+                "device-secret"
+            );
+            std::fs::remove_file(&state.db_path).unwrap();
+        }
     }
 
     #[test]

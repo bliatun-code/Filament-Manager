@@ -83,8 +83,10 @@ new endpoint is therefore refused until someone decides that it only reads.
 Answers to such a device carry `x-fm-read-only: 1`, which the browser Companion
 uses to remove what it cannot do. The rule covers paired desktop Clients too,
 and it limits changes, not reading: the device can still export the library.
-Pairing again or recovering access from the same browser keeps the limit. A
-browser that has lost its credential looks like a new device to the Host.
+Pairing again or recovering access keeps the limit, because the browser or the
+desktop Client sends its earlier credential along. A Client does that only after
+it has verified the address and library ID of the Host. A device that has lost
+its credential looks like a new one to the Host.
 
 ## Desktop Background Lifecycle
 
@@ -972,7 +974,8 @@ database, named by its SHA-256. The row holds the file name, SHA-256 and size.
 file before the row refers to it. Startup moves originals out of rows written
 by version 0.60.0 and earlier and leaves a row as it was when that fails. A
 missing or changed file shows the project without a saved copy, and the user
-can add it again. Portable backups and the project endpoints still carry the
+can add it again. Lists only compare the size, so a changed file of the same size
+shows up when it is opened. Portable backups and the project endpoints still carry the
 whole file. A file no project uses moves to `unused/` at startup and is deleted
 after 30 days, so a recovery snapshot of the database can be put back until
 then. Copy the folder along with the database file.

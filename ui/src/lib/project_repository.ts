@@ -49,6 +49,8 @@ export class ProjectRepository {
   readonly models = new Map<string, SavedModel>();
   readonly albums = new Map<string, Album>();
   readonly files = new Set<string>();
+  // Listed as saved, but the library could not hand the file out.
+  private readonly damaged = new Set<string>();
   readonly versions = new Map<string, number>();
   readonly ignored = new Set<string>();
   readonly trash = new Map<string, TrashEntry>();
@@ -174,7 +176,7 @@ export class ProjectRepository {
     if (row.deleted && row.trash) this.trash.set(id, { ...row.trash, id, revision });
     else this.trash.delete(id);
     if (row.deleted) {
-      this.models.delete(id); this.albums.delete(id); this.files.delete(id); this.preferences.delete(id);
+      this.models.delete(id); this.albums.delete(id); this.files.delete(id); this.damaged.delete(id); this.preferences.delete(id);
     } else {
       if (model) {
         const data = JSON.parse(model);
@@ -183,7 +185,7 @@ export class ProjectRepository {
       }
       if (album) this.albums.set(id, { ...JSON.parse(album), scope: this.scope });
       if (preferences) this.preferences.set(id, JSON.parse(preferences));
-      if (row.has_original) this.files.add(id);
+      if (row.has_original) { this.files.add(id); this.damaged.delete(id); }
     }
     this.versions.set(id, revision);
   }
@@ -287,7 +289,7 @@ export class ProjectRepository {
 
   hasCurrentOriginal(id: string) {
     const row = this.models.get(id);
-    return !!row && this.files.has(id) &&
+    return !!row && this.files.has(id) && !this.damaged.has(id) &&
       (!row.originalDigest || row.originalDigest === (row.project.modelDigest ?? id));
   }
 
@@ -296,7 +298,11 @@ export class ProjectRepository {
       const model = this.models.get(id);
       if (!model || !this.hasCurrentOriginal(id)) return;
       const { original } = await this.send(this.target, { op: "original", id, revision: this.versions.get(id)! });
-      if (!original) throw new Error("Missing original");
+      if (!original) {
+        // The file is there, but its content has changed. Let the user add it again.
+        this.damaged.add(id);
+        throw new Error("Missing original");
+      }
       return decodeSource(original, model.project.modelDigest ?? id);
     });
   }
