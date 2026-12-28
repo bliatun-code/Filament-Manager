@@ -1,3 +1,4 @@
+use crate::backend::database_connection::open_existing_read_only;
 use crate::backend::database_settings::{
     CREDENTIAL_STORE_PROFILE_ID_SETTING_KEY, CREDENTIAL_STORE_PROFILE_MIGRATION_SETTING_KEY,
 };
@@ -14,7 +15,7 @@ use crate::state::AppState;
 use crate::{app_error, backend};
 #[cfg(any(target_os = "windows", test))]
 use rusqlite::OptionalExtension;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 #[cfg(unix)]
 use std::fs::File;
 use std::fs::OpenOptions;
@@ -390,10 +391,7 @@ fn legacy_database_is_retired(path: &Path) -> bool {
 fn legacy_database_has_retirement_marker(path: &Path) -> bool {
     use rusqlite::OptionalExtension;
 
-    let Ok(connection) = rusqlite::Connection::open_with_flags(
-        path,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    ) else {
+    let Ok(connection) = open_existing_read_only(path) else {
         return false;
     };
     connection
@@ -549,8 +547,12 @@ fn mark_legacy_database_retired(path: &Path) -> Result<(), String> {
 
 fn copy_dir_contents_without_overwrite(source_dir: &Path, target_dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(target_dir).map_err(|error| error.to_string())?;
-    for entry in std::fs::read_dir(source_dir).map_err(|error| error.to_string())? {
-        let entry = entry.map_err(|error| error.to_string())?;
+    let mut entries = std::fs::read_dir(source_dir)
+        .and_then(Iterator::collect::<std::io::Result<Vec<_>>>)
+        .map_err(|error| error.to_string())?;
+    // Decided before the first copy, while the target holds only its own files.
+    entries.retain(|entry| !is_sidecar_of_another_database(&entry.file_name(), target_dir));
+    for entry in entries {
         let source_path = entry.path();
         let target_path = target_dir.join(entry.file_name());
         let file_type = entry.file_type().map_err(|error| error.to_string())?;
@@ -567,13 +569,20 @@ fn copy_dir_contents_without_overwrite(source_dir: &Path, target_dir: &Path) -> 
     Ok(())
 }
 
+/// SQLite would apply a journal or write-ahead log to whichever database has the
+/// matching name. If the target already has that database, it is not this one.
+fn is_sidecar_of_another_database(file_name: &OsStr, target_dir: &Path) -> bool {
+    file_name.to_str().is_some_and(|name| {
+        ["-journal", "-wal", "-shm"]
+            .iter()
+            .filter_map(|suffix| name.strip_suffix(suffix))
+            .any(|database| target_dir.join(database).exists())
+    })
+}
+
 pub(crate) fn database_user_data_state(db_path: &Path) -> DatabaseUserDataState {
-    let connection = match rusqlite::Connection::open_with_flags(
-        db_path,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    ) {
-        Ok(connection) => connection,
-        Err(_) => return DatabaseUserDataState::Unreadable,
+    let Ok(connection) = open_existing_read_only(db_path) else {
+        return DatabaseUserDataState::Unreadable;
     };
 
     for table in FULL_BACKUP_TABLES {

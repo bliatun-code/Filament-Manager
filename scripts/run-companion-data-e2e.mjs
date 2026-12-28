@@ -1118,6 +1118,11 @@ function countChangingControls(page) {
 // A device of its own is paired here, because the QA session has no access to restrict.
 async function verifyReadOnlyDevice(browser, options, spoolId) {
   const timeoutMs = options.timeoutMs ?? 20_000;
+  // The earlier workflows can use up what one address may ask for. The Host
+  // gives back four requests a second, and this whole check needs about 95.
+  // Waiting only after a failed start is not enough: the page can open on the
+  // last of them and leave none for the change that must be refused.
+  await wait(40_000);
   const token = randomBytes(24).toString("hex");
   writeCompanionE2eDatabase(options.dbPath, (db) => db.prepare(
     `INSERT INTO trusted_lan_pairings (id, display_name, pairing_token_hash, expires_at)
@@ -1126,27 +1131,14 @@ async function verifyReadOnlyDevice(browser, options, spoolId) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   try {
     const page = await context.newPage();
-    let rateLimited = false;
-    page.on("response", (response) => {
-      rateLimited ||= response.status() === 429;
-    });
     await page.addInitScript(() => localStorage.setItem("bfm-companion-locale", "en"));
     const url = new URL(`/companion?pairing=${token}`, `${options.baseUrl}/`).toString();
     const spools = page.locator('[data-action="select-spool"]').first();
     await page.goto(url, { timeout: timeoutMs });
-    try {
-      await spools.waitFor({ timeout: Math.min(timeoutMs, 5_000) });
-    } catch (error) {
-      // The earlier workflows can use up what one address may ask for. The Host
-      // gives back four requests a second, and one full page needs about 80.
-      if (!rateLimited) throw error;
-      await wait(40_000);
-      await page.goto(url, { timeout: timeoutMs });
-      await spools.waitFor({ timeout: timeoutMs }).catch(async (cause) => {
-        const body = (await page.locator("body").innerText()).replaceAll(/\s+/g, " ").slice(0, 700);
-        throw new Error(`The paired device did not open the library. Body: ${body || "<empty>"}`, { cause });
-      });
-    }
+    await spools.waitFor({ timeout: timeoutMs }).catch(async (cause) => {
+      const body = (await page.locator("body").innerText()).replaceAll(/\s+/g, " ").slice(0, 700);
+      throw new Error(`The paired device did not open the library. Body: ${body || "<empty>"}`, { cause });
+    });
     const openFlow = (flow) =>
       page.locator(`[data-action="set-root-flow"][data-root-flow="${flow}"]`).click();
     const offered = await countChangingControls(page);

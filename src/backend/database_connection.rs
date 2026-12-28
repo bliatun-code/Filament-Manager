@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::Connection;
+use rusqlite::{ffi, Connection, OpenFlags};
 
 use super::database_result::InventoryResult;
 use super::database_schema::{ensure_database_quick_check, ensure_supported_schema_version};
@@ -50,20 +50,107 @@ fn is_busy(error: &rusqlite::Error) -> bool {
     )
 }
 
+/// Checks an existing database before startup opens it for writing.
 pub fn inspect_existing_database_schema(path: &Path) -> InventoryResult<Option<i64>> {
     if !path.exists() {
         return Ok(None);
     }
 
-    let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    conn.busy_timeout(BUSY_TIMEOUT)?;
+    let conn = open_existing_read_only(path)?;
     ensure_database_quick_check(&conn)?;
     ensure_supported_schema_version(&conn).map(Some)
 }
 
+/// Opens a database that another run of the app may have left behind.
+///
+/// The file is only read, with one exception: if the app was killed in the
+/// middle of a write, SQLite first rolls that write back. A read-only
+/// connection cannot do that, and could not read the file until it was done.
+pub fn open_existing_read_only(path: &Path) -> InventoryResult<Connection> {
+    let conn = open_read_only(path)?;
+    match read_schema_cookie(&conn) {
+        Err(error) if needs_rollback(&error) => {
+            drop(conn);
+            roll_back_interrupted_write(path)?;
+            open_read_only(path)
+        }
+        result => {
+            result?;
+            Ok(conn)
+        }
+    }
+}
+
+fn open_read_only(path: &Path) -> InventoryResult<Connection> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    Ok(conn)
+}
+
+/// Whether a rollback journal must be played back before the file can be read.
+/// SQLite reports this only for a journal that no running writer owns.
+fn needs_rollback(error: &rusqlite::Error) -> bool {
+    error
+        .sqlite_error()
+        .is_some_and(|error| i32::from(error.extended_code) == ffi::SQLITE_READONLY_ROLLBACK)
+}
+
+/// SQLite plays the journal back before the first read of a connection that
+/// may write. Nothing else is written, and a missing file is not created.
+fn roll_back_interrupted_write(path: &Path) -> InventoryResult<()> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    read_schema_cookie(&conn)?;
+    Ok(())
+}
+
+fn read_schema_cookie(conn: &Connection) -> rusqlite::Result<i64> {
+    conn.query_row("PRAGMA schema_version", [], |row| row.get(0))
+}
+
+/// Leaves `path` the way it looks after the app is killed in the middle of
+/// `write`: some of the uncommitted pages are already in the database file, and
+/// only the rollback journal beside it can undo them.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub fn leave_interrupted_write(path: &Path, write: &str) {
+    const JOURNAL_MAGIC: [u8; 8] = [0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7];
+
+    let beside = |suffix: &str| {
+        let mut name = path.as_os_str().to_os_string();
+        name.push(suffix);
+        std::path::PathBuf::from(name)
+    };
+    let journal = beside("-journal");
+    let (killed_database, killed_journal) = (beside(".killed"), beside(".killed-journal"));
+    let committed = std::fs::read(path).unwrap();
+
+    let writer = Connection::open(path).unwrap();
+    // A tiny cache makes SQLite write changed pages before the commit.
+    writer
+        .execute_batch("PRAGMA cache_size = 5; PRAGMA cache_spill = 5; BEGIN IMMEDIATE;")
+        .unwrap();
+    writer.execute_batch(write).unwrap();
+    std::fs::copy(path, &killed_database).unwrap();
+    std::fs::copy(&journal, &killed_journal).unwrap();
+    // Closing the writer rolls back the original. The copies stay as they were.
+    drop(writer);
+    std::fs::rename(&killed_database, path).unwrap();
+    std::fs::rename(&killed_journal, &journal).unwrap();
+
+    assert!(
+        std::fs::read(path).unwrap() != committed,
+        "pages were written"
+    );
+    assert!(
+        std::fs::read(&journal).unwrap().starts_with(&JOURNAL_MAGIC),
+        "the journal is hot"
+    );
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{inspect_existing_database_schema, open_connection};
+    use super::{inspect_existing_database_schema, leave_interrupted_write, open_connection};
     use crate::backend::database_schema::CURRENT_SCHEMA_VERSION;
     use std::path::PathBuf;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -157,6 +244,113 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(1));
         busy.execute_batch("COMMIT").unwrap();
         assert_eq!(journal_mode(&open_connection(path).unwrap()), "wal");
+    }
+
+    const INTERRUPTED_WRITE: &str = "UPDATE spools SET note = printf('%0500d', id);
+         INSERT INTO spools (note) SELECT note FROM spools;";
+
+    /// A library in the older journal mode, large enough to outgrow the cache.
+    fn write_rollback_journal_library(path: &std::path::Path, schema_version: i64) -> Vec<u8> {
+        let conn = rusqlite::Connection::open(path).unwrap();
+        conn.execute_batch(&format!(
+            "CREATE TABLE damaged (value TEXT NOT NULL);
+             INSERT INTO damaged VALUES ('intact');
+             CREATE TABLE spools (id INTEGER PRIMARY KEY, note TEXT NOT NULL);
+             WITH RECURSIVE ids(id) AS (SELECT 1 UNION ALL SELECT id + 1 FROM ids WHERE id < 500)
+             INSERT INTO spools SELECT id, printf('%0500d', 0) FROM ids;
+             PRAGMA user_version = {schema_version};"
+        ))
+        .unwrap();
+        assert_eq!(journal_mode(&conn), "delete");
+        drop(conn);
+        std::fs::read(path).unwrap()
+    }
+
+    fn journal_path(path: &std::path::Path) -> PathBuf {
+        PathBuf::from(format!("{}-journal", path.display()))
+    }
+
+    #[test]
+    fn startup_inspection_rolls_back_a_write_the_app_was_killed_in() {
+        let database = TempDatabase::new("interrupted-write");
+        let path = &database.0;
+        let committed = write_rollback_journal_library(path, CURRENT_SCHEMA_VERSION);
+        leave_interrupted_write(path, INTERRUPTED_WRITE);
+
+        let read_only =
+            rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .unwrap();
+        let refused = read_only
+            .query_row("SELECT COUNT(*) FROM spools", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap_err();
+        assert_eq!(
+            refused
+                .sqlite_error()
+                .map(|error| i32::from(error.extended_code)),
+            Some(rusqlite::ffi::SQLITE_READONLY_ROLLBACK)
+        );
+        drop(read_only);
+
+        let version = inspect_existing_database_schema(path).unwrap();
+        assert_eq!(version, Some(CURRENT_SCHEMA_VERSION));
+        assert!(
+            std::fs::read(path).unwrap() == committed,
+            "only rolled back"
+        );
+        assert!(!journal_path(path).exists());
+    }
+
+    #[test]
+    fn startup_inspection_rejects_a_newer_schema_after_an_interrupted_write() {
+        let database = TempDatabase::new("interrupted-write-future-schema");
+        let path = &database.0;
+        let committed = write_rollback_journal_library(path, CURRENT_SCHEMA_VERSION + 1);
+        leave_interrupted_write(path, INTERRUPTED_WRITE);
+
+        let error = inspect_existing_database_schema(path).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("newer than the supported version"),
+            "{error}"
+        );
+        assert!(
+            std::fs::read(path).unwrap() == committed,
+            "only rolled back"
+        );
+    }
+
+    #[test]
+    fn startup_inspection_still_checks_a_database_it_rolled_back() {
+        use std::io::{Seek, SeekFrom, Write};
+
+        let database = TempDatabase::new("interrupted-write-corrupt");
+        let path = &database.0;
+        write_rollback_journal_library(path, CURRENT_SCHEMA_VERSION);
+        leave_interrupted_write(path, INTERRUPTED_WRITE);
+        // Page 2 holds `damaged`. The write never touched it, so the journal
+        // has no copy to restore. Byte 7 counts free bytes the page lacks.
+        let mut file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+        file.seek(SeekFrom::Start(4096 + 7)).unwrap();
+        file.write_all(&[1]).unwrap();
+        drop(file);
+
+        let error = inspect_existing_database_schema(path).unwrap_err();
+        assert!(error.to_string().contains("quick_check failed"), "{error}");
+        assert!(!journal_path(path).exists(), "the write was rolled back");
+    }
+
+    #[test]
+    fn startup_inspection_does_not_create_a_missing_database() {
+        let database = TempDatabase::new("missing");
+        let path = &database.0;
+        std::fs::write(journal_path(path), b"left behind").unwrap();
+
+        assert_eq!(inspect_existing_database_schema(path).unwrap(), None);
+        assert!(!path.exists());
+        assert!(journal_path(path).exists());
     }
 
     #[test]

@@ -104,6 +104,15 @@ fn migration_probe_spool_count(path: &Path) -> Result<i64, String> {
         .map_err(|error| error.to_string())
 }
 
+/// Leaves a probe database as if the app was killed while it added rolls.
+fn interrupt_migration_probe_write(path: &Path) {
+    crate::backend::database_connection::leave_interrupted_write(
+        path,
+        "WITH RECURSIVE ids(id) AS (SELECT 1 UNION ALL SELECT id + 1 FROM ids WHERE id < 5000)
+         INSERT INTO filament_spools SELECT 'unsaved-' || id FROM ids;",
+    );
+}
+
 fn write_ancillary_settings_db(path: &Path) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -849,6 +858,70 @@ fn existing_version_one_database_gets_recovery_snapshot_before_schema_upgrade() 
 }
 
 #[test]
+fn startup_recovers_a_database_the_app_was_killed_while_writing() {
+    use super::open_database_and_apply_schema;
+    use crate::backend::database_connection::leave_interrupted_write;
+    use crate::backend::database_schema::CURRENT_SCHEMA_VERSION;
+
+    let directory = tempfile::tempdir().unwrap();
+    let db_path = directory.path().join("filament-manager.db");
+    let connection = rusqlite::Connection::open(&db_path).unwrap();
+    connection
+        .execute_batch(include_str!("../../src/database/schema.sql"))
+        .unwrap();
+    connection
+        .execute_batch(
+            "INSERT INTO filament_master_list (
+                id, material, filament_name, color_name, default_weight, vendor
+             ) VALUES (
+                'saved-master', 'PLA', 'Saved', 'Blue', 1000, 'Generic'
+             );
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+    drop(connection);
+    leave_interrupted_write(
+        &db_path,
+        "UPDATE filament_master_list SET filament_name = 'Never saved';
+         WITH RECURSIVE ids(id) AS (SELECT 1 UNION ALL SELECT id + 1 FROM ids WHERE id < 2000)
+         INSERT INTO filament_master_list (
+            id, material, filament_name, color_name, default_weight, vendor
+         ) SELECT 'unsaved-' || id, 'PLA', 'Never saved', 'Red ' || id, 1000, 'Generic'
+           FROM ids;",
+    );
+    let version_and_names = |connection: &rusqlite::Connection| -> (i64, String, i64) {
+        connection
+            .query_row(
+                "SELECT (SELECT user_version FROM pragma_user_version),
+                        (SELECT filament_name FROM filament_master_list WHERE id = 'saved-master'),
+                        (SELECT COUNT(*) FROM filament_master_list
+                         WHERE filament_name = 'Never saved')",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap()
+    };
+
+    let db = open_database_and_apply_schema(&db_path).unwrap();
+    assert_eq!(
+        version_and_names(db.connection()),
+        (CURRENT_SCHEMA_VERSION, "Saved".to_string(), 0)
+    );
+    drop(db);
+
+    let snapshot_path = std::fs::read_dir(directory.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.to_string_lossy()
+                .contains("recovery-schema-upgrade-successful-")
+        })
+        .expect("the schema upgrade keeps its recovery snapshot");
+    let snapshot = rusqlite::Connection::open(snapshot_path).unwrap();
+    assert_eq!(version_and_names(&snapshot), (1, "Saved".to_string(), 0));
+}
+
+#[test]
 fn startup_reopens_renamed_seed_twice() -> Result<(), Box<dyn std::error::Error>> {
     use super::open_database_and_apply_schema;
     use crate::backend::database_schema::CURRENT_SCHEMA_VERSION;
@@ -1224,6 +1297,139 @@ fn app_storage_migration_preserves_committed_wal_data() {
     if let Err(error) = result {
         panic!("{error}");
     }
+}
+
+#[test]
+fn app_storage_migration_imports_a_legacy_database_with_an_interrupted_write() {
+    use super::{prepare_app_storage_dir, APP_DB_FILE_NAME, LEGACY_APP_DB_FILE_NAME};
+
+    let directory = tempfile::tempdir().unwrap();
+    let current_path = directory.path().join(APP_DB_FILE_NAME);
+    let legacy_path = directory.path().join(LEGACY_APP_DB_FILE_NAME);
+    write_migration_probe_db(&legacy_path, 3).unwrap();
+    interrupt_migration_probe_write(&legacy_path);
+
+    prepare_app_storage_dir(directory.path()).unwrap();
+
+    assert!(current_path.exists(), "the legacy library was skipped");
+    assert_eq!(migration_probe_spool_count(&current_path), Ok(3));
+}
+
+#[test]
+fn app_storage_migration_replaces_an_empty_database_with_an_interrupted_write() {
+    use super::{prepare_app_storage_dir, APP_DB_FILE_NAME, LEGACY_APP_DB_FILE_NAME};
+
+    let directory = tempfile::tempdir().unwrap();
+    let current_path = directory.path().join(APP_DB_FILE_NAME);
+    let legacy_path = directory.path().join(LEGACY_APP_DB_FILE_NAME);
+    write_migration_probe_db(&current_path, 0).unwrap();
+    write_migration_probe_db(&legacy_path, 3).unwrap();
+    interrupt_migration_probe_write(&current_path);
+
+    prepare_app_storage_dir(directory.path()).unwrap();
+
+    assert_eq!(migration_probe_spool_count(&current_path), Ok(3));
+    assert_eq!(
+        recovery_snapshot_count(directory.path(), "recovery-legacy-bundle-migration-"),
+        Ok(1)
+    );
+}
+
+#[test]
+fn app_storage_migration_keeps_a_retired_database_retired_after_an_interrupted_write() {
+    use super::{prepare_app_storage_dir, APP_DB_FILE_NAME, LEGACY_APP_DB_FILE_NAME};
+
+    let directory = tempfile::tempdir().unwrap();
+    let legacy_path = directory.path().join(LEGACY_APP_DB_FILE_NAME);
+    write_migration_probe_db(&legacy_path, 3).unwrap();
+    // Only the marker inside the database says that it is retired.
+    rusqlite::Connection::open(&legacy_path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             INSERT INTO settings VALUES ('legacy_database_retired_v1', 'complete');",
+        )
+        .unwrap();
+    interrupt_migration_probe_write(&legacy_path);
+
+    prepare_app_storage_dir(directory.path()).unwrap();
+
+    assert!(!directory.path().join(APP_DB_FILE_NAME).exists());
+}
+
+#[test]
+fn app_storage_migration_does_not_give_the_current_database_a_foreign_journal() {
+    use super::{
+        prepare_app_storage_dir, APP_DB_FILE_NAME, LEGACY_APP_DATA_DIR_NAME,
+        LEGACY_APP_DB_FILE_NAME,
+    };
+
+    let base = tempfile::tempdir().unwrap();
+    let app_dir = base.path().join("no.bliatun.filamentmanager");
+    let legacy_dir = base.path().join(LEGACY_APP_DATA_DIR_NAME);
+    let current_path = app_dir.join(APP_DB_FILE_NAME);
+    write_migration_probe_db(&current_path, 0).unwrap();
+    write_migration_probe_db(&legacy_dir.join(LEGACY_APP_DB_FILE_NAME), 3).unwrap();
+    // Not the import source, but its files share the current database's name.
+    let other_path = legacy_dir.join(APP_DB_FILE_NAME);
+    write_migration_probe_db(&other_path, 1).unwrap();
+    interrupt_migration_probe_write(&other_path);
+
+    prepare_app_storage_dir(&app_dir).unwrap();
+
+    assert_eq!(migration_probe_spool_count(&current_path), Ok(3));
+}
+
+#[test]
+fn app_storage_migration_does_not_give_the_current_database_a_foreign_write_ahead_log() {
+    use super::{prepare_app_storage_dir, APP_DB_FILE_NAME, LEGACY_APP_DATA_DIR_NAME};
+
+    let base = tempfile::tempdir().unwrap();
+    let app_dir = base.path().join("no.bliatun.filamentmanager");
+    let current_path = app_dir.join(APP_DB_FILE_NAME);
+    // The older journal mode, as on macOS up to 0.60.0.
+    write_migration_probe_db(&current_path, 0).unwrap();
+    let legacy_path = base
+        .path()
+        .join(LEGACY_APP_DATA_DIR_NAME)
+        .join(APP_DB_FILE_NAME);
+    let legacy_connection = open_wal_migration_probe_db(&legacy_path).unwrap();
+
+    prepare_app_storage_dir(&app_dir).unwrap();
+
+    assert_eq!(migration_probe_spool_count(&current_path), Ok(1));
+    let snapshot_path = std::fs::read_dir(&app_dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.to_string_lossy()
+                .contains("recovery-legacy-bundle-migration-successful-")
+        })
+        .expect("the replaced database has a recovery snapshot");
+    assert_eq!(
+        migration_probe_spool_count(&snapshot_path),
+        Ok(0),
+        "the snapshot holds the replaced database"
+    );
+    drop(legacy_connection);
+}
+
+#[test]
+fn windows_storage_keeps_the_local_library_after_an_interrupted_write() {
+    use super::{resolve_windows_storage_dir, APP_DB_FILE_NAME};
+
+    let base = tempfile::tempdir().unwrap();
+    let roaming_dir = base.path().join("Roaming");
+    let local_dir = base.path().join("Local");
+    write_migration_probe_db(&roaming_dir.join(APP_DB_FILE_NAME), 1).unwrap();
+    let local_path = local_dir.join(APP_DB_FILE_NAME);
+    write_migration_probe_db(&local_path, 3).unwrap();
+    interrupt_migration_probe_write(&local_path);
+
+    assert_eq!(
+        resolve_windows_storage_dir(roaming_dir, local_dir.clone()),
+        local_dir
+    );
 }
 
 #[test]
