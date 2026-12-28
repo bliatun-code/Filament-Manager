@@ -94,7 +94,7 @@ async fn a_client_fills_and_releases_colors_only_on_the_host() {
         update(&client, serde_json::from_value(chosen).unwrap())?;
 
         // The user takes the edit back, and the Host's catalog may update the row.
-        let edited = review(&client, &target)?;
+        let edited = review(&client, &target)?.rows;
         assert_eq!(edited.len(), 1);
         assert_eq!(edited[0].master_id, "chosen");
         let shown = |saved_at: &str| {
@@ -107,7 +107,7 @@ async fn a_client_fills_and_releases_colors_only_on_the_host() {
         assert_eq!((stale.released_count, stale.skipped_count), (0, 1));
         let result = release(&client, &target, shown(&edited[0].saved_at))?;
         assert_eq!((result.released_count, result.skipped_count), (1, 0));
-        assert!(review(&client, &target)?.is_empty());
+        assert!(review(&client, &target)?.rows.is_empty());
         Ok(())
     })
     .await;

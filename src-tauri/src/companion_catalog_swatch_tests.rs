@@ -104,7 +104,9 @@ async fn edited_colors_need_a_session_and_are_released_once() {
                 id, material, filament_name, color_name, hex_color, default_weight, vendor,
                 catalog_source, catalog_user_edited, updated_at
              ) VALUES ('marked', 'PLA', 'Route test', 'Black', '#1F2937', 1000, 'eSUN',
-                       'manual', 1, '2026-08-27 22:28:39')",
+                       'manual', 1, '2026-08-27 22:28:39'),
+                      ('left', 'PLA', 'Route test', 'Gray', '#6B7280', 1000, 'eSUN',
+                       'manual', 1, '2026-08-27 22:28:40')",
             [],
         )
         .unwrap();
@@ -119,9 +121,11 @@ async fn edited_colors_need_a_session_and_are_released_once() {
     let (status, _) = send(&router, RELEASE, Some((&session, false)), body).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
-    let (status, rows) = send(&router, REVIEW, Some((&session, false)), "").await;
+    let (status, found) = send(&router, REVIEW, Some((&session, false)), "").await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(found["released_times"], serde_json::json!([]));
+    let rows = &found["rows"];
+    assert_eq!(rows.as_array().unwrap().len(), 2);
     assert_eq!(rows[0]["master_id"], "marked");
     assert_eq!(rows[0]["saved_at"], "2026-08-27 22:28:39");
     assert_eq!(rows[0]["released"], rows[0]["current"]);
@@ -134,7 +138,12 @@ async fn edited_colors_need_a_session_and_are_released_once() {
             serde_json::json!({"released_count": released, "skipped_count": skipped})
         );
     }
-    let (_, rows) = send(&router, REVIEW, Some((&session, false)), "").await;
-    assert_eq!(rows, serde_json::json!([]));
+    let (_, found) = send(&router, REVIEW, Some((&session, false)), "").await;
+    assert_eq!(
+        found["released_times"],
+        serde_json::json!(["2026-08-27 22:28:39"])
+    );
+    assert_eq!(found["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(found["rows"][0]["master_id"], "left");
     let _ = std::fs::remove_file(&path);
 }

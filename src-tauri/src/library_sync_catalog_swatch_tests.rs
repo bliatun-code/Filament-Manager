@@ -15,7 +15,7 @@ fn fill(client: &Client) -> Result<CatalogSwatchFillResult, String> {
     fill_missing_library_sync_host_catalog_swatches_blocking(&client.state, &client.target, fills)
 }
 
-fn review(client: &Client) -> Result<Vec<EditedCatalogColor>, String> {
+fn review(client: &Client) -> Result<EditedCatalogColors, String> {
     list_library_sync_host_edited_catalog_colors_blocking(&client.state, &client.target)
 }
 
@@ -66,16 +66,20 @@ fn an_older_host_is_not_asked_for_a_review_or_a_release() {
 
 #[test]
 fn the_review_comes_from_the_host() {
-    let answer = r##"[{"master_id":"master-1","material":"PLA","filament_name":"Basic",
+    let answer = r##"{"rows":[{"master_id":"master-1","material":"PLA","filament_name":"Basic",
         "color_name":"Black","saved_at":"2026-08-27 22:28:39",
         "current":{"vendor":"eSUN","hex_color":"#1F2937","product_url":null,
             "default_weight":750,"is_discontinued":false},
-        "released":null}]"##;
+        "released":null}],"released_times":["2026-08-27 22:28:38"]}"##;
     let client = Client::new(
         &[CATALOG_COLOR_REVIEW_CAPABILITY],
         Some(("200 OK", answer.to_string())),
     );
-    let rows = review(&client).unwrap();
+    let EditedCatalogColors {
+        rows,
+        released_times,
+    } = review(&client).unwrap();
+    assert_eq!(released_times, ["2026-08-27 22:28:38"]);
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].current.default_weight, 750);
     assert_eq!(rows[0].released, None);

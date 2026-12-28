@@ -18,7 +18,8 @@ const SAME_RUN_MS = 2_000;
 
 /** Rows that an earlier auto-fill may have marked as the user's own edits. */
 export async function listAutoFilledColors(target: CatalogWriteTarget) {
-  return findAutoFilledColors(await invokeListEditedCatalogColors(catalogHostTarget(target)));
+  const { rows, released_times } = await invokeListEditedCatalogColors(catalogHostTarget(target));
+  return findAutoFilledColors(rows, released_times);
 }
 
 export async function releaseAutoFilledColors(
@@ -43,9 +44,14 @@ export async function releaseAutoFilledColors(
 /**
  * The auto-fill saved the app's own suggestion for several rows in a row. A row
  * the user edited before that looks the same, so the user has the last word.
+ * Rows released earlier still count, or the rest of their run would disappear.
  * Rows where more than the color and the product page changes come first.
  */
-export function findAutoFilledColors(rows: EditedCatalogColor[]): EditedCatalogColor[] {
+export function findAutoFilledColors(
+  rows: EditedCatalogColor[],
+  releasedTimes: string[] = [],
+): EditedCatalogColor[] {
+  const released = releasedTimes.map(time => parseDateTimeMs(time) ?? Number.NaN);
   const guessed = rows
     .filter(row => row.current.hex_color?.toUpperCase() ===
       suggestHexFromColor({ ...row, vendor: row.current.vendor }))
@@ -54,7 +60,8 @@ export function findAutoFilledColors(rows: EditedCatalogColor[]): EditedCatalogC
   const sameRun = (left: number, right: number) =>
     guessed[right]?.savedAt - guessed[left]?.savedAt <= SAME_RUN_MS;
   return guessed
-    .filter((_, index) => sameRun(index - 1, index) || sameRun(index, index + 1))
+    .filter(({ savedAt }, index) => sameRun(index - 1, index) || sameRun(index, index + 1) ||
+      released.some(time => Math.abs(time - savedAt) <= SAME_RUN_MS))
     .map(({ row }) => ({ row, title: autoFilledColorTitle(row), minor: !changesMoreThanColor(row) }))
     .sort((left, right) =>
       Number(left.minor) - Number(right.minor) || left.title.localeCompare(right.title))

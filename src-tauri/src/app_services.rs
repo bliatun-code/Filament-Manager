@@ -1,7 +1,7 @@
 use crate::active_library_gateway::require_authoritative_local_mode;
 use crate::backend::database_catalog_swatch_fill::{CatalogSwatchFill, CatalogSwatchFillResult};
 use crate::backend::database_catalog_swatch_review::{
-    CatalogColorReleaseResult, EditedCatalogColor, EditedCatalogColorRef,
+    CatalogColorReleaseResult, EditedCatalogColorRef, EditedCatalogColors,
 };
 use crate::backend::database_printer_models::PrinterActiveJobRow;
 use crate::backend::database_result::{InventoryError, InventoryResult};
@@ -153,7 +153,7 @@ impl CompanionService {
         self.with_authoritative_database(|db| db.fill_missing_catalog_swatches(fills))
     }
 
-    pub(crate) fn list_edited_catalog_colors(&self) -> InventoryResult<Vec<EditedCatalogColor>> {
+    pub(crate) fn list_edited_catalog_colors(&self) -> InventoryResult<EditedCatalogColors> {
         self.with_authoritative_database(|db| db.list_edited_catalog_colors())
     }
 

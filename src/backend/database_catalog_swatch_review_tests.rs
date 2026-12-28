@@ -82,6 +82,10 @@ fn stored(db: &FilamentDatabase, id: &str) -> Option<Stored> {
         .ok()
 }
 
+fn listed(db: &FilamentDatabase) -> Vec<EditedCatalogColor> {
+    db.list_edited_catalog_colors().unwrap().rows
+}
+
 fn reference(row: &EditedCatalogColor) -> EditedCatalogColorRef {
     EditedCatalogColorRef {
         master_id: row.master_id.clone(),
@@ -98,7 +102,7 @@ fn the_review_shows_what_the_release_then_does() {
     let db = database();
     let bundled = mark_bundled(&db);
     insert_marked(&db, "looked-up", "eSUN", ["PLA", "Review", "Black"]);
-    let before = db.list_edited_catalog_colors().unwrap();
+    let before = listed(&db);
     assert_eq!(before.len(), 2);
     let shown = find(&before, &bundled);
     assert_eq!(shown.saved_at, SAVED);
@@ -127,7 +131,7 @@ fn the_review_shows_what_the_release_then_does() {
     assert_eq!(row.hex_color.as_deref(), Some(GUESS));
     assert_eq!(row.default_weight, 750);
     assert_eq!((row.source.as_str(), row.user_edited), ("unknown", false));
-    assert!(db.list_edited_catalog_colors().unwrap().is_empty());
+    assert!(listed(&db).is_empty());
 }
 
 #[test]
@@ -136,7 +140,7 @@ fn a_released_row_is_updated_by_the_next_lookup() {
     for id in ["released", "kept"] {
         insert_marked(&db, id, "eSUN", ["PLA", "Review", id]);
     }
-    let rows = db.list_edited_catalog_colors().unwrap();
+    let rows = listed(&db);
     db.release_edited_catalog_colors(&[reference(find(&rows, "released"))])
         .unwrap();
 
@@ -186,7 +190,7 @@ fn a_row_the_catalog_removes_is_shown_as_removed_unless_it_is_in_use() {
         )
         .unwrap();
 
-    let rows = db.list_edited_catalog_colors().unwrap();
+    let rows = listed(&db);
     assert_eq!(find(&rows, "unused").released, None);
     let in_use = find(&rows, "used");
     assert_eq!(in_use.released.as_ref(), Some(&in_use.current));
@@ -198,6 +202,74 @@ fn a_row_the_catalog_removes_is_shown_as_removed_unless_it_is_in_use() {
         stored(&db, "used").unwrap().hex_color.as_deref(),
         Some(GUESS)
     );
+}
+
+#[test]
+fn a_row_that_is_merged_shows_the_row_its_rolls_and_purchases_get() {
+    let db = database();
+    let conn = db.connection();
+    let bundled: [String; 2] = conn
+        .query_row(
+            "SELECT material, filament_name FROM filament_master_list
+             WHERE vendor = 'eSUN' AND material = 'PETG' AND color_name = 'Black'
+               AND is_discontinued = 0 AND default_weight != 750 AND hex_color != ?1
+             ORDER BY id LIMIT 1",
+            [GUESS],
+            |row| Ok([row.get(0)?, row.get(1)?]),
+        )
+        .unwrap();
+    // Seeded by an earlier version, and not in the bundled catalog any more.
+    conn.execute(
+        "INSERT INTO filament_master_list (
+            id, material, filament_name, color_name, hex_color, product_url, default_weight,
+            vendor, catalog_source
+         ) VALUES ('older', 'PLA', 'Older line', 'Black', '#0A0B0C', 'https://old.example', 900,
+                   'eSUN', 'seeded')",
+        [],
+    )
+    .unwrap();
+    for (id, material, filament_name, color_name) in [
+        ("used", bundled[0].as_str(), bundled[1].as_str(), "BLACK"),
+        ("unused", &bundled[0], &bundled[1], "black"),
+        ("used-older", "PLA", "Older line", "BLACK"),
+    ] {
+        insert_marked(&db, id, "eSUN", [material, filament_name, color_name]);
+        conn.execute(
+            "UPDATE filament_master_list SET catalog_source = 'seeded' WHERE id = ?1",
+            [id],
+        )
+        .unwrap();
+        if id != "unused" {
+            conn.execute(
+                "INSERT INTO wishlist_items (id, master_id, material, filament_name, color_name)
+                 VALUES (?1, ?1, ?2, ?3, ?4)",
+                [id, material, filament_name, color_name],
+            )
+            .unwrap();
+        }
+    }
+
+    let rows = listed(&db);
+    assert_eq!(find(&rows, "unused").released, None);
+    db.release_edited_catalog_colors(&rows.iter().map(reference).collect::<Vec<_>>())
+        .unwrap();
+
+    for id in ["used", "used-older"] {
+        assert!(stored(&db, id).is_none());
+        let master: String = conn
+            .query_row(
+                "SELECT master_id FROM wishlist_items WHERE id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let now = stored(&db, &master).unwrap();
+        let shown = find(&rows, id).released.as_ref().unwrap();
+        assert_ne!(now.hex_color.as_deref(), Some(GUESS));
+        assert_eq!(shown.hex_color, now.hex_color, "{id}");
+        assert_eq!(shown.product_url, now.product_url);
+        assert_eq!(shown.default_weight, now.default_weight);
+    }
 }
 
 #[test]
@@ -218,12 +290,7 @@ fn only_rows_a_release_could_help_are_listed() {
             )
             .unwrap();
     }
-    let ids: Vec<_> = db
-        .list_edited_catalog_colors()
-        .unwrap()
-        .into_iter()
-        .map(|row| row.master_id)
-        .collect();
+    let ids: Vec<_> = listed(&db).into_iter().map(|row| row.master_id).collect();
     assert_eq!(ids, ["listed"]);
 }
 
@@ -233,12 +300,7 @@ fn a_row_changed_after_the_review_is_left_alone() {
     for id in ["changed", "deleted", "same"] {
         insert_marked(&db, id, "eSUN", ["PLA", "Review", id]);
     }
-    let refs: Vec<_> = db
-        .list_edited_catalog_colors()
-        .unwrap()
-        .iter()
-        .map(reference)
-        .collect();
+    let refs: Vec<_> = listed(&db).iter().map(reference).collect();
     db.connection()
         .execute_batch(
             "UPDATE filament_master_list
@@ -259,10 +321,55 @@ fn a_row_changed_after_the_review_is_left_alone() {
 }
 
 #[test]
+fn the_times_of_released_rows_are_kept_for_the_rows_that_are_left() {
+    let db = database();
+    for id in ["a", "b", "c", "left"] {
+        insert_marked(&db, id, "eSUN", ["PLA", "Review", id]);
+    }
+    for (id, saved_at) in [("b", "2026-08-27 22:28:37"), ("c", "2026-08-27 22:28:35")] {
+        db.connection()
+            .execute(
+                "UPDATE filament_master_list SET updated_at = ?2 WHERE id = ?1",
+                [id, saved_at],
+            )
+            .unwrap();
+    }
+    let release = |id: &str, saved_at: &str| {
+        db.release_edited_catalog_colors(&[EditedCatalogColorRef {
+            master_id: id.to_string(),
+            saved_at: saved_at.to_string(),
+        }])
+        .unwrap()
+        .released_count
+    };
+    let times = || db.list_edited_catalog_colors().unwrap().released_times;
+    assert!(times().is_empty());
+
+    // Each batch of a long release adds to the times that are known.
+    assert_eq!(release("a", SAVED), 1);
+    assert_eq!(release("b", "2026-08-27 22:28:37"), 1);
+    // A row that is left alone was not released, so its time does not count.
+    assert_eq!(release("c", "2026-08-27 22:28:36"), 0);
+
+    assert_eq!(times(), ["2026-08-27 22:28:37", SAVED]);
+    let ids: Vec<_> = listed(&db).into_iter().map(|row| row.master_id).collect();
+    assert_eq!(ids, ["c", "left"]);
+
+    let restored = database();
+    restored
+        .import_full_backup_json(&db.export_full_backup_json().unwrap())
+        .unwrap();
+    assert_eq!(
+        restored.list_edited_catalog_colors().unwrap(),
+        db.list_edited_catalog_colors().unwrap()
+    );
+}
+
+#[test]
 fn an_unusable_release_changes_nothing() {
     let db = database();
     insert_marked(&db, "marked", "eSUN", ["PLA", "Review", "Black"]);
-    let usable = reference(&db.list_edited_catalog_colors().unwrap()[0]);
+    let usable = reference(&listed(&db)[0]);
     for (master_id, saved_at) in [("", SAVED), ("marked", "")] {
         let unusable = EditedCatalogColorRef {
             master_id: master_id.to_string(),

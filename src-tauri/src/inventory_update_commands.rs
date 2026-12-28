@@ -3,7 +3,7 @@ use crate::active_library_gateway::{
 };
 use crate::backend::database_catalog_swatch_fill::{CatalogSwatchFill, CatalogSwatchFillResult};
 use crate::backend::database_catalog_swatch_review::{
-    CatalogColorReleaseResult, EditedCatalogColor, EditedCatalogColorRef,
+    CatalogColorReleaseResult, EditedCatalogColorRef, EditedCatalogColors,
 };
 use crate::backend::inventory_engine::{
     UpdateMasterCatalogEntryInput, UpdateSpoolDetailsInput, UpdateSpoolOwnershipInput,
@@ -125,7 +125,7 @@ pub(crate) async fn fill_missing_catalog_swatches(
 #[tauri::command]
 pub(crate) async fn list_edited_catalog_colors(
     state: tauri::State<'_, AppState>,
-) -> Result<Vec<EditedCatalogColor>, String> {
+) -> Result<EditedCatalogColors, String> {
     let service = companion_service(&state);
     run_library_sync_blocking(move || {
         service

@@ -431,10 +431,15 @@ looks the same as one the user edited first, so nothing clears the mark
 automatically. **Swatch quality** lists edited rows whose color equals the
 app's suggestion and that were saved within two seconds of another such row,
 and the user chooses which ones to release. The Host shows the result of the
-bundled catalog for each row by applying it to a temporary copy in memory. A
-release carries the saved time that was shown and skips rows that changed
-since. It clears the mark, turns the source `manual` into `unknown` and applies
-the bundled catalog at once. Clients require `catalog-color-review-v1`.
+bundled catalog for each row by applying it to a temporary copy of the catalog
+in memory. The copy also knows which rows are in use, so a row that is merged
+into another one shows the values its rolls and purchases get. A release
+carries the saved time that was shown and skips rows that changed since. It
+clears the mark, turns the source `manual` into `unknown` and applies the
+bundled catalog at once. The setting `catalog_color_released_times_json` keeps
+the saved times of released rows, so the rest of a run stays in the list after
+a partial release. Portable backups include it. Clients require
+`catalog-color-review-v1`.
 
 Read-only job status recovers orphaned process owners and workers that have
 finished without recording a terminal failure. A process-local registry tracks

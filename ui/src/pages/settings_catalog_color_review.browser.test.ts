@@ -102,9 +102,10 @@ test("earlier suggested colors are reviewed and released from catalog settings",
   const appError = (code: string) => JSON.stringify({ code, safe_detail: null, diagnostic_id: null });
   const panel = (page: Page) => page.locator(".settings-catalog-color-review");
   const openSection = (page: Page) => page.locator(".settings-catalog-sections button").nth(1).click();
+  const list = (listed: unknown[], released_times: string[] = []) => ({ rows: listed, released_times });
   const openReview = async (page: Page) => {
     await openSection(page);
-    await answer(page, 0, rows);
+    await answer(page, 0, list(rows));
     await panel(page).locator("button[aria-expanded=false]").click();
   };
   const settle = (page: Page) => page.evaluate(() =>
@@ -129,20 +130,21 @@ test("earlier suggested colors are reviewed and released from catalog settings",
       await all.check();
       assert.equal(await release.textContent(), "Allow updates for 4 filaments");
       await item("very long").getByRole("checkbox").uncheck();
-      await item("Orange C").getByRole("checkbox").uncheck();
       assert.equal(await all.evaluate((input: HTMLInputElement) => input.indeterminate), true);
       await release.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
-      await answer(page, 1, { released_count: 1, skipped_count: 1 });
-      await answer(page, 2, rows.slice(1, 3));
+      await answer(page, 1, { released_count: 2, skipped_count: 1 });
+      await answer(page, 2, list([rows[1]], [saved_at]));
 
       const status = panel(page).getByRole("status");
-      await status.getByText("The catalog can update 1 filament again.").waitFor();
+      await status.getByText("The catalog can update 2 filaments again.").waitFor();
       await status.getByText(/^1 filament had changed since/).waitFor();
       await item("Orange A").waitFor({ state: "detached" });
+      await item("very long").getByRole("checkbox").waitFor();
+      assert.equal(await panel(page).getByRole("listitem").count(), 1, "the row that is left can still be chosen");
       assert.deepEqual(await calls(page), [
         { command: "list_edited_catalog_colors" },
         { command: "release_edited_catalog_colors", payload: { rows: [
-          { master_id: "color", saved_at }, { master_id: "later", saved_at },
+          { master_id: "removed", saved_at }, { master_id: "color", saved_at }, { master_id: "later", saved_at },
         ] } },
         { command: "list_edited_catalog_colors" },
       ]);
@@ -153,7 +155,7 @@ test("earlier suggested colors are reviewed and released from catalog settings",
 
     await context.test("nothing is shown without rows to review", () => withPage({}, async page => {
       await openSection(page);
-      await answer(page, 0, [{ ...rows[0], current: { ...old, hex_color: "#010203" } }, rows[1]]);
+      await answer(page, 0, list([{ ...rows[0], current: { ...old, hex_color: "#010203" } }, rows[1]]));
       await settle(page);
       assert.equal(await panel(page).count(), 0);
     }));
@@ -173,7 +175,7 @@ test("earlier suggested colors are reviewed and released from catalog settings",
         ]);
         assert.deepEqual(made.map(call => call.payload?.target), [target, target]);
         await panel(page).getByRole("button", { name: "Refresh", exact: true }).click();
-        await answer(page, 2, []);
+        await answer(page, 2, list([]));
         await panel(page).waitFor({ state: "detached" });
       }));
 

@@ -66,6 +66,13 @@ test("one suggested color beside other edits is not reviewed", () => {
   assert.deepEqual(findAutoFilledColors([]), []);
 });
 
+test("releasing some of the rows keeps the others in the review", () => {
+  const saved = "2026-08-27 22:28:39";
+  const left = [row("next-to-it", "2026-08-27 22:28:41"), row("alone", "2026-08-27 22:28:44")];
+  assert.deepEqual(findAutoFilledColors(left), []);
+  assert.deepEqual(findAutoFilledColors(left, [saved, "never"]).map(item => item.master_id), ["next-to-it"]);
+});
+
 test("rows that lose more than the color come first", () => {
   const saved = "2026-08-27 22:28:39";
   const found = findAutoFilledColors([
@@ -87,13 +94,16 @@ test("the library the user sees is read and changed", async () => {
     [CLIENT, { target: HOST }, "list_library_sync_host_edited_catalog_colors",
       "release_library_sync_host_edited_catalog_colors"],
   ] as const) {
-    runtime(({ command }) => command === list ? rows : { released_count: 1, skipped_count: 1 });
+    runtime(({ command }) => command === list
+      ? { rows, released_times: [] } : { released_count: 1, skipped_count: 1 });
     assert.deepEqual(await listAutoFilledColors(target), rows);
     assert.deepEqual(await releaseAutoFilledColors(target, rows), { released_count: 1, skipped_count: 1 });
     assert.deepEqual(calls.map(call => ({ ...call, payload: call.payload ?? {} })), [
       { command: list, payload },
       { command: release, payload: { ...payload, rows: refs } },
     ]);
+    runtime(() => ({ rows: rows.slice(1), released_times: [saved_at] }));
+    assert.deepEqual(await listAutoFilledColors(target), rows.slice(1), "the row that is left can still be chosen");
   }
   runtime(() => rows);
   await assert.rejects(listAutoFilledColors({ clientReadOnly: true }));

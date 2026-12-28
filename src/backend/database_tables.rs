@@ -130,6 +130,7 @@ pub(crate) fn is_portable_backup_setting_key(key: &str) -> bool {
     matches!(
         key.trim(),
         "active_printer_id"
+            | "catalog_color_released_times_json"
             | "default_purchase_currency"
             | "filament_price_standards_json"
             | "library_sync_library_id"

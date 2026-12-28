@@ -1,6 +1,6 @@
 use crate::backend::database_catalog_swatch_fill::CatalogSwatchFillResult;
 use crate::backend::database_catalog_swatch_review::{
-    CatalogColorReleaseResult, EditedCatalogColor,
+    CatalogColorReleaseResult, EditedCatalogColors,
 };
 use crate::backend::inventory_domain::{LoanDirection, OwnershipType, SpoolStatus};
 use crate::backend::inventory_engine::{
@@ -616,7 +616,7 @@ pub(super) async fn handle_fill_missing_catalog_swatches(
 
 pub(super) async fn handle_list_edited_catalog_colors(
     State(state): State<CompanionApiState>,
-) -> Result<Json<Vec<EditedCatalogColor>>, CompanionApiError> {
+) -> Result<Json<EditedCatalogColors>, CompanionApiError> {
     state
         .run_blocking("edited catalog color list", |state| {
             Ok(Json(state.service.list_edited_catalog_colors()?))

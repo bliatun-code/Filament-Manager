@@ -1,7 +1,7 @@
 use crate::app_error::coded_command_error;
 use crate::backend::database_catalog_swatch_fill::{CatalogSwatchFill, CatalogSwatchFillResult};
 use crate::backend::database_catalog_swatch_review::{
-    CatalogColorReleaseResult, EditedCatalogColor, EditedCatalogColorRef,
+    CatalogColorReleaseResult, EditedCatalogColorRef, EditedCatalogColors,
 };
 use crate::companion_models::{
     FillMissingCatalogSwatchesRequest, ReleaseEditedCatalogColorsRequest,
@@ -61,7 +61,7 @@ pub(crate) fn fill_missing_library_sync_host_catalog_swatches_blocking(
 pub(crate) async fn list_library_sync_host_edited_catalog_colors(
     state: tauri::State<'_, AppState>,
     target: HostCatalogTarget,
-) -> Result<Vec<EditedCatalogColor>, String> {
+) -> Result<EditedCatalogColors, String> {
     let state = state.inner().clone();
     run_library_sync_blocking(move || {
         list_library_sync_host_edited_catalog_colors_blocking(&state, &target)
@@ -72,7 +72,7 @@ pub(crate) async fn list_library_sync_host_edited_catalog_colors(
 pub(crate) fn list_library_sync_host_edited_catalog_colors_blocking(
     state: &AppState,
     target: &HostCatalogTarget,
-) -> Result<Vec<EditedCatalogColor>, String> {
+) -> Result<EditedCatalogColors, String> {
     let target = review_host(state, target)?;
     read_authenticated_host_json(
         state,

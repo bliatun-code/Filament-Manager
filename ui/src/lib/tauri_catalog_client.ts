@@ -60,6 +60,12 @@ export type EditedCatalogColor = {
   released: CatalogRowValues | null;
 };
 
+export type EditedCatalogColors = {
+  rows: EditedCatalogColor[];
+  /** When rows that are released by now were saved. */
+  released_times: string[];
+};
+
 /** Skipped rows changed after they were shown, or no longer exist. */
 export type CatalogColorReleaseResult = { released_count: number; skipped_count: number };
 
@@ -275,8 +281,8 @@ export async function invokeFillMissingCatalogSwatches(
 
 export async function invokeListEditedCatalogColors(target: CatalogHostTarget) {
   return target
-    ? invoke<EditedCatalogColor[]>("list_library_sync_host_edited_catalog_colors", { target })
-    : invoke<EditedCatalogColor[]>("list_edited_catalog_colors");
+    ? invoke<EditedCatalogColors>("list_library_sync_host_edited_catalog_colors", { target })
+    : invoke<EditedCatalogColors>("list_edited_catalog_colors");
 }
 
 /** Lets catalog updates change the rows again. */
