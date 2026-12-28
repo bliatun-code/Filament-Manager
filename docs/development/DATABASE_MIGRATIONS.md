@@ -48,8 +48,12 @@ structural source lock.
 To withdraw a bundled filament, move its vendor, material, name and color from
 `entries` to `retired` in `src/data/seed_filament_catalog.json`. Startup then
 removes that row from existing libraries, unless a roll or a purchase uses it
-or the user edited or created it. Never empty `retired`: older libraries still
-need it.
+or the user edited or created it. A vendor lookup does not add a retired row
+again. Never empty `retired`: older libraries still need it.
+
+Filling in missing colors in Settings also marks rows as edited. Add the
+`product_url` and `default_weight` the lookup gave such a row, and startup
+removes the marked row too while both are unchanged and nothing uses it.
 
 ## Append the next migration
 

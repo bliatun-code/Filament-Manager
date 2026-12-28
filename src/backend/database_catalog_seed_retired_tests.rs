@@ -58,7 +58,7 @@ fn unused_retired_rows_leave_an_existing_library_and_nothing_else_changes() {
     let db = library();
     let conn = db.connection();
     let before = rows(conn, ALL_ROWS);
-    assert_eq!(add_retired_rows(conn), 82);
+    assert_eq!(add_retired_rows(conn), 100);
 
     db.apply_schema().unwrap();
     assert_eq!(rows(conn, ALL_ROWS), before);
@@ -132,6 +132,53 @@ fn rows_the_user_edited_or_created_and_other_vendors_are_left_alone() {
     db.apply_schema().unwrap();
     assert_eq!(rows(conn, sql), before);
     assert_eq!(rows(conn, OLD_ROWS).len(), 3);
+}
+
+#[test]
+fn looked_up_packs_go_even_when_filling_in_colors_marked_them_as_edited() {
+    let db = library();
+    let conn = db.connection();
+    let seed: SeedCatalog = serde_json::from_str(SEED_CATALOG_JSON).unwrap();
+    let packs: Vec<_> = seed
+        .retired
+        .iter()
+        .filter(|entry| entry.product_url.is_some())
+        .collect();
+    assert_eq!(packs.len(), 12);
+    for (index, entry) in packs.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO filament_master_list
+                (id, material, filament_name, color_name, hex_color, product_url,
+                 default_weight, vendor, catalog_source, catalog_user_edited)
+             VALUES (?1, ?2, ?3, ?4, '#123456', ?5, ?6, 'eSUN', 'manual', 1)",
+            params![
+                format!("old_{index}"),
+                entry.material,
+                entry.filament_name,
+                entry.color_name,
+                entry.product_url,
+                entry.default_weight
+            ],
+        )
+        .unwrap();
+    }
+    conn.execute_batch(
+        "UPDATE filament_master_list SET default_weight = 1000 WHERE id = 'old_0';
+         UPDATE filament_master_list SET product_url = 'https://shop.example/asa' WHERE id = 'old_1';
+         UPDATE filament_master_list SET product_url = NULL WHERE id = 'old_2';
+         INSERT INTO filament_spools (id, master_id, status, remaining_g)
+         VALUES ('roll', 'old_3', 'IN_STOCK', 640);
+         INSERT INTO wishlist_items (id, master_id, material, filament_name, color_name, vendor)
+         SELECT 'wish', id, material, filament_name, color_name, vendor
+         FROM filament_master_list WHERE id = 'old_4';",
+    )
+    .unwrap();
+    let kept = "SELECT * FROM filament_master_list
+                WHERE id IN ('old_0', 'old_1', 'old_2', 'old_3', 'old_4') ORDER BY id";
+    let before = rows(conn, kept);
+
+    db.apply_schema().unwrap();
+    assert_eq!(rows(conn, OLD_ROWS), before);
 }
 
 #[test]

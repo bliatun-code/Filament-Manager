@@ -88,6 +88,16 @@ for (const [index, entry] of seed.retired.entries()) {
       errors.push(`${label}.${field} must be a non-empty string`);
     }
   }
+  if (
+    (entry.product_url !== undefined || entry.default_weight !== undefined) &&
+    !(
+      /^https:\/\//.test(String(entry.product_url)) &&
+      Number.isInteger(entry.default_weight) &&
+      entry.default_weight > 0
+    )
+  ) {
+    errors.push(`${label} needs both an https product_url and a positive default_weight, or neither`);
+  }
   const identity = seedCatalogIdentityKey(entry);
   if (retiredIdentities.has(identity)) {
     errors.push(`${label} is listed more than once`);

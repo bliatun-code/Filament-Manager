@@ -1,6 +1,6 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::database_catalog_schema::ensure_catalog_seed_columns;
 use super::database_result::{InventoryError, InventoryResult};
@@ -22,6 +22,10 @@ struct RetiredSeedEntry {
     material: String,
     filament_name: String,
     color_name: String,
+    /// Set for a row that Settings could mark as edited by filling in its color.
+    /// It is still the looked-up row while both of these are unchanged.
+    product_url: Option<String>,
+    default_weight: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -50,10 +54,26 @@ fn available_seed_id(conn: &Connection, seed_id: &str) -> rusqlite::Result<Strin
     Ok(id)
 }
 
+fn read_seed_catalog() -> InventoryResult<SeedCatalog> {
+    serde_json::from_str(SEED_CATALOG_JSON)
+        .map_err(|error| InventoryError::Db(format!("invalid seed catalog: {error}")))
+}
+
+/// Identity keys of the vendor's retired rows, which a lookup must not add again.
+pub(crate) fn retired_seed_keys(vendor: &str) -> InventoryResult<HashSet<String>> {
+    Ok(read_seed_catalog()?
+        .retired
+        .iter()
+        .filter(|entry| entry.vendor.eq_ignore_ascii_case(vendor))
+        .map(|entry| {
+            seed_catalog_identity_key(&entry.material, &entry.filament_name, &entry.color_name)
+        })
+        .collect())
+}
+
 pub(crate) fn apply_seed_catalog(conn: &Connection) -> InventoryResult<CatalogSeedStats> {
     ensure_catalog_seed_columns(conn)?;
-    let seed: SeedCatalog = serde_json::from_str(SEED_CATALOG_JSON)
-        .map_err(|error| InventoryError::Db(format!("invalid seed catalog: {error}")))?;
+    let seed = read_seed_catalog()?;
 
     let mut stats = CatalogSeedStats {
         scanned_count: seed.entries.len() as i64,
@@ -175,6 +195,8 @@ pub(crate) fn apply_seed_catalog(conn: &Connection) -> InventoryResult<CatalogSe
 
 /// A retired row stays when a roll or a purchase uses it, or when the user has
 /// edited or created it. The sources are those the seed above also manages.
+/// A row with a known product page and weight goes even when marked as edited,
+/// because filling in missing colors in Settings also sets that mark.
 fn remove_unused_retired_rows(
     conn: &Connection,
     retired: &[RetiredSeedEntry],
@@ -183,8 +205,10 @@ fn remove_unused_retired_rows(
         "DELETE FROM filament_master_list
          WHERE material = ?1 AND filament_name = ?2 AND color_name = ?3
            AND vendor = ?4 COLLATE NOCASE
-           AND catalog_source IN ('unknown', 'scraped', 'seeded')
-           AND catalog_user_edited = 0
+           AND (
+             (catalog_source IN ('unknown', 'scraped', 'seeded') AND catalog_user_edited = 0)
+             OR (product_url = ?5 AND default_weight = ?6)
+           )
            AND NOT EXISTS (
              SELECT 1 FROM filament_spools WHERE master_id = filament_master_list.id
            )
@@ -198,7 +222,9 @@ fn remove_unused_retired_rows(
             entry.material,
             entry.filament_name,
             entry.color_name,
-            entry.vendor
+            entry.vendor,
+            entry.product_url,
+            entry.default_weight
         ])? as i64;
     }
     Ok(removed_count)
@@ -256,7 +282,11 @@ fn title_case_ascii_label(value: &str) -> String {
         .collect()
 }
 
-fn seed_catalog_identity_key(material: &str, filament_name: &str, color_name: &str) -> String {
+pub(crate) fn seed_catalog_identity_key(
+    material: &str,
+    filament_name: &str,
+    color_name: &str,
+) -> String {
     [
         material.trim().to_lowercase(),
         filament_name.trim().to_lowercase(),
