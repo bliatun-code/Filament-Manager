@@ -10,14 +10,14 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 
 const LIBRARY_ID: &str = "synthetic-brand-host";
-const HEALTH: &str = "GET /api/v1/health HTTP/1.1";
+pub(crate) const HEALTH: &str = "GET /api/v1/health HTTP/1.1";
 const ADD: &str = "POST /api/v1/catalog/brands/spectrum HTTP/1.1";
 
-struct Client {
+pub(crate) struct Client {
     directory: PathBuf,
-    state: AppState,
-    target: HostCatalogBrandTarget,
-    requests: mpsc::Receiver<(String, String)>,
+    pub(crate) state: AppState,
+    pub(crate) target: HostCatalogTarget,
+    pub(crate) requests: mpsc::Receiver<(String, String)>,
 }
 
 impl Drop for Client {
@@ -29,7 +29,10 @@ impl Drop for Client {
 impl Client {
     /// Pairs a Client with a Host that gives `answer` to everything except
     /// health. `None` closes the connection without an answer.
-    fn new(capabilities: &'static [&'static str], answer: Option<(&'static str, String)>) -> Self {
+    pub(crate) fn new(
+        capabilities: &'static [&'static str],
+        answer: Option<(&'static str, String)>,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base_url = format!("http://{}", listener.local_addr().unwrap());
         let (sender, requests) = mpsc::channel();
@@ -103,7 +106,7 @@ impl Client {
         Self {
             directory,
             state,
-            target: HostCatalogBrandTarget {
+            target: HostCatalogTarget {
                 base_url,
                 expected_library_id: LIBRARY_ID.to_string(),
                 expected_target_generation: generation,
@@ -129,12 +132,12 @@ impl Client {
         )
     }
 
-    fn request_lines(&self) -> Vec<String> {
+    pub(crate) fn request_lines(&self) -> Vec<String> {
         self.requests.try_iter().map(|(line, _)| line).collect()
     }
 }
 
-fn code<T: std::fmt::Debug>(result: Result<T, String>) -> String {
+pub(crate) fn code<T: std::fmt::Debug>(result: Result<T, String>) -> String {
     let error: serde_json::Value = serde_json::from_str(&result.unwrap_err()).unwrap();
     error["code"].as_str().unwrap().to_string()
 }

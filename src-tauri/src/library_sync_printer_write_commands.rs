@@ -1,3 +1,4 @@
+use crate::app_error::coded_command_error;
 use crate::backend::filament_database::PrinterOverviewRow;
 use crate::catalog_commands::{CatalogRefreshResult, CatalogSourceAuditResult};
 use crate::companion_models::VENDOR_CATALOG_DISCOVERY_CAPABILITY;
@@ -12,8 +13,7 @@ use crate::library_sync_command_support::{
 };
 use crate::library_sync_host_client::{
     get_library_sync_host_json_authenticated_for_target, perform_library_sync_host_write,
-    perform_library_sync_host_write_and_parse,
-    perform_library_sync_host_write_and_parse_for_target, write_library_sync_host_with_receipt,
+    perform_library_sync_host_write_and_parse, write_library_sync_host_with_receipt,
     HostWriteFailure,
 };
 use crate::library_sync_models::{
@@ -352,7 +352,7 @@ pub(crate) fn update_library_sync_host_master_catalog_entry_blocking(
     }
     let master_id = encode_library_sync_path_segment(master_id);
 
-    let _: serde_json::Value = perform_library_sync_host_write_and_parse_for_target(
+    let _: serde_json::Value = write_library_sync_host_with_receipt(
         state,
         &format!("/api/v1/catalog/masters/{master_id}/details"),
         &serde_json::json!({
@@ -366,7 +366,11 @@ pub(crate) fn update_library_sync_host_master_catalog_entry_blocking(
         }),
         &target,
         None,
-    )?;
+    )
+    .map_err(|failure| match failure {
+        HostWriteFailure::Rejected(message) => message,
+        HostWriteFailure::Unconfirmed(_) => coded_command_error("catalog.update.unconfirmed"),
+    })?;
 
     let _ = save_library_sync_success(state, &target, "Host catalog entry updated.", None);
     Ok(())

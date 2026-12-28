@@ -7,7 +7,11 @@ import {
   formatDisplayInteger,
   type NumberDisplayLocale,
 } from "../lib/number_display";
-import type { CatalogRefreshResult, MasterCatalogRow } from "../lib/tauri_client";
+import type {
+  CatalogRefreshResult,
+  CatalogSwatchFill,
+  MasterCatalogRow,
+} from "../lib/tauri_client";
 
 export type SettingsCatalogVendor = "Bambu" | "eSUN";
 
@@ -99,6 +103,34 @@ export function resolveSettingsSwatchHex({
     return normalizeSwatchValue(swatchDraftById[master.id], { uppercase: true }) ?? "";
   }
   return normalizeSwatchValue(master.hex_color, { uppercase: true }) ?? suggestHexFromColor(master);
+}
+
+/**
+ * Every row has a draft, and it holds the suggestion until the user changes it.
+ * Only a changed draft is the user's own color, which is what the list shows
+ * as edited.
+ */
+export function splitSettingsSwatchTargets({
+  masters,
+  swatchDraftById,
+}: {
+  masters: MasterCatalogRow[];
+  swatchDraftById: Record<string, string>;
+}) {
+  const chosen: Array<{ master: MasterCatalogRow; hexColor: string }> = [];
+  const guessed: CatalogSwatchFill[] = [];
+  let unusable = 0;
+  for (const master of masters) {
+    const hexColor = resolveSettingsSwatchHex({ master, swatchDraftById });
+    if (!hexColor) {
+      unusable += 1;
+    } else if (hexColor === suggestHexFromColor(master)) {
+      guessed.push({ master_id: master.id, hex_color: hexColor });
+    } else {
+      chosen.push({ master, hexColor });
+    }
+  }
+  return { chosen, guessed, unusable };
 }
 
 export function selectSettingsCatalogRefreshMaterial(material: string): string | null {
@@ -202,7 +234,11 @@ export type SettingsSwatchSavedMessageLabels = {
   swatchSaved: string;
 };
 
-export type SettingsSwatchErrorMessageKey = "invalidSwatchHex" | "saveSwatchFailed";
+export type SettingsSwatchErrorMessageKey =
+  | "fillHostUnsupported"
+  | "invalidSwatchHex"
+  | "saveSwatchFailed"
+  | "saveUnconfirmed";
 
 export type SettingsSwatchErrorMessageLabels = Record<SettingsSwatchErrorMessageKey, string>;
 

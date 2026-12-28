@@ -1,5 +1,6 @@
 mod backup;
 mod catalog_brands;
+mod catalog_swatches;
 
 use crate::active_library_gateway::ActiveLibraryGateway;
 use crate::backend::filament_database::{FilamentDatabase, SpoolWithMasterRow};

@@ -1,3 +1,5 @@
+use crate::backend::database_catalog_swatch_fill::CatalogSwatchFill;
+use crate::backend::database_catalog_swatch_review::EditedCatalogColorRef;
 use crate::backend::filament_database::{PrinterRow, SpoolLoanRow};
 use crate::backend::purchase_receipt_metadata::PurchaseReceiptMetadata;
 use crate::backend::statistics::InventoryOverview;
@@ -199,6 +201,16 @@ pub(crate) struct UpdateMasterCatalogEntryRequest {
     pub(crate) default_weight: Option<i64>,
 }
 
+#[derive(Serialize, Deserialize)]
+pub(crate) struct FillMissingCatalogSwatchesRequest {
+    pub(crate) fills: Vec<CatalogSwatchFill>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct ReleaseEditedCatalogColorsRequest {
+    pub(crate) rows: Vec<EditedCatalogColorRef>,
+}
+
 #[derive(Deserialize)]
 pub(crate) struct RefreshVendorCatalogRequest {
     pub(crate) vendor: String,
@@ -330,6 +342,8 @@ pub(crate) const FILAMENT_PRICE_STANDARDS_CAPABILITY: &str = "filament-price-sta
 pub(crate) const VENDOR_CATALOG_DISCOVERY_CAPABILITY: &str = "vendor-catalog-discovery-v1";
 pub(crate) const CATALOG_BRANDS_CAPABILITY: &str = "catalog-brands-v1";
 pub(crate) const CATALOG_REFRESH_JOBS_CAPABILITY: &str = "catalog-refresh-jobs-v1";
+pub(crate) const CATALOG_SWATCH_FILL_CAPABILITY: &str = "catalog-swatch-fill-v1";
+pub(crate) const CATALOG_COLOR_REVIEW_CAPABILITY: &str = "catalog-color-review-v1";
 
 #[derive(Serialize)]
 pub(crate) struct CompanionLibrarySnapshotResponse {

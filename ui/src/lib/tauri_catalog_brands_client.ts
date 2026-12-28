@@ -1,3 +1,4 @@
+import type { CatalogHostTarget } from "./tauri_catalog_client";
 import { invoke } from "./tauri_invoke";
 
 export type CatalogBrandSummary = { slug: string; name: string };
@@ -21,26 +22,19 @@ export type CatalogBrandPreview = {
 
 export type CatalogBrandAddResult = { slug: string; name: string; added_count: number };
 
-/** Null means the local library, a target means the paired Host. */
-export type CatalogBrandHost = {
-  base_url: string;
-  expected_library_id: string;
-  expected_target_generation: number;
-} | null;
-
-export async function invokeListCatalogBrands(target: CatalogBrandHost) {
+export async function invokeListCatalogBrands(target: CatalogHostTarget) {
   return target
     ? invoke<CatalogBrandSummary[]>("list_library_sync_host_catalog_brands", { target })
     : invoke<CatalogBrandSummary[]>("list_catalog_brands");
 }
 
-export async function invokePreviewCatalogBrand(target: CatalogBrandHost, slug: string) {
+export async function invokePreviewCatalogBrand(target: CatalogHostTarget, slug: string) {
   return target
     ? invoke<CatalogBrandPreview>("preview_library_sync_host_catalog_brand", { target, slug })
     : invoke<CatalogBrandPreview>("preview_catalog_brand", { slug });
 }
 
-export async function invokeAddCatalogBrand(target: CatalogBrandHost, slug: string, version: string) {
+export async function invokeAddCatalogBrand(target: CatalogHostTarget, slug: string, version: string) {
   return target
     ? invoke<CatalogBrandAddResult>("add_library_sync_host_catalog_brand", { target, slug, version })
     : invoke<CatalogBrandAddResult>("add_catalog_brand", { slug, version });

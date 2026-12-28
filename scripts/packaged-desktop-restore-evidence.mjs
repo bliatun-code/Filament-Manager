@@ -15,6 +15,7 @@ const LOCAL_TABLES = new Set([
 ]);
 const PORTABLE_SETTINGS = new Set([
   "active_printer_id",
+  "catalog_color_released_times_json",
   "default_purchase_currency",
   "filament_price_standards_json",
   "library_sync_library_id",

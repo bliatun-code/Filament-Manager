@@ -1,4 +1,8 @@
 use crate::active_library_gateway::require_authoritative_local_mode;
+use crate::backend::database_catalog_swatch_fill::{CatalogSwatchFill, CatalogSwatchFillResult};
+use crate::backend::database_catalog_swatch_review::{
+    CatalogColorReleaseResult, EditedCatalogColorRef, EditedCatalogColors,
+};
 use crate::backend::database_printer_models::PrinterActiveJobRow;
 use crate::backend::database_result::{InventoryError, InventoryResult};
 use crate::backend::filament_database::{
@@ -140,6 +144,24 @@ impl CompanionService {
         input: UpdateMasterCatalogEntryInput,
     ) -> InventoryResult<String> {
         self.with_authoritative_inventory(|engine| engine.update_master_catalog_entry(input))
+    }
+
+    pub(crate) fn fill_missing_catalog_swatches(
+        &self,
+        fills: &[CatalogSwatchFill],
+    ) -> InventoryResult<CatalogSwatchFillResult> {
+        self.with_authoritative_database(|db| db.fill_missing_catalog_swatches(fills))
+    }
+
+    pub(crate) fn list_edited_catalog_colors(&self) -> InventoryResult<EditedCatalogColors> {
+        self.with_authoritative_database(|db| db.list_edited_catalog_colors())
+    }
+
+    pub(crate) fn release_edited_catalog_colors(
+        &self,
+        rows: &[EditedCatalogColorRef],
+    ) -> InventoryResult<CatalogColorReleaseResult> {
+        self.with_authoritative_database(|db| db.release_edited_catalog_colors(rows))
     }
 
     pub fn refresh_bambu_catalog(

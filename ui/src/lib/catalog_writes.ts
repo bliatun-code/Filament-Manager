@@ -9,14 +9,18 @@ import {
   getCatalogRefreshJob,
   startLibrarySyncHostCatalogRefreshJob,
   getLibrarySyncHostCatalogRefreshJob,
+  invokeFillMissingCatalogSwatches,
   updateLibrarySyncHostMasterCatalogEntry,
   updateMasterCatalogEntry,
+  type CatalogHostTarget,
   type CatalogRefreshResult,
   type CatalogSourceAuditResult,
+  type CatalogSwatchFill,
   type UpdateMasterCatalogEntryInput,
   type StartCatalogRefreshJobInput,
 } from "./tauri_client";
-import { requireClientHostWriteTarget } from "./host_write_target";
+import { createAppError } from "./error_text";
+import { requireClientHostWriteTarget, resolveClientHostCacheTarget } from "./host_write_target";
 
 export type CatalogWriteTarget = {
   clientReadOnly?: boolean;
@@ -24,6 +28,26 @@ export type CatalogWriteTarget = {
   clientLibraryId?: string | null;
   clientTargetGeneration?: number | null;
 };
+
+/** A Client only ever reaches the Host it is paired with, never its local copy. */
+export function catalogHostTarget(target: CatalogWriteTarget): CatalogHostTarget {
+  if (!target.clientReadOnly) return null;
+  const host = resolveClientHostCacheTarget(target);
+  if (!host) throw createAppError("common.forbidden");
+  return {
+    base_url: host.baseUrl,
+    expected_library_id: host.libraryId,
+    expected_target_generation: host.targetGeneration,
+  };
+}
+
+/** Saves guessed colors without marking the rows as edited by the user. */
+export async function fillMissingCatalogSwatches(
+  fills: CatalogSwatchFill[],
+  target: CatalogWriteTarget,
+) {
+  return invokeFillMissingCatalogSwatches(catalogHostTarget(target), fills);
+}
 
 export async function startManagedCatalogRefreshJob(
   input: StartCatalogRefreshJobInput,

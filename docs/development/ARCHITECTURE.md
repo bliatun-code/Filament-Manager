@@ -417,6 +417,31 @@ returns, so an added brand cannot push other rows out of sight. A Client
 requires the `catalog-brands-v1` capability and reports a lost answer as
 uncertain without repeating it.
 
+A suggested color is not a user edit. **Auto-fill visible missing swatches**
+sets only `hex_color`, and only on rows without a usable color, so a later
+bundled catalog or vendor lookup can still correct the row. A color the user
+changed or saved for one row goes through `update_master_catalog_entry`, which
+marks the row as edited and keeps later catalog data out. A Client requires
+the `catalog-swatch-fill-v1` capability for suggested colors, because an older
+Host could only store them as edits. Both writes report a lost answer as
+uncertain without repeating it.
+
+Version 0.60.0 and earlier stored every suggested color as an edit. Such a row
+looks the same as one the user edited first, so nothing clears the mark
+automatically. **Swatch quality** lists edited rows whose color equals the
+app's suggestion and that were saved within two seconds of another such row,
+and the user chooses which ones to release. The Host shows the result of the
+bundled catalog for each row by applying it to a temporary copy of the catalog
+in memory. The copy also knows which rows are in use, so a row that is merged
+into another one shows the values its rolls and purchases get. A release
+carries the saved time that was shown and skips rows that changed since. It
+clears the mark, sets the source to `unknown` and applies the bundled catalog
+at once. Startup only merges spellings that are `seeded`, so a released row
+ends up as shown whichever other rows are released with it. The setting
+`catalog_color_released_times_json` keeps the saved times of released rows, so
+the rest of a run stays in the list after a partial release. Portable backups
+include it. Clients require `catalog-color-review-v1`.
+
 Read-only job status recovers orphaned process owners and workers that have
 finished without recording a terminal failure. A process-local registry tracks
 live workers by canonical database path, job ID and unique registration token.

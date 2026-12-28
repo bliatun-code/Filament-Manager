@@ -5,7 +5,7 @@ use super::database_maintenance::DatabaseMaintenanceGuard;
 use super::database_result::InventoryResult;
 use super::database_schema_setup::apply_schema_migrations;
 
-const SCHEMA_SQL: &str = include_str!("../database/schema.sql");
+pub(super) const SCHEMA_SQL: &str = include_str!("../database/schema.sql");
 
 pub struct FilamentDatabase {
     pub(crate) conn: Connection,

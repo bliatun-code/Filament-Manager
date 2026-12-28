@@ -22,7 +22,8 @@ struct RetiredSeedEntry {
     material: String,
     filament_name: String,
     color_name: String,
-    /// Set for a row that Settings could mark as edited by filling in its color.
+    /// Set for a row that version 0.60.0 and earlier could mark as edited by
+    /// filling in its color.
     /// It is still the looked-up row while both of these are unchanged.
     product_url: Option<String>,
     default_weight: Option<i64>,
@@ -196,7 +197,7 @@ pub(crate) fn apply_seed_catalog(conn: &Connection) -> InventoryResult<CatalogSe
 /// A retired row stays when a roll or a purchase uses it, or when the user has
 /// edited or created it. The sources are those the seed above also manages.
 /// A row with a known product page and weight goes even when marked as edited,
-/// because filling in missing colors in Settings also sets that mark.
+/// because filling in missing colors set that mark in version 0.60.0 and earlier.
 fn remove_unused_retired_rows(
     conn: &Connection,
     retired: &[RetiredSeedEntry],
