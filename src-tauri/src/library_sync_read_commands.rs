@@ -4,17 +4,15 @@ use crate::backend::filament_database::{
     FilamentMasterCatalogRow, FilamentStandardsSnapshot, PrinterOverviewRow, SpoolWithMasterRow,
     WishlistItemRow,
 };
-use crate::backend::statistics::{
-    FilamentConsumptionRow, StatisticsPeriod, StatisticsPeriodReport, StatisticsTrace,
-};
+use crate::backend::statistics::{StatisticsPeriod, StatisticsPeriodReport, StatisticsTrace};
 use crate::library_sync_blocking_executor::run_library_sync_blocking;
 use crate::library_sync_cache_refresh::{
     fetch_and_cache_library_sync_loans, fetch_and_cache_library_sync_spools, ACTIVE_LOAN_LIMIT,
     LOAN_HISTORY_LIMIT,
 };
 use crate::library_sync_command_support::{
-    encode_library_sync_path_segment, library_sync_host_input, prepare_library_sync_host_checked,
-    prepare_library_sync_host_read, prepare_library_sync_host_write_for_generation,
+    encode_library_sync_path_segment, library_sync_host_input, prepare_library_sync_host_read,
+    prepare_library_sync_host_write_for_generation,
     require_host_filament_price_standards_capability, save_library_sync_success,
 };
 use crate::library_sync_host_client::{
@@ -22,7 +20,6 @@ use crate::library_sync_host_client::{
 };
 use crate::library_sync_models::{
     LibrarySyncCacheTargetInput, LibrarySyncCachedLoanList, LibrarySyncCatalogListInput,
-    LibrarySyncFilamentConsumptionInput, LibrarySyncFullBackupResponse,
     LibrarySyncSpoolDetailInput, LibrarySyncSpoolListInput, LibrarySyncSpoolSnapshot,
     LibrarySyncStatisticsPeriodInput, LibrarySyncWishlistListInput, ValidateLibrarySyncHostInput,
 };
@@ -332,47 +329,6 @@ fn fetch_loan_snapshot_blocking(
 }
 
 #[tauri::command]
-pub(crate) async fn fetch_library_sync_filament_consumption(
-    state: tauri::State<'_, AppState>,
-    input: LibrarySyncFilamentConsumptionInput,
-) -> Result<Vec<FilamentConsumptionRow>, String> {
-    let state = state.inner().clone();
-    run_library_sync_blocking(move || {
-        fetch_library_sync_filament_consumption_blocking(&state, input)
-    })
-    .await
-}
-
-fn fetch_library_sync_filament_consumption_blocking(
-    state: &AppState,
-    input: LibrarySyncFilamentConsumptionInput,
-) -> Result<Vec<FilamentConsumptionRow>, String> {
-    let host_input = library_sync_host_input(&input.base_url, input.expected_library_id.as_deref());
-    let (_, health, target) = prepare_library_sync_host_read(state, &host_input)?;
-    let limit = input.limit.unwrap_or(500).clamp(1, 2_000);
-    let printer_id = input
-        .printer_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    let path = library_sync_filament_consumption_path(limit, printer_id);
-    let rows: Vec<FilamentConsumptionRow> =
-        get_library_sync_host_json_authenticated_for_target(state, &path, &target)?;
-
-    with_current_library_sync_target(state, &target, |engine| {
-        engine.save_library_sync_cached_consumption(&rows)
-    })?;
-    save_library_sync_success(
-        state,
-        &target,
-        "Host filament consumption refreshed.",
-        health.device_name.as_deref(),
-    )?;
-
-    Ok(rows)
-}
-
-#[tauri::command]
 pub(crate) async fn fetch_library_sync_statistics_period_report(
     state: tauri::State<'_, AppState>,
     input: LibrarySyncStatisticsPeriodInput,
@@ -430,18 +386,6 @@ fn library_sync_statistics_period_path(
     }
     format!(
         "/api/v1/library/statistics/period-report?{}",
-        query.finish()
-    )
-}
-
-fn library_sync_filament_consumption_path(limit: i64, printer_id: Option<&str>) -> String {
-    let mut query = url::form_urlencoded::Serializer::new(String::new());
-    query.append_pair("limit", &limit.to_string());
-    if let Some(printer_id) = printer_id {
-        query.append_pair("printer_id", printer_id);
-    }
-    format!(
-        "/api/v1/library/statistics/filament-consumption?{}",
         query.finish()
     )
 }
@@ -551,34 +495,14 @@ fn fetch_library_sync_wishlist_items_blocking(
     }
 }
 
-#[tauri::command]
-pub(crate) async fn fetch_library_sync_full_backup_json(
-    state: tauri::State<'_, AppState>,
-    input: ValidateLibrarySyncHostInput,
-) -> Result<LibrarySyncFullBackupResponse, String> {
-    let state = state.inner().clone();
-    run_library_sync_blocking(move || fetch_library_sync_full_backup_json_blocking(&state, input))
-        .await
-}
-
-fn fetch_library_sync_full_backup_json_blocking(
-    state: &AppState,
-    input: ValidateLibrarySyncHostInput,
-) -> Result<LibrarySyncFullBackupResponse, String> {
-    let (_, _, target) = prepare_library_sync_host_checked(state, &input)?;
-    let payload = crate::library_sync_host_client::read_full_backup_for_target(state, &target)?;
-    save_library_sync_success(state, &target, "Host full backup exported.", None)?;
-    Ok(payload)
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
         fetch_library_sync_catalog_masters_blocking,
         fetch_library_sync_statistics_period_report_blocking,
         fetch_library_sync_wishlist_items_blocking, is_library_sync_read_not_found,
-        library_sync_catalog_masters_path, library_sync_filament_consumption_path,
-        library_sync_statistics_period_path, StatisticsPeriod, StatisticsPeriodReport,
+        library_sync_catalog_masters_path, library_sync_statistics_period_path, StatisticsPeriod,
+        StatisticsPeriodReport,
     };
     use crate::backend::filament_database::FilamentDatabase;
     use crate::credential_store::CredentialStore;
@@ -887,14 +811,6 @@ mod tests {
                 end_at_utc: "2026-09-01T00:00:00Z".to_string(),
             }, None),
             "/api/v1/library/statistics/period-report?start_at_utc=2026-08-01T00%3A00%3A00Z&end_at_utc=2026-09-01T00%3A00%3A00Z"
-        );
-    }
-
-    #[test]
-    fn filament_consumption_printer_filter_cannot_escape_its_query_value() {
-        assert_eq!(
-            library_sync_filament_consumption_path(500, Some("printer & next=#%")),
-            "/api/v1/library/statistics/filament-consumption?limit=500&printer_id=printer+%26+next%3D%23%25"
         );
     }
 

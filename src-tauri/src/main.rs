@@ -110,7 +110,6 @@ mod macos_service_management;
 mod optional_update;
 mod packaged_desktop_e2e;
 mod packaged_host_client_e2e;
-mod printer_active_commands;
 mod printer_bambu_discovery_commands;
 mod printer_bambu_live_commands;
 mod printer_command_support;
@@ -369,8 +368,6 @@ fn main() {
             catalog_commands::refresh_esun_catalog,
             catalog_commands::audit_bambu_catalog_source,
             catalog_commands::audit_esun_catalog_source,
-            catalog_commands::esun_search_filaments,
-            catalog_commands::esun_fetch_product_detail,
             inventory_create_commands::create_spool,
             inventory_catalog_batch_commands::create_catalog_spool_batch,
             inventory_catalog_batch_commands::register_existing_spool_rfid,
@@ -388,7 +385,6 @@ fn main() {
             printer_bambu_discovery_commands::discover_bambu_live_printers,
             printer_bambu_discovery_commands::recover_bambu_live_host,
             printer_danger_zone_commands::delete_printer,
-            printer_active_commands::set_active_printer,
             desktop_window_theme::set_dock_icon_theme,
             desktop_window_theme::set_native_window_theme,
             release_update_commands::get_app_version,
@@ -423,7 +419,6 @@ fn main() {
             library_sync_read_commands::fetch_library_sync_spool_snapshot,
             library_sync_read_commands::fetch_library_sync_catalog_masters,
             library_sync_read_commands::fetch_library_sync_wishlist_items,
-            library_sync_read_commands::fetch_library_sync_full_backup_json,
             library_sync_cache_commands::fetch_cached_library_sync_spools,
             library_sync_location_commands::fetch_library_sync_locations,
             library_sync_location_commands::fetch_cached_library_sync_locations,
@@ -433,7 +428,6 @@ fn main() {
             library_sync_cache_commands::fetch_cached_library_sync_printer_overview,
             library_sync_read_commands::fetch_library_sync_loans,
             library_sync_read_commands::fetch_library_sync_active_loans,
-            library_sync_read_commands::fetch_library_sync_filament_consumption,
             library_sync_read_commands::fetch_library_sync_statistics_period_report,
             library_sync_cache_commands::fetch_cached_library_sync_loans,
             library_sync_cache_commands::fetch_cached_library_sync_active_loans,
@@ -479,7 +473,6 @@ fn main() {
             inventory_update_commands::update_spool_weight,
             inventory_update_commands::update_spool_tare_weight,
             inventory_update_commands::update_spool_status,
-            inventory_update_commands::update_spool_details,
             inventory_update_commands::update_active_library_spool_details,
             inventory_update_commands::update_spool_ownership,
             inventory_update_commands::update_spool_rfid_tag,
@@ -501,7 +494,6 @@ fn main() {
             inventory_loan_commands::return_spool_loan,
             inventory_loan_commands::return_inbound_spool_loan,
             inventory_loan_commands::export_loans_csv,
-            inventory_update_commands::assign_location,
             inventory_read_commands::find_spool_by_qr,
             document_commands::export_inventory_csv,
             document_commands::export_inventory_json,
@@ -518,8 +510,6 @@ fn main() {
             inventory_stats_commands::local_dashboard_snapshot,
             inventory_maintenance_commands::reset_app_data,
             inventory_maintenance_commands::reset_catalog_data,
-            inventory_stats_commands::top_materials,
-            inventory_stats_commands::list_filament_consumption,
             inventory_stats_commands::statistics_period_report,
             document_commands::export_inventory_label_sheet_pdf,
             inventory_color_palettes::export_inventory_color_palettes,

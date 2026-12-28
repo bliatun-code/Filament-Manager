@@ -2,15 +2,15 @@
 export const printerImagePresentation = {
   "bambu-a1-mini.png": {
     "file": "bambu-a1-mini-cutout.png",
-    "width": 1254,
-    "height": 1254,
-    "viewBox": "176.3 34.3 925.4 1183.4"
+    "width": 420,
+    "height": 420,
+    "viewBox": "59.1 12 309.9 395.9"
   },
   "bambu-a1.png": {
     "file": "bambu-a1-cutout.png",
-    "width": 1254,
-    "height": 1254,
-    "viewBox": "124.2 27.2 1029.6 1185.6"
+    "width": 420,
+    "height": 420,
+    "viewBox": "42 9 344 397"
   },
   "bambu-a2l.png": {
     "file": "bambu-a2l.png",
@@ -32,9 +32,9 @@ export const printerImagePresentation = {
   },
   "bambu-h2d.png": {
     "file": "bambu-h2d-cutout.png",
-    "width": 1254,
-    "height": 1254,
-    "viewBox": "205.5 192.5 845.1 872.1"
+    "width": 420,
+    "height": 420,
+    "viewBox": "68.4 64.4 284.1 292.1"
   },
   "bambu-h2s.png": {
     "file": "bambu-h2s.png",
@@ -50,15 +50,15 @@ export const printerImagePresentation = {
   },
   "bambu-p1p.png": {
     "file": "bambu-p1p-cutout.png",
-    "width": 1254,
-    "height": 1254,
-    "viewBox": "99.1 73.1 1060.9 1067.9"
+    "width": 420,
+    "height": 420,
+    "viewBox": "33.3 24.3 355.4 357.4"
   },
   "bambu-p1s.png": {
     "file": "bambu-p1s-companion-cutout.png",
-    "width": 1254,
-    "height": 1254,
-    "viewBox": "81.2 106.2 1093.5 1063.5"
+    "width": 420,
+    "height": 420,
+    "viewBox": "27 36 367 356"
   },
   "bambu-p2s.png": {
     "file": "bambu-p2s.png",
@@ -74,21 +74,21 @@ export const printerImagePresentation = {
   },
   "bambu-x1-carbon.png": {
     "file": "bambu-x1-carbon-cutout.png",
-    "width": 1254,
-    "height": 1254,
-    "viewBox": "87.4 92.4 1089.3 1061.3"
+    "width": 420,
+    "height": 420,
+    "viewBox": "29.1 31.1 364.9 354.9"
   },
   "bambu-x1e.png": {
     "file": "bambu-x1e-cutout.png",
-    "width": 1254,
-    "height": 1254,
-    "viewBox": "98.1 118.1 1067.9 1029.9"
+    "width": 420,
+    "height": 420,
+    "viewBox": "32.3 39.3 358.5 345.5"
   },
   "bambu-x1.png": {
     "file": "bambu-x1-cutout.png",
-    "width": 1254,
-    "height": 1254,
-    "viewBox": "113.1 134.1 1036.8 998.8"
+    "width": 420,
+    "height": 420,
+    "viewBox": "37.6 44.6 347.8 334.8"
   },
   "bambu-x2d.png": {
     "file": "bambu-x2d.png",

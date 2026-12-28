@@ -114,18 +114,6 @@ export function exportValidatedBackup(target: LibraryReadTarget) {
   return invoke<{ content: string; validation: BackupValidationStats }>("export_validated_backup", { target });
 }
 
-export async function fetchLibrarySyncFullBackupJson(
-  baseUrl: string,
-  expectedLibraryId: string | null | undefined,
-) {
-  return invoke<{ content: string }>("fetch_library_sync_full_backup_json", {
-    input: {
-      base_url: baseUrl,
-      expected_library_id: expectedLibraryId ?? null,
-    },
-  });
-}
-
 export type LocalLibraryReview = { library_id: string; target_generation: number };
 export type ImportIntent = "MERGE" | "RESTORE";
 

@@ -38,14 +38,6 @@ pub(crate) struct LibrarySyncCacheTargetInput {
 }
 
 #[derive(Deserialize)]
-pub(crate) struct LibrarySyncFilamentConsumptionInput {
-    pub(crate) base_url: String,
-    pub(crate) expected_library_id: Option<String>,
-    pub(crate) limit: Option<i64>,
-    pub(crate) printer_id: Option<String>,
-}
-
-#[derive(Deserialize)]
 pub(crate) struct LibrarySyncStatisticsPeriodInput {
     pub(crate) base_url: String,
     pub(crate) expected_library_id: Option<String>,

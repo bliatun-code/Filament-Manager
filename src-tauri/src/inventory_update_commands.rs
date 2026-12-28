@@ -56,16 +56,6 @@ pub(crate) fn update_spool_status(
 }
 
 #[tauri::command]
-pub(crate) fn update_spool_details(
-    state: tauri::State<'_, AppState>,
-    input: UpdateSpoolDetailsInput,
-) -> Result<(), String> {
-    companion_service(&state)
-        .update_spool_details(input)
-        .map_err(inventory_error_to_string)
-}
-
-#[tauri::command]
 pub(crate) async fn update_active_library_spool_details(
     state: tauri::State<'_, AppState>,
     input: UpdateSpoolDetailsInput,
@@ -147,17 +137,4 @@ pub(crate) async fn release_edited_catalog_colors(
             .map_err(inventory_error_to_string)
     })
     .await
-}
-
-#[tauri::command]
-pub(crate) fn assign_location(
-    state: tauri::State<'_, AppState>,
-    spool_id: String,
-    location_id: Option<String>,
-) -> Result<(), String> {
-    with_authoritative_local_library(&state, || {
-        with_inventory(&state, |engine| {
-            engine.assign_location(&spool_id, location_id.as_deref())
-        })
-    })
 }

@@ -1,10 +1,5 @@
 import { invoke } from "./tauri_invoke";
 
-export type MaterialUsageRow = {
-  material: string;
-  used_grams: number;
-};
-
 export type FilamentConsumptionRow = {
   printer_id?: string | null;
   printer_name?: string | null;
@@ -128,34 +123,6 @@ export type StatisticsPeriodReport = {
   /** Missing when connected to a Host version that predates value/cost reporting. */
   value_cost?: StatisticsValueCostReport | null;
 };
-
-export async function topMaterials(limit = 12) {
-  return invoke<MaterialUsageRow[]>("top_materials", { limit });
-}
-
-export async function listFilamentConsumption(limit = 500, printerId?: string | null) {
-  return invoke<FilamentConsumptionRow[]>("list_filament_consumption", {
-    limit,
-    printerId: printerId ?? null,
-    printer_id: printerId ?? null,
-  });
-}
-
-export async function fetchLibrarySyncFilamentConsumption(
-  baseUrl: string,
-  expectedLibraryId?: string | null,
-  limit = 500,
-  printerId?: string | null,
-) {
-  return invoke<FilamentConsumptionRow[]>("fetch_library_sync_filament_consumption", {
-    input: {
-      base_url: baseUrl,
-      expected_library_id: expectedLibraryId ?? null,
-      limit,
-      printer_id: printerId ?? null,
-    },
-  });
-}
 
 export async function statisticsPeriodReport(period: StatisticsPeriod, trace?: StatisticsTrace) {
   return invoke<StatisticsPeriodReport>("statistics_period_report", { period, trace });

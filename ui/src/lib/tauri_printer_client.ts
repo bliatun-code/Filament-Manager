@@ -474,10 +474,6 @@ export async function deleteLibrarySyncHostPrinter(
   });
 }
 
-export async function setActivePrinter(printerId?: string | null) {
-  return invoke<void>("set_active_printer", { printerId: printerId ?? null });
-}
-
 export async function assignPrinterSlot(input: AssignPrinterSlotInput) {
   return invoke<void>("assign_printer_slot", { input });
 }

@@ -1,7 +1,5 @@
 use reqwest::blocking::Client;
-use reqwest::Url;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Read};
 use std::sync::{Mutex, OnceLock};
@@ -15,7 +13,6 @@ use crate::backend::vendor_lookup_parsing::*;
 #[path = "vendor_lookup_esun_registry.rs"]
 mod esun_registry;
 
-const ESUN_STORE_BASE_URL: &str = "https://esun3dstore.com";
 const ESUN_MAGENTO_BASE_URL: &str = "https://www.esun3d.com";
 const ESUN_MAGENTO_GRAPHQL_URL: &str = "https://www.esun3d.com/graphql";
 const ESUN_MAGENTO_COLLECTION: &str = "categoryList(url_key=filaments)";
@@ -100,18 +97,6 @@ query EsunFilamentMaterial($pageSize: Int!) {
 }
 "#;
 const ESUN_USER_AGENT: &str = CATALOG_USER_AGENT;
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct EsunSearchResult {
-    pub handle: String,
-    pub title: String,
-    pub filament_name: String,
-    pub material: String,
-    pub product_url: String,
-    pub image_url: Option<String>,
-    pub default_weight_g: Option<i64>,
-    pub vendor: String,
-}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EsunColorOption {
@@ -320,63 +305,6 @@ fn with_esun_registry_fallback<T>(
         fallback().map_err(|fallback_error| {
             format!("Primary eSUN source: {primary_error}\nTigerTag registry: {fallback_error}")
         })
-    })
-}
-
-pub fn search_esun_filaments(query: &str, limit: usize) -> Result<Vec<EsunSearchResult>, String> {
-    let query = query.trim();
-    if query.is_empty() {
-        return Ok(Vec::new());
-    }
-    let client = build_client()?;
-    let mut url =
-        Url::parse(&format!("{ESUN_STORE_BASE_URL}/search")).map_err(|error| error.to_string())?;
-    url.query_pairs_mut()
-        .append_pair("type", "product")
-        .append_pair("q", query);
-
-    let html = fetch_text_with_client(&client, &url)?;
-    Ok(parse_search_results(&html, limit.max(1)))
-}
-
-pub fn fetch_esun_product_detail(handle: &str) -> Result<EsunProductDetail, String> {
-    let client = build_client()?;
-    fetch_esun_product_detail_with_client(&client, handle)
-}
-
-fn fetch_esun_product_detail_with_client(
-    client: &Client,
-    handle: &str,
-) -> Result<EsunProductDetail, String> {
-    let handle = sanitize_handle(handle);
-    if handle.is_empty() {
-        return Err("Invalid eSUN product handle".to_string());
-    }
-
-    let url = Url::parse(&format!("{ESUN_STORE_BASE_URL}/products/{handle}"))
-        .map_err(|error| error.to_string())?;
-    let html = fetch_text_with_client(client, &url)?;
-
-    let title = extract_meta_content(&html, "og:title")
-        .map(|value| decode_html_entities(&value))
-        .unwrap_or_else(|| format!("eSUN {}", handle.replace('-', " ")));
-    let image_url = extract_meta_content(&html, "og:image").map(|value| normalize_url(&value));
-    let material = infer_material(&title);
-    let filament_name = infer_filament_name(&title);
-    let default_weight_g = parse_weight_grams(&title);
-    let colors =
-        normalize_esun_color_options(parse_product_colors(&html), &material, &filament_name);
-
-    Ok(EsunProductDetail {
-        handle,
-        title,
-        filament_name,
-        material,
-        product_url: url.to_string(),
-        image_url,
-        default_weight_g,
-        vendor: "eSUN".to_string(),
-        colors,
     })
 }
 
@@ -850,154 +778,6 @@ fn esun_graphql_product_colors(
     Ok(colors)
 }
 
-fn fetch_text_with_client(client: &Client, url: &Url) -> Result<String, String> {
-    let gate =
-        ESUN_GRAPHQL_REQUEST_GATE.get_or_init(|| Mutex::new(EsunGraphqlRequestGate::default()));
-    let mut gate = gate.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    fetch_text_under_gate(client, &mut gate, url)
-}
-
-fn fetch_text_under_gate(
-    client: &Client,
-    gate: &mut EsunGraphqlRequestGate,
-    url: &Url,
-) -> Result<String, String> {
-    ensure_esun_request_gate_ready(gate)?;
-    wait_for_esun_request_interval(gate);
-
-    let response = match client
-        .get(url.clone())
-        .header(
-            "Accept",
-            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        )
-        .header("Accept-Language", "en-US,en;q=0.9")
-        .header("Referer", ESUN_STORE_BASE_URL)
-        .send()
-    {
-        Ok(response) => response,
-        Err(error) => {
-            gate.last_request_finished = Some(Instant::now());
-            return Err(format!("Lookup failed without retry: {error}"));
-        }
-    };
-    let status = response.status();
-    let challenge = has_cloudflare_challenge(response.headers());
-    let body = match read_esun_response_body(response, Instant::now() + ESUN_REQUEST_TIMEOUT) {
-        Ok(body) => body,
-        Err(error) => {
-            gate.last_request_finished = Some(Instant::now());
-            return Err(format!(
-                "Lookup response could not be read without retry: {error}"
-            ));
-        }
-    };
-    gate.last_request_finished = Some(Instant::now());
-    let body_lower = body.text.to_ascii_lowercase();
-    if challenge || is_anti_bot_response(status.as_u16(), &body_lower) {
-        gate.blocked_until = Some(Instant::now() + ESUN_GRAPHQL_BLOCK_COOLDOWN);
-        return Err(format!(
-            "Lookup blocked by anti-bot protection ({status}); no retry was attempted"
-        ));
-    }
-    if status.is_success() {
-        if body.truncated {
-            return Err(format!(
-                "Lookup response exceeded the {ESUN_MAX_RESPONSE_BYTES}-byte size limit; no retry was attempted"
-            ));
-        }
-        if body.text.trim().is_empty() {
-            return Err("Lookup returned an empty response without retry".to_string());
-        }
-        return Ok(body.text);
-    }
-
-    let preview = normalize_whitespace(&strip_tags(&body.text))
-        .chars()
-        .take(120)
-        .collect::<String>();
-    if preview.is_empty() {
-        return Err(format!("Lookup failed without retry: {status}"));
-    }
-    Err(format!("Lookup failed without retry: {status} ({preview})"))
-}
-
-fn parse_search_results(html: &str, limit: usize) -> Vec<EsunSearchResult> {
-    if html.is_empty() {
-        return Vec::new();
-    }
-
-    let mut cursor = 0usize;
-    let mut seen_handles = HashSet::new();
-    let mut results = Vec::new();
-
-    while cursor < html.len() && results.len() < limit {
-        let Some(href_rel) = html[cursor..].find("href=\"/products/") else {
-            break;
-        };
-        let href_start = cursor + href_rel;
-        let handle_start = href_start + "href=\"/products/".len();
-        let Some(handle_end_rel) = html[handle_start..].find('\"') else {
-            break;
-        };
-        let handle_end = handle_start + handle_end_rel;
-        cursor = handle_end;
-
-        let raw_handle = &html[handle_start..handle_end];
-        let handle = sanitize_handle(raw_handle);
-        if handle.is_empty() || !seen_handles.insert(handle.clone()) {
-            continue;
-        }
-
-        let tag_start = html[..href_start].rfind("<a ").unwrap_or(href_start);
-        let tag_end = match html[handle_end..].find('>') {
-            Some(relative) => handle_end + relative,
-            None => continue,
-        };
-        let tag = &html[tag_start..=tag_end.min(html.len() - 1)];
-        let close_anchor = html[tag_end..]
-            .find("</a>")
-            .map(|relative| tag_end + relative)
-            .unwrap_or_else(|| clamp_to_char_boundary(html, (tag_end + 400).min(html.len())));
-
-        let title = extract_attr_value(tag, "title")
-            .or_else(|| {
-                if tag_end < close_anchor && close_anchor <= html.len() {
-                    Some(strip_tags(&html[tag_end + 1..close_anchor]))
-                } else {
-                    None
-                }
-            })
-            .unwrap_or_default();
-        let title = decode_html_entities(title.trim());
-        if title.is_empty() {
-            continue;
-        }
-
-        let lower = title.to_lowercase();
-        if !looks_like_filament(&lower) {
-            continue;
-        }
-
-        let material = infer_material(&title);
-        let filament_name = infer_filament_name(&title);
-        let default_weight_g = parse_weight_grams(&title);
-
-        results.push(EsunSearchResult {
-            handle: handle.clone(),
-            title,
-            filament_name,
-            material,
-            product_url: format!("{ESUN_STORE_BASE_URL}/products/{handle}"),
-            image_url: None,
-            default_weight_g,
-            vendor: "eSUN".to_string(),
-        });
-    }
-
-    results
-}
-
 fn append_entries_from_product_detail(
     entries: &mut Vec<EsunCatalogEntry>,
     entry_keys: &mut HashSet<String>,
@@ -1042,88 +822,6 @@ fn append_entries_from_product_detail(
             default_weight_g,
         });
     }
-}
-
-fn parse_product_colors(html: &str) -> Vec<EsunColorOption> {
-    const MARKER: &str = "\"option_data\":[";
-    let Some(marker_index) = html.find(MARKER) else {
-        return Vec::new();
-    };
-    let array_start = marker_index + MARKER.len() - 1;
-    let Some(array_end) = find_matching_bracket(html, array_start, '[', ']') else {
-        return Vec::new();
-    };
-    let json = &html[array_start..=array_end];
-    let value: Value = match serde_json::from_str(json) {
-        Ok(parsed) => parsed,
-        Err(_) => return Vec::new(),
-    };
-    let Some(items) = value.as_array() else {
-        return Vec::new();
-    };
-
-    let mut output = Vec::new();
-    let mut seen = HashSet::new();
-    for item in items {
-        let name = item.get("Name").and_then(Value::as_str).unwrap_or_default();
-        if !name.eq_ignore_ascii_case("Color") && !name.eq_ignore_ascii_case("Colour") {
-            continue;
-        }
-
-        let data = item.get("Data").and_then(Value::as_object);
-        let Some(options) = item.get("Options").and_then(Value::as_array) else {
-            continue;
-        };
-
-        for option in options {
-            let Some(color_name_raw) = option.as_str() else {
-                continue;
-            };
-            let color_name = decode_html_entities(color_name_raw.trim());
-            if color_name.is_empty() || !seen.insert(color_name.clone()) {
-                continue;
-            }
-            let hex_color = data
-                .and_then(|map| map.get(&color_name))
-                .and_then(|entry| entry.get("color"))
-                .and_then(Value::as_str)
-                .and_then(normalize_esun_swatch_value);
-            output.push(EsunColorOption {
-                color_name,
-                hex_color,
-            });
-        }
-    }
-
-    output
-}
-
-fn normalize_esun_color_options(
-    colors: Vec<EsunColorOption>,
-    material: &str,
-    filament_name: &str,
-) -> Vec<EsunColorOption> {
-    let mut normalized = Vec::new();
-    let mut seen = HashSet::new();
-
-    for color in colors {
-        let color_name =
-            normalize_esun_color_name_for_catalog(&color.color_name, material, filament_name);
-        let final_name = if color_name.trim().is_empty() {
-            "Standard".to_string()
-        } else {
-            color_name
-        };
-        if !seen.insert(final_name.to_lowercase()) {
-            continue;
-        }
-        normalized.push(EsunColorOption {
-            color_name: final_name,
-            hex_color: color.hex_color.clone(),
-        });
-    }
-
-    normalized
 }
 
 pub fn normalize_esun_color_name_for_catalog(
