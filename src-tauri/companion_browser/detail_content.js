@@ -5,7 +5,7 @@ import {
   normalizeEditableSpoolStatus,
   parseSpoolStatus,
 } from "./companion_domain.js";
-import { resolveSpoolTareWeight } from "./companion_spool_weight.js";
+import { renderMissingTareNotice, resolveSpoolTareWeight } from "./companion_spool_weight.js";
 import { formatInventoryDisplayTitle, formatRollReference, formatStatusLabel } from "./formatters.js";
 import {
   renderCompanionActionButton,
@@ -144,6 +144,7 @@ export function renderSelectedSpoolDetailBody(options) {
               <div class="metric-label">${escapeHtml(t(locale, "storage.filament", "Filament"))}</div>
               <div class="metric-value">${escapeHtml(formatGrams(defaultMeasuredWeight))} − ${escapeHtml(formatGrams(detailTareWeight))} = ${escapeHtml(formatGrams(Math.max(0, defaultMeasuredWeight - detailTareWeight)))}</div>
             </div>
+            ${renderMissingTareNotice(selectedSpool.spool, selectedSpool.master?.vendor, { escapeHtml, locale })}
             ${renderSwatchSubmitAction(t(locale, "detail.saveWeight", "Save weight"))}
           </form>
           <form

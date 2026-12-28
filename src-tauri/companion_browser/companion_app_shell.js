@@ -20,6 +20,7 @@ import {
   renderLoanReturnTaskSheetBody,
   renderLoansShell,
 } from "./loans_shell.js";
+import { renderReadOnlyNotice } from "./companion_read_only.js";
 import { renderPrintersShell } from "./printers_shell.js";
 import {
   formatPrinterSlotLabel,
@@ -537,6 +538,7 @@ export function createCompanionAppShellRenderer(options) {
               statusTone: state.statusTone,
               escapeHtml,
             })}
+            ${renderReadOnlyNotice(state, escapeHtml)}
             <div
               class="workflow-stage"
               ${

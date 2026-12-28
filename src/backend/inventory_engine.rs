@@ -1951,6 +1951,12 @@ impl InventoryEngine {
     }
 
     pub fn record_print_usage(&self, input: RecordPrintUsageInput) -> InventoryResult<()> {
+        if input.grams <= 0 {
+            return Err(InventoryError::InvalidOperation {
+                code: "common.invalid_request",
+                message: "Print usage must be greater than zero grams.".to_string(),
+            });
+        }
         self.db.with_inventory_transaction(|conn| {
             if !printer_exists_row(conn, &input.printer_id)? {
                 return Err(InventoryError::NotFound);
@@ -1965,7 +1971,7 @@ impl InventoryEngine {
 
             let spool =
                 get_spool_by_id_row(conn, &input.spool_id)?.ok_or(InventoryError::NotFound)?;
-            let used_grams = input.grams.max(1);
+            let used_grams = input.grams;
             let base_remaining = spool
                 .remaining_g
                 .or(spool.current_weight_g)

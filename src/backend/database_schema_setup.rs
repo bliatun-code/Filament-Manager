@@ -1,6 +1,7 @@
 use rusqlite::Connection;
 
 use super::database_borrowed_schema::ensure_borrowed_in_schema;
+use super::database_catalog_case_merge::merge_catalog_case_variants;
 use super::database_catalog_schema::{
     ensure_catalog_lifecycle_columns, ensure_catalog_seed_columns,
 };
@@ -20,6 +21,7 @@ use super::database_spool_schema::{
     ensure_spool_weight_schema,
 };
 use super::database_trusted_lan_schema::ensure_trusted_lan_schema;
+use super::project_files;
 
 const BASELINE_SCHEMA_VERSION: i64 = 1;
 
@@ -124,6 +126,18 @@ const STRUCTURAL_MIGRATIONS: &[StructuralMigration] = &[
         sql: include_str!("../database/migrations/017_project_usage_slice.sql"),
         to_version: 16,
     },
+    StructuralMigration {
+        from_version: 16,
+        name: "018_project_files.sql",
+        sql: include_str!("../database/migrations/018_project_files.sql"),
+        to_version: 17,
+    },
+    StructuralMigration {
+        from_version: 17,
+        name: "019_companion_read_only.sql",
+        sql: include_str!("../database/migrations/019_companion_read_only.sql"),
+        to_version: 18,
+    },
 ];
 
 pub(crate) fn apply_schema_migrations(conn: &Connection, schema_sql: &str) -> InventoryResult<()> {
@@ -131,11 +145,14 @@ pub(crate) fn apply_schema_migrations(conn: &Connection, schema_sql: &str) -> In
     ensure_database_quick_check(conn)?;
     migrate_structural_schema(conn, schema_sql, schema_version)?;
 
+    // Before the seed, so a merged row can still receive its bundled values.
+    merge_catalog_case_variants(conn)?;
     // Catalog seeding owns its own transaction and remains a recurring maintenance
     // step so bundled catalog revisions still reach already-versioned databases.
     apply_seed_catalog(conn)?;
     backfill_official_bambu_composite_swatches(conn)?;
     backfill_historical_spool_price_locks(conn)?;
+    project_files::maintain(conn)?;
     Ok(())
 }
 
@@ -252,7 +269,7 @@ mod tests {
         let last = STRUCTURAL_MIGRATIONS.last().expect("last migration");
         assert_eq!(first.name, "003_library_domain_revisions.sql");
         assert_eq!(first.from_version, BASELINE_SCHEMA_VERSION);
-        assert_eq!(last.name, "017_project_usage_slice.sql");
+        assert_eq!(last.name, "019_companion_read_only.sql");
         assert_eq!(last.to_version, CURRENT_SCHEMA_VERSION);
     }
 

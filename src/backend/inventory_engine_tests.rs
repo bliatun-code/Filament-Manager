@@ -359,6 +359,31 @@ fn update_spool_weight_rolls_back_weight_reading_and_scale_when_history_fails() 
 }
 
 #[test]
+fn print_usage_without_any_grams_is_refused() {
+    let db = FilamentDatabase::open(":memory:").unwrap();
+    db.apply_schema().unwrap();
+    let engine = InventoryEngine::new(db);
+    for grams in [0, -5] {
+        let error = engine
+            .record_print_usage(RecordPrintUsageInput {
+                printer_id: "printer".to_string(),
+                spool_id: "spool".to_string(),
+                grams,
+                job_name: None,
+                success: Some(true),
+            })
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            crate::backend::database_result::InventoryError::InvalidOperation {
+                code: "common.invalid_request",
+                ..
+            }
+        ));
+    }
+}
+
+#[test]
 fn record_print_usage_rolls_back_job_weight_status_and_history_together() {
     let db_path = temp_db_path("record-print-atomic-rollback");
 

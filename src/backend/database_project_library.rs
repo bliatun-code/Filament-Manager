@@ -4,6 +4,7 @@ use super::{
     database_core::FilamentDatabase,
     database_plate_usage::{ProjectSlice, SavedUsage},
     database_result::{InventoryError, InventoryResult},
+    project_files,
 };
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -203,14 +204,24 @@ impl ProjectPatch {
 // A removed model holds its document until explicit purge. Only small labels
 // cross the wire while in Trash, including for older Clients. A purged item
 // keeps just the revision tombstone to prevent stale re-import.
-const ROWS: &str = "SELECT id,revision,model,preferences,album,original IS NOT NULL,deleted,
-    CASE WHEN deleted=1 THEN coalesce(json_array_length(album,'$.images'),0) ELSE 0 END
-    FROM project_library";
+fn rows_sql(filter: &str) -> String {
+    format!(
+        "SELECT id,revision,model,preferences,album,{},deleted,
+         CASE WHEN deleted=1 THEN coalesce(json_array_length(album,'$.images'),0) ELSE 0 END
+         FROM project_library {filter}",
+        project_files::REFERENCE_SQL
+    )
+}
 
-fn read_project(row: &rusqlite::Row<'_>) -> InventoryResult<ProjectRow> {
+fn read_project(
+    conn: &rusqlite::Connection,
+    row: &rusqlite::Row<'_>,
+) -> InventoryResult<ProjectRow> {
     let id: String = row.get(0)?;
     let deleted: bool = row.get(6)?;
-    let original: bool = row.get(5)?;
+    let original = row
+        .get::<_, Option<String>>(5)?
+        .is_some_and(|stored| project_files::is_available(conn, &stored));
     let trash = if deleted && !matches!(row.get_ref(2)?, rusqlite::types::ValueRef::Null) {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
@@ -287,9 +298,9 @@ fn change_trash(
     if conn.execute(sql, params![revision, id])? != 1 {
         return Err(conflict());
     }
-    let mut stmt = conn.prepare(&format!("{ROWS} WHERE id=?"))?;
+    let mut stmt = conn.prepare(&rows_sql("WHERE id=?"))?;
     let mut rows = stmt.query([id])?;
-    read_project(rows.next()?.ok_or_else(conflict)?)
+    read_project(conn, rows.next()?.ok_or_else(conflict)?)
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
@@ -303,10 +314,19 @@ pub struct LibraryCounts {
 
 impl FilamentDatabase {
     pub fn library_counts(&self) -> InventoryResult<LibraryCounts> {
-        Ok(self.connection().query_row(
+        let conn = self.connection();
+        let mut originals = 0;
+        let mut stored = conn.prepare(&format!(
+            "SELECT {} FROM project_library WHERE deleted=0 AND original IS NOT NULL",
+            project_files::REFERENCE_SQL
+        ))?;
+        for stored in stored.query_map([], |row| row.get::<_, String>(0))? {
+            originals += i64::from(project_files::is_available(conn, &stored?));
+        }
+        Ok(conn.query_row(
             "SELECT count(model) + coalesce(sum(CASE WHEN id='shared' THEN
                 json_array_length(json_extract(preferences,'$.projects'),'$.value') END),0),
-                coalesce(sum(json_array_length(album,'$.images')),0), count(original),
+                coalesce(sum(json_array_length(album,'$.images')),0),
                 (SELECT count(*) FROM project_plate_archive), (SELECT count(*) FROM printers)
              FROM project_library WHERE deleted=0",
             [],
@@ -314,9 +334,9 @@ impl FilamentDatabase {
                 Ok(LibraryCounts {
                     projects: r.get(0)?,
                     photos: r.get(1)?,
-                    originals: r.get(2)?,
-                    plates: r.get(3)?,
-                    printers: r.get(4)?,
+                    originals,
+                    plates: r.get(2)?,
+                    printers: r.get(3)?,
                 })
             },
         )?)
@@ -334,9 +354,8 @@ impl FilamentDatabase {
                 if *after < 0 {
                     return Err(invalid());
                 }
-                let mut statement = conn.prepare(&format!(
-                    "{ROWS} WHERE revision>?1 ORDER BY revision LIMIT 257"
-                ))?;
+                let mut statement =
+                    conn.prepare(&rows_sql("WHERE revision>?1 ORDER BY revision LIMIT 257"))?;
                 let mut cursor = statement.query([after])?;
                 let mut size = 0;
                 while let Some(row) = cursor.next()? {
@@ -344,7 +363,7 @@ impl FilamentDatabase {
                         reply.more = true;
                         break;
                     }
-                    let item = read_project(row)?;
+                    let item = read_project(conn, row)?;
                     size += [&item.model, &item.preferences, &item.album]
                         .into_iter()
                         .flatten()
@@ -355,11 +374,14 @@ impl FilamentDatabase {
                 super::database_project_printers::include_printers(self, &mut reply)?;
             }
             ProjectRequest::Original { id, revision } => {
-                reply.original = conn.query_row(
+                let stored: Option<String> = conn.query_row(
                     "SELECT original FROM project_library WHERE id=? AND revision=? AND deleted=0",
                     params![id, revision],
                     |row| row.get(0),
                 ).optional()?.ok_or_else(conflict)?;
+                if let Some(stored) = stored {
+                    reply.original = project_files::load(conn, &stored)?;
+                }
             }
             ProjectRequest::Save { entries } => {
                 if entries.is_empty() || entries.len() > 256 {
@@ -371,13 +393,25 @@ impl FilamentDatabase {
                 for item in entries {
                     item.validate()?
                 }
+                // Written before the transaction, so other writes do not wait for a
+                // large file. Startup tidies up a file whose save was refused.
+                let originals = entries
+                    .iter()
+                    .map(|patch| {
+                        patch
+                            .original
+                            .as_deref()
+                            .map(|original| project_files::store(conn, original))
+                            .transpose()
+                    })
+                    .collect::<InventoryResult<Vec<_>>>()?;
                 self.with_write_transaction(|_| {
                     let mut rev: i64 = conn.query_row(
                         "SELECT coalesce(max(revision),0) FROM project_library",
                         [],
                         |row| row.get(0),
                     )?;
-                    for patch in entries {
+                    for (patch, original) in entries.iter().zip(&originals) {
                         let id = &patch.id;
                         let (previous, deleted, retained) = conn.query_row(
                             "SELECT revision,deleted,model IS NOT NULL FROM project_library WHERE id=?",
@@ -414,7 +448,7 @@ impl FilamentDatabase {
                             };
                             conn.execute(
                                 sql,
-                                params![id, rev, patch.model, preferences, patch.album, patch.original, slice],
+                                params![id, rev, patch.model, preferences, patch.album, original, slice],
                             )?;
                             // Older clients can replace a slice or model without a receipt.
                             // Never revive the previous receipt when that happens.

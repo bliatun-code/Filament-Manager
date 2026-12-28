@@ -454,10 +454,6 @@ export async function updateSpoolStatus(spoolId: string, status: string) {
   });
 }
 
-export async function updateSpoolDetails(input: UpdateSpoolDetailsInput) {
-  return invoke<void>("update_spool_details", { input });
-}
-
 export async function updateSpoolOwnership(input: UpdateSpoolOwnershipInput) {
   return invoke<void>("update_spool_ownership", { input });
 }
@@ -519,13 +515,6 @@ export async function listSpoolUsage(spoolId: string, limit = 300) {
   return invoke<SpoolUsagePointRow[]>("list_spool_usage", {
     spoolId,
     limit,
-  });
-}
-
-export async function assignSpoolLocation(spoolId: string, locationName: string | null) {
-  return invoke<void>("assign_location", {
-    spoolId,
-    locationId: locationName,
   });
 }
 

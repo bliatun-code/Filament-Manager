@@ -27,6 +27,7 @@ import { useResolvedTheme } from "../lib/theme_mode";
 import { isInboundLoan } from "../lib/loan_state";
 import type { NormalizedLoanDetailsRow } from "../lib/loan_data_source";
 import { LoanReturnSummaryCard } from "./loan_return_summary_card";
+import { MissingTareNotice } from "./missing_tare_notice";
 import {
   formatLoanExpectedReturnDate,
   loanDueState,
@@ -201,6 +202,7 @@ export function LoanReturnModal({
         </ModalFormField>
 
         <LoanReturnSummaryCard grams={grams} loan={loan} />
+        <MissingTareNotice tareWeightGrams={loan.spool_tare_weight_g} vendor={loan.vendor} />
 
         <ModalFormField label={t("loans.returnNoteOptional", "Return note (optional)")}>
           <input

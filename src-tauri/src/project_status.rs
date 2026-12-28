@@ -2,6 +2,7 @@ use crate::backend::database_printer_models::PrinterActiveJobRow;
 use crate::backend::filament_database::PrinterOverviewRow;
 use crate::companion_error::CompanionApiError;
 use crate::companion_state::CompanionApiState;
+use crate::local_blocking_executor::run_local_blocking;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
@@ -83,7 +84,7 @@ impl StatusUpdate {
 }
 
 #[tauri::command]
-pub(crate) fn publish_project_status(
+pub(crate) async fn publish_project_status(
     app: tauri::AppHandle,
     attention: bool,
     state: tauri::State<'_, AppState>,
@@ -91,54 +92,58 @@ pub(crate) fn publish_project_status(
     expected_target_generation: u64,
     rows: Vec<StatusUpdate>,
 ) -> Result<(), String> {
-    let _gate = crate::secure_credential_mutation::lock_secure_credential_mutation()?;
-    crate::active_library_gateway::require_reviewed_local_library_under_gate(
-        &state,
-        &expected_library_id,
-        expected_target_generation,
-    )?;
-    if rows.len() > 128
-        || rows.iter().any(|r| {
-            r.plate <= 0
-                || r.status.required == 0
-                || r.status.covered > r.status.required
-                || r.status.rolls.len() > 256
-                || r.status.rolls.iter().any(|roll| {
-                    roll.reference.len() > 32
-                        || roll.color.len() != 7
-                        || !roll.color.starts_with('#')
-                        || !roll.color[1..].bytes().all(|c| c.is_ascii_hexdigit())
-                })
-        })
-    {
-        return Err("Invalid project status".into());
-    }
-    let mut cache = state
-        .companion
-        .trusted_lan
-        .projects
-        .0
-        .lock()
-        .map_err(|e| e.to_string())?;
-    let signal = attention
-        && rows
-            .iter()
-            .any(|row| row.status.reminder && row.status.next.is_some());
-    *cache = (!rows.is_empty()).then(|| Snapshot {
-        library: expected_library_id,
-        generation: expected_target_generation,
-        updated: Instant::now(),
-        rows,
-    });
-    drop(cache);
-    drop(_gate);
-    if signal
-        && let Some(window) = app.get_webview_window("main")
-        && matches!(window.is_focused(), Ok(false))
-    {
-        let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
-    }
-    Ok(())
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        let _gate = crate::secure_credential_mutation::lock_secure_credential_mutation()?;
+        crate::active_library_gateway::require_reviewed_local_library_under_gate(
+            &state,
+            &expected_library_id,
+            expected_target_generation,
+        )?;
+        if rows.len() > 128
+            || rows.iter().any(|r| {
+                r.plate <= 0
+                    || r.status.required == 0
+                    || r.status.covered > r.status.required
+                    || r.status.rolls.len() > 256
+                    || r.status.rolls.iter().any(|roll| {
+                        roll.reference.len() > 32
+                            || roll.color.len() != 7
+                            || !roll.color.starts_with('#')
+                            || !roll.color[1..].bytes().all(|c| c.is_ascii_hexdigit())
+                    })
+            })
+        {
+            return Err("Invalid project status".into());
+        }
+        let mut cache = state
+            .companion
+            .trusted_lan
+            .projects
+            .0
+            .lock()
+            .map_err(|e| e.to_string())?;
+        let signal = attention
+            && rows
+                .iter()
+                .any(|row| row.status.reminder && row.status.next.is_some());
+        *cache = (!rows.is_empty()).then(|| Snapshot {
+            library: expected_library_id,
+            generation: expected_target_generation,
+            updated: Instant::now(),
+            rows,
+        });
+        drop(cache);
+        drop(_gate);
+        if signal
+            && let Some(window) = app.get_webview_window("main")
+            && matches!(window.is_focused(), Ok(false))
+        {
+            let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
+        }
+        Ok(())
+    })
+    .await
 }
 
 // Attach only to the authenticated browser overview, never the sync snapshot.

@@ -8,14 +8,16 @@ use crate::library_sync_models::{
 use crate::library_sync_target_guard::{
     ensure_library_sync_target_current, LibrarySyncTargetGuard,
 };
+use crate::local_blocking_executor::run_local_blocking;
 use crate::state::AppState;
 use crate::with_db;
 
 #[tauri::command]
-pub(crate) fn get_library_domain_revisions(
+pub(crate) async fn get_library_domain_revisions(
     state: tauri::State<'_, AppState>,
 ) -> Result<LibraryDomainRevisions, String> {
-    with_db(&state, |db| db.library_domain_revisions())
+    let state = state.inner().clone();
+    run_local_blocking(move || with_db(&state, |db| db.library_domain_revisions())).await
 }
 
 #[tauri::command]

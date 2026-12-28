@@ -18,6 +18,7 @@ use crate::library_sync_models::LibrarySyncCacheTargetInput;
 use crate::library_sync_target_guard::{
     capture_library_sync_target, with_current_library_sync_target, LibrarySyncTargetGuard,
 };
+use crate::local_blocking_executor::run_local_blocking;
 use crate::state::AppState;
 
 #[tauri::command]
@@ -65,21 +66,25 @@ fn fetch_library_sync_locations_blocking(
 }
 
 #[tauri::command]
-pub(crate) fn fetch_cached_library_sync_locations(
+pub(crate) async fn fetch_cached_library_sync_locations(
     state: tauri::State<'_, AppState>,
     input: LibrarySyncCacheTargetInput,
 ) -> Result<Option<InventoryLocationListResponse>, String> {
-    let target =
-        capture_library_sync_target(&state, &input.base_url, Some(&input.expected_library_id))?;
-    if target.generation() != input.target_generation {
-        return Err(crate::app_error::coded_command_error(
-            "common.invalid_request",
-        ));
-    }
-    let cached = with_current_library_sync_target(&state, &target, |engine| {
-        engine.get_library_sync_cached_locations()
-    })?;
-    Ok(cached.map(|cached| cached_location_response(Some(cached))))
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        let target =
+            capture_library_sync_target(&state, &input.base_url, Some(&input.expected_library_id))?;
+        if target.generation() != input.target_generation {
+            return Err(crate::app_error::coded_command_error(
+                "common.invalid_request",
+            ));
+        }
+        let cached = with_current_library_sync_target(&state, &target, |engine| {
+            engine.get_library_sync_cached_locations()
+        })?;
+        Ok(cached.map(|cached| cached_location_response(Some(cached))))
+    })
+    .await
 }
 
 fn cached_location_response(

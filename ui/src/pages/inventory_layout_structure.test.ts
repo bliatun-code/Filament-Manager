@@ -18,6 +18,22 @@ const inventoryPageSource = readFileSync(
   new URL("./inventory.tsx", import.meta.url),
   "utf8",
 );
+const inventoryNavigationSource = readFileSync(
+  new URL("../lib/use_inventory_navigation_intent.ts", import.meta.url),
+  "utf8",
+);
+const inventoryStockPageSource = readFileSync(
+  new URL("../lib/use_inventory_stock_page.ts", import.meta.url),
+  "utf8",
+);
+const inventoryVisualQaSource = readFileSync(
+  new URL("../lib/use_inventory_desktop_visual_qa.ts", import.meta.url),
+  "utf8",
+);
+const inventoryLinkedLocationViewSource = readFileSync(
+  new URL("../components/inventory_linked_location_view.tsx", import.meta.url),
+  "utf8",
+);
 const inventoryDetailModalSource = readFileSync(
   new URL("../components/inventory_spool_detail_modal.tsx", import.meta.url),
   "utf8",
@@ -151,21 +167,21 @@ test("inventory exposes purchases as a page view and keeps queue management out 
     /id="inventory-purchases-panel"[\s\S]*hidden=\{activeView !== "PURCHASES"\}/,
   );
   assert.match(inventoryPageSource, /setActiveWorkspaceView\("PURCHASES"\)/);
-  assert.match(inventoryPageSource, /resetPurchaseQueue\("ON_ORDER"\)/);
-  assert.match(inventoryPageSource, /navigationIntent\.kind === "PURCHASES"/);
-  assert.match(inventoryPageSource, /resetPurchaseQueue\(navigationIntent\.status\)/);
+  assert.match(inventoryVisualQaSource, /resetPurchaseQueue\("ON_ORDER"\)/);
+  assert.match(inventoryNavigationSource, /navigationIntent\.kind === "PURCHASES"/);
+  assert.match(inventoryNavigationSource, /resetPurchaseQueue\(navigationIntent\.status\)/);
   assert.doesNotMatch(inventoryAddModalSource, /WishlistQueuePanel/);
 });
 
 test("spool-detail navigation waits for inventory readiness before revealing its target", () => {
-  assert.match(inventoryPageSource, /navigationIntent\.kind === "SPOOL_DETAIL"/);
-  assert.match(inventoryPageSource, /!librarySyncReady \|\| loading/);
+  assert.match(inventoryNavigationSource, /navigationIntent\.kind === "SPOOL_DETAIL"/);
+  assert.match(inventoryNavigationSource, /!librarySyncReady \|\| loading/);
   assert.match(
-    inventoryPageSource,
+    inventoryNavigationSource,
     /spools\.find\(\(spool\) => spool\.id === navigationIntent\.spoolId\)/,
   );
   assert.match(
-    inventoryPageSource,
+    inventoryNavigationSource,
     /resetFilters\(\);[\s\S]*setActiveWorkspaceView\("STOCK"\);[\s\S]*openRollModal\(targetSpool\.id\);[\s\S]*onConsumeNavigationIntent\?\.\(\)/,
   );
 });
@@ -181,7 +197,7 @@ test("inventory exposes managed location objects and autocomplete in one click",
   assert.match(inventoryPageSource, /locationPanelProps=\{\{/);
   assert.match(inventoryPageSource, /onOpenLinkedSpools: openLinkedLocationSpools/);
   assert.match(inventoryPageSource, /onReload: \(\) => reloadLocations\(\)/);
-  assert.match(inventoryPageSource, /import\("\.\.\/components\/inventory_location_spools_panel"\)/);
+  assert.match(inventoryLinkedLocationViewSource, /import\("\.\/inventory_location_spools_panel"\)/);
   assert.match(inventoryPageWorkspaceSource, /linkedLocationPanel/);
   assert.match(inventoryPageSource, /totalLocationCount=\{loansOnly \? loanCounts\?\.locations \?\? null : hasCount\(domainSources\.locations\) \? selectableInventoryLocations/);
 });
@@ -203,7 +219,7 @@ test("inventory search and filter controls expose accessible names and state", (
   assert.match(inventoryControlsSource, /common\.remove/);
   assert.match(inventoryControlsSource, /locationFilter\.name/);
   assert.match(
-    inventoryPageSource,
+    inventoryStockPageSource,
     /getElementById\("inventory-location-filter-chip"\)\?\.focus\(\)/,
   );
 });
@@ -473,13 +489,13 @@ test("individual price protection stays in the common-detail draft and atomic sa
 test("history visual QA waits for rows and targets the modal scroll container", () => {
   assert.match(inventoryDetailModalSource, /data-inventory-detail-scroll/);
   assert.match(
-    inventoryPageSource,
-    /historyLoading \|\|[\s\S]*usageLoading \|\|[\s\S]*selectedSpoolQrLoading \|\|[\s\S]*visibleHistoryRows\.length === 0/,
+    inventoryVisualQaSource,
+    /historyLoading \|\|[\s\S]*usageLoading \|\|[\s\S]*selectedSpoolQrLoading \|\|[\s\S]*visibleHistoryRowCount === 0/,
   );
-  assert.match(inventoryPageSource, /visibleHistoryRows\.length,/);
-  assert.match(inventoryPageSource, /scrollContainer\.scrollTop =/);
-  assert.match(inventoryPageSource, /\[150, 450, 900\]\.map/);
-  assert.match(inventoryPageSource, /window\.addEventListener\("resize", scheduleScrollToTarget\)/);
-  assert.match(inventoryPageSource, /new ResizeObserver\(scheduleScrollToTarget\)/);
-  assert.match(inventoryPageSource, /block: "start"/);
+  assert.match(inventoryVisualQaSource, /visibleHistoryRowCount,\n {2}\]\);/);
+  assert.match(inventoryVisualQaSource, /scrollContainer\.scrollTop =/);
+  assert.match(inventoryVisualQaSource, /\[150, 450, 900\]\.map/);
+  assert.match(inventoryVisualQaSource, /window\.addEventListener\("resize", scheduleScrollToTarget\)/);
+  assert.match(inventoryVisualQaSource, /new ResizeObserver\(scheduleScrollToTarget\)/);
+  assert.match(inventoryVisualQaSource, /block: "start"/);
 });

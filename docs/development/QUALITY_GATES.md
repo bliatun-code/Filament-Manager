@@ -373,6 +373,11 @@ is zero violations, not a severity-filtered allowance. The focused modal gate
 covers behavior that a static scan cannot prove: initial focus, wrapped tab
 order, Escape, focus restoration, scroll reachability, and layout at 200% zoom.
 
+`npm run test:desktop-csp` opens the same six pages from the built UI under the
+content policy in `src-tauri/tauri.conf.json`. It fails when the policy blocks
+something the app needs, and when an injected script or remote image is let
+through. The Vite dev server does not apply the policy, so rebuild the UI first.
+
 `npm run test:loans:dialogs` also exercises the real loan dialogs with synthetic
 native responses: failed and late loads, fresh candidates on reopen, inline
 errors in both return directions, retained drafts, whole-gram validation,

@@ -22,6 +22,7 @@ export type TrustedLanPairedBrowserRowModel = {
   pairedDateTime: string | null;
   originLabel: string | null;
   desktop?: { version: string; build: string; kind: BuildKind };
+  readOnly: boolean;
   revoked: boolean;
 };
 
@@ -210,6 +211,7 @@ export function buildTrustedLanPairedBrowserListModel(
             kind: normalizeBuildKind(browser.desktop.build_kind) },
         } : {}),
       originLabel: summarizeOrigin(browser.last_origin),
+      readOnly: browser.read_only === true,
       revoked,
     };
   };

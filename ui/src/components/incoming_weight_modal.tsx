@@ -5,6 +5,7 @@ import { formatDateTime, formatGrams } from "../lib/printer_live_display";
 import type { IncomingWeightPrompt } from "../lib/printer_slot_model";
 import { modalFormInputClassName } from "./form_control_class";
 import { FeedbackBanner } from "./feedback_banner";
+import { MissingTareNotice } from "./missing_tare_notice";
 import { ModalFormField } from "./modal_chrome";
 import { SaveOnlyModal } from "./save_only_modal";
 
@@ -107,6 +108,7 @@ export function IncomingWeightModal({
             autoFocus
           />
         </ModalFormField>
+        <MissingTareNotice tareWeightGrams={prompt.targetTareWeightGrams} vendor={prompt.targetVendor} />
       </div>
     </SaveOnlyModal>
   );

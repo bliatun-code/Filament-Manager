@@ -6,6 +6,10 @@ export const ERROR_MESSAGE_DESCRIPTORS = Object.freeze({
   "common.invalid_request": ["errors.invalidRequest", "The request could not be completed."],
   "common.unauthorized": ["errors.unauthorized", "Authentication is required."],
   "common.forbidden": ["errors.forbidden", "This action is not allowed."],
+  "companion.read_only": [
+    "errors.companionReadOnly",
+    "This device has read-only access. Make changes on the computer that holds the library.",
+  ],
   "common.not_found": ["errors.notFound", "The requested record was not found."],
   "common.unavailable": [
     "errors.unavailable",

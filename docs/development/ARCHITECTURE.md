@@ -75,6 +75,21 @@ atomic with credential issuance, including concurrent attempts and failures.
 Recovery preserves Host/Origin checks, same-origin request headers, no-store
 responses and CSRF/session protections; Trusted-LAN HTTP is not encrypted.
 
+The Host can limit a paired device to read-only access. The choice is stored on
+the paired device (`read_only`) and read again on every request, so it applies
+to sessions that are already open. `require_companion_session` refuses anything
+that is not listed in `is_allowed_for_read_only` with `companion.read_only`; a
+new endpoint is therefore refused until someone decides that it only reads.
+Every answer that requires a session says which access the device has:
+`x-fm-read-only: 1` or `0`. The browser Companion uses it to remove what the
+device cannot do, and ignores answers without the header, such as the health
+check. The rule covers paired desktop Clients too, and it limits changes, not
+reading: the device can still export the library.
+Pairing again or recovering access keeps the limit, because the browser or the
+desktop Client sends its earlier credential along. A Client does that only after
+it has verified the address and library ID of the Host. A device that has lost
+its credential looks like a new one to the Host.
+
 ## Desktop Background Lifecycle
 
 `src-tauri/src/desktop_lifecycle.rs` owns the macOS menu-bar and Windows system-
@@ -436,11 +451,18 @@ in memory. The copy also knows which rows are in use, so a row that is merged
 into another one shows the values its rolls and purchases get. A release
 carries the saved time that was shown and skips rows that changed since. It
 clears the mark, sets the source to `unknown` and applies the bundled catalog
-at once. Startup only merges spellings that are `seeded`, so a released row
+at once. That step only merges spellings that are `seeded`, so a released row
 ends up as shown whichever other rows are released with it. The setting
 `catalog_color_released_times_json` keeps the saved times of released rows, so
 the rest of a run stays in the list after a partial release. Portable backups
 include it. Clients require `catalog-color-review-v1`.
+
+At startup, before the bundled catalog, `database_catalog_case_merge.rs` joins
+rows of one vendor whose names only differ in upper and lower case. Rolls and
+purchases follow to the row that is kept. An edited row's values win, and two
+edited rows with different values stay apart. The bundled spelling is kept
+unless the user renamed a bundled row. The bundled catalog reuses a row that
+only differs in case instead of adding a second one.
 
 Read-only job status recovers orphaned process owners and workers that have
 finished without recording a terminal failure. A process-local registry tracks
@@ -515,6 +537,12 @@ network, credential-store, and database chain behind that boundary. A wrapper
 must not acquire the credential-mutation gate or perform part of a write before
 delegation. Bambu and eSUN catalog refreshes deliberately retain a longer
 reviewed network budget, but they do not run on the UI invoke path.
+
+Tauri runs synchronous commands on the main thread, where any wait freezes the
+window. Commands that use SQLite, a lock or the credential store on this
+computer therefore go through `run_local_blocking`, which has its own eight
+slots so that slow Host requests cannot delay local work. Only the quick window
+and fixed-answer commands named in the executor's test stay synchronous.
 
 ## Bambu Live Boundaries
 
@@ -941,6 +969,18 @@ target generation. Saving an original 3MF copy is on by default for new
 imports. Each desktop remembers this choice per library. Clients fetch
 the original separately when requested.
 The Host verifies the SHA-256 before saving each source.
+
+The authority keeps each original in `<database name>-projects/` beside the
+database, named by its SHA-256. The row holds the file name, SHA-256 and size.
+[`project_files.rs`](../../src/backend/project_files.rs) flushes and rereads a
+file before the row refers to it. Startup moves originals out of rows written
+by version 0.60.0 and earlier and leaves a row as it was when that fails. A
+missing or changed file shows the project without a saved copy, and the user
+can add it again. Lists only compare the size, so a changed file of the same size
+shows up when it is opened. Portable backups and the project endpoints still carry the
+whole file. A file no project uses moves to `unused/` at startup and is deleted
+after 30 days, so a recovery snapshot of the database can be put back until
+then. Copy the folder along with the database file.
 
 Project edits, production journals, favorites, tags, albums, AMS projects
 and deletion markers have monotonically increasing revisions. A transaction

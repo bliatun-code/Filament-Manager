@@ -54,7 +54,6 @@ function fixture() {
     printerSettings: { printers: [{ id: "printer-a" }] },
     revisions: { inventory: 1 },
     spoolRows: [{ spool: { id: "spool-a" } }, { spool: { id: "spool-b" } }],
-    topMaterials: [{ material: "PLA" }],
     trustedLanStatus: { enabled: false },
     wishlistRows: [{ id: "wish-a" }],
   };
@@ -189,12 +188,6 @@ test("browser performance invoke adapter serves bounded data-backed pages", () =
       includeReturned: true,
     }),
     data.loanRows,
-  );
-  assert.deepEqual(
-    resolveUiBrowserPerformanceInvoke(data, "list_filament_consumption", {
-      printerId: "printer-b",
-    }),
-    [data.consumptionRows[1]],
   );
   assert.deepEqual(
     resolveUiBrowserPerformanceInvoke(data, "statistics_period_report", {

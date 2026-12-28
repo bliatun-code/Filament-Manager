@@ -386,6 +386,17 @@ pub(crate) fn is_companion_data_read<B>(request: &Request<B>) -> bool {
         )
 }
 
+/// What a read-only device may do. Everything else is a change until it is
+/// listed here, so a new endpoint is never open to it by accident.
+pub(crate) fn is_allowed_for_read_only<B>(request: &Request<B>) -> bool {
+    let uri = request
+        .extensions()
+        .get::<axum::extract::OriginalUri>()
+        .map_or(request.uri(), |original| &original.0);
+    is_companion_data_read(request)
+        || (request.method() == Method::POST && uri.path() == "/api/v1/library/stock-cards")
+}
+
 pub(crate) async fn apply_companion_cache_policy(request: Request<Body>, next: Next) -> Response {
     let path = request.uri().path();
     let is_dynamic_response =

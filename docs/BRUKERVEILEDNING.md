@@ -554,6 +554,8 @@ I 0.50.0 åpner hjelpelenkene fortsatt dokumentasjonen fra utgivelsen. Du finner
 
 Aktiver Companion under Bibliotek og webapp, og åpne en parringslenke eller skann QR-koden. Godkjente nettlesere bruker samme bibliotek og kan sperres fra verten.
 
+Nye enheter kan endre biblioteket. Vil du at en enhet bare skal kunne se, slår du på **Bare lesetilgang** for den under **Parede klienter** på verten. Det gjelder med en gang, også for parede klienter på datamaskin. Enheten kan fortsatt se og eksportere alt.
+
 ## Companion på nettbrett
 
 [![Fremdrift for Benchy og innlastede ruller på nettbrett](images/v0.39.0/nb/companion-tablet.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/nb/companion-tablet.png)

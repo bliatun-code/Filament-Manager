@@ -500,14 +500,6 @@ export function buildUiBrowserPerformanceFixture(dbPath) {
         )
         .get()?.value ?? "performance-library";
     const overview = inventoryOverview(spoolRows, consumptionRows);
-    const topMaterials = Object.values(
-      consumptionRows.reduce((groups, row) => {
-        const material = row.material ?? "Unknown";
-        groups[material] ??= { material, used_grams: 0 };
-        groups[material].used_grams += Number(row.used_grams ?? 0);
-        return groups;
-      }, {}),
-    ).sort((left, right) => right.used_grams - left.used_grams);
     const loanUsage = Object.values(
       loanRows.reduce((groups, row) => {
         const direction = String(row.loan.loan_direction ?? "OUTBOUND");
@@ -598,7 +590,6 @@ export function buildUiBrowserPerformanceFixture(dbPath) {
         wishlist: 1,
       },
       spoolRows,
-      topMaterials,
       trustedLanStatus: {
         enabled: false,
         selected_interface_name: null,
@@ -727,15 +718,6 @@ export function resolveUiBrowserPerformanceInvoke(
     }
     case "list_wishlist_items":
       return boundedSlice(fixture.wishlistRows, payload, 500);
-    case "top_materials":
-      return boundedSlice(fixture.topMaterials, payload, 12);
-    case "list_filament_consumption": {
-      const printerId = payload.printerId ?? payload.printer_id ?? null;
-      const rows = printerId
-        ? fixture.consumptionRows.filter((row) => row.printer_id === printerId)
-        : fixture.consumptionRows;
-      return boundedSlice(rows, payload, 500);
-    }
     case "statistics_period_report":
       return statisticsPeriodReport(fixture, payload.period);
     case "list_master_catalog": {

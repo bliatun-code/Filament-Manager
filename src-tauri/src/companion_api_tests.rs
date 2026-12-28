@@ -50,6 +50,8 @@ mod companion_catalog_batch_tests;
 mod companion_catalog_brand_tests;
 #[path = "companion_catalog_swatch_tests.rs"]
 mod companion_catalog_swatch_tests;
+#[path = "companion_read_only_tests.rs"]
+mod companion_read_only_tests;
 
 #[path = "companion_studio_profile_tests.rs"]
 mod companion_studio_profile_tests;

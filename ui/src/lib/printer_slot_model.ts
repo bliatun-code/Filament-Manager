@@ -51,6 +51,8 @@ export type IncomingWeightPrompt = {
   targetFilamentName: string;
   targetColorName: string;
   targetHexColor?: string | null;
+  targetVendor: string | null;
+  targetTareWeightGrams: number | null;
   amsWeightEstimate?: AcceptableAmsWeightEstimate | null;
 };
 
@@ -324,6 +326,8 @@ export function buildIncomingWeightPrompt(
     targetFilamentName: row.master.filament_name,
     targetColorName: row.master.color_name,
     targetHexColor: row.master.hex_color,
+    targetVendor: row.master.vendor,
+    targetTareWeightGrams: row.spool.spool_tare_weight_g ?? null,
     amsWeightEstimate: buildAcceptableAmsWeightEstimate(slot, row, liveTray, nowMs),
   };
 }

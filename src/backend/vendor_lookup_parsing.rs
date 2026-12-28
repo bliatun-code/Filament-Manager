@@ -22,69 +22,6 @@ pub(super) fn normalize_material_filters(material_filters: Option<Vec<String>>) 
     values
 }
 
-pub(super) fn find_matching_bracket(
-    text: &str,
-    start: usize,
-    open: char,
-    close: char,
-) -> Option<usize> {
-    let bytes = text.as_bytes();
-    if start >= bytes.len() || bytes[start] as char != open {
-        return None;
-    }
-
-    let mut depth = 0usize;
-    let mut in_string = false;
-    let mut escaped = false;
-
-    for (index, byte) in bytes.iter().enumerate().skip(start) {
-        let ch = *byte as char;
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_string = false;
-            }
-            continue;
-        }
-        if ch == '"' {
-            in_string = true;
-            continue;
-        }
-        if ch == open {
-            depth += 1;
-            continue;
-        }
-        if ch == close {
-            depth = depth.saturating_sub(1);
-            if depth == 0 {
-                return Some(index);
-            }
-        }
-    }
-
-    None
-}
-
-pub(super) fn sanitize_handle(raw: &str) -> String {
-    raw.trim()
-        .trim_start_matches("/products/")
-        .split(['?', '#', '/', '\"'])
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .to_string()
-}
-
-pub(super) fn extract_attr_value(tag: &str, attr: &str) -> Option<String> {
-    let needle = format!("{attr}=\"");
-    let start = tag.find(&needle)? + needle.len();
-    let end = tag[start..].find('\"')?;
-    Some(tag[start..start + end].to_string())
-}
-
 pub(super) fn find_ascii_case_insensitive(haystack: &str, needle: &str) -> Option<usize> {
     if needle.is_empty() || haystack.len() < needle.len() {
         return None;
@@ -93,27 +30,6 @@ pub(super) fn find_ascii_case_insensitive(haystack: &str, needle: &str) -> Optio
         .as_bytes()
         .windows(needle.len())
         .position(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
-}
-
-pub(super) fn extract_meta_content(html: &str, property: &str) -> Option<String> {
-    let needle = format!("property=\"{property}\"");
-    let index = html.find(&needle)?;
-    let end = clamp_to_char_boundary(html, (index + 600).min(html.len()));
-    extract_attr_value(&html[index..end], "content")
-}
-
-pub(super) fn strip_tags(value: &str) -> String {
-    let mut output = String::with_capacity(value.len());
-    let mut in_tag = false;
-    for ch in value.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => output.push(ch),
-            _ => {}
-        }
-    }
-    output
 }
 
 pub(super) fn decode_html_entities(value: &str) -> String {
@@ -130,16 +46,6 @@ pub(super) fn decode_html_entities(value: &str) -> String {
 
 pub(super) fn normalize_whitespace(value: &str) -> String {
     value.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-pub(super) fn looks_like_filament(title_lower: &str) -> bool {
-    if title_lower.contains("swatch")
-        || title_lower.contains("sample book")
-        || title_lower.contains("resin")
-    {
-        return false;
-    }
-    title_lower.contains("filament") || title_lower.contains("refilament")
 }
 
 pub(super) fn infer_material(title: &str) -> String {
@@ -295,26 +201,9 @@ pub(super) fn normalize_url(url: &str) -> String {
     }
 }
 
-pub(super) fn clamp_to_char_boundary(text: &str, mut index: usize) -> usize {
-    index = index.min(text.len());
-    while index > 0 && !text.is_char_boundary(index) {
-        index -= 1;
-    }
-    index
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{find_matching_bracket, parse_weight_grams};
-
-    #[test]
-    fn matching_bracket_ignores_nested_tokens_inside_json_strings() {
-        let json = r#"[{"label": "not ] done", "items": [1, 2]}] trailing"#;
-        assert_eq!(
-            find_matching_bracket(json, 0, '[', ']'),
-            Some(r#"[{"label": "not ] done", "items": [1, 2]}]"#.len() - 1)
-        );
-    }
+    use super::parse_weight_grams;
 
     #[test]
     fn weight_parser_preserves_kg_and_gram_inputs() {

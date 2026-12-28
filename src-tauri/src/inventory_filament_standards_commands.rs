@@ -12,6 +12,7 @@ use crate::library_sync_command_support::{
 };
 use crate::library_sync_host_client::get_library_sync_host_json_authenticated_for_target as host_get;
 use crate::library_sync_target_guard::LibraryReadTarget;
+use crate::local_blocking_executor::run_local_blocking;
 use crate::state::AppState;
 
 #[tauri::command]
@@ -67,30 +68,42 @@ pub(crate) fn default_purchase_currency_blocking(
 }
 
 #[tauri::command]
-pub(crate) fn get_filament_standards(
+pub(crate) async fn get_filament_standards(
     state: tauri::State<'_, AppState>,
 ) -> Result<FilamentStandardsSnapshot, String> {
-    companion_service(&state)
-        .get_filament_standards()
-        .map_err(inventory_error_to_string)
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        companion_service(&state)
+            .get_filament_standards()
+            .map_err(inventory_error_to_string)
+    })
+    .await
 }
 
 #[tauri::command]
-pub(crate) fn save_filament_standards(
+pub(crate) async fn save_filament_standards(
     state: tauri::State<'_, AppState>,
     settings: FilamentStandardsSettings,
 ) -> Result<FilamentStandardsSnapshot, String> {
-    companion_service(&state)
-        .save_filament_standards(settings)
-        .map_err(inventory_error_to_string)
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        companion_service(&state)
+            .save_filament_standards(settings)
+            .map_err(inventory_error_to_string)
+    })
+    .await
 }
 
 #[tauri::command]
-pub(crate) fn apply_filament_price_batch(
+pub(crate) async fn apply_filament_price_batch(
     state: tauri::State<'_, AppState>,
     input: FilamentPriceBatchInput,
 ) -> Result<FilamentPriceBatchReceipt, String> {
-    companion_service(&state)
-        .apply_filament_price_batch(input)
-        .map_err(inventory_error_to_string)
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        companion_service(&state)
+            .apply_filament_price_batch(input)
+            .map_err(inventory_error_to_string)
+    })
+    .await
 }

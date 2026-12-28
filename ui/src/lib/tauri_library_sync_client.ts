@@ -232,6 +232,7 @@ export type TrustedLanPairedBrowser = {
   last_seen_at?: string | null;
   last_origin?: string | null;
   revoked_at?: string | null;
+  read_only?: boolean;
 };
 
 export async function getTrustedLanCompanionStatus() {
@@ -559,6 +560,10 @@ export async function createTrustedLanPairing(browserLabel?: string | null) {
 
 export async function listTrustedLanPairedBrowsers() {
   return invoke<TrustedLanPairedBrowser[]>("list_trusted_lan_paired_browsers");
+}
+
+export async function setTrustedLanPairedBrowserReadOnly(browserId: string, readOnly: boolean) {
+  return invoke<void>("set_trusted_lan_paired_browser_read_only", { browserId, readOnly });
 }
 
 export async function revokeTrustedLanPairedBrowser(browserId: string) {

@@ -10,7 +10,7 @@ import {
 import { t } from "./companion_i18n.js";
 import { formatLocaleNumber } from "./locale_format.js";
 import { isBorrowedInOwnership } from "./companion_domain.js";
-import { parsePrinterObservationTime } from "./companion_spool_weight.js";
+import { parsePrinterObservationTime, renderMissingTareNotice } from "./companion_spool_weight.js";
 import {
   printerBrandCssVars,
   styleObjectToString,
@@ -487,6 +487,7 @@ export function renderPrinterWeightTaskSheetBody(options) {
             type="number" min="0" step="1" value="${escapeHtml(defaultCurrentMeasuredWeight)}"
             ${state.busy ? "disabled" : ""} />${weightPreview("current-grams", task.currentTareWeight, defaultCurrentMeasuredWeight)}`,
         })}
+        ${renderMissingTareNotice({ spool_tare_weight_g: task.currentSavedTareWeight }, task.currentVendor, { escapeHtml, locale })}
         ${renderFormActionBlock({
           escapeHtml,
           actions: renderCompanionActionButton({

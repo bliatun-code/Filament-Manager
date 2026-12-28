@@ -1,0 +1,3 @@
+-- No table changes. From this version `project_library.original` can refer to a
+-- 3MF file beside the database instead of containing it. Older versions cannot
+-- read such a reference, and the new schema version keeps them from trying.

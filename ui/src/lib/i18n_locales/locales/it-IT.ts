@@ -386,6 +386,7 @@ export const itITDictionary: DictionaryNode = {
     exportInvalidPayload: "L'esportazione generata non è valida.",
     exportWriteFailed: "Impossibile salvare l'esportazione.",
     forbidden: "Questa azione non è consentita.",
+    companionReadOnly: "Questo dispositivo ha accesso in sola lettura. Apporta le modifiche sul computer che contiene la libreria.",
     internal: "Qualcosa è andato storto. Riprova.",
     invalidRequest: "Impossibile completare la richiesta.",
     loadedSpoolEditBlocked:
@@ -883,6 +884,7 @@ export const itITDictionary: DictionaryNode = {
     editLocation: "Modifica posizione",
     editOwnership: "Proprietà",
     emptySpoolWeight: "Peso bobina vuota (g)",
+    emptySpoolWeightMissing: "Manca il peso della bobina vuota, quindi la bobina stessa viene contata come filamento. Inserisci il peso nei dettagli della bobina oppure sottrailo dal peso totale misurato.",
     emptySpoolWeightHelp:
       "Utilizzato per sottrarre la tara della bobina dal totale misurato in modo che il filamento rimanente rimanga accurato.",
     error: {
@@ -2522,6 +2524,7 @@ export const itITDictionary: DictionaryNode = {
       resetCatalogs: "Impossibile riparare il catalogo.",
       revokeAllTrustedLanBrowsers:
         "Impossibile revocare i client LAN attendibili.",
+      changeTrustedLanBrowserAccess: "Impossibile modificare l’accesso del client.",
       revokeTrustedLanBrowser:
         "Impossibile revocare il client della LAN attendibile.",
       saveSwatch:
@@ -2948,6 +2951,8 @@ export const itITDictionary: DictionaryNode = {
       "Funziona solo sull'interfaccia privata selezionata.",
     trustedLanRecentlyActive: "Attivo di recente",
     trustedLanRefreshStatus: "Aggiorna stato",
+    trustedLanReadOnly: "Accesso in sola lettura",
+    trustedLanReadOnlyHint: "Il client può vedere tutto nella libreria, ma non modificare nulla.",
     trustedLanRevoke: "Revocare",
     trustedLanRevokeAll: "Revocare tutto",
     trustedLanRevokeAllAria:

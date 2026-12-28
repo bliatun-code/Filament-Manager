@@ -1,39 +1,30 @@
-import { FeedbackBanner } from "../components/feedback_banner";
 import { ContentState } from "../components/feedback_content";
 import { clientPairingActionHint } from "../lib/error_text";
 import {
   lazy,
   Suspense,
-  type ComponentProps,
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { InventoryPageWorkspace } from "../components/inventory_page_workspace";
+import { InventoryLinkedLocationView } from "../components/inventory_linked_location_view";
 import { InventoryLocationDatalist } from "../components/inventory_location_datalist";
 import type { InventoryWorkspaceView } from "../components/inventory_workspace_navigation";
 import { InventoryRfidCaptureModal } from "../components/inventory_rfid_capture_modal";
 import { InventoryLabelSheetModal } from "../components/inventory_label_sheet_modal";
 
-import { isLocationSpoolTargetCurrent, type LocationSpoolTarget } from "../lib/tauri_location_client";
 import type { LoanWorkspaceCounts } from "../lib/tauri_loan_client";
-import { matchesWishlistPurchaseTarget } from "../lib/tauri_wishlist_client";
-import { dashboardPurchaseNotice, type InventoryNavigationIntent } from "../lib/app_navigation_model";
+import type { InventoryNavigationIntent } from "../lib/app_navigation_model";
 import { useInventoryMarkEmptyAction } from "../lib/use_inventory_mark_empty_action";
 import { useInventoryPaletteExport } from "../lib/use_inventory_palette_export";
 import { useI18n } from "../lib/i18n";
-import {
-  chooseDesktopVisualQaLoanSpool,
-  chooseDesktopVisualQaSpoolId,
-  resolveDesktopVisualQaScenario,
-} from "../lib/desktop_visual_qa_scenario";
+import { resolveDesktopVisualQaScenario } from "../lib/desktop_visual_qa_scenario";
 import {
   isInventorySpoolLoanedOut,
   hasInventorySpoolLoan,
   isInventorySpoolLoanTrackingCandidate,
-  type InventoryLocationFilter,
 } from "../lib/inventory_list_model";
 import { isOutboundLoanDirection } from "../lib/inventory_domain";
 import {
@@ -50,13 +41,16 @@ import { useResolvedTheme } from "../lib/theme_mode";
 import { useWishlistQueue } from "../lib/use_wishlist_queue";
 import { useInventoryAddWorkflow } from "../lib/use_inventory_add_workflow";
 import { useInventoryBulkActions } from "../lib/use_inventory_bulk_actions";
+import { useInventoryDesktopVisualQa } from "../lib/use_inventory_desktop_visual_qa";
 import { useInventoryDetailVisualFixture } from "../lib/use_inventory_detail_visual_fixture";
 import { useInventoryFeedbackTimeout } from "../lib/use_inventory_feedback_timeout";
 import { useInventoryFilters } from "../lib/use_inventory_filters";
 import { useInventoryHistoryFormatters } from "../lib/use_inventory_history_formatters";
+import { useInventoryLinkedLocation } from "../lib/use_inventory_linked_location";
 import { useInventoryLoanTrackingModal } from "../lib/use_inventory_loan_tracking_modal";
 import { useInventoryLabelSheetAction } from "../lib/use_inventory_label_sheet_action";
 import { useInventoryLoadSpoolAction } from "../lib/use_inventory_load_spool_action";
+import { useInventoryNavigationIntent, type ReviewedPurchase } from "../lib/use_inventory_navigation_intent";
 import type { ClientSnapshotSource } from "../lib/page_refresh_state";
 import { useInventoryPageData, type InventoryReloadReporter } from "../lib/use_inventory_page_data";
 import { useInventoryPrinterSlots } from "../lib/use_inventory_printer_slots";
@@ -67,6 +61,7 @@ import { useInventorySelectedSpool } from "../lib/use_inventory_selected_spool";
 import { useInventorySelectedSpoolDetailState } from "../lib/use_inventory_selected_spool_detail_state";
 import { useInventorySelectedSpoolViewModel } from "../lib/use_inventory_selected_spool_view_model";
 import { useInventoryWeightAction } from "../lib/use_inventory_weight_action";
+import { useInventoryStockPage } from "../lib/use_inventory_stock_page";
 import { useInventoryStatusActions } from "../lib/use_inventory_status_actions";
 import { useInventoryRemovalActions } from "../lib/use_inventory_removal_actions";
 import { useInventorySpoolDetailActions } from "../lib/use_inventory_spool_detail_actions";
@@ -83,41 +78,8 @@ import { isTauri } from "../lib/tauri_client";
 
 const LoanOutModal = lazy(() => import("../components/loan_out_modal").then(module => ({ default: module.LoanOutModal })));
 
-const defaultListFilters = { list_rows: true, low_stock: false, include_options: false };
 const InventoryColorMap = lazy(() => import("../components/inventory_color_map"));
 const LoansPage = lazy(() => import("./loans"));
-type LocationPanelComponent = typeof import("../components/inventory_location_spools_panel").InventoryLocationSpoolsPanel;
-
-// Keep the drilldown out of the Inventory bundle. A regular async import lets
-// the first result paint as soon as it arrives, including on small libraries.
-function LinkedLocationView(props: ComponentProps<LocationPanelComponent>) {
-  const { t } = useI18n();
-  const [Panel, setPanel] = useState<LocationPanelComponent | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let current = true;
-    void import("../components/inventory_location_spools_panel")
-      .then(module => { if (current) setPanel(() => module.InventoryLocationSpoolsPanel); })
-      .catch(() => { if (current) setFailed(true); });
-    return () => { current = false; };
-  }, []);
-  if (Panel) return <Panel {...props} />;
-  return <div className="surface-card p-5">
-    {failed ? (
-      <FeedbackBanner tone="danger">{t("inventory.error.loadInventory", "Failed to load inventory.")}</FeedbackBanner>
-    ) : (
-      <ContentState kind="loading">{t("inventory.loading", "Loading spools...")}</ContentState>
-    )}
-    <button type="button" className="mt-2 underline" onClick={props.onBack}>{t("common.back", "Back")}</button>
-  </div>;
-}
-
-type LinkedLocation = {
-  location: InventoryLocationFilter;
-  target: LocationSpoolTarget;
-  authority: string;
-};
-
 const InventoryLoadSpoolModal = lazy(() =>
   import("../components/inventory_load_spool_modal").then(module => ({ default: module.InventoryLoadSpoolModal })),
 );
@@ -159,7 +121,7 @@ export default function InventoryPage({
   const [activeWorkspaceView, setActiveWorkspaceView] =
     useState<InventoryWorkspaceView>(initialWorkspaceView);
   const [reviewedPurchase, setReviewedPurchase] =
-    useState<Extract<InventoryNavigationIntent, { kind: "PURCHASES" }> | null>(null);
+    useState<ReviewedPurchase | null>(null);
   const pendingLoanNavigation = navigationIntent?.kind === "LOANS";
   const loansOnly = activeWorkspaceView === "LOANS";
   const [loanCounts, setLoanCounts] = useState<LoanWorkspaceCounts | null>(null);
@@ -294,15 +256,6 @@ export default function InventoryPage({
     setError, setInfoMessage, t,
   });
   const [recentlyAddedSpoolId, setRecentlyAddedSpoolId] = useState<string | null>(null);
-  const [desktopVisualQaStage, setDesktopVisualQaStage] = useState<
-    | "pending"
-    | "add-esun-opened"
-    | "detail-opened"
-    | "danger-confirmation-requested"
-    | "detail-section-opened"
-    | "done"
-  >(() => (desktopVisualQaScenario ? "pending" : "done"));
-
   const [selectedRfidCaptureSlotId, setSelectedRfidCaptureSlotId] = useState<string | null>(null);
   const [rfidCaptureError, setRfidCaptureError] = useState<string | null>(null);
   const [rfidCaptureLoading, setRfidCaptureLoading] = useState(false);
@@ -322,26 +275,14 @@ export default function InventoryPage({
     tauri, manageBusy, setManageBusy, setError, setInfoMessage, refreshLocations, reloadSpools, t,
   });
 
-  const [linkedLocation, setLinkedLocation] = useState<LinkedLocation | null>(null);
-  const linkedOrigin = useRef<HTMLElement | null>(null);
-  const pendingLocationStock = useRef<(LinkedLocation & { spoolId?: string }) | null>(null);
-  const stockFilterAuthority = useRef<string | null>(null);
-  const currentLinkedLocation = locationsOnly && linkedLocation?.authority === locationAuthorityKey ? linkedLocation : null;
-  useEffect(() => {
-    if (!locationsOnly || linkedLocation?.authority !== locationAuthorityKey) setLinkedLocation(null);
-    if (stockFilterAuthority.current && stockFilterAuthority.current !== locationAuthorityKey) {
-      stockFilterAuthority.current = null;
-      clearLocationFilter();
-      setSearch("");
-    }
-  }, [locationsOnly, linkedLocation, locationAuthorityKey, clearLocationFilter, setSearch]);
-  const openLinkedLocationSpools = (location: InventoryLocationFilter) => {
-    if (!librarySyncReady || !clientLibraryId || clientTargetGeneration == null || (clientReadOnly && !clientHostBaseUrl)) return;
-    linkedOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setLinkedLocation({ location, authority: locationAuthorityKey, target: {
-      base_url: clientReadOnly ? clientHostBaseUrl : null, expected_library_id: clientLibraryId, target_generation: clientTargetGeneration,
-    } });
-  };
+  const openStock = useCallback(() => setActiveWorkspaceView("STOCK"), []);
+  const {
+    closeLinkedLocation, linkedLocation, openLinkedLocationInStock, openLinkedLocationSpools, pendingLocationStockRef,
+  } = useInventoryLinkedLocation({
+    active: locationsOnly, authorityKey: locationAuthorityKey, librarySyncReady,
+    clientHostBaseUrl, clientLibraryId, clientReadOnly, clientTargetGeneration,
+    clearLocationFilter, openStock, setSearch, showLocationSpools,
+  });
 
   const openPurchaseQueue = useCallback(() => {
     setActiveWorkspaceView("PURCHASES");
@@ -411,223 +352,26 @@ export default function InventoryPage({
     autoOpenBambuBatch: desktopVisualQaScenario === "bambu-batch-add",
   };
 
-  const [mapAuthority, setMapAuthority] = useState<string | null>(null);
-  const [requiresFullStock, setRequiresFullStock] = useState(false);
-  const [pendingStockAction, setPendingStockAction] = useState<{authority: string; kind: "labels" | "bulk" | "map"} | null>(null);
-  useEffect(() => {
-    setMapAuthority(null);
-    setRequiresFullStock(false);
-    setPendingStockAction(null);
-  }, [activeWorkspaceView, locationAuthorityKey]);
-  const requestCards = !requiresFullStock && !navigationIntent && !showRollModal &&
-    !recentlyAddedSpoolId && !detailVisualFixture;
-  useEffect(() => {
-    if (cardPage && !requestCards && activeWorkspaceView === "STOCK" && librarySyncReady) {
-      void refreshInventoryData();
-    }
-  }, [cardPage, requestCards, activeWorkspaceView, librarySyncReady, refreshInventoryData]);
-  const cardFilters = useMemo(() => advancedFiltersOpen || otherFilterCount ? {
-    list_rows: inventoryView === "LIST" || undefined,
-    status: statusFilter === "ALL" ? undefined : statusFilter,
-    ownership: ownershipFilter === "ALL" ? undefined : ownershipFilter,
-    material: materialFilter === "ALL" ? undefined : materialFilter,
-    vendor: vendorFilter === "ALL" ? undefined : vendorFilter,
-    location_id: locationFilter?.id, low_stock: lowStockOnly, include_options: advancedFiltersOpen,
-  } : inventoryView === "LIST" ? defaultListFilters : undefined, [inventoryView, advancedFiltersOpen, otherFilterCount, statusFilter, ownershipFilter, materialFilter,
-    vendorFilter, locationFilter?.id, lowStockOnly]);
-  const cardSearch = search.trim();
-  const cardRequest = useMemo(() => requestCards && (
-    cardSearch || cardFilters ? { search: cardSearch, filters: cardFilters } : true
-  ), [requestCards, cardSearch, cardFilters]);
-  const hasCardPage = cardPage != null;
-  const stockViewRef = useRef({ cardRequest, hasCardPage });
-  useEffect(() => {
-    stockViewRef.current = { cardRequest, hasCardPage };
-  }, [cardRequest, hasCardPage]);
-  const lastCardSearchAt = useRef(-Infinity);
-  const pendingCardSearch = requestCards && cardPage != null && (cardPage.search !== cardSearch || cardPage.filters !== cardFilters);
-  const loadingLocationStock = Boolean(locationFilter && (loading || refreshing));
-  useEffect(() => {
-    if (loadingLocationStock || !pendingCardSearch || activeWorkspaceView !== "STOCK" || !librarySyncReady) return;
-    let current = true;
-    const delay = cardSearch ? Math.max(0, 100 - (performance.now() - lastCardSearchAt.current)) : 0;
-    const timer = window.setTimeout(() => {
-      lastCardSearchAt.current = performance.now();
-      void reloadSpools(undefined, undefined, true, undefined, undefined, {
-        text: cardSearch, filters: cardFilters, current: () => current,
-      });
-    }, delay);
-    return () => { current = false; window.clearTimeout(timer); };
-  }, [activeWorkspaceView, cardFilters, cardSearch, librarySyncReady, locationAuthorityKey, pendingCardSearch, reloadSpools, loadingLocationStock]);
-  const waitingForAllRows = Boolean(cardPage && (!requestCards || pendingCardSearch));
-  const cardTotals = useMemo(() => new Map(cardPage?.cards.map(card =>
-    [card.rows[0]?.id, {count: card.count, remaining: card.remaining}])), [cardPage]);
-  const pendingPurchaseNavigation = navigationIntent?.kind === "PURCHASES" && !purchasesOnly;
-  useEffect(() => {
-    if (activeWorkspaceView !== "STOCK" || pendingLocationStock.current?.authority !== locationAuthorityKey) {
-      pendingLocationStock.current = null;
-    }
-    if (!tauri || !librarySyncReady || pendingPurchaseNavigation || loansOnly || pendingLoanNavigation) return;
-    let current = true;
-    const handoff = pendingLocationStock.current;
-    const view = stockViewRef.current;
-    // A retained card page belongs to the current library. A new target starts
-    // fresh unless the user explicitly opened its shelf.
-    const initialPage = typeof view.cardRequest === "object" && view.cardRequest.filters?.list_rows
-      ? { search: "", filters: defaultListFilters } : Boolean(view.cardRequest);
-    const cardPage = !handoff?.spoolId && (handoff || view.hasCardPage ? view.cardRequest : initialPage);
-    void refreshInventoryData({ purchasesOnly, locationsOnly, cardPage, onStockLoaded: handoff ? async rows => {
-      if (!current || pendingLocationStock.current !== handoff) return;
-      try {
-        const sameTarget = await isLocationSpoolTargetCurrent(handoff.target);
-        if (!current || pendingLocationStock.current !== handoff) return;
-        pendingLocationStock.current = null;
-        if (!sameTarget) { retryLibrarySyncRole(); return; }
-        if (handoff.spoolId) {
-          if (rows.some(row => row.id === handoff.spoolId &&
-            (row.locationId === handoff.location.id || row.homeLocationId === handoff.location.id))) {
-            openRollModal(handoff.spoolId);
-          } else {
-            setError(t("inventory.noMatch", "No spools match current filters."));
-          }
-        } else {
-          window.requestAnimationFrame(() => document.getElementById("inventory-location-filter-chip")?.focus());
-        }
-      } catch {
-        if (current && pendingLocationStock.current === handoff) {
-          pendingLocationStock.current = null;
-          setError(t("inventory.error.loadInventory", "Failed to load inventory."));
-        }
-      }
-    } : undefined });
-    return () => { current = false; };
-  }, [activeWorkspaceView, librarySyncReady, locationAuthorityKey, pendingPurchaseNavigation, loansOnly,
-    pendingLoanNavigation, purchasesOnly, locationsOnly, refreshInventoryData, tauri, openRollModal,
-    retryLibrarySyncRole, t]);
+  const {
+    cardTotals, clearStockAction, colorMapOpen, readyStockAction, retryInventoryPageLoad,
+    runWithFullStock, setColorMapOpen, waitingForAllRows,
+  } = useInventoryStockPage({
+    activeWorkspaceView, authorityKey: locationAuthorityKey, cardPage, clientReadOnly,
+    filters: { advancedFiltersOpen, inventoryView, locationId: locationFilter?.id, lowStockOnly,
+      materialFilter, otherFilterCount, ownershipFilter, statusFilter, vendorFilter },
+    fullStockNeeded: Boolean(navigationIntent || showRollModal || recentlyAddedSpoolId || detailVisualFixture),
+    librarySyncReady, loading, navigationKind: navigationIntent?.kind ?? null, openRollModal, pendingLocationStockRef,
+    refreshInventoryData, refreshing, reloadSpools, retryLibrarySyncRole, search,
+    selectedSpoolId: showRollModal ? selectedSpoolId : null, setError, tauriAvailable: tauri, t,
+  });
 
-  const refreshInventoryPage = useCallback(() => {
-    if (loansOnly) return;
-    void refreshInventoryData({
-      // Explicit Client refresh also renews the complete offline inventory.
-      purchasesOnly, locationsOnly, cardPage: !clientReadOnly && cardRequest,
-      selectedSpoolId: showRollModal ? selectedSpoolId : null,
-    });
-  }, [cardRequest, clientReadOnly, loansOnly, purchasesOnly, locationsOnly, refreshInventoryData, selectedSpoolId, showRollModal]);
-
-  const retryInventoryPageLoad = useCallback(() => {
-    if (!librarySyncReady) {
-      retryLibrarySyncRole();
-      return;
-    }
-    refreshInventoryPage();
-  }, [librarySyncReady, refreshInventoryPage, retryLibrarySyncRole]);
-
-  useEffect(() => {
-    if (!navigationIntent) {
-      return;
-    }
-    if (navigationIntent.kind === "LOANS") {
-      setActiveWorkspaceView("LOANS");
-    } else if (navigationIntent.kind === "LOCATIONS" || navigationIntent.kind === "STOCK") {
-      setActiveWorkspaceView(navigationIntent.kind);
-    } else if (navigationIntent.kind === "SEARCH") {
-      resetFilters();
-      setSearch(navigationIntent.query);
-      setActiveWorkspaceView("STOCK");
-    } else if (navigationIntent.kind === "SPOOL_DETAIL") {
-      const target = navigationIntent.target;
-      if (target) {
-        if (librarySyncResolving) return;
-        if (!librarySyncReady || (target.base_url !== null) !== clientReadOnly || target.expected_library_id !== clientLibraryId ||
-            target.target_generation !== clientTargetGeneration ||
-            target.base_url !== (clientReadOnly ? clientHostBaseUrl : null)) {
-          onConsumeNavigationIntent?.();
-          return;
-        }
-        if (activeWorkspaceView !== "STOCK") {
-          setActiveWorkspaceView("STOCK");
-          return;
-        }
-        if (loading || refreshing) return;
-        if (cardPage) {
-          if (loadError) onConsumeNavigationIntent?.();
-          return;
-        }
-        let current = true;
-        const id = navigationIntent.spoolId;
-        void isLocationSpoolTargetCurrent(target).catch(() => false).then(valid => {
-          if (!current) return;
-          if (valid && spools.some(spool => spool.id === id)) {
-            resetFilters();
-            openRollModal(id);
-          } else {
-            setError(t("inventory.noMatch", "No spools match current filters."));
-          }
-          onConsumeNavigationIntent?.();
-        });
-        return () => { current = false; };
-      }
-      if (!librarySyncReady || loading) {
-        return;
-      }
-      const targetSpool = spools.find((spool) => spool.id === navigationIntent.spoolId);
-      if (!targetSpool) {
-        return;
-      }
-      resetFilters();
-      setActiveWorkspaceView("STOCK");
-      openRollModal(targetSpool.id);
-    } else if (navigationIntent.kind === "LOW_STOCK") {
-      setActiveWorkspaceView("STOCK");
-      showLowStockList();
-    } else if (navigationIntent.kind === "ADD_SPOOL") {
-      if (librarySyncResolving) return;
-      setActiveWorkspaceView("STOCK");
-      openAddModal();
-    } else if (navigationIntent.kind === "PURCHASES") {
-      if (navigationIntent.notice) {
-        if (!librarySyncReady) return;
-        const target = navigationIntent.purchaseTarget;
-        if (!target || !matchesWishlistPurchaseTarget(libraryStatus, target) ||
-            (clientReadOnly && !clientHostWritePaired)) {
-          onConsumeNavigationIntent?.();
-          return;
-        }
-      }
-      setReviewedPurchase(navigationIntent);
-      resetPurchaseQueue(navigationIntent.status);
-      openPurchaseQueue();
-      if (navigationIntent.notice) setInfoMessage(dashboardPurchaseNotice(navigationIntent.notice, t));
-    }
-    onConsumeNavigationIntent?.();
-  }, [
-    navigationIntent,
-    activeWorkspaceView,
-    clientHostBaseUrl,
-    clientLibraryId,
-    clientTargetGeneration,
-    refreshing,
-    cardPage,
-    loadError,
-    setError,
-    setSearch,
-    librarySyncResolving,
-    libraryStatus,
-    clientHostWritePaired,
-    clientReadOnly,
-    librarySyncReady,
-    loading,
-    onConsumeNavigationIntent,
-    openAddModal,
-    openPurchaseQueue,
-    openRollModal,
-    resetFilters,
-    resetPurchaseQueue,
-    setInfoMessage,
-    showLowStockList,
-    spools,
-    t,
-  ]);
+  useInventoryNavigationIntent({
+    activeWorkspaceView, clientHostBaseUrl, clientHostWritePaired, clientLibraryId, clientReadOnly, clientTargetGeneration,
+    libraryStatus, librarySyncReady, librarySyncResolving, loadError, loading, navigationIntent,
+    onConsumeNavigationIntent, openAddModal, openPurchaseQueue, openRollModal, refreshing, resetFilters,
+    resetPurchaseQueue, setActiveWorkspaceView, setError, setInfoMessage, setReviewedPurchase, setSearch,
+    showLowStockList, spools, stockIsPaged: cardPage != null, t,
+  });
 
   useInventoryDetailVisualFixture({
     completeDataLoad,
@@ -872,7 +616,7 @@ export default function InventoryPage({
 
   const selectRollForManage = useCallback((spoolId: string, activity = false) => {
     // An explicit selection supersedes any pending drilldown into Stock.
-    pendingLocationStock.current = null;
+    pendingLocationStockRef.current = null;
     const openSelectedRoll = () => {
       setActiveWorkspaceView("STOCK");
       if (clientReadOnly && !clientHostWritePaired) {
@@ -903,6 +647,7 @@ export default function InventoryPage({
     clientReadOnly,
     closeSelectedSpoolDetailModalThen,
     openRollModal,
+    pendingLocationStockRef,
     selectedSpoolId,
     setInfoMessage,
     setShowRollHistory,
@@ -979,7 +724,7 @@ export default function InventoryPage({
     tauriAvailable: tauri,
     t,
   });
-  const inventoryLabelSheetVisualQaOpenedRef = useRef(false);
+
 
   const {
     bulkError, bulkInfo,
@@ -1012,28 +757,14 @@ export default function InventoryPage({
   });
 
   useEffect(() => {
-    if (!pendingStockAction || pendingStockAction.authority !== locationAuthorityKey ||
-        activeWorkspaceView !== "STOCK" || cardPage || loading || refreshing || !librarySyncReady) return;
-    setPendingStockAction(null);
+    if (!readyStockAction) return;
+    clearStockAction();
     if (loadError) return;
-    if (pendingStockAction.kind === "labels") void openInventoryLabelSheet();
-    else if (pendingStockAction.kind === "map") setMapAuthority(locationAuthorityKey);
+    if (readyStockAction === "labels") void openInventoryLabelSheet();
+    else if (readyStockAction === "map") setColorMapOpen(true);
     else inventoryBulkSelectionTriggerProps.onActiveChange(true);
-  }, [activeWorkspaceView, cardPage, inventoryBulkSelectionTriggerProps, librarySyncReady, loadError, loading,
-    locationAuthorityKey, openInventoryLabelSheet, pendingStockAction, refreshing]);
-
-  useEffect(() => {
-    if (
-      desktopVisualQaScenario !== "settings-inventory-label-sheet" ||
-      inventoryLabelSheetVisualQaOpenedRef.current ||
-      !tauri ||
-      loading
-    ) {
-      return;
-    }
-    inventoryLabelSheetVisualQaOpenedRef.current = true;
-    void openInventoryLabelSheet();
-  }, [desktopVisualQaScenario, loading, openInventoryLabelSheet, tauri]);
+  }, [clearStockAction, inventoryBulkSelectionTriggerProps, loadError, openInventoryLabelSheet, readyStockAction,
+    setColorMapOpen]);
 
   useInventoryRollModalEscape({
     closeRollModal: closeSelectedSpoolDetailModal,
@@ -1198,302 +929,15 @@ export default function InventoryPage({
     setShowRfidCapturedFields((current) => !current);
   }, [setShowRfidCapturedFields]);
 
-  useEffect(() => {
-    if (!desktopVisualQaScenario || desktopVisualQaStage !== "pending" || loading) {
-      return;
-    }
-
-    if (desktopVisualQaScenario === "inventory-overview" || desktopVisualQaScenario === "loans-overview" ||
-        desktopVisualQaScenario === "return-loan" || desktopVisualQaScenario === "return-inbound-loan") {
-      setDesktopVisualQaStage("done");
-      return;
-    }
-
-    if (desktopVisualQaScenario === "inventory-locations") {
-      setActiveWorkspaceView("LOCATIONS");
-      setDesktopVisualQaStage("done");
-      return;
-    }
-
-    if (desktopVisualQaScenario === "wishlist-queue") {
-      resetPurchaseQueue("ON_ORDER");
-      openPurchaseQueue();
-      setDesktopVisualQaStage("done");
-      return;
-    }
-
-    if (
-      desktopVisualQaScenario === "add-filament" ||
-      desktopVisualQaScenario === "bambu-batch-add"
-    ) {
-      if (desktopVisualQaScenario === "bambu-batch-add") {
-        onBambuBatchInputChange("40500\n40200\n65103");
-      } else if (desktopVisualQaScenario === "add-filament") {
-        onCreateModeChange("esun");
-      }
-      openAddModal();
-      setDesktopVisualQaStage(
-        desktopVisualQaScenario === "add-filament" ? "add-esun-opened" : "done",
-      );
-      return;
-    }
-
-    if (desktopVisualQaScenario === "loan-out") {
-      if (loanTrackingCandidates.length === 0) {
-        return;
-      }
-      openLoanTrackingModal(chooseDesktopVisualQaLoanSpool(loanTrackingCandidates));
-      setDesktopVisualQaStage("done");
-      return;
-    }
-
-    const spoolId = chooseDesktopVisualQaSpoolId(
-      spools,
-      assignedDesktopVisualQaSpoolIds,
-      desktopVisualQaScenario,
-    );
-    if (!spoolId) {
-      return;
-    }
-
-    selectRollForManage(spoolId);
-    setDesktopVisualQaStage(
-      desktopVisualQaScenario === "rfid-capture" ||
-        desktopVisualQaScenario === "selected-roll-label" ||
-        desktopVisualQaScenario === "selected-roll-history" ||
-        desktopVisualQaScenario === "selected-roll-danger-zone"
-        ? "detail-opened"
-        : "done",
-    );
-  }, [
-    assignedDesktopVisualQaSpoolIds,
-    desktopVisualQaScenario,
-    desktopVisualQaStage,
-    loading,
-    loanTrackingCandidates,
-    onBambuBatchInputChange,
-    onCreateModeChange,
-    openAddModal,
-    openPurchaseQueue,
-    openLoanTrackingModal,
-    resetPurchaseQueue,
-    selectRollForManage,
-    spools,
-  ]);
-
-  useEffect(() => {
-    if (
-      desktopVisualQaScenario !== "add-filament" ||
-      desktopVisualQaStage !== "add-esun-opened" ||
-      !addModalActive
-    ) {
-      return;
-    }
-    onCatalogQueryChange("Dark Blue");
-    setDesktopVisualQaStage("done");
-  }, [
-    addModalActive,
-    desktopVisualQaScenario,
-    desktopVisualQaStage,
-    onCatalogQueryChange,
-  ]);
-
-  useEffect(() => {
-    if (desktopVisualQaScenario !== "rfid-capture" || desktopVisualQaStage !== "detail-opened") {
-      return;
-    }
-    if (!showRollModal || !selectedSpool) {
-      return;
-    }
-    if (!selectedSpoolSupportsRfidCapture || selectedSpoolRfidCaptureSlots.length === 0) {
-      return;
-    }
-    handleStartRfidCapture();
-    setDesktopVisualQaStage("done");
-  }, [
-    desktopVisualQaScenario,
-    desktopVisualQaStage,
-    handleStartRfidCapture,
-    selectedSpool,
-    selectedSpoolRfidCaptureSlots.length,
-    selectedSpoolSupportsRfidCapture,
-    showRollModal,
-  ]);
-
-  useEffect(() => {
-    if (desktopVisualQaStage !== "detail-opened" || !showRollModal || !selectedSpool) {
-      return;
-    }
-
-    if (desktopVisualQaScenario === "selected-roll-label") {
-      const target = document.querySelector<HTMLElement>("#inventory-label-builder");
-      const preview = target?.querySelector("img");
-      if (!target || !preview || selectedSpoolQrLoading) {
-        return;
-      }
-      const timer = window.setTimeout(() => {
-        const scrollContainer = target.closest<HTMLElement>("[data-inventory-detail-scroll]");
-        if (scrollContainer) {
-          const targetOffset =
-            scrollContainer.scrollTop +
-            target.getBoundingClientRect().top -
-            scrollContainer.getBoundingClientRect().top;
-          scrollContainer.scrollTop = Math.max(0, targetOffset - 20);
-        } else {
-          target.scrollIntoView({ behavior: "auto", block: "center" });
-        }
-        setDesktopVisualQaStage("done");
-      }, 250);
-      return () => window.clearTimeout(timer);
-    }
-
-    if (desktopVisualQaScenario === "selected-roll-history") {
-      const toggle = document.querySelector<HTMLButtonElement>("#inventory-roll-history-toggle");
-      if (!toggle) {
-        return;
-      }
-      if (toggle.getAttribute("aria-expanded") !== "true") {
-        toggle.click();
-      }
-      setDesktopVisualQaStage("detail-section-opened");
-      return;
-    }
-
-    if (desktopVisualQaScenario === "selected-roll-danger-zone") {
-      const panel = document.querySelector<HTMLElement>("#inventory-danger-zone-panel");
-      if (!panel) {
-        return;
-      }
-      if (panel instanceof HTMLDetailsElement) {
-        panel.open = true;
-      }
-      const frame = window.requestAnimationFrame(() => {
-        const markEmptyRequest = document.querySelector<HTMLButtonElement>(
-          "#inventory-mark-empty-request",
-        );
-        if (!markEmptyRequest) {
-          return;
-        }
-        markEmptyRequest.click();
-        setDesktopVisualQaStage("danger-confirmation-requested");
-      });
-      return () => window.cancelAnimationFrame(frame);
-    }
-  }, [
-    desktopVisualQaScenario,
-    desktopVisualQaStage,
-    selectedSpool,
-    selectedSpoolQrLoading,
-    showRollModal,
-  ]);
-
-  useEffect(() => {
-    if (
-      desktopVisualQaScenario !== "selected-roll-danger-zone" ||
-      desktopVisualQaStage !== "danger-confirmation-requested"
-    ) {
-      return;
-    }
-    if (!document.querySelector("#inventory-mark-empty-confirmation")) {
-      return;
-    }
-    setDesktopVisualQaStage("detail-section-opened");
-  }, [desktopVisualQaScenario, desktopVisualQaStage]);
-
-  useEffect(() => {
-    if (
-      desktopVisualQaStage !== "detail-section-opened" &&
-      desktopVisualQaStage !== "done"
-    ) {
-      return;
-    }
-    if (
-      desktopVisualQaScenario === "selected-roll-history" &&
-      (historyLoading ||
-        usageLoading ||
-        selectedSpoolQrLoading ||
-        !showRollHistory ||
-        visibleHistoryRows.length === 0)
-    ) {
-      return;
-    }
-
-    const targetSelector =
-      desktopVisualQaScenario === "selected-roll-history"
-        ? "#inventory-roll-history-panel"
-        : desktopVisualQaScenario === "selected-roll-danger-zone"
-          ? "#inventory-danger-zone-panel"
-          : null;
-    if (!targetSelector) {
-      return;
-    }
-    const target = document.querySelector<HTMLElement>(targetSelector);
-    if (!target) {
-      return;
-    }
-
-    const scrollContainer = target.closest<HTMLElement>("[data-inventory-detail-scroll]");
-    const scrollToTarget = () => {
-      if (scrollContainer) {
-        const targetOffset =
-          scrollContainer.scrollTop +
-          target.getBoundingClientRect().top -
-          scrollContainer.getBoundingClientRect().top;
-        scrollContainer.scrollTop = Math.max(0, targetOffset - 16);
-      } else {
-        target.scrollIntoView({ behavior: "auto", block: "start" });
-      }
-    };
-    let scheduledFrameId: number | null = null;
-    const scheduleScrollToTarget = () => {
-      if (scheduledFrameId !== null) {
-        window.cancelAnimationFrame(scheduledFrameId);
-      }
-      scheduledFrameId = window.requestAnimationFrame(() => {
-        scheduledFrameId = null;
-        scrollToTarget();
-      });
-    };
-
-    scrollToTarget();
-    window.addEventListener("resize", scheduleScrollToTarget);
-    const resizeObserver =
-      typeof ResizeObserver === "undefined"
-        ? null
-        : new ResizeObserver(scheduleScrollToTarget);
-    if (scrollContainer) {
-      resizeObserver?.observe(scrollContainer);
-    }
-    resizeObserver?.observe(target);
-
-    const timerIds =
-      desktopVisualQaStage === "detail-section-opened"
-        ? [150, 450, 900].map((delay) =>
-            window.setTimeout(() => {
-              scrollToTarget();
-              if (delay === 900) {
-                setDesktopVisualQaStage("done");
-              }
-            }, delay),
-          )
-        : [];
-    return () => {
-      timerIds.forEach((timerId) => window.clearTimeout(timerId));
-      window.removeEventListener("resize", scheduleScrollToTarget);
-      resizeObserver?.disconnect();
-      if (scheduledFrameId !== null) {
-        window.cancelAnimationFrame(scheduledFrameId);
-      }
-    };
-  }, [
-    desktopVisualQaScenario,
-    desktopVisualQaStage,
-    historyLoading,
-    selectedSpoolQrLoading,
-    showRollHistory,
-    usageLoading,
-    visibleHistoryRows.length,
-  ]);
+  useInventoryDesktopVisualQa({
+    addModalActive, assignedSpoolIds: assignedDesktopVisualQaSpoolIds, historyLoading, loading, loanTrackingCandidates,
+    onBambuBatchInputChange, onCatalogQueryChange, onCreateModeChange, openAddModal,
+    openLabelSheet: openInventoryLabelSheet, openLoanTrackingModal, openPurchaseQueue, resetPurchaseQueue,
+    scenario: desktopVisualQaScenario, selectRoll: selectRollForManage, selectedSpool, selectedSpoolQrLoading,
+    selectedSpoolRfidSlotCount: selectedSpoolRfidCaptureSlots.length, selectedSpoolSupportsRfidCapture,
+    setActiveWorkspaceView, showRollHistory, showRollModal, spools, startRfidCapture: handleStartRfidCapture,
+    tauriAvailable: tauri, usageLoading, visibleHistoryRowCount: visibleHistoryRows.length,
+  });
 
   return (
     <div className="page-shell inventory-balanced-page">
@@ -1664,13 +1108,13 @@ export default function InventoryPage({
         supportsRfidCapture={selectedSpoolSupportsRfidCapture}
       />
 
-      {mapAuthority === locationAuthorityKey && librarySyncReady && activeWorkspaceView === "STOCK" && !cardPage && (
+      {colorMapOpen && (
         <Suspense fallback={<ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}>
           <InventoryColorMap printers={printerOverview} printerSourceLive={domainSources.printers === "LIVE"}
             slots={printerSlotOptions} assigned={printerSlotBySpoolId} slotLabels={slotLabelById} loanedOut={activeOutboundLoanSpoolIds}
-            key={mapAuthority} library={clientLibraryId} client={clientReadOnly}
-            host={clientHostBaseUrl} generation={clientTargetGeneration} spools={spools} onClose={() => setMapAuthority(null)}
-            onOpen={id => { setMapAuthority(null); selectRollForManage(id); }} />
+            key={locationAuthorityKey} library={clientLibraryId} client={clientReadOnly}
+            host={clientHostBaseUrl} generation={clientTargetGeneration} spools={spools} onClose={() => setColorMapOpen(false)}
+            onOpen={id => { setColorMapOpen(false); selectRollForManage(id); }} />
         </Suspense>
       )}
 
@@ -1689,12 +1133,8 @@ export default function InventoryPage({
         addModalProps={inventoryAddModalProps}
         bulkActionsProps={inventoryBulkActionsProps}
         bulkSelectionTriggerProps={{...inventoryBulkSelectionTriggerProps, onActiveChange: active => {
-          if (active && cardPage) {
-            setPendingStockAction({authority: locationAuthorityKey, kind: "bulk"});
-            setRequiresFullStock(true);
-            return;
-          }
-          inventoryBulkSelectionTriggerProps.onActiveChange(active);
+          if (active) runWithFullStock("bulk", () => inventoryBulkSelectionTriggerProps.onActiveChange(true));
+          else inventoryBulkSelectionTriggerProps.onActiveChange(false);
         }}}
         clientHostDeviceName={clientHostDeviceName}
         clientHostWritePaired={clientHostWritePaired}
@@ -1745,22 +1185,12 @@ export default function InventoryPage({
         loadError={loadError}
         loadErrorRetryDisabled={!tauri || librarySyncResolving || manageBusy}
         loadErrorRetrying={librarySyncResolving || refreshing}
-        linkedLocationPanel={currentLinkedLocation &&
-          <LinkedLocationView key={currentLinkedLocation.authority + currentLinkedLocation.location.id}
-            location={currentLinkedLocation.location} target={currentLinkedLocation.target}
+        linkedLocationPanel={linkedLocation &&
+          <InventoryLinkedLocationView key={linkedLocation.authority + linkedLocation.location.id}
+            location={linkedLocation.location} target={linkedLocation.target}
             onTargetChanged={retryLibrarySyncRole}
-            onBack={() => {
-              setLinkedLocation(null);
-              const origin = linkedOrigin.current;
-              window.requestAnimationFrame(() => (origin?.isConnected ? origin : document.getElementById("inventory-location-active-heading"))?.focus());
-            }}
-            onOpenInventory={(query, spoolId) => {
-              pendingLocationStock.current = { ...currentLinkedLocation, spoolId };
-              stockFilterAuthority.current = currentLinkedLocation.authority;
-              showLocationSpools(currentLinkedLocation.location);
-              setSearch(query);
-              setActiveWorkspaceView("STOCK");
-            }} />}
+            onBack={closeLinkedLocation}
+            onOpenInventory={openLinkedLocationInStock} />}
         locationPanelProps={{
           authorityKey: locationAuthorityKey,
           busy: manageBusy,
@@ -1789,22 +1219,12 @@ export default function InventoryPage({
         purchaseQueueProps={purchaseQueueProps}
         headerActionsProps={{
           labelSheetDisabled: !tauri || manageBusy || loading || !librarySyncReady,
-          onColorMap: () => {
-            if (cardPage) {
-              setPendingStockAction({authority: locationAuthorityKey, kind: "map"});
-              setRequiresFullStock(true);
-            } else setMapAuthority(locationAuthorityKey);
-          },
+          onColorMap: () => runWithFullStock("map", () => setColorMapOpen(true)),
           onExportPalettes: exportPalettes,
           paletteExportDisabled: !paletteExportReady || manageBusy || loading || exportingPalettes,
           lowStockOnly,
           onAddSpool: () => openAddModal(),
-          onCreateLabelSheet: () => {
-            if (cardPage) {
-              setPendingStockAction({authority: locationAuthorityKey, kind: "labels"});
-              setRequiresFullStock(true);
-            } else void openInventoryLabelSheet();
-          },
+          onCreateLabelSheet: () => runWithFullStock("labels", () => void openInventoryLabelSheet()),
           onLowStockOnlyChange: setLowStockOnly,
           onSearchChange: setSearch,
           onStatusFilterChange: setStatusFilter,

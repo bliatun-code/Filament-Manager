@@ -1,5 +1,6 @@
 use crate::app_error::coded_command_error;
 use crate::backend::inventory_engine::{AssignPrinterSlotInput, PrinterSlotOperationInput};
+use crate::local_blocking_executor::run_local_blocking;
 use crate::optional_update::OptionalUpdate;
 use crate::printer_command_support::{companion_service, inventory_error_to_string};
 use crate::state::AppState;
@@ -49,18 +50,22 @@ impl DesktopPrinterSlotOperationInput {
 }
 
 #[tauri::command]
-pub(crate) fn operate_printer_slot(
+pub(crate) async fn operate_printer_slot(
     state: tauri::State<'_, AppState>,
     input: DesktopPrinterSlotOperationInput,
     expected_library_id: String,
     expected_target_generation: u64,
 ) -> Result<(), String> {
-    operate_printer_slot_blocking(
-        &state,
-        input,
-        &expected_library_id,
-        expected_target_generation,
-    )
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        operate_printer_slot_blocking(
+            &state,
+            input,
+            &expected_library_id,
+            expected_target_generation,
+        )
+    })
+    .await
 }
 
 pub(crate) fn operate_printer_slot_blocking(
@@ -79,30 +84,34 @@ pub(crate) fn operate_printer_slot_blocking(
 }
 
 #[tauri::command]
-pub(crate) fn assign_printer_slot(
+pub(crate) async fn assign_printer_slot(
     state: tauri::State<'_, AppState>,
     input: AssignPrinterSlotInput,
 ) -> Result<(), String> {
-    companion_service(&state)
-        .assign_printer_slot(
-            input.printer_id.trim(),
-            input.slot_id.trim(),
-            input
-                .spool_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty()),
-            input
-                .rfid_override_tray_uuid
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty()),
-            input
-                .rfid_override_color_hex
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty()),
-            input.clear_live_cache_before_next_refresh.unwrap_or(false),
-        )
-        .map_err(inventory_error_to_string)
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        companion_service(&state)
+            .assign_printer_slot(
+                input.printer_id.trim(),
+                input.slot_id.trim(),
+                input
+                    .spool_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty()),
+                input
+                    .rfid_override_tray_uuid
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty()),
+                input
+                    .rfid_override_color_hex
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty()),
+                input.clear_live_cache_before_next_refresh.unwrap_or(false),
+            )
+            .map_err(inventory_error_to_string)
+    })
+    .await
 }

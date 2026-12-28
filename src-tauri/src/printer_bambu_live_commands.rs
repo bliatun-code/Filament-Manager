@@ -14,6 +14,7 @@ use crate::bambu_live_observation::now_iso_string;
 use crate::credential_store::{
     new_credential_binding_id, normalize_credential_binding_id, CredentialKey, SecretValue,
 };
+use crate::local_blocking_executor::run_local_blocking;
 use crate::printer_credentials::{
     normalized_stale_credential_binding_ids, remove_access_codes, remove_configured_codes,
     remove_stale_codes, rollback_after_error, verify_stored_secret, CredentialRollback,
@@ -456,11 +457,12 @@ fn save_printer_live_settings(
 }
 
 #[tauri::command]
-pub(crate) fn delete_bambu_live_integration(
+pub(crate) async fn delete_bambu_live_integration(
     state: tauri::State<'_, AppState>,
     printer_id: String,
 ) -> Result<(), String> {
-    delete_bambu_live_integration_for_state(&state, &printer_id)
+    let state = state.inner().clone();
+    run_local_blocking(move || delete_bambu_live_integration_for_state(&state, &printer_id)).await
 }
 
 fn delete_bambu_live_integration_for_state(

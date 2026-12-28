@@ -2,6 +2,7 @@ use crate::active_library_gateway::with_authoritative_local_library;
 use crate::backend::filament_database::FilamentDatabase;
 use crate::companion_access_recovery::HostAccessRequest;
 use crate::companion_access_recovery_api::access_request_scope;
+use crate::local_blocking_executor::run_local_blocking;
 use crate::state::AppState;
 use std::time::Instant;
 
@@ -14,10 +15,11 @@ fn scope(state: &AppState) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub(crate) fn list_companion_access_requests(
+pub(crate) async fn list_companion_access_requests(
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<HostAccessRequest>, String> {
-    list_access_requests(&state)
+    let state = state.inner().clone();
+    run_local_blocking(move || list_access_requests(&state)).await
 }
 pub(crate) fn list_access_requests(state: &AppState) -> Result<Vec<HostAccessRequest>, String> {
     if !state.companion.trusted_lan.enabled() || !state.companion.trusted_lan.running() {
@@ -34,12 +36,13 @@ pub(crate) fn list_access_requests(state: &AppState) -> Result<Vec<HostAccessReq
 }
 
 #[tauri::command]
-pub(crate) fn decide_companion_access_request(
+pub(crate) async fn decide_companion_access_request(
     state: tauri::State<'_, AppState>,
     request_id: String,
     approve: bool,
 ) -> Result<HostAccessRequest, String> {
-    decide_access_request(&state, &request_id, approve)
+    let state = state.inner().clone();
+    run_local_blocking(move || decide_access_request(&state, &request_id, approve)).await
 }
 pub(crate) fn decide_access_request(
     state: &AppState,

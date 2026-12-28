@@ -1,5 +1,6 @@
 use crate::backend::filament_database::TrustedLanPairedBrowserRow;
 use crate::desktop_build::BuildKind;
+use crate::local_blocking_executor::run_local_blocking;
 use crate::state::AppState;
 use crate::with_db;
 use axum::http::HeaderMap;
@@ -74,22 +75,26 @@ pub(crate) struct BrowserDetails {
 }
 
 #[tauri::command]
-pub(crate) fn list_trusted_lan_paired_browsers(
+pub(crate) async fn list_trusted_lan_paired_browsers(
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<BrowserDetails>, String> {
-    let rows = with_db(&state, |db| db.list_trusted_lan_paired_browsers())?;
-    let builds = state.companion.trusted_lan.client_builds.0.lock().ok();
-    Ok(rows
-        .into_iter()
-        .map(|browser| {
-            let desktop = builds
-                .as_ref()
-                .filter(|_| browser.revoked_at.is_none())
-                .and_then(|values| values.get(&browser.id))
-                .cloned();
-            BrowserDetails { browser, desktop }
-        })
-        .collect())
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        let rows = with_db(&state, |db| db.list_trusted_lan_paired_browsers())?;
+        let builds = state.companion.trusted_lan.client_builds.0.lock().ok();
+        Ok(rows
+            .into_iter()
+            .map(|browser| {
+                let desktop = builds
+                    .as_ref()
+                    .filter(|_| browser.revoked_at.is_none())
+                    .and_then(|values| values.get(&browser.id))
+                    .cloned();
+                BrowserDetails { browser, desktop }
+            })
+            .collect())
+    })
+    .await
 }
 
 #[cfg(test)]

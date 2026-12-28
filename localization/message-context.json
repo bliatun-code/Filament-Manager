@@ -3,6 +3,48 @@
   "messages": [
     {
       "surface": "desktop",
+      "key": "settings.trustedLanReadOnly",
+      "meaning": "Checkbox for one paired phone, tablet, browser or computer. When it is on, that client can look at the library but not change anything. It is a level of access, not the state of the library.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.trustedLanReadOnlyHint",
+      "meaning": "Explains the read-only checkbox for one paired phone, tablet, browser or computer. The client is that device, not a customer.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.error.changeTrustedLanBrowserAccess",
+      "meaning": "Error when switching read-only access on or off for one paired device did not work. Access means what the device is allowed to do, not its connection.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "errors.companionReadOnly",
+      "meaning": "Shown on a paired device that only has read-only access, both as a notice and when a change was refused. The computer that holds the library is the Host.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "companion",
+      "key": "errors.companionReadOnly",
+      "meaning": "Shown on a paired device that only has read-only access, both as a notice and when a change was refused. The computer that holds the library is the Host.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.emptySpoolWeightMissing",
+      "meaning": "Warning beside a weight field when no empty spool weight is saved. The weight of the plastic or cardboard spool is then counted as remaining filament.",
+      "screenshot": "docs/images/v0.40.0/inventory.png"
+    },
+    {
+      "surface": "companion",
+      "key": "detail.emptySpoolWeightMissing",
+      "meaning": "Warning beside a weight field when no empty spool weight is saved. The weight of the plastic or cardboard spool is then counted as remaining filament.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "desktop",
       "key": "settings.swatchFillHostUnsupported",
       "meaning": "Error on a Client when it asks an older Host to fill in all missing catalog colors with the app's suggestions. Host means the computer that owns the shared library. Saving a color for one filament at a time still works.",
       "screenshot": "docs/images/v0.40.0/settings.png"

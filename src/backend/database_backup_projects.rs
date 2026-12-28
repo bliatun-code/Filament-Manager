@@ -2,6 +2,7 @@
 use super::bambu_print_plate::BambuPrintPlate;
 use super::database_project_library::ProjectPatch;
 use super::database_result::{InventoryError, InventoryResult};
+use super::project_files;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use rusqlite::{
     types::{Value as Sql, ValueRef},
@@ -72,10 +73,21 @@ pub fn checksum(conn: &Connection) -> InventoryResult<String> {
         hash.update([255]);
         let mut stmt = conn.prepare(query)?;
         let columns = stmt.column_count();
+        let original_column = stmt.column_names().position(|name| name == "original");
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
             for i in 0..columns {
-                match row.get_ref(i)? {
+                let original;
+                let mut value = row.get_ref(i)?;
+                // The backup contains the file itself, not where it is kept.
+                if original_column == Some(i)
+                    && let ValueRef::Text(stored) = value
+                {
+                    let stored = std::str::from_utf8(stored).map_err(|_| invalid())?;
+                    original = project_files::load(conn, stored)?;
+                    value = original.as_deref().map_or(ValueRef::Null, ValueRef::from);
+                }
+                match value {
                     ValueRef::Null => hash.update([0]),
                     ValueRef::Integer(n) => { hash.update([1]); hash.update(n.to_le_bytes()); }
                     ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {

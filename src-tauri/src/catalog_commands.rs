@@ -1,7 +1,6 @@
 use crate::backend::{
     self,
     filament_database::{FilamentDatabase, SourceCatalogEntryInput},
-    vendor_lookup::{EsunProductDetail, EsunSearchResult},
 };
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
@@ -516,20 +515,6 @@ fn emit_catalog_refresh_progress(
         };
         let _ = app_handle.emit("catalog_refresh_progress", payload);
     }
-}
-
-#[tauri::command]
-pub(crate) fn esun_search_filaments(
-    query: String,
-    limit: Option<i64>,
-) -> Result<Vec<EsunSearchResult>, String> {
-    let bounded = limit.unwrap_or(12).clamp(1, 50) as usize;
-    backend::vendor_lookup::search_esun_filaments(&query, bounded)
-}
-
-#[tauri::command]
-pub(crate) fn esun_fetch_product_detail(handle: String) -> Result<EsunProductDetail, String> {
-    backend::vendor_lookup::fetch_esun_product_detail(&handle)
 }
 
 #[cfg(test)]

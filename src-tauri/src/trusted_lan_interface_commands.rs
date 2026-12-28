@@ -1,3 +1,4 @@
+use crate::local_blocking_executor::run_local_blocking;
 use crate::trusted_lan_interfaces::{
     list_private_trusted_lan_interfaces, packaged_host_client_e2e_trusted_lan_interface,
     visual_qa_trusted_lan_interface, TrustedLanInterfaceOption,
@@ -28,11 +29,15 @@ fn trusted_lan_interfaces_for_command(
 }
 
 #[tauri::command]
-pub(crate) fn list_trusted_lan_interfaces() -> Result<Vec<TrustedLanInterfaceOption>, String> {
-    Ok(trusted_lan_interfaces_for_command(
-        visual_qa_enabled(),
-        crate::packaged_host_client_e2e::allows_packaged_host_client_host_loopback(),
-    ))
+pub(crate) async fn list_trusted_lan_interfaces() -> Result<Vec<TrustedLanInterfaceOption>, String>
+{
+    run_local_blocking(move || {
+        Ok(trusted_lan_interfaces_for_command(
+            visual_qa_enabled(),
+            crate::packaged_host_client_e2e::allows_packaged_host_client_host_loopback(),
+        ))
+    })
+    .await
 }
 
 #[cfg(test)]

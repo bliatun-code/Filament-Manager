@@ -6,6 +6,7 @@ use crate::library_sync_models::{
 use crate::library_sync_target_guard::{
     capture_library_sync_target, with_current_library_sync_target,
 };
+use crate::local_blocking_executor::run_local_blocking;
 use crate::state::AppState;
 
 fn capture_cache_target(
@@ -23,11 +24,12 @@ fn capture_cache_target(
 }
 
 #[tauri::command]
-pub(crate) fn fetch_cached_library_sync_spools(
+pub(crate) async fn fetch_cached_library_sync_spools(
     state: tauri::State<'_, AppState>,
     input: LibrarySyncCacheTargetInput,
 ) -> Result<Option<LibrarySyncCachedSpoolList>, String> {
-    fetch_cached_library_sync_spools_blocking(&state, &input)
+    let state = state.inner().clone();
+    run_local_blocking(move || fetch_cached_library_sync_spools_blocking(&state, &input)).await
 }
 
 pub(crate) fn fetch_cached_library_sync_spools_blocking(
@@ -251,11 +253,13 @@ mod tests {
 }
 
 #[tauri::command]
-pub(crate) fn fetch_cached_library_sync_printer_overview(
+pub(crate) async fn fetch_cached_library_sync_printer_overview(
     state: tauri::State<'_, AppState>,
     input: LibrarySyncCacheTargetInput,
 ) -> Result<Option<LibrarySyncCachedPrinterOverview>, String> {
-    fetch_cached_library_sync_printer_overview_blocking(&state, &input)
+    let state = state.inner().clone();
+    run_local_blocking(move || fetch_cached_library_sync_printer_overview_blocking(&state, &input))
+        .await
 }
 
 pub(crate) fn fetch_cached_library_sync_printer_overview_blocking(
@@ -276,11 +280,12 @@ pub(crate) fn fetch_cached_library_sync_printer_overview_blocking(
 }
 
 #[tauri::command]
-pub(crate) fn fetch_cached_library_sync_loans(
+pub(crate) async fn fetch_cached_library_sync_loans(
     state: tauri::State<'_, AppState>,
     input: LibrarySyncCacheTargetInput,
 ) -> Result<Option<LibrarySyncCachedLoanList>, String> {
-    fetch_cached_library_sync_loans_blocking(&state, &input)
+    let state = state.inner().clone();
+    run_local_blocking(move || fetch_cached_library_sync_loans_blocking(&state, &input)).await
 }
 
 pub(crate) fn fetch_cached_library_sync_loans_blocking(
@@ -296,11 +301,13 @@ pub(crate) fn fetch_cached_library_sync_loans_blocking(
 }
 
 #[tauri::command]
-pub(crate) fn fetch_cached_library_sync_active_loans(
+pub(crate) async fn fetch_cached_library_sync_active_loans(
     state: tauri::State<'_, AppState>,
     input: LibrarySyncCacheTargetInput,
 ) -> Result<Option<LibrarySyncCachedLoanList>, String> {
-    fetch_cached_library_sync_active_loans_blocking(&state, &input)
+    let state = state.inner().clone();
+    run_local_blocking(move || fetch_cached_library_sync_active_loans_blocking(&state, &input))
+        .await
 }
 
 pub(crate) fn fetch_cached_library_sync_active_loans_blocking(
@@ -318,11 +325,12 @@ pub(crate) fn fetch_cached_library_sync_active_loans_blocking(
 }
 
 #[tauri::command]
-pub(crate) fn fetch_cached_library_sync_wishlist(
+pub(crate) async fn fetch_cached_library_sync_wishlist(
     state: tauri::State<'_, AppState>,
     input: LibrarySyncCacheTargetInput,
 ) -> Result<Option<LibrarySyncCachedWishlistList>, String> {
-    fetch_cached_library_sync_wishlist_blocking(&state, &input)
+    let state = state.inner().clone();
+    run_local_blocking(move || fetch_cached_library_sync_wishlist_blocking(&state, &input)).await
 }
 
 pub(crate) fn fetch_cached_library_sync_wishlist_blocking(

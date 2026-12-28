@@ -69,34 +69,6 @@ export type EditedCatalogColors = {
 /** Skipped rows changed after they were shown, or no longer exist. */
 export type CatalogColorReleaseResult = { released_count: number; skipped_count: number };
 
-export type EsunSearchResult = {
-  handle: string;
-  title: string;
-  filament_name: string;
-  material: string;
-  product_url: string;
-  image_url?: string | null;
-  default_weight_g?: number | null;
-  vendor: string;
-};
-
-export type EsunColorOption = {
-  color_name: string;
-  hex_color?: string | null;
-};
-
-export type EsunProductDetail = {
-  handle: string;
-  title: string;
-  filament_name: string;
-  material: string;
-  product_url: string;
-  image_url?: string | null;
-  default_weight_g?: number | null;
-  vendor: string;
-  colors: EsunColorOption[];
-};
-
 export type CatalogRefreshResult = {
   imported: number;
   preserved_existing_count?: number;
@@ -256,14 +228,6 @@ export async function subscribeCatalogRefreshProgress(
     },
   );
   return unlisten;
-}
-
-export async function searchEsunFilaments(query: string, limit = 12) {
-  return invoke<EsunSearchResult[]>("esun_search_filaments", { query, limit });
-}
-
-export async function fetchEsunProductDetail(handle: string) {
-  return invoke<EsunProductDetail>("esun_fetch_product_detail", { handle });
 }
 
 export async function updateMasterCatalogEntry(input: UpdateMasterCatalogEntryInput) {

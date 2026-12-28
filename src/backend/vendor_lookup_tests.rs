@@ -1,11 +1,11 @@
 use super::{
     build_esun_scoped_snapshot, build_esun_source_discovery, fetch_esun_graphql_catalog_under_gate,
-    fetch_text_under_gate, has_cloudflare_challenge, infer_material, is_anti_bot_response,
-    is_esun_test_product, normalize_esun_swatch_value, parse_esun_graphql_catalog_response,
-    read_esun_response_body, validate_esun_graphql_http_response,
-    validate_single_esun_material_filter, with_esun_registry_fallback, EsunGraphqlHttpError,
-    EsunGraphqlRequestGate, ESUN_DISCOVERY_QUERY, ESUN_GRAPHQL_MAX_REQUESTS_PER_OPERATION,
-    ESUN_MAGENTO_GRAPHQL_URL, ESUN_MAX_RESPONSE_BYTES, ESUN_SCOPED_CATALOG_QUERY, ESUN_USER_AGENT,
+    has_cloudflare_challenge, infer_material, is_anti_bot_response, is_esun_test_product,
+    normalize_esun_swatch_value, parse_esun_graphql_catalog_response, read_esun_response_body,
+    validate_esun_graphql_http_response, validate_single_esun_material_filter,
+    with_esun_registry_fallback, EsunGraphqlHttpError, EsunGraphqlRequestGate,
+    ESUN_DISCOVERY_QUERY, ESUN_GRAPHQL_MAX_REQUESTS_PER_OPERATION, ESUN_MAGENTO_GRAPHQL_URL,
+    ESUN_MAX_RESPONSE_BYTES, ESUN_SCOPED_CATALOG_QUERY, ESUN_USER_AGENT,
 };
 use reqwest::blocking::Client;
 use reqwest::Url;
@@ -532,13 +532,6 @@ fn local_client() -> Client {
 #[test]
 fn responses_within_the_limit_are_returned_whole() {
     let mut gate = EsunGraphqlRequestGate::default();
-    let page = "<html>eSUN PLA</html>";
-    let (url, server) = respond_once("200 OK\r\nContent-Type: text/html", page, 0);
-    let text = fetch_text_under_gate(&local_client(), &mut gate, &url);
-    assert_eq!(text.as_deref(), Ok(page));
-    assert!(!server.join().unwrap());
-
-    let mut gate = EsunGraphqlRequestGate::default();
     let head = "200 OK\r\nContent-Type: application/json";
     let (url, server) = respond_once(head, COMPLETE_MAGENTO_FIXTURE, 0);
     let text = fetch_esun_graphql_catalog_under_gate(
@@ -549,18 +542,6 @@ fn responses_within_the_limit_are_returned_whole() {
     );
     assert_eq!(text.as_deref(), Ok(COMPLETE_MAGENTO_FIXTURE));
     assert!(!server.join().unwrap());
-}
-
-#[test]
-fn oversized_store_page_is_refused_without_a_cooldown() {
-    let (url, server) = oversized_response("200 OK\r\nContent-Type: text/html", "<html>");
-    let mut gate = EsunGraphqlRequestGate::default();
-    let error = fetch_text_under_gate(&local_client(), &mut gate, &url).unwrap_err();
-
-    assert!(error.contains("size limit"), "{error}");
-    assert!(server.join().unwrap(), "the rest must stay unread");
-    assert!(gate.last_request_finished.is_some());
-    assert!(gate.blocked_until.is_none());
 }
 
 #[test]
@@ -596,20 +577,14 @@ fn oversized_access_challenge_still_starts_the_cooldown() {
     ] {
         let (url, server) = oversized_response(head, body_start);
         let mut gate = EsunGraphqlRequestGate::default();
-        let error = fetch_text_under_gate(&local_client(), &mut gate, &url).unwrap_err();
-        assert!(error.contains("anti-bot"), "{head}: {error}");
-        assert!(gate.blocked_until.is_some(), "{head}");
-        assert!(server.join().unwrap(), "{head}");
-
-        let (url, server) = oversized_response(head, body_start);
-        let mut gate = EsunGraphqlRequestGate::default();
-        fetch_esun_graphql_catalog_under_gate(
+        let error = fetch_esun_graphql_catalog_under_gate(
             &local_client(),
             &mut gate,
             url.as_str(),
             ESUN_DISCOVERY_QUERY,
         )
         .unwrap_err();
+        assert!(!error.contains("size limit"), "{head}: {error}");
         assert!(gate.blocked_until.is_some(), "{head}");
         assert!(server.join().unwrap(), "{head}");
     }

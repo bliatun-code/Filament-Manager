@@ -101,7 +101,7 @@ pub(crate) fn get_trusted_lan_paired_browser_by_id(
     browser_id: &str,
 ) -> InventoryResult<Option<TrustedLanPairedBrowserRow>> {
     conn.query_row(
-        "SELECT id, display_name, paired_at, last_seen_at, last_origin, revoked_at
+        "SELECT id, display_name, paired_at, last_seen_at, last_origin, revoked_at, read_only
          FROM trusted_lan_paired_browsers
          WHERE id = ?1
          LIMIT 1",
@@ -117,7 +117,7 @@ pub(crate) fn get_active_trusted_lan_paired_browser_by_device_token_hash(
     device_token_hash: &str,
 ) -> InventoryResult<Option<TrustedLanPairedBrowserRow>> {
     conn.query_row(
-        "SELECT id, display_name, paired_at, last_seen_at, last_origin, revoked_at
+        "SELECT id, display_name, paired_at, last_seen_at, last_origin, revoked_at, read_only
          FROM trusted_lan_paired_browsers
          WHERE device_token_hash = ?1
            AND revoked_at IS NULL
@@ -138,7 +138,7 @@ pub(crate) fn list_trusted_lan_paired_browsers(
 ) -> InventoryResult<Vec<TrustedLanPairedBrowserRow>> {
     let mut results = Vec::new();
     let mut stmt = conn.prepare(
-        "SELECT id, display_name, paired_at, last_seen_at, last_origin, revoked_at
+        "SELECT id, display_name, paired_at, last_seen_at, last_origin, revoked_at, read_only
          FROM trusted_lan_paired_browsers
          ORDER BY revoked_at IS NULL DESC, COALESCE(last_seen_at, paired_at) DESC, paired_at DESC",
     )?;
@@ -166,6 +166,41 @@ pub(crate) fn touch_trusted_lan_paired_browser(
         ],
     )?;
     require_rows(updated)
+}
+
+pub(crate) fn set_trusted_lan_paired_browser_read_only(
+    conn: &Connection,
+    browser_id: &str,
+    read_only: bool,
+) -> InventoryResult<()> {
+    let updated = conn.execute(
+        "UPDATE trusted_lan_paired_browsers
+         SET read_only = ?1
+         WHERE id = ?2
+           AND revoked_at IS NULL",
+        params![read_only, browser_id.trim()],
+    )?;
+    require_rows(updated)
+}
+
+/// A device that is paired again keeps its read-only access. Any earlier record
+/// counts, also one that was revoked or has expired.
+pub(crate) fn inherit_trusted_lan_read_only(
+    conn: &Connection,
+    browser_id: &str,
+    previous_device_token_hash: &str,
+) -> InventoryResult<()> {
+    conn.execute(
+        "UPDATE trusted_lan_paired_browsers
+         SET read_only = 1
+         WHERE id = ?1
+           AND EXISTS (
+             SELECT 1 FROM trusted_lan_paired_browsers
+             WHERE device_token_hash = ?2 AND read_only = 1
+           )",
+        params![browser_id, previous_device_token_hash.trim()],
+    )?;
+    Ok(())
 }
 
 pub(crate) fn revoke_trusted_lan_paired_browser(
@@ -197,7 +232,12 @@ mod tests {
     #[test]
     fn trusted_lan_browser_credential_expires_after_a_year_of_inactivity_and_slides_on_renewal() {
         let conn = Connection::open_in_memory().unwrap();
-        crate::backend::database_trusted_lan_schema::ensure_trusted_lan_schema(&conn).unwrap();
+        crate::backend::database_schema_setup::migrate_structural_schema(
+            &conn,
+            include_str!("../database/schema.sql"),
+            0,
+        )
+        .unwrap();
         let row =
             create_trusted_lan_paired_browser(&conn, Some("Phone"), "credential", None).unwrap();
         for days in [31, 364] {

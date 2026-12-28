@@ -6,9 +6,11 @@ use super::database_trusted_lan::{
     create_trusted_lan_pairing as create_trusted_lan_pairing_row,
     get_active_trusted_lan_paired_browser_by_device_token_hash as get_active_trusted_lan_paired_browser_by_device_token_hash_row,
     get_trusted_lan_paired_browser_by_id as get_trusted_lan_paired_browser_by_id_row,
+    inherit_trusted_lan_read_only,
     list_trusted_lan_paired_browsers as list_trusted_lan_paired_browser_rows,
     revoke_all_trusted_lan_paired_browsers as revoke_all_trusted_lan_paired_browser_rows,
     revoke_trusted_lan_paired_browser as revoke_trusted_lan_paired_browser_row,
+    set_trusted_lan_paired_browser_read_only as set_trusted_lan_paired_browser_read_only_row,
     touch_trusted_lan_paired_browser as touch_trusted_lan_paired_browser_row,
 };
 use super::database_trusted_lan_models::{TrustedLanPairedBrowserRow, TrustedLanSettingsRow};
@@ -84,6 +86,22 @@ impl FilamentDatabase {
             device_token_hash,
             last_origin,
         )
+    }
+
+    pub fn set_trusted_lan_paired_browser_read_only(
+        &self,
+        browser_id: &str,
+        read_only: bool,
+    ) -> InventoryResult<()> {
+        set_trusted_lan_paired_browser_read_only_row(self.connection(), browser_id, read_only)
+    }
+
+    pub fn inherit_trusted_lan_read_only(
+        &self,
+        browser_id: &str,
+        previous_device_token_hash: &str,
+    ) -> InventoryResult<()> {
+        inherit_trusted_lan_read_only(self.connection(), browser_id, previous_device_token_hash)
     }
 
     /// Consumes a one-time pairing and creates its durable browser credential in one transaction.

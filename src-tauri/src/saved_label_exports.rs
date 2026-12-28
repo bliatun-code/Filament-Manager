@@ -199,7 +199,8 @@ mod tests {
             let path = std::env::temp_dir().join(format!(
                 "filament-label-open-{}-{}",
                 std::process::id(),
-                crate::document_commands::chrono_id()
+                // Tests that start in the same microsecond must not share it.
+                crate::companion_session::random_hex_token(16)
             ));
             std::fs::create_dir_all(&path).unwrap();
             Self(path)

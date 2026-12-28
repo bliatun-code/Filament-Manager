@@ -51,6 +51,7 @@ export type TrustedLanActionMessageKey =
 export type TrustedLanActionMessageLabels = Record<TrustedLanActionMessageKey, string>;
 
 export type TrustedLanActionErrorMessageKey =
+  | "changeBrowserAccessFailed"
   | "copyPairingFailed"
   | "createPairingFailed"
   | "revokeAllBrowsersFailed"

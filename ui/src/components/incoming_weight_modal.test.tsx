@@ -16,6 +16,8 @@ const prompt: IncomingWeightPrompt = {
   targetFilamentName: "Basic",
   targetColorName: "Blue",
   targetHexColor: "#2563EB",
+  targetVendor: "Generic",
+  targetTareWeightGrams: 180,
 };
 
 const i18nValue: I18nContextValue = {
@@ -102,4 +104,13 @@ test("IncomingWeightModal presents a dedicated exact-match AMS estimate action",
   const unavailableHtml = renderModal(false, amsPrompt, false);
   assert.doesNotMatch(unavailableHtml, /AMS estimate/);
   assert.doesNotMatch(unavailableHtml, />Use AMS estimate<\/button>/);
+});
+
+test("IncomingWeightModal points out a missing empty spool weight", () => {
+  assert.doesNotMatch(renderModal(false), /Empty spool weight is missing/);
+  assert.match(renderModal(false, { ...prompt, targetTareWeightGrams: null }), /Empty spool weight is missing/);
+  assert.doesNotMatch(
+    renderModal(false, { ...prompt, targetTareWeightGrams: null, targetVendor: "Bambu" }),
+    /Empty spool weight is missing/,
+  );
 });

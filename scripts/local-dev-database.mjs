@@ -17,6 +17,8 @@ import path from "node:path";
 
 import Database from "better-sqlite3";
 
+import { copyProjectFiles } from "./project-files.mjs";
+
 import { resolveDefaultSeedCatalogDatabasePath } from "./export-seed-catalog.mjs";
 
 export const FILAMENT_MANAGER_LOCAL_DEV_SOURCE_DB_ENV =
@@ -510,6 +512,7 @@ export async function prepareLocalDevDatabase(options = {}) {
     if (platform !== "win32") {
       chmodSync(stagingPath, 0o600);
     }
+    copyProjectFiles(source.databasePath, targetPath, platform);
     installDatabaseFileWithoutOverwrite(stagingPath, targetPath);
   } catch (error) {
     removeSqliteArtifacts(stagingPath);

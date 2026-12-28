@@ -94,6 +94,7 @@ export const esDictionary: DictionaryNode = {
     invalidRequest: "No se pudo completar la solicitud.",
     unauthorized: "Se requiere autenticación.",
     forbidden: "Esta acción no está permitida.",
+    companionReadOnly: "Este dispositivo tiene acceso de solo lectura. Haz los cambios en el ordenador que contiene la biblioteca.",
     notFound: "No se encontró el registro solicitado.",
     unavailable: "El servicio no está disponible temporalmente.",
     internal: "Algo salió mal. Inténtalo de nuevo.",
@@ -827,6 +828,7 @@ export const esDictionary: DictionaryNode = {
     initialWeight: "Peso inicial (g)",
     remainingWeight: "Peso restante (g)",
     emptySpoolWeight: "Peso de la bobina vacía (g)",
+    emptySpoolWeightMissing: "Falta el peso de la bobina vacía, así que la propia bobina se cuenta como filamento. Indica el peso en los detalles de la bobina o réstalo del peso total medido.",
     quickActions: "Acciones rápidas",
     "quickFavorite": "Favorito",
     "quickRecent": "Usado recientemente",
@@ -2539,6 +2541,8 @@ export const esDictionary: DictionaryNode = {
     trustedLanUnnamedBrowser: "Cliente vinculado",
     trustedLanPairedAt: "Vinculado",
     trustedLanLastSeen: "Última actividad",
+    trustedLanReadOnly: "Acceso de solo lectura",
+    trustedLanReadOnlyHint: "El cliente puede ver todo en la biblioteca, pero no cambiar nada.",
     trustedLanRevoke: "Revocar",
     trustedLanRevokeBrowserAria: "Revocar el acceso del cliente {name}",
     trustedLanConfirmRevokeBrowser:
@@ -3318,6 +3322,7 @@ export const esDictionary: DictionaryNode = {
       resetCatalogs: "No se pudo reparar el catálogo.",
       revokeAllTrustedLanBrowsers:
         "No se pudieron revocar los clientes LAN confiables.",
+      changeTrustedLanBrowserAccess: "No se pudo cambiar el acceso del cliente.",
       revokeTrustedLanBrowser:
         "No se pudo revocar el cliente de LAN confiable.",
       saveSwatch: "No se pudo guardar la muestra del filamento seleccionado.",

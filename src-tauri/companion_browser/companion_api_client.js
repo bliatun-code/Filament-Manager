@@ -1,5 +1,6 @@
 import { t } from "./companion_i18n.js";
 import { localizedAppError, parseAppError } from "./app_error.js";
+import { noteReadOnlyAccess, READ_ONLY_CODE } from "./companion_read_only.js";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const TRUSTED_LAN_MODE = "trusted-lan";
@@ -220,11 +221,13 @@ export function createCompanionApiClient(options) {
     });
     const result = await readJsonResponse(response);
     const { parsed } = result;
+    noteReadOnlyAccess(session, response, parsed?.code);
     if (response.ok) {
       return parsed;
     }
 
     const shouldRetry =
+      parsed?.code !== READ_ONLY_CODE &&
       url !== "/api/v1/auth/pair" &&
       url !== "/api/v1/auth/renew" &&
       (response.status === 401 || response.status === 403) &&
@@ -235,6 +238,7 @@ export function createCompanionApiClient(options) {
         ...cloneInitWithFreshSession(init, session.csrfToken),
       });
       const retryResult = await readJsonResponse(retryResponse);
+      noteReadOnlyAccess(session, retryResponse, retryResult.parsed?.code);
       if (retryResponse.ok) {
         return retryResult.parsed;
       }

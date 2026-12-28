@@ -28,6 +28,7 @@ import {
   InventorySpoolOwnershipPanel,
   InventorySpoolTarePanel,
 } from "./inventory_spool_maintenance_panels";
+import { MissingTareNotice } from "./missing_tare_notice";
 import { WeightInput } from "./weight_input";
 import { useI18n } from "../lib/i18n";
 import type { FilamentLabelSize } from "../lib/filament_label_profiles";
@@ -417,6 +418,7 @@ export function InventorySpoolDetailModal({
                 showSaveAction={false}
                 value={tareDraft}
               />} />
+                <MissingTareNotice tareWeightGrams={spool.spoolTareWeightGrams} vendor={spool.vendor} />
                 {tareUnsaved ? <p role="status" className="text-xs text-slate-600 dark:text-slate-300">{t("inventory.detailSaveTareFirst", "Save changes to empty spool weight before updating measured total.")}</p> : null}
               </section>
               <section className="inventory-balanced-section inventory-balanced-placement" aria-labelledby="inventory-balanced-placement-heading">

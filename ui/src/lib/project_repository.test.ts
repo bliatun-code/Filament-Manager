@@ -179,6 +179,32 @@ test("3MF copy checks bytes, rejects sliced exports and only matches its saved r
   assert.equal((await client.source(id))?.name, "Snow.3mf");
 });
 
+test("a saved 3MF the library can no longer hand out can be added again", async () => {
+  const bytes = "snowman";
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  const original = await checkedOriginal(new File([bytes], "Snow.3mf"), digest);
+  const saved = JSON.stringify({ ...JSON.parse(model), originalDigest: digest,
+    project: { ...JSON.parse(model).project, modelDigest: digest } });
+  let revision = 0;
+  let damaged = true;
+  let offline = true;
+  const client = new ProjectRepository(scope, target, async (_, request) => {
+    if (request.op === "original" && offline) throw new Error("offline");
+    return { rows: [], revisions: { [id]: ++revision }, more: false,
+      original: request.op === "original" && !damaged ? original : null };
+  });
+  await client.save([{ id, model: saved, original }]);
+  await assert.rejects(client.source(id), /offline/);
+  assert.equal(client.hasCurrentOriginal(id), true, "a lost connection says nothing about the file");
+  offline = false;
+  await assert.rejects(client.source(id), /Missing original/);
+  assert.equal(client.hasCurrentOriginal(id), false);
+  damaged = false;
+  await client.save([{ id, model: saved, original }]);
+  assert.equal(client.hasCurrentOriginal(id), true);
+  assert.equal((await client.source(id))?.name, "Snow.3mf");
+});
+
 test("slice checks travel only with a single reviewed save to a capable Host", async () => {
   for (const supported of [true, false]) {
     const row = { id, revision: 1, preferences: null, model, album: null, has_original: false, deleted: false };

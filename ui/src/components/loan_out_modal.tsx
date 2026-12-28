@@ -8,6 +8,7 @@ import {
   inventoryWideModalPanelClassName,
 } from "./inventory_modal_chrome";
 import { modalFormInputClassName } from "./form_control_class";
+import { MissingTareNotice } from "./missing_tare_notice";
 import { ModalActionButton } from "./modal_action_button";
 import {
   ModalDetailGrid,
@@ -546,6 +547,9 @@ function LoanOutSession({
                               <span className="whitespace-nowrap">{formatLoanOutGrams(resolveLoanableSpoolTareWeight(selectedSpool), locale)}</span>{" = "}
                               <span className="whitespace-nowrap font-semibold">{formatLoanOutGrams(toLoanedFilamentWeight(selectedSpool, previewTotalGrams), locale)}</span>
                             </>}
+                          </div>
+                          <div className="empty:hidden sm:col-span-2">
+                            <MissingTareNotice tareWeightGrams={selectedSpool.spoolTareWeightGrams} vendor={selectedSpool.vendor} />
                           </div>
                         </div>
 

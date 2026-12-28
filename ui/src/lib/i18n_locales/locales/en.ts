@@ -94,6 +94,7 @@ export const enDictionary: DictionaryNode = {
       invalidRequest: "The request could not be completed.",
       unauthorized: "Authentication is required.",
       forbidden: "This action is not allowed.",
+      companionReadOnly: "This device has read-only access. Make changes on the computer that holds the library.",
       notFound: "The requested record was not found.",
       unavailable: "The service is temporarily unavailable.",
       internal: "Something went wrong. Try again.",
@@ -973,6 +974,7 @@ export const enDictionary: DictionaryNode = {
       initialWeight: "Initial weight (g)",
       remainingWeight: "Remaining weight (g)",
       emptySpoolWeight: "Empty spool weight (g)",
+      emptySpoolWeightMissing: "Empty spool weight is missing for this roll, so the spool itself counts as filament. Set the weight in the roll's details, or subtract it from the measured total.",
       emptySpoolWeightHelp:
         "Used to subtract spool tare from measured total so remaining filament stays accurate.",
       quickActions: "Quick actions",
@@ -2581,6 +2583,8 @@ export const enDictionary: DictionaryNode = {
         "Keep this tucked away unless you need to audit older client access.",
       trustedLanShowRevoked: "Show {count} revoked",
       trustedLanHideRevoked: "Hide {count} revoked",
+      trustedLanReadOnly: "Read-only access",
+      trustedLanReadOnlyHint: "The client can see everything in the library, but not change it.",
       trustedLanRevoke: "Revoke",
       trustedLanRevokeBrowserAria: "Revoke client access for {name}",
       trustedLanConfirmRevokeBrowser:
@@ -3159,6 +3163,7 @@ export const enDictionary: DictionaryNode = {
         createTrustedLanPairing: "Failed to create a trusted-LAN pairing link.",
         copyTrustedLanPairing: "Failed to copy the trusted-LAN pairing link.",
         loadTrustedLanPairedBrowsers: "Failed to refresh paired clients.",
+        changeTrustedLanBrowserAccess: "Failed to change the client's access.",
         revokeTrustedLanBrowser: "Failed to revoke the trusted-LAN client.",
         revokeAllTrustedLanBrowsers: "Failed to revoke trusted-LAN clients.",
         librarySyncSave: "Failed to save library role settings.",
