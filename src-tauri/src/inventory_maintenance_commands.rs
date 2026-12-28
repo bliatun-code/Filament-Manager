@@ -7,6 +7,7 @@ use crate::backend::filament_database::{CatalogResetStats, FilamentDatabase};
 use crate::credential_store::{CredentialKey, CredentialStore, SecretValue};
 use crate::library_sync_host_client::library_sync_device_token_key;
 use crate::library_sync_runtime_auth::{LibrarySyncRuntimeAuth, LibrarySyncRuntimeSession};
+use crate::local_blocking_executor::run_local_blocking;
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
@@ -478,11 +479,12 @@ fn sync_parent_directory(_parent: &Path) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub(crate) fn reset_app_data(
+pub(crate) async fn reset_app_data(
     state: tauri::State<'_, AppState>,
     review: LocalLibraryReview,
 ) -> Result<(), String> {
-    reset_reviewed_app_data(&state, &review)
+    let state = state.inner().clone();
+    run_local_blocking(move || reset_reviewed_app_data(&state, &review)).await
 }
 
 fn reset_reviewed_app_data(state: &AppState, review: &LocalLibraryReview) -> Result<(), String> {
@@ -584,16 +586,20 @@ fn reset_app_data_with_under_gate<Output>(
 }
 
 #[tauri::command]
-pub(crate) fn reset_catalog_data(
+pub(crate) async fn reset_catalog_data(
     state: tauri::State<'_, AppState>,
     review: LocalLibraryReview,
 ) -> Result<CatalogResetStats, String> {
-    with_reviewed_inventory(
-        &state,
-        &review.library_id,
-        review.target_generation,
-        |engine| engine.reset_catalogs(),
-    )
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        with_reviewed_inventory(
+            &state,
+            &review.library_id,
+            review.target_generation,
+            |engine| engine.reset_catalogs(),
+        )
+    })
+    .await
 }
 
 #[cfg(test)]

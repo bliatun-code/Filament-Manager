@@ -1,13 +1,18 @@
+use crate::local_blocking_executor::run_local_blocking;
 use crate::state::{AppState, TrustedLanCompanionRuntime, TrustedLanCompanionRuntimeSnapshot};
 use crate::trusted_lan_health::verify_companion_health_url;
 
 #[tauri::command]
-pub(crate) fn get_trusted_lan_companion_status(
+pub(crate) async fn get_trusted_lan_companion_status(
     state: tauri::State<'_, AppState>,
 ) -> Result<TrustedLanCompanionRuntimeSnapshot, String> {
-    Ok(trusted_lan_server_status_snapshot(
-        &state.companion.trusted_lan,
-    ))
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        Ok(trusted_lan_server_status_snapshot(
+            &state.companion.trusted_lan,
+        ))
+    })
+    .await
 }
 
 pub(crate) fn trusted_lan_server_status_snapshot(

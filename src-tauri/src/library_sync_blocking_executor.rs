@@ -432,7 +432,13 @@ mod tests {
         }
 
         let revisions = include_str!("library_revision_commands.rs");
-        assert!(revisions.contains("pub(crate) fn get_library_domain_revisions"));
-        assert!(!revisions.contains("pub(crate) async fn get_library_domain_revisions"));
+        let local = revisions
+            .split_once("async fn get_library_domain_revisions")
+            .and_then(|(_, rest)| rest.split_once("#[tauri::command]"))
+            .map(|(local, _)| local)
+            .expect("the local revision command comes before the Host one");
+        // Local polling must not wait for, or take a slot from, Host requests.
+        assert!(local.contains("run_local_blocking(move ||"));
+        assert!(!local.contains("run_library_sync_blocking"));
     }
 }

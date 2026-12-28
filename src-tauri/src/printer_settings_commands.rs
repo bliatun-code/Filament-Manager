@@ -2,6 +2,7 @@ use crate::backend::filament_database::{
     BambuLiveIntegrationEntryRow, BambuLiveObservedStateRow, PrinterRow,
 };
 use crate::credential_store::{CredentialKey, CredentialStore};
+use crate::local_blocking_executor::run_local_blocking;
 use crate::printer_models::supported_printer_models;
 use crate::state::AppState;
 use crate::{with_db, with_inventory};
@@ -87,32 +88,36 @@ pub(crate) struct BambuLiveIntegrationSettings {
 }
 
 #[tauri::command]
-pub(crate) fn get_printer_settings(
+pub(crate) async fn get_printer_settings(
     state: tauri::State<'_, AppState>,
     history_printer: Option<String>,
 ) -> Result<PrinterSettingsSnapshot, String> {
-    let (entries, project_runs) = with_db(&state, |db| {
-        db.with_read_transaction(|snapshot| {
-            Ok((
-                crate::bambu_live_sync::printer_display_integrations(snapshot)?,
-                history_printer
-                    .as_deref()
-                    .map(|id| snapshot.recent_project_runs(id))
-                    .transpose()?,
-            ))
-        })
-    })?;
-    let bambu_live_integrations =
-        sanitized_bambu_live_integrations(entries, &state.credentials, false)?;
-    with_inventory(&state, |engine| {
-        Ok(PrinterSettingsSnapshot {
-            project_runs,
-            active_printer_id: engine.get_active_printer()?,
-            printers: engine.list_printers()?,
-            printer_models: supported_printer_models(),
-            bambu_live_integrations,
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        let (entries, project_runs) = with_db(&state, |db| {
+            db.with_read_transaction(|snapshot| {
+                Ok((
+                    crate::bambu_live_sync::printer_display_integrations(snapshot)?,
+                    history_printer
+                        .as_deref()
+                        .map(|id| snapshot.recent_project_runs(id))
+                        .transpose()?,
+                ))
+            })
+        })?;
+        let bambu_live_integrations =
+            sanitized_bambu_live_integrations(entries, &state.credentials, false)?;
+        with_inventory(&state, |engine| {
+            Ok(PrinterSettingsSnapshot {
+                project_runs,
+                active_printer_id: engine.get_active_printer()?,
+                printers: engine.list_printers()?,
+                printer_models: supported_printer_models(),
+                bambu_live_integrations,
+            })
         })
     })
+    .await
 }
 
 pub(crate) fn sanitized_bambu_live_integrations(

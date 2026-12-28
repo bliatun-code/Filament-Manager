@@ -3,6 +3,7 @@ use crate::backend::filament_database::FilamentDatabase;
 use crate::backend::statistics::{
     InventoryOverview, StatisticsEngine, StatisticsPeriod, StatisticsPeriodReport, StatisticsTrace,
 };
+use crate::local_blocking_executor::run_local_blocking;
 use crate::state::AppState;
 use crate::with_stats;
 
@@ -19,21 +20,26 @@ pub(crate) async fn local_dashboard_snapshot(
 }
 
 #[tauri::command]
-pub(crate) fn inventory_overview(
+pub(crate) async fn inventory_overview(
     state: tauri::State<'_, AppState>,
 ) -> Result<InventoryOverview, String> {
-    with_stats(&state, |stats| stats.inventory_overview())
+    let state = state.inner().clone();
+    run_local_blocking(move || with_stats(&state, |stats| stats.inventory_overview())).await
 }
 
 #[tauri::command]
-pub(crate) fn statistics_period_report(
+pub(crate) async fn statistics_period_report(
     state: tauri::State<'_, AppState>,
     period: StatisticsPeriod,
     trace: Option<StatisticsTrace>,
 ) -> Result<StatisticsPeriodReport, String> {
-    let stats = StatisticsEngine::open(&state.db_path)
-        .map_err(|error| format!("Open statistics database: {error}"))?;
-    stats
-        .period_report_with_trace(&period, trace)
-        .map_err(|error| format!("Statistics period query: {error}"))
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        let stats = StatisticsEngine::open(&state.db_path)
+            .map_err(|error| format!("Open statistics database: {error}"))?;
+        stats
+            .period_report_with_trace(&period, trace)
+            .map_err(|error| format!("Statistics period query: {error}"))
+    })
+    .await
 }

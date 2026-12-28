@@ -8,18 +8,23 @@ use crate::backend::inventory_engine::{
     CreateManualSpoolInput, CreateSpoolInput, CreateWishlistItemInput,
 };
 use crate::inventory_command_support::{companion_service, inventory_error_to_string};
+use crate::local_blocking_executor::run_local_blocking;
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::state::AppState;
 use crate::{with_db, with_inventory};
 
 #[tauri::command]
-pub(crate) fn create_spool(
+pub(crate) async fn create_spool(
     state: tauri::State<'_, AppState>,
     input: CreateSpoolInput,
 ) -> Result<(), String> {
-    with_authoritative_local_library(&state, || {
-        with_inventory(&state, |engine| engine.create_spool(input))
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        with_authoritative_local_library(&state, || {
+            with_inventory(&state, |engine| engine.create_spool(input))
+        })
     })
+    .await
 }
 
 #[derive(serde::Deserialize)]
@@ -31,12 +36,14 @@ pub(crate) struct WishlistPurchaseTarget {
 }
 
 #[tauri::command]
-pub(crate) fn create_wishlist_item(
+pub(crate) async fn create_wishlist_item(
     state: tauri::State<'_, AppState>,
     input: CreateWishlistItemInput,
     expected_target: WishlistPurchaseTarget,
 ) -> Result<(), String> {
-    create_local_wishlist_item(&state, input, Some(&expected_target))
+    let state = state.inner().clone();
+    run_local_blocking(move || create_local_wishlist_item(&state, input, Some(&expected_target)))
+        .await
 }
 
 pub(crate) fn create_local_wishlist_item(
@@ -124,11 +131,15 @@ pub(crate) fn ensure_dashboard_purchase_blocking(
 }
 
 #[tauri::command]
-pub(crate) fn create_manual_spool(
+pub(crate) async fn create_manual_spool(
     state: tauri::State<'_, AppState>,
     input: CreateManualSpoolInput,
 ) -> Result<(), String> {
-    companion_service(&state)
-        .create_manual_spool(input)
-        .map_err(inventory_error_to_string)
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        companion_service(&state)
+            .create_manual_spool(input)
+            .map_err(inventory_error_to_string)
+    })
+    .await
 }

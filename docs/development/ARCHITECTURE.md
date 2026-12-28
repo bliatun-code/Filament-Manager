@@ -516,6 +516,12 @@ must not acquire the credential-mutation gate or perform part of a write before
 delegation. Bambu and eSUN catalog refreshes deliberately retain a longer
 reviewed network budget, but they do not run on the UI invoke path.
 
+Tauri runs synchronous commands on the main thread, where any wait freezes the
+window. Commands that use SQLite, a lock or the credential store on this
+computer therefore go through `run_local_blocking`, which has its own eight
+slots so that slow Host requests cannot delay local work. Only the quick window
+and fixed-answer commands named in the executor's test stay synchronous.
+
 ## Bambu Live Boundaries
 
 The Add Printer dialog binds local creation and optional Live setup to the

@@ -2,18 +2,20 @@ use crate::active_library_gateway::{
     require_local_library_for_review_under_gate, LocalLibraryReview,
 };
 use crate::app_error::internal_command_error;
+use crate::local_blocking_executor::run_local_blocking;
 use crate::printer_credentials::remove_configured_codes;
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::state::AppState;
 use crate::{with_db, with_inventory};
 
 #[tauri::command]
-pub(crate) fn delete_printer(
+pub(crate) async fn delete_printer(
     state: tauri::State<'_, AppState>,
     printer_id: String,
     review: Option<LocalLibraryReview>,
 ) -> Result<(), String> {
-    delete_printer_inner(&state, &printer_id, review.as_ref())
+    let state = state.inner().clone();
+    run_local_blocking(move || delete_printer_inner(&state, &printer_id, review.as_ref())).await
 }
 
 pub(crate) fn delete_printer_inner(

@@ -2,17 +2,19 @@ use crate::active_library_gateway::{
     require_local_library_for_review_under_gate, LocalLibraryReview,
 };
 use crate::backend::inventory_engine::CreatePrinterInput;
+use crate::local_blocking_executor::run_local_blocking;
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::state::AppState;
 use crate::with_inventory;
 
 #[tauri::command]
-pub(crate) fn create_printer(
+pub(crate) async fn create_printer(
     state: tauri::State<'_, AppState>,
     input: CreatePrinterInput,
     review: Option<LocalLibraryReview>,
 ) -> Result<(), String> {
-    create_printer_inner(&state, input, review.as_ref())
+    let state = state.inner().clone();
+    run_local_blocking(move || create_printer_inner(&state, input, review.as_ref())).await
 }
 
 pub(crate) fn create_printer_inner(

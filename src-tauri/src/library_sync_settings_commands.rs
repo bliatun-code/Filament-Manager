@@ -11,6 +11,7 @@ use crate::library_sync_host_client::{
 use crate::library_sync_models::SaveLibrarySyncSettingsInput;
 use crate::library_sync_runtime_auth::LibrarySyncRuntimeSession;
 use crate::library_sync_target_guard::LibrarySettingsReview;
+use crate::local_blocking_executor::run_local_blocking;
 use crate::secure_credential_mutation::lock_secure_credential_mutation;
 use crate::state::AppState;
 use crate::trusted_lan_runtime_commands::reload_trusted_lan_runtime_after_library_change;
@@ -96,25 +97,31 @@ fn get_library_sync_settings_blocking(
 }
 
 #[tauri::command]
-pub(crate) fn save_library_device_name(
+pub(crate) async fn save_library_device_name(
     state: tauri::State<'_, AppState>,
     review: LibrarySettingsReview,
     expected: String,
     name: String,
 ) -> Result<String, String> {
-    let _guard = lock_secure_credential_mutation()?;
-    review.check_under_gate(&state)?;
-    with_db(&state, |db| db.save_reviewed_device_name(&expected, &name))
+    let state = state.inner().clone();
+    run_local_blocking(move || {
+        let _guard = lock_secure_credential_mutation()?;
+        review.check_under_gate(&state)?;
+        with_db(&state, |db| db.save_reviewed_device_name(&expected, &name))
+    })
+    .await
 }
 
 #[tauri::command]
-pub(crate) fn save_library_low_stock_policy(
+pub(crate) async fn save_library_low_stock_policy(
     state: tauri::State<'_, AppState>,
     review: LibrarySettingsReview,
     expected: Option<LowStockPolicy>,
     policy: LowStockPolicy,
 ) -> Result<LowStockPolicy, String> {
-    save_reviewed_policy(&state, &review, expected.as_ref(), policy)
+    let state = state.inner().clone();
+    run_local_blocking(move || save_reviewed_policy(&state, &review, expected.as_ref(), policy))
+        .await
 }
 
 fn save_reviewed_policy(
