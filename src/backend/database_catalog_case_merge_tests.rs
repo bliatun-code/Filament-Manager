@@ -140,6 +140,48 @@ fn the_users_values_win_and_keep_their_saved_time() {
 }
 
 #[test]
+fn a_value_the_user_cleared_is_not_filled_in_by_another_spelling() {
+    let db = database();
+    let conn = db.connection();
+    let bundled = New {
+        id: "calm",
+        color: "Oak",
+        source: "seeded",
+        ..OAK
+    };
+    add(conn, bundled);
+    let cleared = New {
+        id: "edited",
+        color: "oak",
+        hex: None,
+        source: "manual",
+        edited: true,
+        ..OAK
+    };
+    add(conn, cleared);
+    // Sorts after the edited row, so it is joined when the edit has moved.
+    add(conn, OAK);
+    conn.execute(
+        "UPDATE filament_master_list SET product_url = 'https://example.com/oak'
+         WHERE id = 'loud'",
+        [],
+    )
+    .unwrap();
+
+    db.apply_schema().unwrap();
+
+    assert_eq!(rows(conn), [("calm".into(), "Oak".into(), None, true)]);
+    let product_url: Option<String> = conn
+        .query_row(
+            "SELECT product_url FROM filament_master_list WHERE id = 'calm'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(product_url, None);
+}
+
+#[test]
 fn edits_that_disagree_and_other_vendors_stay_apart() {
     let db = database();
     let conn = db.connection();

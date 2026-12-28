@@ -79,8 +79,10 @@ pub(crate) fn merge_catalog_case_variants(conn: &Connection) -> InventoryResult<
     let mut merged_count = 0;
     for rows in groups.values_mut() {
         rows.sort_by(CatalogRow::compare_spelling);
-        let (keep, duplicates) = rows.split_first().expect("a group has at least two rows");
-        for duplicate in duplicates {
+        let (keep, duplicates) = rows
+            .split_first_mut()
+            .expect("a group has at least two rows");
+        for duplicate in duplicates.iter() {
             merge_into(&transaction, keep, duplicate)?;
             merged_count += 1;
         }
@@ -121,7 +123,11 @@ fn read_rows(conn: &Connection) -> InventoryResult<Vec<CatalogRow>> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-fn merge_into(conn: &Connection, keep: &CatalogRow, duplicate: &CatalogRow) -> InventoryResult<()> {
+fn merge_into(
+    conn: &Connection,
+    keep: &mut CatalogRow,
+    duplicate: &CatalogRow,
+) -> InventoryResult<()> {
     if duplicate.user_edited && !keep.user_edited {
         // The saved time comes along, because the color review recognizes
         // colors that were filled in together by it.
@@ -136,6 +142,9 @@ fn merge_into(conn: &Connection, keep: &CatalogRow, duplicate: &CatalogRow) -> I
              WHERE id = ?1",
             params![keep.id, duplicate.id],
         )?;
+        // From here on the row holds the user's values. The next duplicate must
+        // not fill in what the user cleared.
+        keep.user_edited = true;
     } else if !keep.user_edited {
         conn.execute(
             "UPDATE filament_master_list
