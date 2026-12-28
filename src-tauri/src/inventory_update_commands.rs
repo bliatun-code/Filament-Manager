@@ -1,6 +1,10 @@
 use crate::active_library_gateway::{
     with_authoritative_local_library, ActiveLibraryGateway, ReviewedLibraryAuthority,
 };
+use crate::backend::database_catalog_swatch_fill::{CatalogSwatchFill, CatalogSwatchFillResult};
+use crate::backend::database_catalog_swatch_review::{
+    CatalogColorReleaseResult, EditedCatalogColor, EditedCatalogColorRef,
+};
 use crate::backend::inventory_engine::{
     UpdateMasterCatalogEntryInput, UpdateSpoolDetailsInput, UpdateSpoolOwnershipInput,
     UpdateSpoolRfidTagInput, WeightSource,
@@ -102,6 +106,47 @@ pub(crate) fn update_master_catalog_entry(
     with_authoritative_local_library(&state, || {
         with_inventory(&state, |engine| engine.update_master_catalog_entry(input))
     })
+}
+
+#[tauri::command]
+pub(crate) async fn fill_missing_catalog_swatches(
+    state: tauri::State<'_, AppState>,
+    fills: Vec<CatalogSwatchFill>,
+) -> Result<CatalogSwatchFillResult, String> {
+    let service = companion_service(&state);
+    run_library_sync_blocking(move || {
+        service
+            .fill_missing_catalog_swatches(&fills)
+            .map_err(inventory_error_to_string)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn list_edited_catalog_colors(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<EditedCatalogColor>, String> {
+    let service = companion_service(&state);
+    run_library_sync_blocking(move || {
+        service
+            .list_edited_catalog_colors()
+            .map_err(inventory_error_to_string)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn release_edited_catalog_colors(
+    state: tauri::State<'_, AppState>,
+    rows: Vec<EditedCatalogColorRef>,
+) -> Result<CatalogColorReleaseResult, String> {
+    let service = companion_service(&state);
+    run_library_sync_blocking(move || {
+        service
+            .release_edited_catalog_colors(&rows)
+            .map_err(inventory_error_to_string)
+    })
+    .await
 }
 
 #[tauri::command]

@@ -74,6 +74,7 @@ mod library_sync_cache_refresh;
 mod library_sync_catalog_batch_commands;
 mod library_sync_catalog_brand_commands;
 mod library_sync_catalog_job_commands;
+mod library_sync_catalog_swatch_commands;
 mod library_sync_command_support;
 mod library_sync_danger_zone_commands;
 mod library_sync_host_client;
@@ -357,6 +358,9 @@ fn main() {
             library_sync_catalog_brand_commands::list_library_sync_host_catalog_brands,
             library_sync_catalog_brand_commands::preview_library_sync_host_catalog_brand,
             library_sync_catalog_brand_commands::add_library_sync_host_catalog_brand,
+            library_sync_catalog_swatch_commands::fill_missing_library_sync_host_catalog_swatches,
+            library_sync_catalog_swatch_commands::list_library_sync_host_edited_catalog_colors,
+            library_sync_catalog_swatch_commands::release_library_sync_host_edited_catalog_colors,
             catalog_commands::refresh_bambu_catalog,
             catalog_refresh_jobs::start_catalog_refresh_job,
             catalog_refresh_jobs::get_catalog_refresh_job,
@@ -480,6 +484,9 @@ fn main() {
             inventory_update_commands::update_spool_ownership,
             inventory_update_commands::update_spool_rfid_tag,
             inventory_update_commands::update_master_catalog_entry,
+            inventory_update_commands::fill_missing_catalog_swatches,
+            inventory_update_commands::list_edited_catalog_colors,
+            inventory_update_commands::release_edited_catalog_colors,
             inventory_danger_zone_commands::delete_spool,
             inventory_danger_zone_commands::purge_spool,
             inventory_activity_commands::list_spool_history,

@@ -19,6 +19,7 @@ test("balanced catalog settings retains discovery, refresh, progress, log and sw
   try {for(const locale of ["nb","en","de"]){for(const width of [1200,390]){for(const theme of ["dark","light"]){
     const context=await browser.newContext({viewport:{width,height:1100}});const page=await context.newPage();const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
     try {
+      await page.addInitScript({content:"window.__TAURI__={invoke:async()=>[]};"});
       await page.route("http://settings-preview.local/**",r=>r.fulfill({contentType:"text/html",body:'<div id="root"></div>'}));await page.goto("http://settings-preview.local/?missing=1");await page.addStyleTag({content:css});await page.addScriptTag({content:script.code});
       await page.evaluate(async args=>{const api=(window as unknown as {CatalogSettingsPreview:{mountCatalogSettingsPreview:(locale:string,theme:string)=>Promise<void>}}).CatalogSettingsPreview;await api.mountCatalogSettingsPreview(args.locale,args.theme);},{locale,theme});
       const sectionButtons=page.locator('.settings-catalog-sections button');await sectionButtons.first().waitFor();

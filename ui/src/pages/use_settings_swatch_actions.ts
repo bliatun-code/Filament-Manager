@@ -1,5 +1,10 @@
 import { formatFilamentDisplayTitle } from "../lib/display_format";
-import { updateManagedMasterCatalogEntry } from "../lib/catalog_writes";
+import {
+  fillMissingCatalogSwatches,
+  updateManagedMasterCatalogEntry,
+  type CatalogWriteTarget,
+} from "../lib/catalog_writes";
+import { appErrorCode } from "../lib/error_text";
 import type { MasterCatalogRow } from "../lib/tauri_client";
 import {
   buildSettingsNoMissingSwatchesMessage,
@@ -8,10 +13,14 @@ import {
   buildSettingsSwatchErrorMessage,
   buildSettingsSwatchSavedMessage,
   resolveSettingsSwatchHex,
+  splitSettingsSwatchTargets,
   type SettingsSwatchBulkMessageLabels,
   type SettingsSwatchErrorMessageLabels,
   type SettingsSwatchSavedMessageLabels,
 } from "./settings_catalog_model";
+
+// Keeps each request well below the 64 KB the Host accepts.
+const SWATCH_FILL_BATCH_SIZE = 250;
 
 type UseSettingsSwatchActionsOptions = {
   busy: boolean;
@@ -27,9 +36,7 @@ type UseSettingsSwatchActionsOptions = {
   settingsSwatchSavedMessageLabels: () => SettingsSwatchSavedMessageLabels;
   swatchBusy: boolean;
   swatchDraftById: Record<string, string>;
-  settingsClientHostBaseUrl: string | null;
-  settingsClientLibraryId: string | null;
-  settingsClientReadOnly: boolean;
+  target: CatalogWriteTarget;
   tauri: boolean;
   visibleMissingSwatchMasters: MasterCatalogRow[];
 };
@@ -48,17 +55,33 @@ export function useSettingsSwatchActions({
   settingsSwatchSavedMessageLabels,
   swatchBusy,
   swatchDraftById,
-  settingsClientHostBaseUrl,
-  settingsClientLibraryId,
-  settingsClientReadOnly,
+  target,
   tauri,
   visibleMissingSwatchMasters,
 }: UseSettingsSwatchActionsOptions) {
-  const catalogWriteTarget = {
-    clientReadOnly: settingsClientReadOnly,
-    clientHostBaseUrl: settingsClientHostBaseUrl,
-    clientLibraryId: settingsClientLibraryId,
-  };
+  // The full row marks the color as the user's own, so catalog updates keep it.
+  async function saveChosenSwatch(master: MasterCatalogRow, hexColor: string) {
+    await updateManagedMasterCatalogEntry(
+      {
+        master_id: master.id,
+        vendor: master.vendor,
+        material: master.material,
+        filament_name: master.filament_name,
+        color_name: master.color_name,
+        hex_color: hexColor,
+        product_url: master.product_url ?? null,
+        default_weight: master.default_weight,
+      },
+      target,
+    );
+  }
+
+  function swatchSaveErrorMessage(error: unknown) {
+    return buildSettingsSwatchErrorMessage(
+      isUnconfirmed(error) ? "saveUnconfirmed" : "saveSwatchFailed",
+      settingsSwatchErrorMessageLabels(),
+    );
+  }
 
   async function handleSaveMissingSwatch(master: MasterCatalogRow) {
     if (!tauri || busy || swatchBusy) {
@@ -75,19 +98,7 @@ export function useSettingsSwatchActions({
     setError(null);
     setInfo(null);
     try {
-      await updateManagedMasterCatalogEntry(
-        {
-          master_id: master.id,
-          vendor: master.vendor,
-          material: master.material,
-          filament_name: master.filament_name,
-          color_name: master.color_name,
-          hex_color: normalizedHex,
-          product_url: master.product_url ?? null,
-          default_weight: master.default_weight,
-        },
-        catalogWriteTarget,
-      );
+      await saveChosenSwatch(master, normalizedHex);
       setInfo(
         buildSettingsSwatchSavedMessage(
           formatFilamentDisplayTitle(master.material, master.filament_name, master.color_name),
@@ -97,9 +108,7 @@ export function useSettingsSwatchActions({
       await reloadSettings();
     } catch (saveError) {
       console.error(saveError);
-      setError(
-        buildSettingsSwatchErrorMessage("saveSwatchFailed", settingsSwatchErrorMessageLabels()),
-      );
+      setError(swatchSaveErrorMessage(saveError));
     } finally {
       setSwatchBusy(false);
     }
@@ -127,36 +136,56 @@ export function useSettingsSwatchActions({
     setInfo(null);
     let updated = 0;
     let failed = 0;
-    let skipped = 0;
+    const { chosen, guessed, unusable } = splitSettingsSwatchTargets({
+      masters: targets,
+      swatchDraftById,
+    });
+    let skipped = unusable;
+    let unconfirmed = false;
     try {
-      for (const master of targets) {
-        const normalizedHex = resolveSettingsSwatchHex({ master, swatchDraftById });
-        if (!normalizedHex) {
-          skipped += 1;
-          continue;
-        }
+      for (let start = 0; start < guessed.length; start += SWATCH_FILL_BATCH_SIZE) {
         try {
-          await updateManagedMasterCatalogEntry(
-            {
-              master_id: master.id,
-              vendor: master.vendor,
-              material: master.material,
-              filament_name: master.filament_name,
-              color_name: master.color_name,
-              hex_color: normalizedHex,
-              product_url: master.product_url ?? null,
-              default_weight: master.default_weight,
-            },
-            catalogWriteTarget,
+          const result = await fillMissingCatalogSwatches(
+            guessed.slice(start, start + SWATCH_FILL_BATCH_SIZE),
+            target,
           );
+          updated += result.filled_count;
+          skipped += result.skipped_count;
+        } catch (fillError) {
+          console.error(fillError);
+          if (appErrorCode(fillError) === "catalog.swatches.host_unsupported") {
+            // Nothing has been sent, so the drafts stay as they are.
+            setError(
+              buildSettingsSwatchErrorMessage(
+                "fillHostUnsupported",
+                settingsSwatchErrorMessageLabels(),
+              ),
+            );
+            return;
+          }
+          failed += guessed.length - start;
+          unconfirmed ||= isUnconfirmed(fillError);
+          break;
+        }
+      }
+      for (const { master, hexColor } of chosen) {
+        try {
+          await saveChosenSwatch(master, hexColor);
           updated += 1;
         } catch (bulkError) {
           console.error(bulkError);
           failed += 1;
+          unconfirmed ||= isUnconfirmed(bulkError);
         }
       }
 
       await reloadSettings();
+      if (unconfirmed) {
+        setError(
+          buildSettingsSwatchErrorMessage("saveUnconfirmed", settingsSwatchErrorMessageLabels()),
+        );
+        return;
+      }
       const resultMessage = buildSettingsSwatchBulkResultMessage(
         { failed, skipped, updated },
         settingsSwatchBulkMessageLabels(),
@@ -175,4 +204,8 @@ export function useSettingsSwatchActions({
     handleBulkAutoFillMissingSwatches,
     handleSaveMissingSwatch,
   };
+}
+
+function isUnconfirmed(error: unknown) {
+  return appErrorCode(error) === "catalog.update.unconfirmed";
 }

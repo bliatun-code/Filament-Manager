@@ -133,6 +133,14 @@ The colours come from [Open Filament Database](https://openfilamentdatabase.org)
 
 On a Client, the brand is added to the Host’s catalogue. If the connection drops before the Host answers, choose the brand again to see whether anything is still missing.
 
+### Let the catalogue correct suggested colours again
+
+Version 0.60.0 and earlier saved colours from **Auto-fill visible missing swatches** as your own edits, so catalogue updates skipped those filaments. If your catalogue has any, a notice appears under **Settings → Filament catalogue → Swatch quality**.
+
+1. Select **Review colors**. Each filament shows what will change, such as a new colour or weight.
+2. Tick the filaments the catalogue may update. Leave out any where you changed the name, weight or product page yourself, because catalogue updates replace the weight and product page too.
+3. Select **Allow updates for … filaments**. Colours that come with the app are filled in straight away. The others can change the next time you update the vendor’s catalogue.
+
 ### Use inventory colours in Bambu Studio on Mac
 
 1. In Inventory, select **Export color palette to Bambu Studio**. Each brand gets its own `.clr` file in a new **Downloads** folder. The export includes all on-hand rolls, including loaded rolls, regardless of search or filters. Identical rolls share a colour entry.

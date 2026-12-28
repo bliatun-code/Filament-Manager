@@ -26,6 +26,8 @@ pub mod database_catalog_schema;
 pub mod database_catalog_seed;
 pub mod database_catalog_source;
 pub mod database_catalog_swatch_backfill;
+pub mod database_catalog_swatch_fill;
+pub mod database_catalog_swatch_review;
 pub mod database_catalog_update;
 pub mod database_connection;
 pub mod database_core;

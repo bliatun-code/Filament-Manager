@@ -131,6 +131,14 @@ Fargene kommer fra [Open Filament Database](https://openfilamentdatabase.org), s
 
 På en klient legges merket inn i katalogen på verten. Hvis forbindelsen brytes før verten svarer, velger du merket på nytt for å se om noe fortsatt mangler.
 
+### La katalogen rette foreslåtte farger igjen
+
+Versjon 0.60.0 og eldre lagret farger fra **Autoutfyll synlige manglende fargeprøver** som dine egne endringer. Derfor hoppet katalogoppdateringer over disse filamentene. Hvis katalogen din har slike filamenter, får du beskjed under **Innstillinger → Filamentkatalog → Fargeprøver**.
+
+1. Velg **Gå gjennom farger**. For hvert filament ser du hva som blir endret, for eksempel ny farge eller vekt.
+2. Kryss av for filamentene katalogen kan oppdatere. Ikke velg filamenter der du selv har endret navn, vekt eller produktside. Katalogoppdateringer erstatter også vekten og produktsiden.
+3. Velg **Tillat oppdatering av … filamenter**. Farger som følger med appen, blir fylt inn med en gang. De andre kan bli endret neste gang du oppdaterer leverandørkatalogen.
+
 ### Bruk lagerfargene i Bambu Studio på Mac
 
 1. Velg **Eksporter fargepalett til Bambu Studio** i Lager. Du får én `.clr`-fil per merke i en ny mappe under **Nedlastinger**. Eksporten bruker alle tilgjengelige ruller, også de som står i en printer, uavhengig av søk og filtre. Like ruller deler fargeoppføring.

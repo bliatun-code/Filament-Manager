@@ -1,7 +1,7 @@
 use super::*;
 use crate::library_sync_catalog_brand_commands::{
     add_library_sync_host_catalog_brand_blocking as add,
-    preview_library_sync_host_catalog_brand_blocking as preview, HostCatalogBrandTarget,
+    preview_library_sync_host_catalog_brand_blocking as preview, HostCatalogTarget,
 };
 
 fn catalog_rows(path: &Path) -> i64 {
@@ -34,7 +34,7 @@ async fn a_paired_client_reaches_the_brand_routes_and_gets_the_reason_for_a_refu
     let before = (catalog_rows(&host_path), catalog_rows(&client_path));
 
     run_blocking(move || {
-        let target = HostCatalogBrandTarget {
+        let target = HostCatalogTarget {
             base_url,
             expected_library_id: HOST_LIBRARY_ID.into(),
             expected_target_generation: generation,

@@ -3,6 +3,18 @@
   "messages": [
     {
       "surface": "desktop",
+      "key": "settings.swatchFillHostUnsupported",
+      "meaning": "Error on a Client when it asks an older Host to fill in all missing catalog colors with the app's suggestions. Host means the computer that owns the shared library. Saving a color for one filament at a time still works.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "settings.swatchSaveUnconfirmed",
+      "meaning": "The answer from the Host was lost after the request was sent, so the colors may or may not be saved. The list shows catalog filaments without a color. Refresh is the button above that list.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
+    {
+      "surface": "desktop",
       "key": "vendor.other",
       "meaning": "Choice beside Bambu, eSUN and Generic (manual entry) when adding a roll. Lists catalog filaments from every other manufacturer.",
       "screenshot": "docs/images/v0.40.0/inventory.png"
@@ -3744,6 +3756,12 @@
     }
   ],
   "groups": [
+    {
+      "surface": "desktop",
+      "keyPrefix": "settings.colorReview",
+      "meaning": "Review in Settings of catalog filaments whose color an earlier app version guessed and saved as if the user had edited the filament. Catalog updates skip edited filaments. The user ticks the ones that catalog updates may change again. Each line lists what changes: a new color, weight, vendor or product page, or that the filament is removed. Host means the computer that owns the shared library.",
+      "screenshot": "docs/images/v0.40.0/settings.png"
+    },
     {
       "surface": "desktop",
       "keyPrefix": "inventory.finish",

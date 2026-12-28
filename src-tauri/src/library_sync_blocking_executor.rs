@@ -361,6 +361,14 @@ mod tests {
                 ][..],
             ),
             (
+                include_str!("library_sync_catalog_swatch_commands.rs"),
+                &[
+                    "fill_missing_library_sync_host_catalog_swatches",
+                    "list_library_sync_host_edited_catalog_colors",
+                    "release_library_sync_host_edited_catalog_colors",
+                ][..],
+            ),
+            (
                 include_str!("library_sync_catalog_brand_commands.rs"),
                 &[
                     "list_library_sync_host_catalog_brands",

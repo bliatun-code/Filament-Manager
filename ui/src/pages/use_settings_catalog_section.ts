@@ -203,22 +203,22 @@ export function useSettingsCatalogSection({
       settingsSwatchBulkMessageLabels,
       settingsSwatchErrorMessageLabels,
       settingsSwatchSavedMessageLabels,
-      settingsClientHostBaseUrl,
-      settingsClientLibraryId,
-      settingsClientReadOnly,
       swatchBusy,
       swatchDraftById,
+      target: catalogTarget,
       tauri,
       visibleMissingSwatchMasters,
     });
 
+  const catalogPanel = {
+    busy: busy || catalogRefreshBusy || swatchBusy,
+    onCatalogChanged: reloadSettings,
+    target: catalogTarget,
+    tauri,
+  };
   const settingsCatalogRouteProps = buildSettingsCatalogRouteProps({
-    brandsPanel: {
-      busy: busy || catalogRefreshBusy || swatchBusy,
-      onCatalogChanged: reloadSettings,
-      target: catalogTarget,
-      tauri,
-    },
+    brandsPanel: catalogPanel,
+    colorReviewPanel: catalogPanel,
     helpText: settingsClientReadOnly
       ? t(
           "settings.catalogTabClientHelp",

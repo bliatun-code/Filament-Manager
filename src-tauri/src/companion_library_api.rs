@@ -73,6 +73,8 @@ pub(super) async fn handle_health(
                     VENDOR_CATALOG_DISCOVERY_CAPABILITY,
                     CATALOG_REFRESH_JOBS_CAPABILITY,
                     CATALOG_BRANDS_CAPABILITY,
+                    crate::companion_models::CATALOG_SWATCH_FILL_CAPABILITY,
+                    crate::companion_models::CATALOG_COLOR_REVIEW_CAPABILITY,
                     CATALOG_SPOOL_BATCH_CAPABILITY,
                     crate::companion_models::AMS_REGISTRATION_CAPABILITY,
                     crate::companion_models::EXISTING_SPOOL_RFID_CAPABILITY,

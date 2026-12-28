@@ -141,6 +141,12 @@ fn build_router_with_security_config(
             "/catalog/masters/{master_id}/details",
             post(handle_update_master_catalog_entry),
         )
+        .route("/catalog/missing-swatches", post(handle_fill_missing_catalog_swatches))
+        .route("/catalog/edited-colors", get(handle_list_edited_catalog_colors))
+        .route(
+            "/catalog/edited-colors/release",
+            post(handle_release_edited_catalog_colors),
+        )
         .route("/loans", get(handle_list_spool_loans))
         .route("/printers/overview", get(handle_list_printer_overview))
         .route("/printers", post(handle_create_printer))

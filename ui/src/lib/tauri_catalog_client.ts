@@ -26,6 +26,43 @@ export type UpdateMasterCatalogEntryInput = {
   default_weight?: number | null;
 };
 
+/** Null means the local library, a target means the paired Host. */
+export type CatalogHostTarget = {
+  base_url: string;
+  expected_library_id: string;
+  expected_target_generation: number;
+} | null;
+
+/** A color the app guessed for a row without one. */
+export type CatalogSwatchFill = { master_id: string; hex_color: string };
+
+/** Skipped rows have a color by now, or no longer exist. */
+export type CatalogSwatchFillResult = { filled_count: number; skipped_count: number };
+
+export type CatalogRowValues = {
+  vendor: string;
+  hex_color: string | null;
+  product_url: string | null;
+  default_weight: number;
+  is_discontinued: boolean;
+};
+
+/** A catalog row with a color that is saved as the user's own edit. */
+export type EditedCatalogColor = {
+  master_id: string;
+  material: string;
+  filament_name: string;
+  color_name: string;
+  /** Sent back with the release, so a row that changed since is left alone. */
+  saved_at: string;
+  current: CatalogRowValues;
+  /** The values right after a release. Null means the catalog removes the row. */
+  released: CatalogRowValues | null;
+};
+
+/** Skipped rows changed after they were shown, or no longer exist. */
+export type CatalogColorReleaseResult = { released_count: number; skipped_count: number };
+
 export type EsunSearchResult = {
   handle: string;
   title: string;
@@ -225,6 +262,31 @@ export async function fetchEsunProductDetail(handle: string) {
 
 export async function updateMasterCatalogEntry(input: UpdateMasterCatalogEntryInput) {
   return invoke<string>("update_master_catalog_entry", { input });
+}
+
+export async function invokeFillMissingCatalogSwatches(
+  target: CatalogHostTarget,
+  fills: CatalogSwatchFill[],
+) {
+  return target
+    ? invoke<CatalogSwatchFillResult>("fill_missing_library_sync_host_catalog_swatches", { target, fills })
+    : invoke<CatalogSwatchFillResult>("fill_missing_catalog_swatches", { fills });
+}
+
+export async function invokeListEditedCatalogColors(target: CatalogHostTarget) {
+  return target
+    ? invoke<EditedCatalogColor[]>("list_library_sync_host_edited_catalog_colors", { target })
+    : invoke<EditedCatalogColor[]>("list_edited_catalog_colors");
+}
+
+/** Lets catalog updates change the rows again. */
+export async function invokeReleaseEditedCatalogColors(
+  target: CatalogHostTarget,
+  rows: Array<Pick<EditedCatalogColor, "master_id" | "saved_at">>,
+) {
+  return target
+    ? invoke<CatalogColorReleaseResult>("release_library_sync_host_edited_catalog_colors", { target, rows })
+    : invoke<CatalogColorReleaseResult>("release_edited_catalog_colors", { rows });
 }
 
 export async function updateLibrarySyncHostMasterCatalogEntry(

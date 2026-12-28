@@ -23,7 +23,7 @@ const READ_TIMEOUT: Duration = Duration::from_secs(35);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Deserialize)]
-pub(crate) struct HostCatalogBrandTarget {
+pub(crate) struct HostCatalogTarget {
     pub(crate) base_url: String,
     pub(crate) expected_library_id: String,
     pub(crate) expected_target_generation: u64,
@@ -32,7 +32,7 @@ pub(crate) struct HostCatalogBrandTarget {
 #[tauri::command]
 pub(crate) async fn list_library_sync_host_catalog_brands(
     state: tauri::State<'_, AppState>,
-    target: HostCatalogBrandTarget,
+    target: HostCatalogTarget,
 ) -> Result<Vec<CatalogBrandSummary>, String> {
     let state = state.inner().clone();
     run_library_sync_blocking(move || {
@@ -43,7 +43,7 @@ pub(crate) async fn list_library_sync_host_catalog_brands(
 
 pub(crate) fn list_library_sync_host_catalog_brands_blocking(
     state: &AppState,
-    target: &HostCatalogBrandTarget,
+    target: &HostCatalogTarget,
 ) -> Result<Vec<CatalogBrandSummary>, String> {
     let target = brand_host(state, target)?;
     read_authenticated_host_json(state, BRANDS_PATH, &target, READ_TIMEOUT, None)
@@ -52,7 +52,7 @@ pub(crate) fn list_library_sync_host_catalog_brands_blocking(
 #[tauri::command]
 pub(crate) async fn preview_library_sync_host_catalog_brand(
     state: tauri::State<'_, AppState>,
-    target: HostCatalogBrandTarget,
+    target: HostCatalogTarget,
     slug: String,
 ) -> Result<CatalogBrandPreview, String> {
     let state = state.inner().clone();
@@ -64,7 +64,7 @@ pub(crate) async fn preview_library_sync_host_catalog_brand(
 
 pub(crate) fn preview_library_sync_host_catalog_brand_blocking(
     state: &AppState,
-    target: &HostCatalogBrandTarget,
+    target: &HostCatalogTarget,
     slug: &str,
 ) -> Result<CatalogBrandPreview, String> {
     let target = brand_host(state, target)?;
@@ -74,7 +74,7 @@ pub(crate) fn preview_library_sync_host_catalog_brand_blocking(
 #[tauri::command]
 pub(crate) async fn add_library_sync_host_catalog_brand(
     state: tauri::State<'_, AppState>,
-    target: HostCatalogBrandTarget,
+    target: HostCatalogTarget,
     slug: String,
     version: String,
 ) -> Result<CatalogBrandAddResult, String> {
@@ -87,7 +87,7 @@ pub(crate) async fn add_library_sync_host_catalog_brand(
 
 pub(crate) fn add_library_sync_host_catalog_brand_blocking(
     state: &AppState,
-    target: &HostCatalogBrandTarget,
+    target: &HostCatalogTarget,
     slug: &str,
     version: String,
 ) -> Result<CatalogBrandAddResult, String> {
@@ -111,7 +111,23 @@ pub(crate) fn add_library_sync_host_catalog_brand_blocking(
 
 fn brand_host(
     state: &AppState,
-    target: &HostCatalogBrandTarget,
+    target: &HostCatalogTarget,
+) -> Result<LibrarySyncTargetGuard, String> {
+    catalog_host(
+        state,
+        target,
+        CATALOG_BRANDS_CAPABILITY,
+        "catalog.brands.host_unsupported",
+    )
+}
+
+/// The exact Host the request was made for. An older Host without the
+/// capability is refused before anything else is sent.
+pub(crate) fn catalog_host(
+    state: &AppState,
+    target: &HostCatalogTarget,
+    required_capability: &str,
+    unsupported_code: &'static str,
 ) -> Result<LibrarySyncTargetGuard, String> {
     if target.expected_library_id.trim().is_empty() {
         return Err(coded_command_error("common.invalid_request"));
@@ -125,9 +141,9 @@ fn brand_host(
     if !health
         .capabilities
         .iter()
-        .any(|capability| capability == CATALOG_BRANDS_CAPABILITY)
+        .any(|capability| capability == required_capability)
     {
-        return Err(coded_command_error("catalog.brands.host_unsupported"));
+        return Err(coded_command_error(unsupported_code));
     }
     Ok(guard)
 }
@@ -138,4 +154,4 @@ fn brand_path(slug: &str) -> String {
 
 #[cfg(test)]
 #[path = "library_sync_catalog_brand_tests.rs"]
-mod tests;
+pub(crate) mod tests;

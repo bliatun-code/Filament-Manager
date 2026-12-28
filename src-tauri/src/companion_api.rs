@@ -1,3 +1,7 @@
+use crate::backend::database_catalog_swatch_fill::CatalogSwatchFillResult;
+use crate::backend::database_catalog_swatch_review::{
+    CatalogColorReleaseResult, EditedCatalogColor,
+};
 use crate::backend::inventory_domain::{LoanDirection, OwnershipType, SpoolStatus};
 use crate::backend::inventory_engine::{
     AcceptBambuLiveWeightEstimateInput, CreateManualSpoolInput, CreatePrinterInput,
@@ -593,6 +597,44 @@ pub(super) async fn handle_update_master_catalog_entry(
         ok: true,
         message: "Catalog entry updated".to_string(),
     }))
+}
+
+pub(super) async fn handle_fill_missing_catalog_swatches(
+    State(state): State<CompanionApiState>,
+    Json(request): Json<FillMissingCatalogSwatchesRequest>,
+) -> Result<Json<CatalogSwatchFillResult>, CompanionApiError> {
+    state
+        .run_blocking("catalog swatch fill", move |state| {
+            Ok(Json(
+                state
+                    .service
+                    .fill_missing_catalog_swatches(&request.fills)?,
+            ))
+        })
+        .await
+}
+
+pub(super) async fn handle_list_edited_catalog_colors(
+    State(state): State<CompanionApiState>,
+) -> Result<Json<Vec<EditedCatalogColor>>, CompanionApiError> {
+    state
+        .run_blocking("edited catalog color list", |state| {
+            Ok(Json(state.service.list_edited_catalog_colors()?))
+        })
+        .await
+}
+
+pub(super) async fn handle_release_edited_catalog_colors(
+    State(state): State<CompanionApiState>,
+    Json(request): Json<ReleaseEditedCatalogColorsRequest>,
+) -> Result<Json<CatalogColorReleaseResult>, CompanionApiError> {
+    state
+        .run_blocking("edited catalog color release", move |state| {
+            Ok(Json(
+                state.service.release_edited_catalog_colors(&request.rows)?,
+            ))
+        })
+        .await
 }
 
 pub(super) async fn handle_refresh_vendor_catalog(

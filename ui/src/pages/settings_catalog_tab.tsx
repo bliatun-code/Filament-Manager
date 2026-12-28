@@ -6,10 +6,12 @@ import { resolveDesktopVisualQaScenario } from "../lib/desktop_visual_qa_scenari
 import { useI18n } from "../lib/i18n";
 import { formatDisplayInteger } from "../lib/number_display";
 import { SettingsCatalogBrandsPanel } from "./settings_catalog_brands_panel";
+import { SettingsCatalogColorReviewPanel } from "./settings_catalog_color_review_panel";
 import { SettingsCatalogRefreshPanel } from "./settings_catalog_refresh_panel";
 
 export type SettingsCatalogTabProps = {
   brandsPanel: ComponentProps<typeof SettingsCatalogBrandsPanel>;
+  colorReviewPanel: ComponentProps<typeof SettingsCatalogColorReviewPanel>;
   helpText: string;
   missingSwatchesPanel: ComponentProps<typeof SettingsMissingSwatchesPanel>;
   refreshPanel: ComponentProps<typeof SettingsCatalogRefreshPanel>;
@@ -17,14 +19,17 @@ export type SettingsCatalogTabProps = {
 
 export function SettingsCatalogTab({
   brandsPanel,
+  colorReviewPanel,
   helpText,
   missingSwatchesPanel,
   refreshPanel,
 }: SettingsCatalogTabProps) {
   const { t, locale } = useI18n();
   const [activeSection, setActiveSection] = useState(() => resolveDesktopVisualQaScenario() === "settings-catalog-swatch-review" ? "SWATCHES" : "REFRESH");
-  // The brand list is only fetched once somebody opens that section.
+  // The brand list and the color review are only fetched once somebody opens
+  // their section.
   const [brandsOpened, setBrandsOpened] = useState(false);
+  const [swatchesOpened, setSwatchesOpened] = useState(activeSection === "SWATCHES");
   const panelId = useId();
   const missingSwatchesRef = useRef<HTMLDivElement>(null);
   const desktopVisualQaScenarioRef = useRef(resolveDesktopVisualQaScenario());
@@ -73,7 +78,7 @@ export function SettingsCatalogTab({
           {t("settings.catalogRefreshTitle", "Vendor catalog updates")}
         </button>
         <button type="button" aria-pressed={activeSection === "SWATCHES"} aria-controls={`${panelId}-swatches`}
-          onClick={() => setActiveSection("SWATCHES")} className="app-control-focus">
+          onClick={() => { setSwatchesOpened(true); setActiveSection("SWATCHES"); }} className="app-control-focus">
           <Palette size={16} aria-hidden="true" />
           {t("settings.swatchQuality", "Swatch quality")}
         </button>
@@ -87,6 +92,7 @@ export function SettingsCatalogTab({
         <SettingsCatalogRefreshPanel {...refreshPanel} compact />
       </div>
       <div id={`${panelId}-swatches`} hidden={activeSection !== "SWATCHES"}>
+        {swatchesOpened ? <SettingsCatalogColorReviewPanel key={JSON.stringify(colorReviewPanel.target)} {...colorReviewPanel} /> : null}
         <div id="settings-catalog-swatch-review-panel" ref={missingSwatchesRef} className="scroll-mt-24">
           <SettingsMissingSwatchesPanel {...missingSwatchesPanel} compact />
         </div>
