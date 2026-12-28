@@ -24,202 +24,6 @@ struct Store {
     creations: VecDeque<Instant>,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn request(store: &AccessRecoveryStore, now: Instant) -> (String, String) {
-        let (_, credential) = store
-            .create("library", None, "My iPhone", "Safari iPhone", now)
-            .unwrap();
-        let credential = credential.unwrap();
-        let id = credential.split('.').next().unwrap().to_string();
-        (id, credential)
-    }
-    #[test]
-    fn access_recovery_requires_approval_and_the_exact_request_secret() {
-        let store = AccessRecoveryStore::default();
-        let now = Instant::now();
-        let (id, secret) = request(&store, now);
-        assert!(
-            matches!(store.redeem("library",&secret,"000000",now,|_|Ok(())).unwrap(),Redemption::Waiting(s) if s.status=="pending")
-        );
-        let approved = store.decide("library", &id, true, now).unwrap();
-        let code = approved.confirmation_code.unwrap();
-        assert_eq!(code.len(), 6);
-        assert!(code.bytes().all(|c| c.is_ascii_digit()));
-        let forged = format!("{id}.{}", "f".repeat(64));
-        assert!(store
-            .redeem("library", &forged, &code, now, |_| Ok(()))
-            .is_err());
-        assert!(store
-            .redeem("other-library", &secret, &code, now, |_| Ok(()))
-            .is_err());
-        assert!(matches!(
-            store
-                .redeem("library", &secret, &code, now, |name| {
-                    assert_eq!(name, "My iPhone");
-                    Ok(42)
-                })
-                .unwrap(),
-            Redemption::Granted(42)
-        ));
-        assert!(
-            matches!(store.redeem::<()>("library",&secret,&code,now,|_|panic!("replay must not grant")).unwrap(),Redemption::Waiting(s) if s.status=="completed")
-        );
-    }
-    #[test]
-    fn access_recovery_locks_after_three_attempts_and_approval_does_not_reset_budget() {
-        let store = AccessRecoveryStore::default();
-        let now = Instant::now();
-        let (id, secret) = request(&store, now);
-        let approved = store.decide("library", &id, true, now).unwrap();
-        let code = approved.confirmation_code.unwrap();
-        let wrong = if code == "000000" { "000001" } else { "000000" };
-        for remaining in (0..3).rev() {
-            let result = store
-                .redeem("library", &secret, wrong, now, |_| Ok(()))
-                .unwrap();
-            assert!(matches!(result,Redemption::Waiting(s) if s.attempts_remaining==remaining));
-            if remaining > 0 {
-                assert_eq!(
-                    store
-                        .decide("library", &id, true, now)
-                        .unwrap()
-                        .confirmation_code
-                        .as_deref(),
-                    Some(code.as_str())
-                );
-            }
-        }
-        assert_eq!(
-            store.status("library", &secret, now).unwrap().status,
-            "locked"
-        );
-        assert!(store.decide("library", &id, true, now).is_err());
-        assert!(
-            matches!(store.redeem::<()>("library",&secret,&code,now,|_|panic!("locked")).unwrap(),Redemption::Waiting(s) if s.status=="locked")
-        );
-    }
-    #[test]
-    fn access_recovery_code_expires_exactly_five_minutes_after_approval() {
-        let store = AccessRecoveryStore::default();
-        let now = Instant::now();
-        let (id, secret) = request(&store, now);
-        let approval_time = now + Duration::from_secs(500);
-        let code = store
-            .decide("library", &id, true, approval_time)
-            .unwrap()
-            .confirmation_code
-            .unwrap();
-        assert_eq!(
-            store
-                .status("library", &secret, approval_time + Duration::from_secs(299))
-                .unwrap()
-                .status,
-            "approved"
-        );
-        assert!(
-            matches!(store.redeem::<()>("library",&secret,&code,approval_time+CODE_LIFETIME,|_|panic!("expired")).unwrap(),Redemption::Waiting(s) if s.status=="expired")
-        );
-        assert!(store
-            .list("library", approval_time + CODE_LIFETIME)
-            .unwrap()
-            .is_empty());
-    }
-    #[test]
-    fn access_recovery_pending_expiry_cancel_decline_and_restart_cannot_grant() {
-        for terminal in ["expired", "cancelled", "rejected", "restart"] {
-            let store = AccessRecoveryStore::default();
-            let now = Instant::now();
-            let (id, secret) = request(&store, now);
-            match terminal {
-                "cancelled" => {
-                    store.cancel("library", &secret, now).unwrap();
-                }
-                "rejected" => {
-                    store.decide("library", &id, false, now).unwrap();
-                }
-                "restart" => store.clear(),
-                _ => {}
-            }
-            if terminal == "restart" {
-                assert!(store.status("library", &secret, now).is_err());
-            } else {
-                assert_eq!(
-                    store
-                        .status("library", &secret, now + PENDING_LIFETIME)
-                        .unwrap()
-                        .status,
-                    terminal
-                );
-                assert!(store
-                    .decide("library", &id, true, now + PENDING_LIFETIME)
-                    .is_err());
-            }
-        }
-    }
-    #[test]
-    fn access_recovery_deduplicates_existing_browser_and_limits_creation_globally() {
-        let store = AccessRecoveryStore::default();
-        let now = Instant::now();
-        let (_, secret) = request(&store, now);
-        assert!(store
-            .create("library", Some(&secret), "Renamed", "Safari", now)
-            .unwrap()
-            .1
-            .is_none());
-        assert_eq!(store.list("library", now).unwrap().len(), 1);
-        for _ in 0..9 {
-            request(&store, now);
-        }
-        assert!(matches!(
-            store.create("library", None, "Other", "", now),
-            Err(CompanionApiError::RateLimited(_))
-        ));
-        assert!(store
-            .create("library", None, "Other", "", now + Duration::from_secs(60))
-            .is_ok());
-        assert!(store
-            .create("library", None, "\u{202e}Spoof", "", now)
-            .is_err());
-    }
-    #[test]
-    fn access_recovery_redeems_once_under_concurrency_and_survives_database_failure() {
-        let store = AccessRecoveryStore::default();
-        let now = Instant::now();
-        let (id, secret) = request(&store, now);
-        let code = store
-            .decide("library", &id, true, now)
-            .unwrap()
-            .confirmation_code
-            .unwrap();
-        assert!(store
-            .redeem::<()>("library", &secret, &code, now, |_| Err(
-                CompanionApiError::Internal("test".into())
-            ))
-            .is_err());
-        let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let threads = (0..8)
-            .map(|_| {
-                let (store, secret, code, count) =
-                    (store.clone(), secret.clone(), code.clone(), count.clone());
-                std::thread::spawn(move || {
-                    store
-                        .redeem("library", &secret, &code, now, |_| {
-                            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                            Ok(())
-                        })
-                        .unwrap();
-                })
-            })
-            .collect::<Vec<_>>();
-        for thread in threads {
-            thread.join().unwrap();
-        }
-        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 1);
-    }
-}
-
 struct Request {
     scope: String,
     secret_hash: String,
@@ -498,5 +302,201 @@ impl AccessRecoveryStore {
         request.code.zeroize();
         request.deadline = now;
         Ok(Redemption::Granted(result))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn request(store: &AccessRecoveryStore, now: Instant) -> (String, String) {
+        let (_, credential) = store
+            .create("library", None, "My iPhone", "Safari iPhone", now)
+            .unwrap();
+        let credential = credential.unwrap();
+        let id = credential.split('.').next().unwrap().to_string();
+        (id, credential)
+    }
+    #[test]
+    fn access_recovery_requires_approval_and_the_exact_request_secret() {
+        let store = AccessRecoveryStore::default();
+        let now = Instant::now();
+        let (id, secret) = request(&store, now);
+        assert!(
+            matches!(store.redeem("library",&secret,"000000",now,|_|Ok(())).unwrap(),Redemption::Waiting(s) if s.status=="pending")
+        );
+        let approved = store.decide("library", &id, true, now).unwrap();
+        let code = approved.confirmation_code.unwrap();
+        assert_eq!(code.len(), 6);
+        assert!(code.bytes().all(|c| c.is_ascii_digit()));
+        let forged = format!("{id}.{}", "f".repeat(64));
+        assert!(store
+            .redeem("library", &forged, &code, now, |_| Ok(()))
+            .is_err());
+        assert!(store
+            .redeem("other-library", &secret, &code, now, |_| Ok(()))
+            .is_err());
+        assert!(matches!(
+            store
+                .redeem("library", &secret, &code, now, |name| {
+                    assert_eq!(name, "My iPhone");
+                    Ok(42)
+                })
+                .unwrap(),
+            Redemption::Granted(42)
+        ));
+        assert!(
+            matches!(store.redeem::<()>("library",&secret,&code,now,|_|panic!("replay must not grant")).unwrap(),Redemption::Waiting(s) if s.status=="completed")
+        );
+    }
+    #[test]
+    fn access_recovery_locks_after_three_attempts_and_approval_does_not_reset_budget() {
+        let store = AccessRecoveryStore::default();
+        let now = Instant::now();
+        let (id, secret) = request(&store, now);
+        let approved = store.decide("library", &id, true, now).unwrap();
+        let code = approved.confirmation_code.unwrap();
+        let wrong = if code == "000000" { "000001" } else { "000000" };
+        for remaining in (0..3).rev() {
+            let result = store
+                .redeem("library", &secret, wrong, now, |_| Ok(()))
+                .unwrap();
+            assert!(matches!(result,Redemption::Waiting(s) if s.attempts_remaining==remaining));
+            if remaining > 0 {
+                assert_eq!(
+                    store
+                        .decide("library", &id, true, now)
+                        .unwrap()
+                        .confirmation_code
+                        .as_deref(),
+                    Some(code.as_str())
+                );
+            }
+        }
+        assert_eq!(
+            store.status("library", &secret, now).unwrap().status,
+            "locked"
+        );
+        assert!(store.decide("library", &id, true, now).is_err());
+        assert!(
+            matches!(store.redeem::<()>("library",&secret,&code,now,|_|panic!("locked")).unwrap(),Redemption::Waiting(s) if s.status=="locked")
+        );
+    }
+    #[test]
+    fn access_recovery_code_expires_exactly_five_minutes_after_approval() {
+        let store = AccessRecoveryStore::default();
+        let now = Instant::now();
+        let (id, secret) = request(&store, now);
+        let approval_time = now + Duration::from_secs(500);
+        let code = store
+            .decide("library", &id, true, approval_time)
+            .unwrap()
+            .confirmation_code
+            .unwrap();
+        assert_eq!(
+            store
+                .status("library", &secret, approval_time + Duration::from_secs(299))
+                .unwrap()
+                .status,
+            "approved"
+        );
+        assert!(
+            matches!(store.redeem::<()>("library",&secret,&code,approval_time+CODE_LIFETIME,|_|panic!("expired")).unwrap(),Redemption::Waiting(s) if s.status=="expired")
+        );
+        assert!(store
+            .list("library", approval_time + CODE_LIFETIME)
+            .unwrap()
+            .is_empty());
+    }
+    #[test]
+    fn access_recovery_pending_expiry_cancel_decline_and_restart_cannot_grant() {
+        for terminal in ["expired", "cancelled", "rejected", "restart"] {
+            let store = AccessRecoveryStore::default();
+            let now = Instant::now();
+            let (id, secret) = request(&store, now);
+            match terminal {
+                "cancelled" => {
+                    store.cancel("library", &secret, now).unwrap();
+                }
+                "rejected" => {
+                    store.decide("library", &id, false, now).unwrap();
+                }
+                "restart" => store.clear(),
+                _ => {}
+            }
+            if terminal == "restart" {
+                assert!(store.status("library", &secret, now).is_err());
+            } else {
+                assert_eq!(
+                    store
+                        .status("library", &secret, now + PENDING_LIFETIME)
+                        .unwrap()
+                        .status,
+                    terminal
+                );
+                assert!(store
+                    .decide("library", &id, true, now + PENDING_LIFETIME)
+                    .is_err());
+            }
+        }
+    }
+    #[test]
+    fn access_recovery_deduplicates_existing_browser_and_limits_creation_globally() {
+        let store = AccessRecoveryStore::default();
+        let now = Instant::now();
+        let (_, secret) = request(&store, now);
+        assert!(store
+            .create("library", Some(&secret), "Renamed", "Safari", now)
+            .unwrap()
+            .1
+            .is_none());
+        assert_eq!(store.list("library", now).unwrap().len(), 1);
+        for _ in 0..9 {
+            request(&store, now);
+        }
+        assert!(matches!(
+            store.create("library", None, "Other", "", now),
+            Err(CompanionApiError::RateLimited(_))
+        ));
+        assert!(store
+            .create("library", None, "Other", "", now + Duration::from_secs(60))
+            .is_ok());
+        assert!(store
+            .create("library", None, "\u{202e}Spoof", "", now)
+            .is_err());
+    }
+    #[test]
+    fn access_recovery_redeems_once_under_concurrency_and_survives_database_failure() {
+        let store = AccessRecoveryStore::default();
+        let now = Instant::now();
+        let (id, secret) = request(&store, now);
+        let code = store
+            .decide("library", &id, true, now)
+            .unwrap()
+            .confirmation_code
+            .unwrap();
+        assert!(store
+            .redeem::<()>("library", &secret, &code, now, |_| Err(
+                CompanionApiError::Internal("test".into())
+            ))
+            .is_err());
+        let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let threads = (0..8)
+            .map(|_| {
+                let (store, secret, code, count) =
+                    (store.clone(), secret.clone(), code.clone(), count.clone());
+                std::thread::spawn(move || {
+                    store
+                        .redeem("library", &secret, &code, now, |_| {
+                            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                            Ok(())
+                        })
+                        .unwrap();
+                })
+            })
+            .collect::<Vec<_>>();
+        for thread in threads {
+            thread.join().unwrap();
+        }
+        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }
