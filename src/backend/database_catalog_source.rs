@@ -7,6 +7,7 @@ use super::database_catalog_lifecycle::reactivate_seen_vendor_material_in_transa
 use super::database_catalog_schema::{
     ensure_catalog_lifecycle_columns, ensure_catalog_seed_columns,
 };
+use super::database_catalog_seed::{retired_seed_keys, seed_catalog_identity_key};
 use super::database_ids::new_id;
 use super::database_result::{InventoryError, InventoryResult};
 
@@ -112,6 +113,7 @@ pub(crate) fn import_source_vendor_catalog_in_transaction(
         }
     };
     let mut lookup = conn.prepare(lookup_sql)?;
+    let retired = retired_seed_keys(vendor)?;
     let mut stats = SourceCatalogImportStats::default();
     for entry in entries {
         let entry_material = entry.material.trim();
@@ -190,6 +192,14 @@ pub(crate) fn import_source_vendor_catalog_in_transaction(
                 ],
             )?;
             stats.updated_count += 1;
+            continue;
+        }
+
+        if retired.contains(&seed_catalog_identity_key(
+            entry_material,
+            filament_name,
+            color_name,
+        )) {
             continue;
         }
 
@@ -277,6 +287,50 @@ mod tests {
             hex_color: Some("#000000"),
             product_url: "https://new.example/pla",
             default_weight: 1000,
+        }
+    }
+
+    #[test]
+    fn source_import_does_not_add_retired_rows_again() {
+        for mode in [
+            SourceCatalogImportMode::Refresh,
+            SourceCatalogImportMode::InsertMissing,
+        ] {
+            let connection = database();
+            let set = SourceCatalogEntryInput {
+                filament_name: "PLA+ CMYK",
+                color_name: "Cyan + magenta + Yellow + White",
+                ..source_entry()
+            };
+            let single = SourceCatalogEntryInput {
+                color_name: "Cyan",
+                ..set
+            };
+            let entries = [set, single];
+            let import = |vendor| {
+                import_source_vendor_catalog_in_transaction(
+                    &connection,
+                    vendor,
+                    "PLA",
+                    "2026-08-28 00:00:00",
+                    &entries,
+                    mode,
+                )
+                .expect("import source catalog")
+                .inserted_count
+            };
+            assert_eq!(import("eSUN"), 1);
+            let color: String = connection
+                .query_row("SELECT color_name FROM filament_master_list", [], |row| {
+                    row.get(0)
+                })
+                .expect("only the single roll is added");
+            assert_eq!(color, "Cyan");
+
+            connection
+                .execute("DELETE FROM filament_master_list", [])
+                .unwrap();
+            assert_eq!(import("Another vendor"), 2);
         }
     }
 

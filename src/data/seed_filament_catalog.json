@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.27-host-1532",
-  "generated_at": "2026-12-27",
+  "version": "2026.12.28-host-1526",
+  "generated_at": "2026-12-28",
   "description": "Sanitized master filament catalog seed generated from the local Filament Manager catalog. Contains only vendor/material/name/color/swatch/default-weight/catalog URL metadata; no spool, loan, printer, RFID, location, or user history data.",
   "entries": [
     {
@@ -7519,17 +7519,6 @@
     {
       "vendor": "eSUN",
       "material": "PLA",
-      "filament_name": "PLA-Basic 250gx8",
-      "color_name": "mini pack B (BLACK+COLD WHITE+GREY+SILVER+RGB RED+YELLOW+BLUE+GREEN",
-      "hex_color": "#9CA3AF",
-      "product_url": "https://www.esun3d.com/pla-basic-250g-product",
-      "default_weight": 1000,
-      "is_discontinued": false,
-      "id": "seed_ea10c1e6e06f22bf73"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
       "filament_name": "PLA-Basic Refilament Set",
       "color_name": "Barbie Pink",
       "hex_color": "#FD838E",
@@ -10644,17 +10633,6 @@
       "vendor": "eSUN",
       "material": "PLA",
       "filament_name": "PLA-Silk Magic",
-      "color_name": "Black Purple+black Gold+black Green+black Red",
-      "hex_color": "#361E40",
-      "product_url": "https://www.esun3d.com/esilk-pla-magic-product/",
-      "default_weight": 1000,
-      "is_discontinued": false,
-      "id": "seed_cc14a9c58833651412"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Silk Magic",
       "color_name": "Black Purple",
       "hex_color": "#1A0033",
       "product_url": "https://www.esun3d.com/esilk-pla-magic-product",
@@ -11013,17 +10991,6 @@
       "default_weight": 1000,
       "is_discontinued": true,
       "id": "seed_070fee740989b778d1"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA-Silk Magic",
-      "color_name": "Red Silver+blue Silver+gold Silver+green Silver",
-      "hex_color": "#384A88",
-      "product_url": "https://www.esun3d.com/esilk-pla-magic-product/",
-      "default_weight": 1000,
-      "is_discontinued": false,
-      "id": "seed_1d0dc03a5e0031a476"
     },
     {
       "vendor": "eSUN",
@@ -12657,28 +12624,6 @@
       "vendor": "eSUN",
       "material": "PLA",
       "filament_name": "PLA+ CMYK",
-      "color_name": "CMYK Bundle",
-      "hex_color": "#C8AF41",
-      "product_url": "https://esun3dstore.com/products/pla-cmyk",
-      "default_weight": 1000,
-      "is_discontinued": false,
-      "id": "seed_ffd703aada81ccad89"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+ CMYK",
-      "color_name": "Cyan + Magenta + Yellow + White",
-      "hex_color": "#C7C6C1",
-      "product_url": "https://www.esun3d.com/cmyk-product/",
-      "default_weight": 1000,
-      "is_discontinued": false,
-      "id": "seed_6b26add5c06aafea34"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+ CMYK",
       "color_name": "Cyan",
       "hex_color": "#06B6D4",
       "product_url": "https://esun3dstore.com/products/pla-cmyk",
@@ -13246,17 +13191,6 @@
       "default_weight": 1000,
       "is_discontinued": false,
       "id": "seed_3a1cc89f5186215e56"
-    },
-    {
-      "vendor": "eSUN",
-      "material": "PLA",
-      "filament_name": "PLA+ Refilament",
-      "color_name": "eSpool+",
-      "hex_color": "#D954BC",
-      "product_url": "https://esun3dstore.com/products/pla-refilament",
-      "default_weight": 1000,
-      "is_discontinued": false,
-      "id": "seed_729916f8d39f5edc3f"
     },
     {
       "vendor": "eSUN",
@@ -16865,6 +16799,30 @@
     },
     {
       "vendor": "eSUN",
+      "material": "ASA",
+      "filament_name": "ASA+",
+      "color_name": "Black+Black",
+      "product_url": "https://esun3dstore.com/products/asa-2rolls",
+      "default_weight": 2000
+    },
+    {
+      "vendor": "eSUN",
+      "material": "ASA",
+      "filament_name": "ASA+",
+      "color_name": "Cold white+Cold white",
+      "product_url": "https://esun3dstore.com/products/asa-2rolls",
+      "default_weight": 2000
+    },
+    {
+      "vendor": "eSUN",
+      "material": "ASA",
+      "filament_name": "ASA+",
+      "color_name": "Grey+Grey",
+      "product_url": "https://esun3dstore.com/products/asa-2rolls",
+      "default_weight": 2000
+    },
+    {
+      "vendor": "eSUN",
       "material": "PA12",
       "filament_name": "PA12-CF(Customizable)",
       "color_name": "Black"
@@ -17010,6 +16968,32 @@
     {
       "vendor": "eSUN",
       "material": "PLA",
+      "filament_name": "PLA Basic, PLA+, PETG Basic, PLA Matte Multicolor",
+      "color_name": "Standard",
+      "product_url": "https://esun3dstore.com/products/esun-pla-175mm-3d-filament-025kg8",
+      "default_weight": 1000
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+ CMYK",
+      "color_name": "CMYK Bundle"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+ CMYK",
+      "color_name": "Cyan + Magenta + Yellow + White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+ Refilament",
+      "color_name": "eSpool+"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
       "filament_name": "PLA-Basic",
       "color_name": "Black*4rolls"
     },
@@ -17024,6 +17008,14 @@
       "material": "PLA",
       "filament_name": "PLA-Basic",
       "color_name": "Blue*4rolls"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Blue+Blue",
+      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
+      "default_weight": 2000
     },
     {
       "vendor": "eSUN",
@@ -17083,6 +17075,14 @@
       "vendor": "eSUN",
       "material": "PLA",
       "filament_name": "PLA-Basic",
+      "color_name": "Green+Green",
+      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
+      "default_weight": 2000
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
       "color_name": "Grey+Black"
     },
     {
@@ -17096,6 +17096,44 @@
       "material": "PLA",
       "filament_name": "PLA-Basic",
       "color_name": "Grey+Grey"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Light Grey+Light Grey",
+      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
+      "default_weight": 2000
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Orange+Orange",
+      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
+      "default_weight": 2000
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Purple+Purple",
+      "product_url": "https://esun3dstore.com/products/pla-basic-2rolls",
+      "default_weight": 2000
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic",
+      "color_name": "Vibrant Bundle",
+      "product_url": "https://esun3dstore.com/products/esun-pla-basic-10-rolls",
+      "default_weight": 10000
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Basic 250gx8",
+      "color_name": "mini pack B (BLACK+COLD WHITE+GREY+SILVER+RGB RED+YELLOW+BLUE+GREEN"
     },
     {
       "vendor": "eSUN",
@@ -17150,6 +17188,14 @@
       "material": "PLA",
       "filament_name": "PLA+",
       "color_name": "Bone White+Bone White"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA+",
+      "color_name": "Classic Bundle",
+      "product_url": "https://esun3dstore.com/products/esun-pla-pro-10-rolls",
+      "default_weight": 10000
     },
     {
       "vendor": "eSUN",
@@ -17219,6 +17265,18 @@
     },
     {
       "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Silk Magic",
+      "color_name": "Black Purple+black Gold+black Green+black Red"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "PLA",
+      "filament_name": "PLA-Silk Magic",
+      "color_name": "Red Silver+blue Silver+gold Silver+green Silver"
+    },
+    {
+      "vendor": "eSUN",
       "material": "UNKNOWN",
       "filament_name": "Clean(Customizable)",
       "color_name": "eClean 0.1kg_Natural"
@@ -17228,6 +17286,14 @@
       "material": "UNKNOWN",
       "filament_name": "Clean",
       "color_name": "eClean 0.1kg_Natural"
+    },
+    {
+      "vendor": "eSUN",
+      "material": "UNKNOWN",
+      "filament_name": "Free",
+      "color_name": "Standard",
+      "product_url": "https://esun3dstore.com/products/free-gift",
+      "default_weight": 1000
     },
     {
       "vendor": "eSUN",
