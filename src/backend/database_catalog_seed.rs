@@ -83,6 +83,7 @@ pub(crate) fn apply_seed_catalog(conn: &Connection) -> InventoryResult<CatalogSe
         skipped_invalid_count: 0,
     };
     let tx = conn.unchecked_transaction()?;
+    let other_spellings = rows_by_vendor_and_key(&tx)?;
 
     for entry in &seed.entries {
         let material = entry.material.trim();
@@ -111,6 +112,26 @@ pub(crate) fn apply_seed_catalog(conn: &Connection) -> InventoryResult<CatalogSe
                 row.get(0)
             })
             .optional()?;
+
+        let existing_id = match existing_id {
+            Some(id) => Some(id),
+            None => {
+                let key = seed_catalog_identity_key(material, filament_name, color_name);
+                match other_spellings.get(&(vendor.to_lowercase(), key)) {
+                    // The user's spelling stays, without a second row beside it.
+                    Some(other) if other.user_edited => continue,
+                    Some(other) => {
+                        take_bundled_spelling(
+                            &tx,
+                            &other.id,
+                            [material, filament_name, color_name],
+                        )?;
+                        Some(other.id.clone())
+                    }
+                    None => None,
+                }
+            }
+        };
 
         let inserting = existing_id.is_none();
         let id = match existing_id {
@@ -194,6 +215,53 @@ pub(crate) fn apply_seed_catalog(conn: &Connection) -> InventoryResult<CatalogSe
     Ok(stats)
 }
 
+struct OtherSpelling {
+    id: String,
+    user_edited: bool,
+}
+
+/// Rows by vendor and identity key, both in lower case. An edited row comes
+/// before an unedited one with the same key.
+fn rows_by_vendor_and_key(
+    conn: &Connection,
+) -> InventoryResult<HashMap<(String, String), OtherSpelling>> {
+    let mut select = conn.prepare(
+        "SELECT vendor, material, filament_name, color_name, id, catalog_user_edited != 0
+         FROM filament_master_list
+         ORDER BY catalog_user_edited != 0, id",
+    )?;
+    let rows = select.query_map([], |row| {
+        let text = |index| row.get::<_, String>(index);
+        Ok((
+            (
+                text(0)?.trim().to_lowercase(),
+                seed_catalog_identity_key(&text(1)?, &text(2)?, &text(3)?),
+            ),
+            OtherSpelling {
+                id: text(4)?,
+                user_edited: row.get(5)?,
+            },
+        ))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+fn take_bundled_spelling(conn: &Connection, id: &str, names: [&str; 3]) -> InventoryResult<()> {
+    let [material, filament_name, color_name] = names;
+    for table in [
+        "UPDATE filament_master_list
+         SET material = ?2, filament_name = ?3, color_name = ?4, updated_at = datetime('now')
+         WHERE id = ?1",
+        "UPDATE wishlist_items
+         SET material = ?2, filament_name = ?3, color_name = ?4, updated_at = datetime('now')
+         WHERE master_id = ?1",
+    ] {
+        conn.prepare_cached(table)?
+            .execute(params![id, material, filament_name, color_name])?;
+    }
+    Ok(())
+}
+
 /// A retired row stays when a roll or a purchase uses it, or when the user has
 /// edited or created it. The sources are those the seed above also manages.
 /// A row with a known product page and weight goes even when marked as edited,
@@ -250,7 +318,7 @@ fn normalize_seed_color_name(value: &str) -> String {
     }
 }
 
-fn is_shouting_ascii_label(value: &str) -> bool {
+pub(crate) fn is_shouting_ascii_label(value: &str) -> bool {
     let mut has_letter = false;
     for ch in value.chars().filter(|ch| ch.is_ascii_alphabetic()) {
         has_letter = true;

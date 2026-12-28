@@ -110,17 +110,26 @@ fn manually_repaired_seed_is_reused_and_still_receives_catalog_updates() {
 }
 
 #[test]
-fn case_only_user_edit_survives_seed_deduplication() {
+fn case_only_user_edit_survives_without_a_second_bundled_row() {
     let db = renamed_seed("petg");
     let conn = db.connection();
     let before = linked_rows(conn);
-    db.apply_schema().unwrap();
-    let replacement = standard_id(conn);
-    assert_ne!(replacement, ORIGINAL_ID);
-    assert_eq!(linked_rows(conn), before);
-    db.apply_schema().unwrap();
-    assert_eq!(standard_id(conn), replacement);
-    assert_eq!(linked_rows(conn), before);
+    for _ in 0..2 {
+        db.apply_schema().unwrap();
+        let rows: Vec<(String, String)> = conn
+            .prepare(
+                "SELECT id, filament_name FROM filament_master_list
+                 WHERE vendor = 'eSUN' AND material = 'PETG' AND color_name = 'Black'
+                   AND lower(filament_name) = 'petg'",
+            )
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(rows, [(ORIGINAL_ID.to_string(), "petg".to_string())]);
+        assert_eq!(linked_rows(conn), before);
+    }
 }
 
 #[test]

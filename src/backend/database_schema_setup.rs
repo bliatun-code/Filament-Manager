@@ -1,6 +1,7 @@
 use rusqlite::Connection;
 
 use super::database_borrowed_schema::ensure_borrowed_in_schema;
+use super::database_catalog_case_merge::merge_catalog_case_variants;
 use super::database_catalog_schema::{
     ensure_catalog_lifecycle_columns, ensure_catalog_seed_columns,
 };
@@ -131,6 +132,8 @@ pub(crate) fn apply_schema_migrations(conn: &Connection, schema_sql: &str) -> In
     ensure_database_quick_check(conn)?;
     migrate_structural_schema(conn, schema_sql, schema_version)?;
 
+    // Before the seed, so a merged row can still receive its bundled values.
+    merge_catalog_case_variants(conn)?;
     // Catalog seeding owns its own transaction and remains a recurring maintenance
     // step so bundled catalog revisions still reach already-versioned databases.
     apply_seed_catalog(conn)?;

@@ -16,6 +16,7 @@ pub mod database_bambu_live_feeders;
 pub mod database_bambu_live_settings;
 pub mod database_borrowed_schema;
 pub mod database_catalog_brands;
+mod database_catalog_case_merge;
 pub mod database_catalog_esun;
 pub mod database_catalog_facade;
 pub mod database_catalog_inputs;

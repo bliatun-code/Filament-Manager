@@ -436,11 +436,18 @@ in memory. The copy also knows which rows are in use, so a row that is merged
 into another one shows the values its rolls and purchases get. A release
 carries the saved time that was shown and skips rows that changed since. It
 clears the mark, sets the source to `unknown` and applies the bundled catalog
-at once. Startup only merges spellings that are `seeded`, so a released row
+at once. That step only merges spellings that are `seeded`, so a released row
 ends up as shown whichever other rows are released with it. The setting
 `catalog_color_released_times_json` keeps the saved times of released rows, so
 the rest of a run stays in the list after a partial release. Portable backups
 include it. Clients require `catalog-color-review-v1`.
+
+At startup, before the bundled catalog, `database_catalog_case_merge.rs` joins
+rows of one vendor whose names only differ in upper and lower case. Rolls and
+purchases follow to the row that is kept. An edited row's values win, and two
+edited rows with different values stay apart. The bundled spelling is kept
+unless the user renamed a bundled row. The bundled catalog reuses a row that
+only differs in case instead of adding a second one.
 
 Read-only job status recovers orphaned process owners and workers that have
 finished without recording a terminal failure. A process-local registry tracks

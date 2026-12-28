@@ -147,7 +147,7 @@ fn released_times(conn: &Connection) -> InventoryResult<BTreeSet<String>> {
         .unwrap_or_default())
 }
 
-/// The same catalog steps as at startup.
+/// The bundled catalog steps from startup.
 fn apply_bundled_catalog(conn: &Connection) -> InventoryResult<()> {
     apply_seed_catalog(conn)?;
     backfill_official_bambu_composite_swatches(conn)?;
