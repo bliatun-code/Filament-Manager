@@ -1,3 +1,4 @@
+import { ContentState } from "../components/feedback_content";
 import { tagColors } from "../lib/project_tag_management";
 import ProjectWheel from "./statistics_project_wheel";
 import { tagKey } from "../lib/project_tags";
@@ -33,7 +34,7 @@ export default function StatisticsProductionPanel({ scope, period, onYear }: { s
     return [...available].sort((a, b) => b - a);
   }, [prints, tag]);
   const data = active ?? all;
-  if (data === undefined) return <p role="status">{t("common.loading", "Loading...")}</p>;
+  if (data === undefined) return <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>;
   if (data === null) return <p role="alert">{t("inventory.projectReadError", "Could not open the project library.")}</p>;
   const { total, waste, months, filaments, unknown } = data;
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });

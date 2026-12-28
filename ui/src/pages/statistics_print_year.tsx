@@ -1,3 +1,4 @@
+import { ContentState } from "../components/feedback_content";
 import type { PosterData } from "../lib/year_poster";
 import type { AlbumLink } from "../lib/project_gallery";
 import { YearMosaic } from "./statistics_year_mosaic";
@@ -48,7 +49,7 @@ function YearData({ scope, target, year, onOpenAlbum }: PanelProps & { year: num
     }, () => { if (active) setResult(null); });
     return () => { active = false; };
   }, [scope, year, target, retry]);
-  if (result === undefined) return <p role="status">{t("common.loading", "Loading...")}</p>;
+  if (result === undefined) return <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>;
   if (result === null) return <div role="alert">{t("statistics.error.load", "Failed to load statistics.")}
     <button className="app-control-focus app-soft-control m-2 min-h-10 rounded-lg border px-3" type="button"
       onClick={() => { setResult(undefined); setRetry(retry + 1); }}>{t("common.refresh", "Refresh")}</button>
@@ -127,7 +128,7 @@ export function PrintYearHighlights({ year, report, projects, scope, open }: Hig
         {!!projects?.tiles.length && <YearMosaic scope={scope} tiles={projects.tiles} open={open} />}
       </div>
       {!!colors.length && <div className="flex h-2.5" aria-hidden="true">
-        {colors.map(([color, amount]) => <span key={color} style={{ flexGrow: amount, backgroundColor: color }} />)}
+        {colors.map(([color, amount]) => <span key={color} className="filament-segment" style={{ flexGrow: amount, backgroundColor: color }} />)}
       </div>}
     </section>
     {activity ? <>
@@ -163,7 +164,7 @@ export function PrintYearHighlights({ year, report, projects, scope, open }: Hig
       <div className={card}>
         <h3 className="flex items-center gap-2 font-semibold"><Palette size={18} aria-hidden="true" />{t("inventory.colorPalette", "Palette")} · {colors.length}</h3>
         {!!colors.length && <div className="my-3 flex h-12 overflow-hidden rounded-xl border border-[var(--app-theme-subtle-border)]">
-          {colors.map(([color, g]) => <span key={color} style={{ backgroundColor: color, flexGrow: g }} title={color + " · " + grams(g)} />)}
+          {colors.map(([color, g]) => <span key={color} className="filament-segment" style={{ backgroundColor: color, flexGrow: g }} title={color + " · " + grams(g)} />)}
         </div>}
         <ol className="mt-2 grid max-h-40 grid-cols-1 gap-2 overflow-auto sm:grid-cols-2">
           {colors.map(([color, g]) => <li key={color} className="flex flex-wrap items-center gap-2 text-xs">

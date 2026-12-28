@@ -83,7 +83,7 @@ export function UsageBreakdown({ report, previous, dimension, onChange, periodLa
                     <span aria-hidden="true" className="block h-3 overflow-hidden rounded-full bg-[var(--app-theme-remaining-track)]">
                       <span className="flex h-full overflow-hidden rounded-full" style={{ width: `${share}%` }}>
                         {row.colors.map(segment => (
-                          <span key={segment.color ?? "unknown"} className="h-full ring-1 ring-inset ring-slate-500/50" style={{ width: `${segment.usedGrams / row.usedGrams * 100}%`, background: swatchCssBackground(segment.color) }} />
+                          <span key={segment.color ?? "unknown"} className="filament-segment h-full" style={{ width: `${segment.usedGrams / row.usedGrams * 100}%`, background: swatchCssBackground(segment.color) }} />
                         ))}
                       </span>
                     </span>

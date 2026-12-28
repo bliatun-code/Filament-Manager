@@ -7,6 +7,7 @@ import type { useInventoryFilters } from "./use_inventory_filters";
 import type { LinkedLocation } from "./use_inventory_linked_location";
 import type { useInventoryPageData } from "./use_inventory_page_data";
 import { isLocationSpoolTargetCurrent } from "./tauri_location_client";
+import { defaultInventorySort } from "./inventory_sort";
 
 const defaultListFilters = { list_rows: true, low_stock: false, include_options: false };
 
@@ -31,6 +32,7 @@ type UseInventoryStockPageInput = Pick<
   filters: Pick<
     Filters,
     | "advancedFiltersOpen"
+    | "inventorySort"
     | "inventoryView"
     | "lowStockOnly"
     | "materialFilter"
@@ -61,6 +63,7 @@ export function useInventoryStockPage({
   clientReadOnly,
   filters: {
     advancedFiltersOpen,
+    inventorySort,
     inventoryView,
     locationId,
     lowStockOnly,
@@ -101,24 +104,29 @@ export function useInventoryStockPage({
       void refreshInventoryData();
     }
   }, [cardPage, requestCards, activeWorkspaceView, librarySyncReady, refreshInventoryData]);
-  const cardFilters = useMemo(() => advancedFiltersOpen || otherFilterCount ? {
+  // Leave the default out, so Hosts without sorting can still send one page.
+  const sort = inventorySort === defaultInventorySort(inventoryView) ? undefined : inventorySort;
+  const cardFilters = useMemo(() => advancedFiltersOpen || otherFilterCount || sort ? {
+    sort,
     list_rows: inventoryView === "LIST" || undefined,
     status: statusFilter === "ALL" ? undefined : statusFilter,
     ownership: ownershipFilter === "ALL" ? undefined : ownershipFilter,
     material: materialFilter === "ALL" ? undefined : materialFilter,
     vendor: vendorFilter === "ALL" ? undefined : vendorFilter,
     location_id: locationId, low_stock: lowStockOnly, include_options: advancedFiltersOpen,
-  } : inventoryView === "LIST" ? defaultListFilters : undefined, [inventoryView, advancedFiltersOpen, otherFilterCount, statusFilter, ownershipFilter, materialFilter,
+  } : inventoryView === "LIST" ? defaultListFilters : undefined, [sort, inventoryView, advancedFiltersOpen, otherFilterCount, statusFilter, ownershipFilter, materialFilter,
     vendorFilter, locationId, lowStockOnly]);
   const cardSearch = search.trim();
   const cardRequest = useMemo(() => requestCards && (
     cardSearch || cardFilters ? { search: cardSearch, filters: cardFilters } : true
   ), [requestCards, cardSearch, cardFilters]);
   const hasCardPage = cardPage != null;
-  const stockViewRef = useRef({ cardRequest, hasCardPage });
+  // The order is a choice for this device. Filters belong to the library they were set in.
+  const unfiltered = !cardSearch && !advancedFiltersOpen && !otherFilterCount;
+  const stockViewRef = useRef({ cardRequest, hasCardPage, unfiltered });
   useEffect(() => {
-    stockViewRef.current = { cardRequest, hasCardPage };
-  }, [cardRequest, hasCardPage]);
+    stockViewRef.current = { cardRequest, hasCardPage, unfiltered };
+  }, [cardRequest, hasCardPage, unfiltered]);
   const lastCardSearchAt = useRef(-Infinity);
   const pendingCardSearch = requestCards && cardPage != null && (cardPage.search !== cardSearch || cardPage.filters !== cardFilters);
   const loadingLocationStock = Boolean(locationId && (loading || refreshing));
@@ -154,7 +162,8 @@ export function useInventoryStockPage({
     // fresh unless the user explicitly opened its shelf.
     const initialPage = typeof view.cardRequest === "object" && view.cardRequest.filters?.list_rows
       ? { search: "", filters: defaultListFilters } : Boolean(view.cardRequest);
-    const cardPage = !handoff?.spoolId && (handoff || view.hasCardPage ? view.cardRequest : initialPage);
+    const cardPage = !handoff?.spoolId &&
+      (handoff || view.hasCardPage || view.unfiltered ? view.cardRequest : initialPage);
     void refreshInventoryData({ purchasesOnly, locationsOnly, cardPage, onStockLoaded: handoff ? async rows => {
       if (!current || pendingLocationStockRef.current !== handoff) return;
       try {

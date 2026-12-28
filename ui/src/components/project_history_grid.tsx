@@ -72,10 +72,10 @@ export function ProjectArtwork({ images, colors, label, archived, printer }: {
       <InventorySwatchChip key={color} className="size-4 rounded-full border" swatchColor={color} />)}</span>
   </span>;
   const single = images.length === 1 && images[0].image;
-  return <span className="project-art relative block w-full overflow-hidden rounded-xl bg-slate-200">
+  return <span className={"project-art relative block w-full overflow-hidden rounded-xl " + (images.length ? "bg-slate-200" : "project-art-empty")}>
     {single && <img alt="" aria-hidden="true" loading="lazy" decoding="async" className="project-art-backdrop" src={"data:image/png;base64," + single} />}
     <span className={"relative grid size-full auto-rows-fr items-center justify-items-center " + (images.length > 1 ? "grid-cols-2" : "")}>
-      {!images.length && <Layers size={32} className="text-slate-600" />}
+      {!images.length && <Layers size={32} aria-hidden="true" className="opacity-60" />}
       {images.map(p => <img key={p.index} alt="" loading="lazy" decoding="async" className="size-full min-h-0 min-w-0 object-contain" src={"data:image/png;base64," + p.image} />)}
     </span>
     {(archived || label) && <span className="absolute left-2 top-2 flex w-fit max-w-[calc(100%-7rem)] items-center gap-1 rounded-lg bg-slate-950/85 px-2 py-1 text-xs font-semibold text-white">

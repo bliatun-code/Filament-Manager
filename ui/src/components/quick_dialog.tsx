@@ -96,7 +96,7 @@ export default function QuickDialog({ pages, navigate, close }: QuickActionProps
         <Search size={20} aria-hidden="true" />
         <input role="combobox" aria-haspopup="grid" aria-label={title} aria-expanded="true" aria-controls={listId}
           aria-autocomplete="list" aria-activedescendant={`${listId}-${index}`}
-          placeholder={`${title} · ${inventory}`} autoComplete="off" spellCheck={false}
+          placeholder={t("inventory.quickPlaceholder", "Search rolls, pages and actions")} autoComplete="off" spellCheck={false}
           value={query} onChange={event => { setQuery(event.target.value); setIndex(0); }}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing) { event.stopPropagation(); return; }

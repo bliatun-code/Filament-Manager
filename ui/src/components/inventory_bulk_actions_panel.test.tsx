@@ -252,6 +252,18 @@ test("selection mode with no selection stays compact and hides unavailable actio
   assert.doesNotMatch(html, /<fieldset/);
 });
 
+test("an empty result offers nothing to select but keeps the actions for rolls already chosen", () => {
+  const empty = { visibleCount: 0, visibleSelectedCount: 0, visibleSelectionState: "NONE" as const };
+  const none = renderToStaticMarkup(<InventoryBulkActionsPanelView
+    {...panelProps({ ...empty, exportPlan: null, labelsPlan: null, selectedCount: 0 })} />);
+  assert.match(none, /No spools selected/);
+  assert.doesNotMatch(none, /visible spools|type="checkbox"|Choose rolls before using an action/);
+
+  const hidden = renderToStaticMarkup(<InventoryBulkActionsPanelView {...panelProps(empty)} />);
+  assert.doesNotMatch(hidden, /visible spools|type="checkbox"/);
+  assert.match(hidden, />Move<\/button>/);
+});
+
 test("a selected set exposes compact action entry points without opening editors", () => {
   const html = renderToStaticMarkup(<InventoryBulkActionsPanelView {...panelProps()} />);
 

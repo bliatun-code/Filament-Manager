@@ -89,7 +89,7 @@ test("Studio sharing requires a reviewed snapshot, a current host and a confirme
   const open = async () => {
     await page.goto(`http://127.0.0.1:${address.port}/?bfm_locale=nb`);
     await page.getByRole("navigation").first().getByRole("button", { name: "Innstillinger", exact: true }).click();
-    await page.getByRole("tab", { name: "Bibliotek og webapp" }).click();
+    await page.getByRole("tab", { name: "Bibliotek og Companion" }).click();
   };
   await open();
   await section.locator("summary").waitFor();

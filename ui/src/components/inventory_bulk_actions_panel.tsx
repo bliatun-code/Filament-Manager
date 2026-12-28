@@ -328,14 +328,14 @@ export function InventoryBulkActionsPanelView({
         />
       ) : (
         <>
-          <div className="bulk-tools">
-            <InventoryBulkSelectVisibleCheckbox
-              disabled={disabled || visibleCount === 0}
+          {visibleCount > 0 || selectedCount > 0 ? <div className="bulk-tools">
+            {visibleCount > 0 ? <InventoryBulkSelectVisibleCheckbox
+              disabled={disabled}
               inputId={inventoryBulkSelectVisibleId}
               label={copy.selectVisible(visibleCount)}
               onCheckedChange={onSelectVisibleChange}
               state={visibleSelectionState}
-            />
+            /> : null}
             {selectedCount > 0 ? (
               <>
                 <button
@@ -419,7 +419,7 @@ export function InventoryBulkActionsPanelView({
                 {copy.selectionHint}
               </p>
             )}
-          </div>
+          </div> : null}
 
           {activeMutationAction === "MOVE" && selectedCount > 0 ? (
             <fieldset

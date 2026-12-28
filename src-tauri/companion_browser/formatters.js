@@ -156,11 +156,18 @@ export function formatRollReference(spool, locale = "en") {
   return `#${normalizedId.slice(-6)}`;
 }
 
+/** SQLite writes UTC times without a zone. Browsers would read those as local time. */
+export function parseStoredTime(value) {
+  if (!value) return NaN;
+  const stamp = String(value).trim().replace(" ", "T");
+  return Date.parse(!stamp.includes("T") || /(?:Z|[+-]\d{2}:?\d{2})$/i.test(stamp) ? stamp : `${stamp}Z`);
+}
+
 export function formatDate(value, locale = "en") {
   if (!value) {
     return t(normalizeCompanionLocale(locale), "format.unknown", "Unknown");
   }
-  const date = new Date(value);
+  const date = new Date(parseStoredTime(value));
   if (Number.isNaN(date.getTime())) {
     return escapeHtml(value);
   }

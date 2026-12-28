@@ -358,7 +358,8 @@ export const koKRDictionary: DictionaryNode = {
     "badgeSlotReadiness": "슬롯 준비",
     "badgeSlotReadinessDesc": "구성 시 AMS/MMU 슬롯을 준비된 상태로 유지하세요. 단일 재료 프린터는 EXT.",
     "badgeSlotsLoaded": "로드된 슬롯",
-    "badgeNoPrinterSlots": "아직 구성된 프린터 슬롯이 없습니다."
+    "badgeNoPrinterSlots": "아직 구성된 프린터 슬롯이 없습니다.",
+    "last90": "지난 90일",
   },
   "inventory": {
     labelsAction: "라벨",
@@ -661,10 +662,9 @@ export const koKRDictionary: DictionaryNode = {
     "filters": "필터",
     "spoolResult": "스풀",
     "spoolResults": "스풀",
-    "activeFilters": "활동적인",
     "resetFilters": "필터 재설정",
     "showAdvancedFilters": "더 많은 필터",
-    "hideAdvancedFilters": "세부정보 숨기기",
+    "hideAdvancedFilters": "필터 숨기기",
     "viewGroup": "보다",
     "viewCards": "카드 보기",
     "viewList": "목록 보기",
@@ -1268,7 +1268,17 @@ export const koKRDictionary: DictionaryNode = {
       "toggleLost": "분실 상태를 업데이트하지 못했습니다.",
       "refill": "롤을 다시 활성화하지 못했습니다.",
       "refillRequiresWeight": "다시 활성화하기 전에 측정된 총 중량을 빈 스풀 중량보다 높게 설정하십시오."
-    }
+    },
+    "activeFilterCount": "{count, plural, other {적용된 필터 #개}}",
+    "moreActions": "더 보기",
+    "sortLabel": "정렬 기준",
+    "sortName": "이름",
+    "sortRecent": "최근 변경",
+    "sortLeast": "잔량 적은 순",
+    "sortMost": "잔량 많은 순",
+    "quickPlaceholder": "롤, 페이지, 작업 검색",
+    "weightSavesSeparately": "{action}을(를) 선택하면 무게가 별도로 저장됩니다.",
+    "weightNotSaved": "새 무게가 아직 저장되지 않았습니다. {action}을(를) 선택하세요.",
   },
   "chart": {
     "rollUsageAria": "롤 사용량 차트",

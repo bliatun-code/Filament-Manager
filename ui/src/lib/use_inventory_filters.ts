@@ -16,15 +16,19 @@ import {
   type InventoryViewMode,
 } from "./inventory_page_preferences";
 
+import { defaultInventorySort, sortInventoryGroups, sortInventorySpools, type InventorySort } from "./inventory_sort";
+
 export type { InventoryViewMode } from "./inventory_page_preferences";
 
 type UseInventoryFiltersOptions = {
+  /** Paged rows carry the order of the whole stock. Sorting one page would break it. */
+  alreadySorted?: boolean;
   deterministicPagePreferences?: boolean;
 };
 
 export function useInventoryFilters(
   spools: InventorySpool[],
-  { deterministicPagePreferences = false }: UseInventoryFiltersOptions = {},
+  { alreadySorted = false, deterministicPagePreferences = false }: UseInventoryFiltersOptions = {},
 ) {
   const [initialPagePreferences] = useState(() =>
     readInventoryPagePreferences({ deterministic: deterministicPagePreferences }),
@@ -44,6 +48,19 @@ export function useInventoryFilters(
   );
   const [advancedFiltersOpen, setAdvancedFiltersOpenState] = useState(
     initialPagePreferences.advancedFiltersOpen,
+  );
+
+  const [chosenSort, setChosenSort] = useState(initialPagePreferences.inventorySort);
+  const inventorySort = chosenSort ?? defaultInventorySort(inventoryView);
+
+  const setInventorySort = useCallback(
+    (nextSort: InventorySort) => {
+      setChosenSort(nextSort);
+      const nextPreferences = { ...persistedPagePreferencesRef.current, inventorySort: nextSort };
+      persistedPagePreferencesRef.current = nextPreferences;
+      writeInventoryPagePreferences(nextPreferences, { deterministic: deterministicPagePreferences });
+    },
+    [deterministicPagePreferences],
   );
 
   const setInventoryView = useCallback(
@@ -78,7 +95,7 @@ export function useInventoryFilters(
 
   const vendorOptions = useMemo(() => buildVendorOptions(spools), [spools]);
   const materialOptions = useMemo(() => buildMaterialOptions(spools), [spools]);
-  const filteredSpools = useMemo(
+  const matchingSpools = useMemo(
     () =>
       filterInventorySpools(spools, {
         search: deferredSearch,
@@ -100,10 +117,15 @@ export function useInventoryFilters(
       vendorFilter,
     ],
   );
-  const groupedSpools = useMemo<SpoolGroup[]>(
-    () => inventoryView === "CARDS" ? groupInventorySpools(filteredSpools) : [],
-    [filteredSpools, inventoryView],
+  const filteredSpools = useMemo(
+    () => alreadySorted || inventoryView === "CARDS" ? matchingSpools : sortInventorySpools(matchingSpools, inventorySort),
+    [alreadySorted, inventorySort, inventoryView, matchingSpools],
   );
+  const groupedSpools = useMemo<SpoolGroup[]>(() => {
+    if (inventoryView !== "CARDS") return [];
+    const groups = groupInventorySpools(matchingSpools);
+    return alreadySorted ? groups : sortInventoryGroups(groups, inventorySort);
+  }, [alreadySorted, inventorySort, inventoryView, matchingSpools]);
   const otherFilterCount = [
     statusFilter !== "ALL",
     lowStockOnly,
@@ -160,6 +182,7 @@ export function useInventoryFilters(
     clearLocationFilter,
     filteredSpools,
     groupedSpools,
+    inventorySort,
     inventoryView,
     locationFilter,
     lowStockOnly,
@@ -169,6 +192,7 @@ export function useInventoryFilters(
     resetFilters,
     search,
     setAdvancedFiltersOpen,
+    setInventorySort,
     setInventoryView,
     setLowStockOnly,
     setMaterialFilter,

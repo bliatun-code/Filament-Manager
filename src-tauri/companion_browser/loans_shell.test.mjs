@@ -428,7 +428,7 @@ test("loan return task sheet switches inbound records to hand-back flow", () => 
 
   assert.match(html, /hand-back-loan-form/);
   assert.match(html, /Tilbakelevert totalvekt inkl\. spole \(g\)/);
-  assert.match(html, /Lever tilbake spole/);
+  assert.match(html, /Lever tilbake rull/);
 });
 
 test("loan picker searches the full eligible library before applying the render limit", () => {

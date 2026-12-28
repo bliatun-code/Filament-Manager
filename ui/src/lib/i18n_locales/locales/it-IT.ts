@@ -295,6 +295,7 @@ export const itITDictionary: DictionaryNode = {
     syncedFromDb: "Sincronizzato dal DB locale",
     totalSpools: "Bobine totali",
     totalSpoolsSubtitle: "In tutte le località",
+    last90: "Ultimi 90 giorni",
   },
   errors: {
     "savedLabelFileUnavailable": "Il file dell’etichetta salvato non è più disponibile o è stato modificato. Salvalo di nuovo prima di aprirlo.",
@@ -680,7 +681,6 @@ export const itITDictionary: DictionaryNode = {
     bambuBatchEdit: "Modifica lotto",
     bambuBatchNew: "Avvia nuovo lotto",
     bambuBatchRemaining: "{count, plural, one {# riga deve ancora essere controllata ed è stata conservata per il prossimo lotto.} other {# righe devono ancora essere controllate e sono state conservate per il prossimo lotto.}}",
-    activeFilters: "attivo",
     addCurrentSelectionToWishlist:
       "Aggiungi la selezione corrente alla lista dei desideri",
     addDirectlyToStock: "Aggiungi direttamente allo stock",
@@ -965,7 +965,7 @@ export const itITDictionary: DictionaryNode = {
     field: "Campo",
     fields: "campi",
     filters: "Filtri",
-    hideAdvancedFilters: "Nascondi dettagli",
+    hideAdvancedFilters: "Nascondi filtri",
     historyEvent: {
       addedToLibrary: "Aggiunto alla libreria",
       addedToLibraryDetail: "Filamento è stato aggiunto alla libreria.",
@@ -1473,6 +1473,16 @@ export const itITDictionary: DictionaryNode = {
     labelSheetInventoryHint:
       "Servono etichette per più bobine? Scegli “Seleziona più bobine” nell’Inventario oppure crea un foglio di etichette per tutto l’inventario dall’intestazione.",
     workspace: "Spazio di lavoro",
+    activeFilterCount: "{count, plural, one {# filtro attivo} other {# filtri attivi}}",
+    moreActions: "Altro",
+    sortLabel: "Ordina per",
+    sortName: "Nome",
+    sortRecent: "Ultima modifica",
+    sortLeast: "Quantità residua minore",
+    sortMost: "Quantità residua maggiore",
+    quickPlaceholder: "Cerca bobine, pagine e azioni",
+    weightSavesSeparately: "Il peso viene salvato separatamente quando selezioni {action}.",
+    weightNotSaved: "Il nuovo peso non è ancora salvato. Seleziona {action}.",
   },
   loans: {
     person: "Persona",

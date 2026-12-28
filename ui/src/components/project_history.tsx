@@ -1,6 +1,6 @@
 import { PrintColors, PrintReview } from "./print_review";
 import type { Defect } from "../lib/inventory_plate_plan";
-import { CheckCheck, History, Layers, PenLine, Printer, Weight } from "lucide-react";
+import { CheckCheck, History, PenLine, Printer } from "lucide-react";
 import { formatStatisticsMoney } from "../lib/statistics_value_cost_model";
 import { useState, type ReactNode } from "react";
 import { useI18n } from "../lib/i18n";
@@ -9,7 +9,6 @@ import type { projectHistory } from "../lib/project_history";
 import type { productionTargets } from "../lib/inventory_plate_targets";
 
 type HistoryData = ReturnType<typeof projectHistory>;
-const tile = "flex min-w-0 items-center gap-3 rounded-xl border border-[var(--app-theme-subtle-border)] bg-[var(--app-theme-subtle-background)] p-3";
 
 export function ProjectStats({ plan, next, history, usage }: { usage?: ReactNode; next?: number; plan: ReturnType<typeof productionTargets>; history: HistoryData }) {
   const { t, locale } = useI18n();
@@ -18,39 +17,36 @@ export function ProjectStats({ plan, next, history, usage }: { usage?: ReactNode
   const estimated = history.prints.some(p => p.run?.grams != null && p.run.estimated !== false);
   const percent = required ? Math.floor(covered / required * 100) : 0;
   const jobs = t("printers.jobs", "Jobs");
-  return <dl data-testid="project-stats" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-    <div className={tile + " !grid grid-cols-[minmax(0,1fr)_auto] content-center !gap-x-1 !gap-y-1"}>
-      <dt className="max-sm:col-span-full">{t("inventory.projectCompleted", "Completed")}</dt>
-      <dd className="contents">
-        <strong className="text-base">{formatDisplayInteger(covered, locale)}/{formatDisplayInteger(required, locale)}</strong>
-        <span className="relative grid size-9 shrink-0 place-items-center font-semibold sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:size-12">
-          <svg viewBox="0 0 40 40" aria-hidden="true" className="absolute inset-0 size-full -rotate-90 fill-none stroke-[4]">
-            <circle cx="20" cy="20" r="17" className="stroke-slate-400/25" />
-            <circle cx="20" cy="20" r="17" className="stroke-emerald-500" pathLength="100" strokeDasharray={percent + " 100"} />
-          </svg>{percent}%
+  const item = "flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1";
+  return <dl data-testid="project-stats" className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+    <div className={item}>
+      <dt>{t("inventory.projectCompleted", "Completed")}</dt>
+      <dd className="flex items-center gap-2 font-semibold">
+        {formatDisplayInteger(covered, locale)}/{formatDisplayInteger(required, locale)}
+        <span aria-hidden="true" className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-400/25">
+          <span className="block h-full rounded-full bg-emerald-500" style={{ width: percent + "%" }} />
         </span>
+        {percent}%
       </dd>
     </div>
-    <div className={tile}>
-      <dt className="flex-1"><CheckCheck className="mb-1 text-emerald-600 dark:text-emerald-300" size={18} aria-hidden="true" />{jobs}</dt>
-      <dd className="text-xl font-semibold">{history.prints.length}</dd>
+    <div className={item}>
+      <dt>{jobs}</dt>
+      <dd className="font-semibold">{formatDisplayInteger(history.prints.length, locale)}</dd>
     </div>
-    <div className={tile + " flex-wrap" + (usage ? " relative !gap-2 !border-sky-500/50 !bg-sky-500/5" : "")}>
-      <dt className={usage ? "min-w-0 flex-1 basis-14" : "flex-1 basis-24"}><Weight className="mb-1 text-sky-600 dark:text-sky-300" size={18} aria-hidden="true" />
-        {usage ? t("inventory.usage", "Usage") : !history.prints.length ? t("printers.plannedFilament", "Planned filament")
-          : estimated ? t("inventory.estimatedUsage", "Estimated used") : t("statistics.recordedMaterialConsumption", "Recorded material use")}</dt>
-      <dd className="min-w-0 max-w-full font-semibold">
-        {(!usage || !!grams) && <span className="block text-base">{displayGrams == null ? "—"
+    <div className={item + (usage ? " relative rounded-lg border border-sky-500/50 bg-sky-500/5 px-2 py-1" : "")}>
+      <dt>{usage ? t("inventory.usage", "Usage") : !history.prints.length ? t("printers.plannedFilament", "Planned filament")
+        : estimated ? t("inventory.estimatedUsage", "Estimated used") : t("statistics.recordedMaterialConsumption", "Recorded material use")}</dt>
+      <dd className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 font-semibold">
+        {(!usage || !!grams) && <span>{displayGrams == null ? "—"
           : formatDisplayGrams(displayGrams, locale, { maximumFractionDigits: 2 })}</span>}
         {usage}
-        {(!usage || history.prints.length > 1) && measured < history.prints.length && <span className="block font-normal">{jobs} · {measured}/{history.prints.length}</span>}
+        {(!usage || history.prints.length > 1) && measured < history.prints.length && <span className="font-normal">({jobs} · {measured}/{history.prints.length})</span>}
       </dd>
     </div>
-    <div className={tile + " flex-wrap"}>
-      <dt className="flex-1 basis-20"><Layers className="mb-1 text-violet-600 dark:text-violet-300" size={18} aria-hidden="true" />
-        {t("inventory.printsLeft", "Prints remaining")}</dt>
-      <dd className="font-semibold"><span className="text-xl">{plan.outstanding}</span>
-        {next != null && <span className="block">{t("inventory.plateNext", "Next plate")} · {next}</span>}
+    <div className={item}>
+      <dt>{t("inventory.printsLeft", "Prints remaining")}</dt>
+      <dd className="font-semibold">{formatDisplayInteger(plan.outstanding, locale)}
+        {next != null && <span className="font-normal"> · {t("inventory.plateNext", "Next plate")} · {next}</span>}
       </dd>
     </div>
   </dl>;

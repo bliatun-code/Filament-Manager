@@ -662,11 +662,11 @@ function StatisticsValueCostMetric({
         </button>
 
         {traceOpen && needsRead && !detail ? (
-          <p id={traceId} role="status" className="mt-3 text-sm">
+          <div id={traceId} className="mt-3 text-sm">
             {detail === null
-              ? t("statistics.valueCostUnavailable", "Value and cost data is unavailable for this reporting period.")
-              : t("statistics.valueCostLoading", "Loading value and cost data...")}
-          </p>
+              ? <p role="status">{t("statistics.valueCostUnavailable", "Value and cost data is unavailable for this reporting period.")}</p>
+              : <ContentState kind="loading">{t("statistics.valueCostLoading", "Loading value and cost data...")}</ContentState>}
+          </div>
         ) : traceOpen ? (
           <div id={traceId} className="mt-3">
             <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">

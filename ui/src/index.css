@@ -128,22 +128,41 @@ html { scroll-padding-block-start: 5rem; }
   background: var(--app-theme-subtle-background);
   color: var(--app-theme-control-text);
   border-color: transparent;
+  border-radius: 2rem;
+  padding: .4rem .7rem;
   min-height: 2.25rem;
   font-size: .8125rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .app-filter-row button:enabled:hover { border-color: var(--app-theme-accent); }
-.app-filter-row button[aria-pressed=true] {
+/* The chosen filter, period or view looks the same on every page. */
+:is(.app-filter-row, .app-choice-row, .statistics-period-options, .inventory-view-switch) button[aria-pressed=true] {
   color: var(--app-theme-primary-action-text);
-  background: var(--app-theme-primary-action-background);
-}
-.statistics-period-options button { overflow-wrap: anywhere; }
-.statistics-period-options button[aria-pressed=true] {
   background: var(--app-theme-primary-action-background);
   border-color: var(--app-theme-primary-action-border);
-  color: var(--app-theme-primary-action-text);
 }
+.app-choice-row button[aria-pressed=true] .app-selected-count { color: inherit; background: transparent; border-color: currentColor; }
+.action-menu { position: relative; min-width: 0; }
+.action-menu > button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
+.action-menu-popup {
+  position: absolute; inset-inline-end: 0; top: calc(100% + .35rem); z-index: 30;
+  display: grid; gap: .15rem; width: max-content; max-width: min(20rem, 85vw); padding: .35rem;
+  border: 1px solid var(--app-theme-control-border); border-radius: .7rem;
+  background: var(--app-theme-data-card-base); box-shadow: 0 .75rem 2rem rgb(0 0 0 / .22);
+}
+.action-menu .action-menu-popup button[role=menuitem] {
+  display: flex; align-items: center; justify-content: flex-start; gap: .6rem; width: 100%; min-height: 2.5rem;
+  padding: .45rem .7rem; border-radius: .5rem; font-size: .8125rem; text-align: start; color: var(--app-theme-control-text);
+}
+.action-menu .action-menu-popup button[role=menuitem] svg { flex: none; }
+.action-menu .action-menu-popup button[role=menuitem]:is(:hover, :focus-visible):enabled { background: var(--app-theme-control-hover-background); }
+.action-menu .action-menu-popup button[role=menuitem]:disabled { opacity: .55; }
+@media (pointer: coarse) { .action-menu .action-menu-popup button[role=menuitem] { min-height: 2.75rem; } }
+/* Black and near-black filament needs an edge against a dark chart track. */
+.filament-segment { box-shadow: inset 0 0 0 1px rgb(100 116 139 / .55); }
+.dark .filament-segment { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .5); }
+.statistics-period-options button { overflow-wrap: anywhere; }
 
 @custom-variant dark (&:where(.dark, .dark *));
 

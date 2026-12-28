@@ -1,3 +1,4 @@
+import { ContentState } from "./feedback_content";
 import { useEffect, useState, useMemo, useRef, type KeyboardEvent } from "react";
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, CircleAlert, CircleX, History, Printer } from "lucide-react";
 import { useI18n } from "../lib/i18n";
@@ -170,7 +171,7 @@ export default function ProjectCalendar({ runs, albums, day, select, open, sourc
           onChange={e => { setLog(undefined); toggleLog(e.target.checked); }} />
         {t("inventory.calendarLog", "Also show recent printer jobs without adding them to Projects")}
       </label>
-      {showLog && !log && <p role="status">{t("common.loading", "Loading...")}</p>}
+      {showLog && !log && <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}
       {showLog && log?.incomplete && <p role="alert">{t("dashboard.printerHistory", "Print history")} · {t("errors.requestFailed", "The request could not be completed.")}</p>}
     </div>
     <aside className="surface-card min-w-0 space-y-3 rounded-2xl p-4">

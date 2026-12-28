@@ -16,6 +16,7 @@ import {
 import { suggestSwatchHex, toSwatchColor } from "./companion_theme.js";
 import { t } from "./companion_i18n.js";
 import { isBorrowedInOwnership, normalizeDomainToken, parseSpoolStatus } from "./companion_domain.js";
+import { inventoryFilterCounts, normalizeInventoryFilter } from "./companion_logic.js";
 import {
   renderCompanionActionButton,
   renderCompanionStateCard,
@@ -755,10 +756,13 @@ function renderSpoolRows(options) {
 
   if (spools.length <= 0) {
     const searching = Boolean(state.search.trim());
+    const filtering = normalizeInventoryFilter(state.inventoryFilter) !== "ALL";
     return renderCompanionStateCard({
       escapeHtml,
-      icon: searching ? "emptySearch" : "storage",
-      message: searching
+      icon: searching || filtering ? "emptySearch" : "storage",
+      message: filtering
+        ? t(locale, "storage.noFilterMatch", "No spools match current filters.")
+        : searching
         ? t(locale, "storage.noMatch", "No local spools matched the current search.")
         : t(locale, "nav.spoolCount", "{count, plural, one {# spool} other {# spools}}", { count: 0 }),
     });
@@ -837,6 +841,23 @@ function renderSpoolRows(options) {
   })}`;
 }
 
+function renderInventoryFilters(state, locale, escapeHtml) {
+  const selected = normalizeInventoryFilter(state.inventoryFilter);
+  const counts = inventoryFilterCounts(state);
+  const choices = [
+    ["ALL", t(locale, "loans.allFilter", "All {count}", { count: counts.ALL })],
+    ["LOW", `${t(locale, "storage.filterLow", "Low stock")} ${counts.LOW}`],
+    ["LOANED", `${t(locale, "format.loanedOut", "Loaned out")} ${counts.LOANED}`],
+    ["ASSIGNED", `${t(locale, "format.assigned", "Assigned")} ${counts.ASSIGNED}`],
+  ].filter(([name]) => name === "ALL" || name === selected || counts[name] > 0);
+  if (choices.length < 2) return "";
+  return `
+        <select class="text-input inventory-filter" name="inventory-filter" aria-label="${escapeHtml(t(locale, "storage.filterAria", "Filters"))}">
+          ${choices.map(([name, label]) =>
+            `<option value="${name}"${name === selected ? " selected" : ""}>${escapeHtml(label)}</option>`).join("")}
+        </select>`;
+}
+
 export function renderStorageShell(options) {
   const {
     state,
@@ -890,6 +911,7 @@ export function renderStorageShell(options) {
               ${companionIcon("close")}
             </button>` : ""}
         </div>
+        ${renderInventoryFilters(state, locale, escapeHtml)}
         <div class="toolbar-actions">
           ${renderCompanionActionButton({
             disabled: state.busy,
@@ -901,7 +923,7 @@ export function renderStorageShell(options) {
       </div>
 
       ${
-        selectedSpool && state.search.trim() && !selectedSpoolVisible
+        selectedSpool && (state.search.trim() || normalizeInventoryFilter(state.inventoryFilter) !== "ALL") && !selectedSpoolVisible
           ? renderSelectedSpoolHiddenBanner(
               selectedSpool,
               hasLoanHistory,

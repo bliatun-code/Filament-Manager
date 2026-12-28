@@ -62,6 +62,8 @@ type InventorySpoolCollectionProps = {
   selectedBulkSpoolIds: ReadonlySet<string>;
   totalSpoolCount: number | null;
   slotLabelById?: ReadonlyMap<string, string>;
+  /** Borrower name by roll id, for rolls on an active outbound loan. */
+  loanedTo?: ReadonlyMap<string, string>;
 };
 
 function formatInventoryPlacement(
@@ -107,7 +109,8 @@ function CardFilter({ value, label, active, onChange }: {
   );
 }
 
-function StockRollMenu({ group, count, moreRolls, onSelectRoll, onShowActivity, slotLabelById }: {
+function StockRollMenu({ group, count, moreRolls, onSelectRoll, onShowActivity, loanedTo, slotLabelById }: {
+  loanedTo?: ReadonlyMap<string, string>;
   onShowActivity?: (spoolId: string) => void;
   slotLabelById?: ReadonlyMap<string, string>;
   group: SpoolGroup;
@@ -185,9 +188,7 @@ function StockRollMenu({ group, count, moreRolls, onSelectRoll, onShowActivity, 
             {formatRollReference(roll)}
             <strong><LowStockIndicator roll={roll} /> {formatGrams(roll.remainingGrams, "dash", locale)}</strong>
           </span>
-          <span className="inventory-roll-placement">
-            <PlacementIcon roll={roll} />{formatInventoryPlacement(t, roll.location, slotLabelById)}
-          </span>
+          <RollPlacement roll={roll} loanedTo={loanedTo} slotLabelById={slotLabelById} />
         </button>
         {onShowActivity && <button type="button" className="inventory-menu-chart"
           aria-label={`${t("inventory.detailUsageHistory", "Usage and history")} · ${formatRollReference(roll)}`}
@@ -205,10 +206,32 @@ function StockRollMenu({ group, count, moreRolls, onSelectRoll, onShowActivity, 
   </details>;
 }
 
-function PlacementIcon({ roll }: { roll: InventorySpool }) {
+/** Where the roll is now. A loaned-out roll names the borrower before its place in stock. */
+function RollPlacement({ roll, loanedTo, slotLabelById }: {
+  roll: InventorySpool;
+  loanedTo?: ReadonlyMap<string, string>;
+  slotLabelById?: ReadonlyMap<string, string>;
+}) {
+  const { t } = useI18n();
   const status = normalizeStatus(roll.status);
-  const Icon = status === "ASSIGNED" ? Printer : status === "BORROWED" ? ArrowRightLeft : MapPin;
-  return <Icon size={14} aria-hidden="true" />;
+  const loaned = status === "BORROWED" || Boolean(loanedTo?.has(roll.id));
+  const borrower = loanedTo?.get(roll.id)?.trim();
+  const placement = formatInventoryPlacement(t, roll.location, slotLabelById);
+  const Icon = status === "ASSIGNED" ? Printer : MapPin;
+  return (
+    <span className="inventory-roll-placement" title={placement}>
+      {loaned ? (
+        <strong className="inventory-loaned-to">
+          <ArrowRightLeft size={14} aria-hidden="true" />
+          {borrower ? `${t("dashboard.loanedTo", "Loaned to")}: ${borrower}` : t("inventory.statusBorrowed", "Loaned out")}
+        </strong>
+      ) : null}
+      {!loaned || roll.location?.trim() ? <span className="block"><Icon size={14} aria-hidden="true" />{placement}</span> : null}
+      {isBorrowedInOwnership(roll.ownershipType) && roll.ownerName ? <span className="block">{t("inventory.borrowedFrom", "Borrowed from")}: {roll.ownerName}</span> : null}
+      {status === "EMPTY" ? <span className="block">{t("inventory.statusEmpty", "Empty")}</span> : null}
+      {status === "LOST" ? <span className="block">{t("inventory.statusLost", "Lost")}</span> : null}
+    </span>
+  );
 }
 
 function LowStockIndicator({ roll }: { roll: InventorySpool }) {
@@ -313,6 +336,7 @@ export function InventorySpoolCollection({
   cardPage,
   cardFilters,
   slotLabelById,
+  loanedTo,
 }: InventorySpoolCollectionProps) {
   const { locale, t } = useI18n();
   const collectionId = useId();
@@ -401,7 +425,7 @@ export function InventorySpoolCollection({
                       {rollCount} {t("inventory.spoolResults", "spools")} · {formatGrams(stats?.remaining ?? group.totalRemaining, "dash", locale)}
                     </div> : null}
                   </div>
-                  <StockRollMenu onShowActivity={onShowActivity} slotLabelById={slotLabelById} group={group} count={rollCount} moreRolls={cardPage?.moreRolls} onSelectRoll={onSelectRoll} />
+                  <StockRollMenu onShowActivity={onShowActivity} loanedTo={loanedTo} slotLabelById={slotLabelById} group={group} count={rollCount} moreRolls={cardPage?.moreRolls} onSelectRoll={onSelectRoll} />
                 </header>
                 <div id={rollListId} className="inventory-product-rolls">
                   {visibleRolls.map(roll => <div key={roll.id} className="inventory-roll-line">
@@ -412,13 +436,7 @@ export function InventorySpoolCollection({
                     <button type="button" onClick={() => onSelectRoll(roll.id)}
                       className={`${rollCount === 1 ? inventorySpoolRollButtonClassName("single") : inventorySpoolRollButtonClassName("compact")} ${selectedSpoolId === roll.id ? "is-selected" : ""}`}>
                       <span className="inventory-roll-reference">{formatRollReference(roll)}</span>
-                      <span className="inventory-roll-placement" title={formatInventoryPlacement(t, roll.location, slotLabelById)}>
-                        <PlacementIcon roll={roll} />
-                        {formatInventoryPlacement(t, roll.location, slotLabelById)}
-                        {isBorrowedInOwnership(roll.ownershipType) && roll.ownerName ? <span className="block">{t("inventory.borrowedFrom", "Borrowed from")}: {roll.ownerName}</span> : null}
-                        {normalizeStatus(roll.status) === "EMPTY" ? <span className="block">{t("inventory.statusEmpty", "Empty")}</span> : null}
-                        {normalizeStatus(roll.status) === "LOST" ? <span className="block">{t("inventory.statusLost", "Lost")}</span> : null}
-                      </span>
+                      <RollPlacement roll={roll} loanedTo={loanedTo} slotLabelById={slotLabelById} />
                       <LowStockIndicator roll={roll} />
                       <span className="inventory-roll-amount">
                         <RemainingPercent spool={roll} />
@@ -456,9 +474,7 @@ export function InventorySpoolCollection({
                   <span className="inventory-product-meta">{roll.vendor} · {roll.material} <OwnershipChip ownershipType={roll.ownershipType} t={t} /></span>
                   <span className="inventory-list-reference">{formatRollReference(roll)}</span>
                 </span>
-                <span className="inventory-roll-placement"><PlacementIcon roll={roll} />{formatInventoryPlacement(t, roll.location, slotLabelById)}
-                  {isBorrowedInOwnership(roll.ownershipType) && roll.ownerName ? <span className="block">{t("inventory.borrowedFrom", "Borrowed from")}: {roll.ownerName}</span> : null}
-                </span>
+                <RollPlacement roll={roll} loanedTo={loanedTo} slotLabelById={slotLabelById} />
                 <span className="inventory-roll-reference">{formatRollReference(roll)}</span>
                 <span className="inventory-roll-amount">
                   <span className="inventory-roll-weight"><LowStockIndicator roll={roll} />{formatGrams(roll.remainingGrams, "dash", locale)}</span>

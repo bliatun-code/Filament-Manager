@@ -265,7 +265,8 @@ export const trTRDictionary: DictionaryNode = {
     "synced": "Senkronize edildi",
     "syncedFromDb": "Yerel veritabanından senkronize edildi",
     "totalSpools": "Toplam makara",
-    "totalSpoolsSubtitle": "Tüm lokasyonlarda"
+    "totalSpoolsSubtitle": "Tüm lokasyonlarda",
+    "last90": "Son 90 gün",
   },
   "errors": {
     "savedLabelFileUnavailable": "Kaydedilen etiket dosyası artık kullanılamıyor veya değişmiş. Açmadan önce yeniden kaydedin.",
@@ -633,7 +634,6 @@ export const trTRDictionary: DictionaryNode = {
     "bambuBatchEdit": "Toplu kaydı düzenle",
     "bambuBatchNew": "Yeni toplu kayıt başlat",
     "bambuBatchRemaining": "{count, plural, one {# satırın hâlâ incelenmesi gerekiyor ve sonraki toplu kayıt için saklandı.} other {# satırın hâlâ incelenmesi gerekiyor ve sonraki toplu kayıt için saklandı.}}",
-    "activeFilters": "aktif",
     "addCurrentSelectionToWishlist": "Mevcut seçimi istek listesine ekle",
     "addDirectlyToStock": "Doğrudan stoklara ekleyin",
     "addedFromWishlist": "İstek listesinden eklendi",
@@ -843,7 +843,7 @@ export const trTRDictionary: DictionaryNode = {
     "field": "Alan",
     "fields": "alanlar",
     "filters": "Filtreler",
-    "hideAdvancedFilters": "Ayrıntıları gizle",
+    "hideAdvancedFilters": "Filtreleri gizle",
     "historyEvent": {
       "addedToLibrary": "Kitaplığa eklendi",
       "addedToLibraryDetail": "Filament kitaplığa eklendi.",
@@ -1262,7 +1262,17 @@ export const trTRDictionary: DictionaryNode = {
     "borrowerContactPlaceholder": "Telefon, e-posta veya kullanıcı adı",
     "expectedReturnDateOptional": "Beklenen iade tarihi (isteğe bağlı)",
     "labelSheetInventoryHint": "Birden fazla makara için etiket mi gerekiyor? Envanter'de “Birden fazla seç” seçeneğini kullanın veya başlıktan tüm stok için bir etiket sayfası oluşturun.",
-    "workspace": "Çalışma alanı"
+    "workspace": "Çalışma alanı",
+    "activeFilterCount": "{count, plural, one {# etkin filtre} other {# etkin filtre}}",
+    "moreActions": "Daha fazla",
+    "sortLabel": "Sıralama ölçütü",
+    "sortName": "Ad",
+    "sortRecent": "Son değişiklik",
+    "sortLeast": "En az kalan",
+    "sortMost": "En çok kalan",
+    "quickPlaceholder": "Makara, sayfa ve işlem ara",
+    "weightSavesSeparately": "{action} seçeneğini belirlediğinizde ağırlık ayrı olarak kaydedilir.",
+    "weightNotSaved": "Yeni ağırlık henüz kaydedilmedi. {action} seçeneğini belirleyin.",
   },
   "loans": {
     person: "Kişi",

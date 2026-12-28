@@ -43,7 +43,7 @@ test("period picker exposes every required preset and the applied range", () => 
 
   assert.match(html, /role="group" aria-label="Reporting period"/);
   assert.match(html, /aria-pressed="true"[^>]*>Last 30 days<\/button>/);
-  assert.match(html, /aria-pressed="false"[^>]*>90 d<\/button>/);
+  assert.match(html, /aria-pressed="false"[^>]*>Last 90 days<\/button>/);
   assert.match(html, /aria-pressed="false"[^>]*>Last 12 months<\/button>/);
   assert.match(html, /aria-expanded="false"[^>]*>Custom range<\/button>/);
   assert.match(html, /Selected:/);
@@ -53,7 +53,7 @@ test("period picker exposes every required preset and the applied range", () => 
     /<button[^>]*aria-pressed="true"[^>]*>Last 30 days<\/button>/,
   )?.[0];
   const idlePreset = html.match(
-    /<button[^>]*aria-pressed="false"[^>]*>90 d<\/button>/,
+    /<button[^>]*aria-pressed="false"[^>]*>Last 90 days<\/button>/,
   )?.[0];
   assert.ok(selectedPreset);
   assert.ok(idlePreset);

@@ -497,7 +497,7 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
                   {t("loans.direction", "Direction")}
                 </div>
                 <div
-                  className="flex flex-wrap gap-1.5"
+                  className="app-filter-row flex flex-wrap gap-1.5"
                   role="group" onKeyDown={focusGroupButton}
                   aria-labelledby="loan-direction-filter-label"
                 >
@@ -526,7 +526,7 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
                   {t("inventory.status", "Status")}
                 </div>
                 <div
-                  className="flex flex-wrap gap-1.5"
+                  className="app-filter-row flex flex-wrap gap-1.5"
                   role="group" onKeyDown={focusGroupButton}
                   aria-labelledby="loan-status-filter-label"
                 >

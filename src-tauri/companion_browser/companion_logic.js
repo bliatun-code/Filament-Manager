@@ -2,6 +2,7 @@ import { t } from "./companion_i18n.js";
 import {
   isBorrowedInOwnership,
   isLegacyRemovedSpoolStatus,
+  isSpoolLowStock,
   isSpoolStatusAssigned,
   isSpoolStatusEmpty,
   isSpoolStatusEmptyOrLost,
@@ -28,6 +29,30 @@ export function filterSpoolsBySearch(rows, search, locale) {
     spool.home_location_id,
     spool.qr_code,
   ], locale);
+}
+
+const inventoryFilters = {
+  LOW: isSpoolLowStock,
+  LOANED: (row) => isSpoolStatusLoanedOut(row?.spool?.status),
+  ASSIGNED: (row) => isSpoolStatusAssigned(row?.spool?.status),
+};
+
+export function normalizeInventoryFilter(value) {
+  const filter = String(value || "").trim();
+  return Object.hasOwn(inventoryFilters, filter) ? filter : "ALL";
+}
+
+function rollsInInventory(state) {
+  return state.spools.filter((row) => !isSpoolStatusEmpty(row?.spool?.status));
+}
+
+/** How many rolls each filter would show, before the search is applied. */
+export function inventoryFilterCounts(state) {
+  const rows = rollsInInventory(state);
+  return Object.fromEntries([
+    ["ALL", rows.length],
+    ...Object.entries(inventoryFilters).map(([name, matches]) => [name, rows.filter(matches).length]),
+  ]);
 }
 
 export function createCompanionLogic({ state, sections, sectionLabels }) {
@@ -144,10 +169,9 @@ export function createCompanionLogic({ state, sections, sectionLabels }) {
   }
 
   function filteredSpools() {
-    const visibleRows = state.spools.filter((row) => {
-      return !isSpoolStatusEmpty(row?.spool?.status);
-    });
-    return filterSpoolsBySearch(visibleRows, state.search, locale());
+    const rows = rollsInInventory(state);
+    const matches = inventoryFilters[normalizeInventoryFilter(state.inventoryFilter)];
+    return filterSpoolsBySearch(matches ? rows.filter(matches) : rows, state.search, locale());
   }
 
   function filteredLoanRows() {

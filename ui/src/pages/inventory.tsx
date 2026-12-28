@@ -212,6 +212,7 @@ export default function InventoryPage({
     clearLocationFilter,
     filteredSpools,
     groupedSpools,
+    inventorySort,
     inventoryView,
     locationFilter,
     lowStockOnly,
@@ -221,6 +222,7 @@ export default function InventoryPage({
     resetFilters,
     search,
     setAdvancedFiltersOpen,
+    setInventorySort,
     setInventoryView,
     setLowStockOnly,
     setMaterialFilter,
@@ -235,6 +237,7 @@ export default function InventoryPage({
     vendorOptions,
     visibleInventoryCount,
   } = useInventoryFilters(spools, {
+    alreadySorted: cardPage != null,
     deterministicPagePreferences: Boolean(desktopVisualQaScenario || detailVisualFixture),
   });
   const {
@@ -357,7 +360,7 @@ export default function InventoryPage({
     runWithFullStock, setColorMapOpen, waitingForAllRows,
   } = useInventoryStockPage({
     activeWorkspaceView, authorityKey: locationAuthorityKey, cardPage, clientReadOnly,
-    filters: { advancedFiltersOpen, inventoryView, locationId: locationFilter?.id, lowStockOnly,
+    filters: { advancedFiltersOpen, inventorySort, inventoryView, locationId: locationFilter?.id, lowStockOnly,
       materialFilter, otherFilterCount, ownershipFilter, statusFilter, vendorFilter },
     fullStockNeeded: Boolean(navigationIntent || showRollModal || recentlyAddedSpoolId || detailVisualFixture),
     librarySyncReady, loading, navigationKind: navigationIntent?.kind ?? null, openRollModal, pendingLocationStockRef,
@@ -487,7 +490,8 @@ export default function InventoryPage({
     closeRollModal();
   }, [cancelDangerZoneConfirmation, closeRollModal, resetDetailDrafts]);
 
-  const hasUnsavedDetailChanges = commonDetailsDirty || masterMetadataDirty;
+  const [weightPending, setWeightPending] = useState(false);
+  const hasUnsavedDetailChanges = commonDetailsDirty || masterMetadataDirty || weightPending;
   const {
     cancelDiscardConfirmation: cancelSelectedSpoolDiscardConfirmation,
     confirmDiscard: confirmSelectedSpoolDiscard,
@@ -517,15 +521,16 @@ export default function InventoryPage({
     showRollModal,
   });
 
-  const activeOutboundLoanSpoolIds = useMemo(
+  const borrowerBySpoolId = useMemo(
     () =>
-      new Set(
+      new Map(
         activeLoans
           .filter((loan) => isOutboundLoanDirection(loan.loan.loan_direction))
-          .map((loan) => loan.loan.spool_id),
+          .map((loan) => [loan.loan.spool_id, loan.loan.borrower_name] as const),
       ),
     [activeLoans],
   );
+  const activeOutboundLoanSpoolIds = useMemo(() => new Set(borrowerBySpoolId.keys()), [borrowerBySpoolId]);
   const selectedSpoolLoanedOut = isInventorySpoolLoanedOut(
     selectedSpool,
     activeOutboundLoanSpoolIds,
@@ -1001,6 +1006,8 @@ export default function InventoryPage({
             hasCommonChanges={commonDetailsDirty}
             hasHiddenHistoryRows={hasHiddenHistoryRows}
             hasUnsavedChanges={hasUnsavedDetailChanges}
+            weightPending={weightPending}
+            onWeightPendingChange={setWeightPending}
             hexColor={editMasterHexColor}
             historyLoading={historyLoading}
             initialLabelPanelOpen={desktopVisualQaScenario === "selected-roll-label"}
@@ -1154,6 +1161,7 @@ export default function InventoryPage({
           filteredSpools: waitingForAllRows ? [] : filteredSpools,
           groupedSpools: waitingForAllRows ? [] : groupedSpools,
           slotLabelById,
+          loanedTo: borrowerBySpoolId,
           inventoryView,
           loading: loading || waitingForAllRows,
           onSelectRoll: selectRollForManage,
@@ -1170,6 +1178,8 @@ export default function InventoryPage({
           materialFilter,
           materialOptions: cardPage ? cardPage.options?.materials ?? ["ALL"] : materialOptions,
           onAdvancedFiltersOpenChange: setAdvancedFiltersOpen,
+          inventorySort,
+          onInventorySortChange: setInventorySort,
           onInventoryViewChange: setInventoryView,
           onLocationFilterClear: clearLocationFilter,
           onMaterialFilterChange: setMaterialFilter,

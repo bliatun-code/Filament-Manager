@@ -265,7 +265,8 @@ export const plPLDictionary: DictionaryNode = {
     "restoreLowStockSuggestion": "Pokaż ponownie",
     "atOrBelowThreshold": "Nie więcej niż {count, number} g",
     "materialLowStockThresholds": "Progi według materiału",
-    "legacyLowStockFallback": "Zapasowy próg 200 g dla starszej wersji hosta"
+    "legacyLowStockFallback": "Zapasowy próg 200 g dla starszej wersji hosta",
+    "last90": "Ostatnie 90 dni",
   },
   "errors": {
     "savedLabelFileUnavailable": "Zapisany plik etykiety jest już niedostępny lub został zmieniony. Zapisz go ponownie przed otwarciem.",
@@ -633,7 +634,6 @@ export const plPLDictionary: DictionaryNode = {
     "bambuBatchEdit": "Edytuj partię",
     "bambuBatchNew": "Rozpocznij nową partię",
     "bambuBatchRemaining": "{count, plural, one {# wiersz nadal wymaga sprawdzenia i został zachowany do następnej partii.} few {# wiersze nadal wymagają sprawdzenia i zostały zachowane do następnej partii.} many {# wierszy nadal wymaga sprawdzenia i zostało zachowanych do następnej partii.} other {# wiersza nadal wymaga sprawdzenia i zostało zachowane do następnej partii.}}",
-    "activeFilters": "aktywny",
     "addCurrentSelectionToWishlist": "Dodaj bieżący wybór do listy życzeń",
     "addDirectlyToStock": "Dodaj bezpośrednio do zapasów",
     "addedFromWishlist": "Dodano z listy życzeń",
@@ -843,7 +843,7 @@ export const plPLDictionary: DictionaryNode = {
     "field": "Pole",
     "fields": "pola",
     "filters": "Filtry",
-    "hideAdvancedFilters": "Ukryj szczegóły",
+    "hideAdvancedFilters": "Ukryj filtry",
     "historyEvent": {
       "addedToLibrary": "Dodano do biblioteki",
       "addedToLibraryDetail": "Filament został dodany do biblioteki.",
@@ -1262,7 +1262,17 @@ export const plPLDictionary: DictionaryNode = {
     "borrowerContactOptional": "Dane kontaktowe (opcjonalnie)",
     "borrowerContactPlaceholder": "Telefon, e-mail lub nazwa użytkownika",
     "expectedReturnDateOptional": "Przewidywana data zwrotu (opcjonalnie)",
-    "labelSheetInventoryHint": "Potrzebujesz etykiet dla kilku szpul? Wybierz „Wybierz wiele” w magazynie albo utwórz arkusz etykiet dla całego magazynu z poziomu nagłówka."
+    "labelSheetInventoryHint": "Potrzebujesz etykiet dla kilku szpul? Wybierz „Wybierz wiele” w magazynie albo utwórz arkusz etykiet dla całego magazynu z poziomu nagłówka.",
+    "activeFilterCount": "{count, plural, one {# aktywny filtr} few {# aktywne filtry} many {# aktywnych filtrów} other {# aktywnego filtra}}",
+    "moreActions": "Więcej",
+    "sortLabel": "Sortuj według",
+    "sortName": "Nazwa",
+    "sortRecent": "Ostatnia zmiana",
+    "sortLeast": "Najmniej pozostało",
+    "sortMost": "Najwięcej pozostało",
+    "quickPlaceholder": "Szukaj szpul, stron i działań",
+    "weightSavesSeparately": "Waga jest zapisywana osobno po wybraniu {action}.",
+    "weightNotSaved": "Nowa waga nie została jeszcze zapisana. Wybierz {action}.",
   },
   "loans": {
     person: "Osoba",

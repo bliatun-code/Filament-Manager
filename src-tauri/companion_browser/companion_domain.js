@@ -79,6 +79,14 @@ export function isSpoolStatusAssigned(value) {
   return parseSpoolStatus(value) === "ASSIGNED";
 }
 
+/** The roll counts as low while it can still be used, by the limit set for its material. */
+export function isSpoolLowStock(row) {
+  const status = parseSpoolStatus(row?.spool?.status);
+  const grams = row?.spool?.remaining_g;
+  return (status === "IN_STOCK" || status === "ASSIGNED") && Number.isFinite(grams) && grams >= 0 &&
+    Number.isFinite(row.low_stock_threshold_g) && grams <= row.low_stock_threshold_g;
+}
+
 export function isSpoolStatusEmpty(value) {
   return parseSpoolStatus(value) === "EMPTY";
 }

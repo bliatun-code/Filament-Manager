@@ -15,7 +15,7 @@ Keep track of your filament, remaining weight, loans and loaded printer slots.
 
 ### From filament swatches to a palette
 
-Would you use bright white or warm white next to a deep green? Lay out your Bambu Lab swatches or samples you printed yourself. Open **Inventory → Color map** to see which combinations you can make with the spools you have.
+Would you use bright white or warm white next to a deep green? Lay out your Bambu Lab swatches or samples you printed yourself. Open **Inventory → More → Color map** to see which combinations you can make with the spools you have.
 
 Turn on **Print texture** next to the spool count to simulate the top layer of a print. The colour map recognises matte, silk and metallic finishes from the material type and filament name. Other filaments use the standard texture. The small swatch beside the hex code shows the original flat colour. The app remembers your choice on this device for the current library.
 
@@ -117,7 +117,7 @@ If the Host asks the Client to wait, the Dashboard can keep the last verified co
 
 [![Spool cards with colours, locations and remaining weights](images/v0.40.0/inventory.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.40.0/inventory.png)
 
-Search or filter by material and colour, then open a spool for its location and remaining weight. Loans, storage locations and orders have their own Inventory tabs. Use **Color map** to [compare filament swatches and save a palette](#from-filament-swatches-to-a-palette).
+Search or filter by material and colour, then open a spool for its location and remaining weight. **Sort by** orders the stock by name, last change, remaining weight or location, and the app remembers the choice on this computer. Loans, storage locations and orders have their own Inventory tabs. Use **More → Color map** to [compare filament swatches and save a palette](#from-filament-swatches-to-a-palette).
 
 In the desktop app and Companion, you can enter search terms in any order. For example, `blue PETG shelf` finds a Deep Blue PETG roll on Shelf 2. To distinguish similar rolls, add the roll reference, such as `#100003`. This also works when choosing a roll for a printer or a loan. In loan history, you can combine the reference with the borrower's name.
 
@@ -143,7 +143,7 @@ Version 0.60.0 and earlier saved colours from **Auto-fill visible missing swatch
 
 ### Use inventory colours in Bambu Studio on Mac
 
-1. In Inventory, select **Export color palette to Bambu Studio**. Each brand gets its own `.clr` file in a new **Downloads** folder. The export includes all on-hand rolls, including loaded rolls, regardless of search or filters. Identical rolls share a colour entry.
+1. In Inventory, select **More → Export color palette to Bambu Studio**. Each brand gets its own `.clr` file in a new **Downloads** folder. The export includes all on-hand rolls, including loaded rolls, regardless of search or filters. Identical rolls share a colour entry.
 2. Open the AMS slot in Bambu Studio, choose the material profile and click **+** in the colour picker. Select **Color Palettes → … → Open…** and open the brand's file, such as `Filament Manager - eSUN.clr`.
 3. Select the filament by name and confirm. For a two-colour roll such as **PLA-Silk Magic · Gold Silver**, either stored colour is available. Live MQTT uses the colour and material profile to match the roll to inventory.
 
@@ -570,13 +570,13 @@ Use the tablet layout to check printer slots and select filament beside the prin
 
 [![Spool inventory on a phone](images/v0.39.0/companion-mobile.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/companion-mobile.png)
 
-Find a spool, update its weight or handle a loan from your phone. To look up a Bambu roll, type the five-digit Filament Code in the catalog search. Use the [desktop scanner](CAMERA_AND_BATCH_SCANNING.md) for box barcodes. You can also [take project photos](#add-your-own-project-photos) on your phone.
+Find a spool, update its weight or handle a loan from your phone. The list beside the search field can show only spools that are low, loaned out or loaded in a printer. To look up a Bambu roll, type the five-digit Filament Code in the catalog search. Use the [desktop scanner](CAMERA_AND_BATCH_SCANNING.md) for box barcodes. You can also [take project photos](#add-your-own-project-photos) on your phone.
 
 If access is lost, request it again and enter the six-digit code after approval in the Host app.
 
 ## Keep weights and data useful
 
-Weighing is optional when you swap rolls, including Generic and eSUN rolls. To record a scale reading, choose **Update weight** on the loaded roll or open the roll in Inventory after unloading it. Enter the total weight including the spool, and check the empty spool’s tare. If no tare is saved, the app says so, because the spool itself would otherwise count as filament. The app subtracts the tare and saves the remaining filament weight. This corrects the roll’s inventory balance.
+Weighing is optional when you swap rolls, including Generic and eSUN rolls. To record a scale reading, choose **Update weight** on the loaded roll or open the roll in Inventory after unloading it. Enter the total weight including the spool, and check the empty spool’s tare. If no tare is saved, the app says so, because the spool itself would otherwise count as filament. The app subtracts the tare and saves the remaining filament weight. This corrects the roll’s inventory balance. In the roll details, the weight is saved on its own when you choose **Update weight**. **Save roll changes** covers the other fields.
 
 ## Renew access or make a backup
 

@@ -97,6 +97,7 @@ type InventorySpoolDetailModalProps = {
   historyLoading: boolean;
   hasCommonChanges: boolean;
   hasUnsavedChanges: boolean;
+  weightPending: boolean;
   initialLabelPanelOpen?: boolean;
   rfidBindingMeta: { className: string; hint: string; label: string };
   homeLocationLocked: boolean;
@@ -137,6 +138,7 @@ type InventorySpoolDetailModalProps = {
   onSaveMasterMetadata: () => void;
   onStartRfidCapture: () => void;
   onRemoveRfid?: () => void;
+  onWeightPendingChange: (pending: boolean) => void;
   onSubmitWeight: (grams: number) => void;
   onToggleEditUnlocked: () => void;
   onToggleLostStatus: () => void;
@@ -215,6 +217,7 @@ export function InventorySpoolDetailModal({
   historyLoading,
   hasCommonChanges,
   hasUnsavedChanges,
+  weightPending,
   initialLabelPanelOpen = false,
   rfidBindingMeta,
   homeLocationLocked,
@@ -256,6 +259,7 @@ export function InventorySpoolDetailModal({
   onStartRfidCapture,
   onRemoveRfid,
   onSubmitWeight,
+  onWeightPendingChange,
   onToggleEditUnlocked,
   onToggleLostStatus,
   onToggleRollHistory,
@@ -406,7 +410,7 @@ export function InventorySpoolDetailModal({
                   )}
                 </div>
                 <WeightInput compact label={t("inventory.measuredTotalWeight", "Measured total weight (g)")}
-                  value={measuredTotal} onSubmit={onSubmitWeight}
+                  value={measuredTotal} onSubmit={onSubmitWeight} onPendingChange={onWeightPendingChange}
                   max={Math.max(1500, measuredTotal, spool.initialWeightGrams + savedTare)}
                   disabled={!runtimeAvailable || manageBusy || homeLocationLocked || detailUnavailable}
                   submitDisabled={tareUnsaved} tareWeight={savedTare}
@@ -605,6 +609,7 @@ export function InventorySpoolDetailModal({
           discardConfirmationOpen={discardConfirmationOpen}
           hasCommonChanges={hasCommonChanges}
           hasUnsavedChanges={hasUnsavedChanges}
+          weightPending={weightPending}
           manageBusy={manageBusy}
           onCancel={onClose}
           onCancelDiscardConfirmation={onCancelDiscardConfirmation}

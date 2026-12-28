@@ -3,7 +3,7 @@ import { renderFilamentSpool } from "./companion_visuals.js";
 import { renderAccessRecovery } from "./companion_access_recovery.js";
 import { formatInventoryDisplayTitle } from "./formatters.js";
 import { t } from "./companion_i18n.js";
-import { buildPurchaseReceiptMetadataDraft, parseSpoolStatus } from "./companion_domain.js";
+import { buildPurchaseReceiptMetadataDraft, isSpoolLowStock } from "./companion_domain.js";
 import { swatchCssStyle, swatchCssBackground } from "./companion_theme.js";
 
 export const COMPANION_ROOT_FLOW_PANEL_ID = "companion-root-panel";
@@ -501,9 +501,7 @@ export function renderRemainingTrack(row) {
   const initial = row?.spool?.initial_weight_g || row?.master?.default_weight;
   if (!Number.isFinite(grams) || grams < 0 || !(initial > 0)) return "";
   const percent = grams === 0 ? 0 : Math.min(100, Math.max(4, Math.round(100 * grams / initial)));
-  const status = parseSpoolStatus(row.spool.status);
-  const low = (status === "IN_STOCK" || status === "ASSIGNED") &&
-    Number.isFinite(row.low_stock_threshold_g) && grams <= row.low_stock_threshold_g;
+  const low = isSpoolLowStock(row);
   return `<span class="companion-remaining-track" data-low="${low}" aria-hidden="true"><span style="width:${percent}%"></span></span>`;
 }
 
@@ -601,7 +599,7 @@ export function renderDesktopRail(options) {
         ${rootFlowItems.map((item) => renderRootFlowButton(activeRootFlow, item, escapeHtml, "navigation")).join("")}
       </nav>
       <div class="desktop-rail-meta">
-        <span class="desktop-rail-meta-line">${escapeHtml(t(locale, "rail.activeLoans", "{count} active loans", { count: activeLoansCount }))}</span>
+        <span class="desktop-rail-meta-line">${escapeHtml(t(locale, "nav.activeLoanCount", "{count, plural, one {# active loan} other {# active loans}}", { count: activeLoansCount }))}</span>
       </div>
     </aside>
   `;

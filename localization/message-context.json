@@ -3795,6 +3795,90 @@
       "key": "printers.plannedFilament",
       "meaning": "Filament weight predicted by the slicer for the entire active plate, displayed in grams.",
       "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.activeFilterCount",
+      "meaning": "Shown on the filter button. The count is the number of filters currently narrowing the stock list, not the number of rolls found.",
+      "screenshot": "docs/images/v0.39.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.moreActions",
+      "meaning": "Button that opens a menu with further Inventory actions such as printing labels, the color map and exporting a palette. It does not load more rolls.",
+      "screenshot": "docs/images/v0.39.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.sortLabel",
+      "meaning": "Label in front of the list where the user chooses the order of the stock. The choices follow it, such as Name or Least remaining.",
+      "screenshot": "docs/images/v0.39.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.sortName",
+      "meaning": "Choice after Sort by: alphabetical by filament name.",
+      "screenshot": "docs/images/v0.39.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.sortRecent",
+      "meaning": "Choice after Sort by: the roll that was changed most recently comes first.",
+      "screenshot": "docs/images/v0.39.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.sortLeast",
+      "meaning": "Choice after Sort by: the rolls with the least filament left come first.",
+      "screenshot": "docs/images/v0.39.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.sortMost",
+      "meaning": "Choice after Sort by: the rolls with the most filament left come first.",
+      "screenshot": "docs/images/v0.39.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.quickPlaceholder",
+      "meaning": "Placeholder in the Quick actions search field, which finds filament rolls, pages in the app and commands. Use the same word for rolls as the Inventory title.",
+      "screenshot": "docs/images/v0.39.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.weightSavesSeparately",
+      "meaning": "Note under the weight field in the roll details. The weight has its own save button, separate from the button that saves the other fields. {action} is the name of that button.",
+      "screenshot": "docs/images/v0.39.0/overview.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.weightNotSaved",
+      "meaning": "Warning at the bottom of the roll details when a new weight is typed but not saved. {action} is the name of the button that saves the weight.",
+      "screenshot": "docs/images/v0.39.0/overview.png"
+    },
+    {
+      "surface": "companion",
+      "key": "storage.filterLow",
+      "meaning": "Short choice in the list beside the search field. It shows only rolls with little filament left, and the number of matching rolls follows the text.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "storage.filterAria",
+      "meaning": "Name of the drop-down list that narrows the list of rolls, read by screen readers.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "companion",
+      "key": "storage.noFilterMatch",
+      "meaning": "Shown instead of the list when no filament roll fits the chosen filter and search.",
+      "screenshot": "docs/images/v0.39.0/companion-mobile.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "dashboard.last90",
+      "meaning": "Button for the reporting period in Statistics. It stands beside Last 30 days and Last 12 months and follows the same wording.",
+      "screenshot": "docs/images/v0.40.0/statistics.png"
     }
   ],
   "groups": [
@@ -4288,7 +4372,7 @@
   ],
   "coverage": {
     "strategy": "uncovered-key-delta",
-    "reviewedUncoveredKeyCount": 2114,
-    "reviewedUncoveredKeyFingerprint": "sha256:a09ce80b3221d8172de02ffd57bf9e2659576fc64a02a2dd635e502026f04b16"
+    "reviewedUncoveredKeyCount": 2112,
+    "reviewedUncoveredKeyFingerprint": "sha256:95c4e84683730bc447ce5db9df57dfaba1ced6e9c248d922f373529d691db640"
   }
 }

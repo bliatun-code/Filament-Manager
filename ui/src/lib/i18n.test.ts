@@ -227,7 +227,7 @@ test("locale dictionaries lazy-load and cache supported locales", async () => {
   assert.equal(lookup(nbDictionary, "common.selected"), "Valgt");
   assert.equal(
     lookup(nbDictionary, "inventory.loanSearchLabel"),
-    "Søk i tilgjengelige filamenter",
+    "Søk i tilgjengelige ruller",
   );
   assert.equal(
     lookup(nbDictionary, "inventory.rfidTechnicalDetails"),
@@ -240,7 +240,7 @@ test("locale dictionaries lazy-load and cache supported locales", async () => {
   );
   assert.equal(
     lookup(nbDictionary, "inventory.rollHistoryCollapsed"),
-    "Filamenthistorikken er skjult som standard. Utvid den for å se hendelsene.",
+    "Rullhistorikken er skjult som standard. Utvid den for å se hendelsene.",
   );
   assert.equal(getCachedLocaleDictionary("nb"), nbDictionary);
 
