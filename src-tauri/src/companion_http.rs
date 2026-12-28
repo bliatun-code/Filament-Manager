@@ -1,4 +1,5 @@
 use crate::app_error::operational_log::{record_rate_limit, OperationalLogContext};
+use crate::companion_assets::{cached_companion_browser_asset, COMPANION_LOAD_FALLBACK_ASSET};
 use crate::companion_error::CompanionApiError;
 use crate::state::TrustedLanCompanionRuntime;
 use axum::body::{to_bytes, Body};
@@ -26,6 +27,9 @@ const COMPANION_RATE_LIMIT_REQUESTS: u32 = 240;
 // per second each) alongside two busy Dashboards, with small burst limits.
 const CAMERA_BUDGET: (u32, Duration) = (10, Duration::from_secs(5));
 const HEALTH_BUDGET: (u32, Duration) = (60, Duration::from_secs(10));
+// Browsers revalidate every module on each page load, and one missing module
+// leaves the page blank. The bundled files are fixed, public and in memory.
+const ASSET_BUDGET: (u32, Duration) = (1200, Duration::from_secs(60));
 const COMPANION_AUTH_RATE_LIMIT_REQUESTS: u32 = 10;
 const COMPANION_RATE_LIMIT_MAX_CLIENTS: usize = 512;
 
@@ -40,6 +44,7 @@ pub(crate) struct CompanionHttpSecurityConfig {
     rate_limit_requests: u32,
     camera_budget: (u32, Duration),
     health_budget: (u32, Duration),
+    asset_budget: (u32, Duration),
     auth_rate_limit_requests: u32,
     max_tracked_clients: usize,
 }
@@ -53,6 +58,7 @@ impl CompanionHttpSecurityConfig {
             rate_limit_requests: COMPANION_RATE_LIMIT_REQUESTS,
             camera_budget: CAMERA_BUDGET,
             health_budget: HEALTH_BUDGET,
+            asset_budget: ASSET_BUDGET,
             auth_rate_limit_requests: COMPANION_AUTH_RATE_LIMIT_REQUESTS,
             max_tracked_clients: COMPANION_RATE_LIMIT_MAX_CLIENTS,
         }
@@ -73,6 +79,7 @@ impl CompanionHttpSecurityConfig {
             rate_limit_requests,
             camera_budget: (rate_limit_requests, rate_limit_window),
             health_budget: (rate_limit_requests, rate_limit_window),
+            asset_budget: (rate_limit_requests, rate_limit_window),
             auth_rate_limit_requests,
             max_tracked_clients: 8,
         }
@@ -85,6 +92,7 @@ pub(crate) struct CompanionHttpSecurity {
     requests: ClientRateLimiter,
     camera: ClientRateLimiter,
     health: ClientRateLimiter,
+    assets: ClientRateLimiter,
     auth_attempts: ClientRateLimiter,
 }
 
@@ -107,6 +115,10 @@ impl CompanionHttpSecurity {
                 config.health_budget,
                 OperationalLogContext::CompanionHealthRateLimited,
             ),
+            assets: limiter(
+                config.asset_budget,
+                OperationalLogContext::CompanionAssetRateLimited,
+            ),
             auth_attempts: limiter(
                 (config.auth_rate_limit_requests, config.rate_limit_window),
                 OperationalLogContext::CompanionAuthRateLimited,
@@ -124,11 +136,21 @@ impl CompanionHttpSecurity {
                 {
                     return &self.camera;
                 }
+                path if uses_asset_budget(path) => return &self.assets,
                 _ => {}
             }
         }
         &self.requests
     }
+}
+
+/// Unknown names stay in the ordinary budget, so probing for files is limited
+/// as before. So does the script that reports a failed page load, because it
+/// has to arrive when this budget is the one that ran out.
+fn uses_asset_budget(path: &str) -> bool {
+    path.strip_prefix("/companion/").is_some_and(|name| {
+        name != COMPANION_LOAD_FALLBACK_ASSET && cached_companion_browser_asset(name).is_some()
+    })
 }
 
 #[derive(Clone)]

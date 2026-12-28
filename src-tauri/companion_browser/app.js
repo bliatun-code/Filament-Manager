@@ -409,7 +409,8 @@ async function main() {
   try {
     state.locale = await loadCompanionLocale(initialLocale);
   } catch {
-    await loadCompanionLocale("en");
+    // Without any catalog the app still runs on its inline English copy.
+    await loadCompanionLocale("en").catch(() => {});
     state.locale = "en";
   }
   syncDocumentLocale(state.locale);

@@ -78,7 +78,11 @@ The HTTP boundary also applies these defense-in-depth controls:
   Health checks have a capacity of 60 and refill at six per second. Camera
   reads have a capacity of 10 and refill at two per second. All cameras on
   the same peer share that budget. Other printer media use the ordinary
-  budget. Camera reads still require a paired desktop.
+  budget. Camera reads still require a paired desktop. The fixed list of
+  bundled Companion scripts, styles and images has a capacity of 1,200 and
+  refills at 20 per second, because a browser checks about 70 files on each
+  page load. The page itself, the script that reports a failed load and
+  unknown file names use the ordinary budget.
 - Pairing, renewal and access recovery requests and confirmations also share
   a limit of 10 per minute. Excess requests return `429` with `Retry-After`.
 - Each bucket class retains at most 512 peers. Requests without peer metadata

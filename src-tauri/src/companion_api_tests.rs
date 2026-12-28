@@ -681,6 +681,112 @@ async fn companion_http_rate_limits_each_tcp_peer_independently() {
     assert_eq!(other_peer.status(), StatusCode::OK);
 }
 
+/// Every file one page load fetches: the shell's own references and the whole
+/// static module graph, which the browser must have before anything runs.
+fn companion_page_load_assets() -> Vec<String> {
+    let served: HashMap<&str, _> = companion_browser_assets().collect();
+    let mut pending: Vec<String> = crate::companion_assets::COMPANION_BROWSER_HTML
+        .split("\"/companion/")
+        .skip(1)
+        .filter_map(|tail| tail.split('"').next())
+        .map(str::to_string)
+        .collect();
+    let mut assets = Vec::new();
+    while let Some(asset) = pending.pop() {
+        if assets.contains(&asset) {
+            continue;
+        }
+        if let Some(module) = served
+            .get(asset.as_str())
+            .filter(|_| asset.ends_with(".js"))
+        {
+            pending.extend(companion_browser_relative_imports(module.content));
+        }
+        assets.push(asset);
+    }
+    assets
+}
+
+async fn get_from_peer(router: &Router, uri: &str, peer: SocketAddr) -> axum::response::Response {
+    router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(uri)
+                .header("host", "127.0.0.1:4278")
+                .extension(ConnectInfo(peer))
+                .body(Body::empty())
+                .expect("build peer request"),
+        )
+        .await
+        .expect("the Companion router is infallible")
+}
+
+#[tokio::test]
+async fn companion_http_serves_every_module_across_quick_page_reloads() {
+    let db_path = temp_db_path("page-reloads");
+    let router = build_router(test_state(&db_path));
+    let peer = SocketAddr::from(([192, 0, 2, 1], 51003));
+    let assets = companion_page_load_assets();
+    assert!(assets.iter().any(|asset| asset == "message_format.js"));
+
+    for reload in 1..=12 {
+        let shell = get_from_peer(&router, "/companion", peer).await;
+        assert_eq!(shell.status(), StatusCode::OK, "shell, load {reload}");
+        for asset in &assets {
+            let response = get_from_peer(&router, &format!("/companion/{asset}"), peer).await;
+            assert_eq!(
+                response.status(),
+                StatusCode::OK,
+                "{asset}, load {reload} of {} files",
+                assets.len()
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn companion_http_bounds_asset_reads_without_spending_the_library_budget() {
+    let db_path = temp_db_path("asset-budget");
+    seed_db(&db_path).unwrap();
+    let config = CompanionHttpSecurityConfig::for_test(
+        COMPANION_REQUEST_BODY_LIMIT_BYTES,
+        Duration::from_secs(5),
+        Duration::from_secs(60),
+        2,
+        1,
+    );
+    let router = build_router_for_test(test_state(&db_path), config);
+    let peer = SocketAddr::from(([192, 0, 2, 1], 51004));
+    for (uri, expected) in [
+        ("/companion/app.js", StatusCode::OK),
+        ("/companion/icon-dark.png", StatusCode::OK),
+        ("/companion/app.css", StatusCode::TOO_MANY_REQUESTS),
+        // The load-failure script and unknown names spend the ordinary budget.
+        ("/companion/companion_load_fallback.js", StatusCode::OK),
+        ("/companion/missing.js", StatusCode::NOT_FOUND),
+        ("/companion", StatusCode::TOO_MANY_REQUESTS),
+        ("/api/v1/auth/session", StatusCode::TOO_MANY_REQUESTS),
+        ("/api/v1/health", StatusCode::OK),
+    ] {
+        let response = get_from_peer(&router, uri, peer).await;
+        assert_eq!(response.status(), expected, "{uri}");
+        if expected == StatusCode::TOO_MANY_REQUESTS {
+            assert!(response
+                .headers()
+                .get(axum::http::header::RETRY_AFTER)
+                .is_some());
+            assert_security_headers(response.headers());
+            assert_no_store(response.headers());
+        }
+    }
+
+    let other_peer = SocketAddr::from(([192, 0, 2, 2], 51004));
+    let response = get_from_peer(&router, "/companion/app.css", other_peer).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let _ = std::fs::remove_file(db_path);
+}
+
 #[tokio::test]
 async fn companion_http_isolates_camera_reads_without_bypassing_pairing_or_health_limits() {
     let db_path = temp_db_path("camera-budget");
