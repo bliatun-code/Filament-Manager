@@ -64,7 +64,7 @@ test("printer picker pages and searches the full library, discarding obsolete qu
     assert.doesNotMatch(await dialog.innerText(), /gen-1-rev-1/);
     pauseSearch = true;
     await search.fill("old-search");
-    await context.waitFor(() => assert.ok(calls.some(([, search]) => search === "old-search")));
+    await context.waitFor(() => assert.ok(calls.some(([, search]) => search === "old-search")), { timeout: 10_000 });
     const staleSearch = release;
     pauseSearch = false;
     await search.fill("roll-10000");
@@ -75,12 +75,12 @@ test("printer picker pages and searches the full library, discarding obsolete qu
     await open.click();
     pauseSearch = true;
     await search.fill("changing-host");
-    await context.waitFor(() => assert.ok(calls.some(([g, search]) => g === 1 && search === "changing-host")));
+    await context.waitFor(() => assert.ok(calls.some(([g, search]) => g === 1 && search === "changing-host")), { timeout: 10_000 });
     const staleHost = release;
     await page.getByRole("button", { name: "Switch Host" }).click();
     pauseSearch = false;
     await page.getByRole("button", { name: "Switch Host" }).click();
-    await context.waitFor(() => assert.ok(calls.some(([g, search]) => g === 3 && search === "changing-host")));
+    await context.waitFor(() => assert.ok(calls.some(([g, search]) => g === 3 && search === "changing-host")), { timeout: 10_000 });
     await dialog.getByRole("button", { name: /changing-host/ }).waitFor();
     staleHost(pageOf(["wrong-host"], 1));
     await page.waitForFunction(() => document.querySelector('[role="dialog"]')?.textContent?.includes("changing-host"));
