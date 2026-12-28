@@ -249,6 +249,10 @@ Windows split-location merge live in `src-tauri/src/app_storage.rs`.
 Storage changes must preserve these rules:
 
 - inspect an existing database before applying a schema update;
+- open a database left by an earlier run with `open_existing_read_only`. It lets
+  SQLite roll back a write the app was killed in, which a read-only connection
+  cannot do. Without that, startup fails or takes a good library for unreadable;
+- never copy a journal or write-ahead log beside another database of that name;
 - create and retain the appropriate recovery snapshot around destructive or
   migratory work;
 - never replace a readable database with a weaker legacy candidate;
