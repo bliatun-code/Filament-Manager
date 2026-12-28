@@ -11,6 +11,7 @@ pub(crate) enum CompanionApiError {
     PayloadTooLarge,
     Unauthorized(String),
     Forbidden(String),
+    ReadOnly,
     NotFound(String),
     RateLimited(u64),
     RequestTimeout,
@@ -99,6 +100,13 @@ impl IntoResponse for CompanionApiError {
                     None,
                 )
             }
+            CompanionApiError::ReadOnly => (
+                StatusCode::FORBIDDEN,
+                "companion.read_only",
+                "This device has read-only access.".to_string(),
+                None,
+                None,
+            ),
             CompanionApiError::NotFound(detail) => {
                 drop(detail);
                 (

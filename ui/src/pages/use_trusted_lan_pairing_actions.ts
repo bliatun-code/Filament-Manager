@@ -5,6 +5,7 @@ import {
   createTrustedLanPairing,
   revokeAllTrustedLanPairedBrowsers,
   revokeTrustedLanPairedBrowser,
+  setTrustedLanPairedBrowserReadOnly,
   type TrustedLanCompanionStatus,
 } from "../lib/tauri_client";
 import {
@@ -141,6 +142,28 @@ export function useTrustedLanPairingActions({
     }
   }
 
+  async function handleSetTrustedLanBrowserReadOnly(browserId: string, readOnly: boolean) {
+    setTrustedLanActionBusy(true);
+    setError(null);
+    try {
+      await setTrustedLanPairedBrowserReadOnly(browserId, readOnly);
+      await loadTrustedLanCompanionStatus();
+    } catch (accessError) {
+      console.error(accessError);
+      setError(
+        toErrorMessage(
+          accessError,
+          buildTrustedLanActionErrorMessage(
+            "changeBrowserAccessFailed",
+            trustedLanActionMessageLabels(),
+          ),
+        ),
+      );
+    } finally {
+      setTrustedLanActionBusy(false);
+    }
+  }
+
   async function handleRevokeTrustedLanBrowser(browserId: string) {
     setTrustedLanActionBusy(true);
     setError(null);
@@ -195,6 +218,7 @@ export function useTrustedLanPairingActions({
     handleRevokeAllTrustedLanBrowsers,
     handleRevokeTrustedLanBrowser,
     handleSaveTrustedLanConfig,
+    handleSetTrustedLanBrowserReadOnly,
     handleToggleTrustedLanEnabled,
   };
 }

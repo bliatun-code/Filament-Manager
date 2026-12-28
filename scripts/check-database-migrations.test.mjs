@@ -64,7 +64,7 @@ function createMigrationTestDirectory() {
   return { directory, manifest, manifestPath, root };
 }
 
-function checkFixture({ currentSchemaVersion = 17, directory, manifestPath }) {
+function checkFixture({ currentSchemaVersion = 18, directory, manifestPath }) {
   return checkDatabaseMigrationIntegrity({
     currentSchemaVersion,
     manifestPath,
@@ -100,7 +100,7 @@ test("checked-in database migration manifest is complete and current", () => {
   const manifest = checkDatabaseMigrationIntegrity();
   assert.equal(manifest.policy, "append-only");
   assert.equal(manifest.baselineSchemaVersion, 1);
-  assert.equal(manifest.currentSchemaVersion, 17);
+  assert.equal(manifest.currentSchemaVersion, 18);
   assert.equal(manifest.publishedThroughSequence, 17);
   assert.deepEqual(manifest.publishedReference, {
     ref: "v0.57.0",
@@ -127,6 +127,7 @@ test("checked-in database migration manifest is complete and current", () => {
       "016_project_library.sql",
       "017_project_usage_slice.sql",
       "018_project_files.sql",
+      "019_companion_read_only.sql",
     ],
   );
 });
@@ -221,29 +222,29 @@ test("published migrations cannot be deleted or renumbered", () => {
 test("a contiguous unpublished migration can be appended", () => {
   const fixture = createMigrationTestDirectory();
   try {
-    const filename = "019_test_append.sql";
+    const filename = "020_test_append.sql";
     const contents = "CREATE TABLE append_only_test (id INTEGER PRIMARY KEY);\n";
     writeFileSync(path.join(fixture.directory, filename), contents);
-    fixture.manifest.currentSchemaVersion = 18;
+    fixture.manifest.currentSchemaVersion = 19;
     fixture.manifest.migrations.push({
-      sequence: 19,
+      sequence: 20,
       file: filename,
       sha256: sha256(contents),
       role: "schema-migration",
-      fromSchemaVersion: 17,
-      toSchemaVersion: 18,
+      fromSchemaVersion: 18,
+      toSchemaVersion: 19,
     });
     appendRuntimeMigration(fixture, {
       file: filename,
-      fromSchemaVersion: 17,
-      toSchemaVersion: 18,
+      fromSchemaVersion: 18,
+      toSchemaVersion: 19,
     });
     writeFileSync(
       fixture.manifestPath,
       `${JSON.stringify(fixture.manifest, null, 2)}\n`,
     );
 
-    const validated = checkFixture({ ...fixture, currentSchemaVersion: 18 });
+    const validated = checkFixture({ ...fixture, currentSchemaVersion: 19 });
     assert.equal(validated.migrations.at(-1).file, filename);
     assert.equal(validated.publishedThroughSequence, 17);
   } finally {

@@ -59,6 +59,8 @@ const COMPANION_BROWSER_OVERLAY_FOCUS_JS: &str =
 const COMPANION_BROWSER_PRINTER_MUTATIONS_JS: &str =
     include_str!("../companion_browser/companion_printer_mutations.js");
 const COMPANION_BROWSER_QR_PAYLOAD_JS: &str = include_str!("../companion_browser/qr_payload.js");
+const COMPANION_BROWSER_READ_ONLY_JS: &str =
+    include_str!("../companion_browser/companion_read_only.js");
 const COMPANION_BROWSER_RENDER_FOCUS_JS: &str =
     include_str!("../companion_browser/companion_render_focus.js");
 const COMPANION_BROWSER_RUNTIME_STATE_JS: &str =
@@ -427,6 +429,13 @@ const COMPANION_BROWSER_BASE_ASSETS: &[(&str, CompanionBrowserAsset)] = &[
         CompanionBrowserAsset {
             content_type: "application/javascript; charset=utf-8",
             content: COMPANION_BROWSER_QR_PAYLOAD_JS,
+        },
+    ),
+    (
+        "companion_read_only.js",
+        CompanionBrowserAsset {
+            content_type: "application/javascript; charset=utf-8",
+            content: COMPANION_BROWSER_READ_ONLY_JS,
         },
     ),
     (

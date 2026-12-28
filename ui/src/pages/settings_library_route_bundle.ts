@@ -88,6 +88,7 @@ export function buildSettingsLibraryPanels({
   onRequestLibraryRoleChange,
   onRevokeAllBrowsers,
   onRevokeBrowser,
+  onSetBrowserReadOnly,
   onSaveNetwork,
   onSaveDeviceName,
   onToggleAdvanced,
@@ -163,6 +164,7 @@ export function buildSettingsLibraryPanels({
     totalBrowserCount,
     onRevokeAllBrowsers,
     onRevokeBrowser,
+    onSetBrowserReadOnly,
     onToggleRevokedBrowsers,
   });
   const settingsLibraryClientPanelProps = buildSettingsLibraryClientPanelProps({

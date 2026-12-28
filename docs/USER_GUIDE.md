@@ -558,6 +558,8 @@ In 0.50.0 the help links still open the documentation from that release. You can
 
 Enable Companion under Library & web app, then open a pairing link or scan its QR code. Approved browsers use the same library and can be revoked from the Host.
 
+New devices can change the library. To let a device look but not change anything, turn on **Read-only access** for it under **Paired clients** on the Host. It applies at once, also to paired desktop Clients. The device can still see and export everything.
+
 ## Companion on a tablet
 
 [![Benchy print progress and loaded spools on a tablet](images/v0.39.0/companion-tablet.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/refs/tags/v0.50.0/docs/images/v0.39.0/companion-tablet.png)
@@ -574,7 +576,7 @@ If access is lost, request it again and enter the six-digit code after approval 
 
 ## Keep weights and data useful
 
-Weighing is optional when you swap rolls, including Generic and eSUN rolls. To record a scale reading, choose **Update weight** on the loaded roll or open the roll in Inventory after unloading it. Enter the total weight including the spool, and check the empty spool’s tare. The app subtracts the tare and saves the remaining filament weight. This corrects the roll’s inventory balance.
+Weighing is optional when you swap rolls, including Generic and eSUN rolls. To record a scale reading, choose **Update weight** on the loaded roll or open the roll in Inventory after unloading it. Enter the total weight including the spool, and check the empty spool’s tare. If no tare is saved, the app says so, because the spool itself would otherwise count as filament. The app subtracts the tare and saves the remaining filament weight. This corrects the roll’s inventory balance.
 
 ## Renew access or make a backup
 

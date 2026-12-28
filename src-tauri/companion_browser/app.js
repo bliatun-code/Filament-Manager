@@ -9,6 +9,7 @@ import {
 } from "./companion_data_controller.js";
 import { installCompanionDomEvents } from "./companion_dom_events.js";
 import { updateCompanionWeightPreviews } from "./companion_spool_weight.js";
+import { applyReadOnlyAccess } from "./companion_read_only.js";
 import { schedulePrinterJobExpiry } from "./printer_workspace.js";
 import {
   COMPANION_LOCALE_STORAGE_KEY,
@@ -543,6 +544,7 @@ function render() {
     documentRef: document,
     markup: companionAppShellRenderer.renderRoot(),
   });
+  applyReadOnlyAccess(root, state.readOnly);
   updateCompanionWeightPreviews(root, state.locale || "en");
   jobExpiryTimer = schedulePrinterJobExpiry(root, jobExpiryTimer);
   clearTimeout(projectExpiryTimer);

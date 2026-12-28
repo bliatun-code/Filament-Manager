@@ -82,6 +82,7 @@ pub(crate) fn map_trusted_lan_paired_browser_row(
         last_seen_at: row.get(3)?,
         last_origin: row.get(4)?,
         revoked_at: row.get(5)?,
+        read_only: row.get(6)?,
     })
 }
 

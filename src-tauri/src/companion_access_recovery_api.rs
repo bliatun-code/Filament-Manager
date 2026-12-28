@@ -3,7 +3,9 @@ use crate::companion_error::CompanionApiError;
 use crate::companion_http::{
     cookie_value_from_headers, require_allowed_host, require_allowed_origin,
 };
-use crate::companion_session::{build_authenticated_session_response, random_hex_token};
+use crate::companion_session::{
+    build_authenticated_session_response, keep_read_only_access, random_hex_token,
+};
 use crate::companion_state::CompanionApiState;
 use crate::security::hash_secret;
 use axum::{
@@ -200,6 +202,7 @@ pub(crate) async fn handle_confirm_access_request(
                             &hash_secret(&token),
                             origin,
                         )?;
+                        keep_read_only_access(db, &browser.id, &headers)?;
                         build_authenticated_session_response(
                             &state.sessions,
                             &state.db_path,

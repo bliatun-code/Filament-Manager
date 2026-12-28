@@ -17,4 +17,7 @@ pub struct TrustedLanPairedBrowserRow {
     pub last_seen_at: Option<String>,
     pub last_origin: Option<String>,
     pub revoked_at: Option<String>,
+    /// May look at everything, but not change anything.
+    #[serde(default)]
+    pub read_only: bool,
 }

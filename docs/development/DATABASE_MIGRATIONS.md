@@ -32,8 +32,9 @@ migration.
   13, a signed milligram remainder per spool for plate usage rounding),
   `015` (schema 13 to 14, automatic project capture and plate archive),
   `016` (schema 14 to 15, shared project library and revisions), `017`
-  (schema 15 to 16, verified G-code metadata for project usage recovery), and
-  `018` (schema 16 to 17, original 3MF files beside the database).
+  (schema 15 to 16, verified G-code metadata for project usage recovery),
+  `018` (schema 16 to 17, original 3MF files beside the database), and `019`
+  (schema 17 to 18, read-only access per paired device).
   Existing spools start with zero remainder and retain their recorded weights.
 - `src/database/migrations/manifest.json` records every numbered SQL file, its
   role and SHA-256. Entries through `publishedThroughSequence` are checked
@@ -61,18 +62,18 @@ uses it.
 
 Read the last sequence and `currentSchemaVersion` from the
 [migration manifest](../../src/database/migrations/manifest.json). The two
-counters advance separately. With sequence `018` and schema version 17, the
+counters advance separately. With sequence `019` and schema version 18, the
 next migration would follow these steps.
 
-1. Add `src/database/migrations/019_short_description.sql`. Use the next
+1. Add `src/database/migrations/020_short_description.sql`. Use the next
    sequence exactly once. Leave `BEGIN`, `COMMIT` and `PRAGMA user_version`
    to the Rust runner.
-2. Append one `StructuralMigration` row with `from_version: 17` and
-   `to_version: 18`. Never insert or reorder rows in the existing sequence.
+2. Append one `StructuralMigration` row with `from_version: 18` and
+   `to_version: 19`. Never insert or reorder rows in the existing sequence.
 3. Do not edit `src/database/schema.sql` or add new structural DDL to the legacy
    normalization helpers. A clean database reaches the current structure by
    applying the frozen baseline and the same migration sequence as an upgrade.
-4. Append the matching manifest entry, set `currentSchemaVersion` to 18, and
+4. Append the matching manifest entry, set `currentSchemaVersion` to 19, and
    record the lowercase SHA-256 of the exact SQL bytes. Leave
    `publishedThroughSequence` and `publishedReference` unchanged while the
    migration is unreleased.

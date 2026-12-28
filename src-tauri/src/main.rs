@@ -136,6 +136,7 @@ mod sqlite_recovery;
 mod state;
 mod studio_profile_sharing;
 mod trusted_lan_access_request_commands;
+mod trusted_lan_browser_access_commands;
 mod trusted_lan_browser_read_commands;
 mod trusted_lan_browser_revoke_all_commands;
 mod trusted_lan_browser_revoke_commands;
@@ -349,6 +350,7 @@ fn main() {
             trusted_lan_access_request_commands::list_companion_access_requests,
             trusted_lan_access_request_commands::decide_companion_access_request,
             trusted_lan_browser_read_commands::list_trusted_lan_paired_browsers,
+            trusted_lan_browser_access_commands::set_trusted_lan_paired_browser_read_only,
             trusted_lan_browser_revoke_commands::revoke_trusted_lan_paired_browser,
             trusted_lan_browser_revoke_all_commands::revoke_all_trusted_lan_paired_browsers,
             inventory_read_commands::list_master_catalog,

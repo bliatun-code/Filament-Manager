@@ -16,8 +16,8 @@ use crate::companion_assets::companion_browser_assets;
 use crate::companion_assets::{cached_companion_browser_asset, COMPANION_BROWSER_HTML};
 use crate::companion_error::CompanionApiError;
 use crate::companion_http::{
-    has_valid_csrf, header_string, is_companion_data_read, require_allowed_host,
-    require_allowed_origin, require_stable_request_host, requires_csrf,
+    has_valid_csrf, header_string, is_allowed_for_read_only, is_companion_data_read,
+    require_allowed_host, require_allowed_origin, require_stable_request_host, requires_csrf,
 };
 use crate::companion_models::*;
 use crate::companion_payload::{
@@ -27,7 +27,7 @@ use crate::companion_payload::{
 use crate::companion_session::{
     build_authenticated_session_response, build_qa_authenticated_session_response,
     find_active_session, find_active_trusted_lan_browser, generate_companion_spool_id,
-    random_hex_token,
+    keep_read_only_access, random_hex_token,
 };
 use crate::companion_state::CompanionApiState;
 use crate::local_service_advertisement::{
@@ -40,12 +40,14 @@ use crate::state::{AppState, TrustedLanCompanionRuntime, TrustedLanCompanionRunt
 use crate::trusted_lan_interfaces::current_trusted_lan_interface_index;
 use axum::body::Body;
 use axum::extract::{Path, State};
-use axum::http::{header::ORIGIN, HeaderMap, Request};
+use axum::http::{header::ORIGIN, HeaderMap, HeaderValue, Request};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
 pub const COMPANION_DEFAULT_PORT: u16 = 4278;
+/// Tells a signed-in device that it may look but not change anything.
+const READ_ONLY_HEADER: &str = "x-fm-read-only";
 const COMPANION_SERVER_SHUTDOWN_TIMEOUT_SECONDS: u64 = 3;
 const LOCAL_SERVICE_SHUTDOWN_TIMEOUT_SECONDS: u64 = 5;
 
@@ -484,6 +486,7 @@ pub(super) async fn handle_pair_session(
                     .runtime
                     .client_builds
                     .note(&paired_browser.id, &headers);
+                keep_read_only_access(db, &paired_browser.id, &headers)?;
                 build_authenticated_session_response(
                     &state.sessions,
                     &state.db_path,
@@ -1802,8 +1805,18 @@ pub(super) async fn require_companion_session(
         }
     }
 
+    let read_only = session.read_only;
     drop(session);
-    let response = next.run(request).await;
+    let mut response = if read_only && !is_allowed_for_read_only(&request) {
+        CompanionApiError::ReadOnly.into_response()
+    } else {
+        next.run(request).await
+    };
+    if read_only {
+        response
+            .headers_mut()
+            .insert(READ_ONLY_HEADER, HeaderValue::from_static("1"));
+    }
     if revalidate_authority_after_response
         && let Err(error) = state
             .run_blocking("session authority revalidation", move |state| {

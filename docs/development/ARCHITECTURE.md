@@ -75,6 +75,17 @@ atomic with credential issuance, including concurrent attempts and failures.
 Recovery preserves Host/Origin checks, same-origin request headers, no-store
 responses and CSRF/session protections; Trusted-LAN HTTP is not encrypted.
 
+The Host can limit a paired device to read-only access. The choice is stored on
+the paired device (`read_only`) and read again on every request, so it applies
+to sessions that are already open. `require_companion_session` refuses anything
+that is not listed in `is_allowed_for_read_only` with `companion.read_only`; a
+new endpoint is therefore refused until someone decides that it only reads.
+Answers to such a device carry `x-fm-read-only: 1`, which the browser Companion
+uses to remove what it cannot do. The rule covers paired desktop Clients too,
+and it limits changes, not reading: the device can still export the library.
+Pairing again or recovering access from the same browser keeps the limit. A
+browser that has lost its credential looks like a new device to the Host.
+
 ## Desktop Background Lifecycle
 
 `src-tauri/src/desktop_lifecycle.rs` owns the macOS menu-bar and Windows system-

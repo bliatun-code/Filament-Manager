@@ -26,13 +26,14 @@ const activeBrowser: TrustedLanPairedBrowserRowModel = {
   pairedLabel: "Paired Jul 9, 12:00",
   pairedDateTime: "2026-07-09T12:00:00.000Z",
   originLabel: "192.168.1.20",
+  readOnly: false,
   revoked: false,
 };
 
-function renderPanel() {
+function renderPanel(browser = activeBrowser) {
   return renderToStaticMarkup(
     React.createElement(SettingsTrustedLanBrowsersPanel, {
-      activeBrowsers: [activeBrowser],
+      activeBrowsers: [browser],
       actionBusy: false,
       revokedBrowsers: [],
       showRevokedBrowsers: false,
@@ -40,6 +41,7 @@ function renderPanel() {
       totalBrowserCount: 1,
       onRevokeAllBrowsers: () => {},
       onRevokeBrowser: () => {},
+      onSetBrowserReadOnly: () => {},
       onToggleRevokedBrowsers: () => {},
     }),
   );
@@ -67,6 +69,21 @@ test("paired-browser and revoked-history regions expose list and disclosure sema
   assert.match(source, /aria-controls="trusted-lan-revoked-browser-list"/);
   assert.match(source, /aria-expanded=\{showRevokedBrowsers\}/);
   assert.match(source, /id="trusted-lan-revoked-browser-list"/);
+});
+
+test("each active client has a named switch for read-only access", () => {
+  assert.match(
+    renderPanel(),
+    /<input type="checkbox" aria-label="Read-only access · Studio iPad" aria-describedby="[^"]+"\/>/,
+  );
+  assert.match(
+    renderPanel({ ...activeBrowser, readOnly: true }),
+    /<input type="checkbox" aria-label="Read-only access · Studio iPad" aria-describedby="[^"]+" checked=""\/>/,
+  );
+  assert.match(
+    source,
+    /onSetReadOnly=\{\(readOnly\) => onSetBrowserReadOnly\(browser\.id, readOnly\)\}/,
+  );
 });
 
 test("single-browser revoke calls the existing handler only from inline confirmation", () => {

@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import { pathToFileURL } from "node:url";
@@ -14,6 +15,10 @@ import {
   cleanupVisualQaDatabase,
   prepareVisualQaDatabase,
 } from "./visual-qa-db.mjs";
+import {
+  CHANGING_ACTIONS,
+  INFORMATIVE_FORMS,
+} from "../src-tauri/companion_browser/companion_read_only.js";
 
 export const COMPANION_E2E_LOOPBACK_INTERFACE = Object.freeze({
   address: "127.0.0.1",
@@ -1080,6 +1085,129 @@ async function lendAndReturnSpool(page, baseUrl, timeoutMs, dbPath, spoolId, rec
   return state;
 }
 
+function writeCompanionE2eDatabase(dbPath, write) {
+  const db = new Database(dbPath, { fileMustExist: true, timeout: 5_000 });
+  try {
+    return write(db);
+  } finally {
+    db.close();
+  }
+}
+
+function setReadOnlyAccess(dbPath, readOnly) {
+  const changed = writeCompanionE2eDatabase(dbPath, (db) =>
+    db.prepare("UPDATE trusted_lan_paired_browsers SET read_only = ?").run(readOnly ? 1 : 0).changes);
+  if (changed !== 1) throw new Error(`Companion E2E expected one paired device, found ${changed}.`);
+}
+
+function countChangingControls(page) {
+  return page.evaluate(
+    ({ actions, forms }) => ({
+      actions: actions.filter((action) => document.querySelector(`[data-action="${action}"]`)),
+      forms: [...document.querySelectorAll("form[data-action]")]
+        .filter((form) => !forms.includes(form.dataset.action) ||
+          form.querySelector("button, input:enabled, select:enabled, textarea:enabled"))
+        .map((form) => form.dataset.action),
+      photo: Boolean(document.querySelector(".project-photo")),
+    }),
+    { actions: CHANGING_ACTIONS, forms: INFORMATIVE_FORMS },
+  );
+}
+
+// A device of its own is paired here, because the QA session has no access to restrict.
+async function verifyReadOnlyDevice(browser, options, spoolId) {
+  const timeoutMs = options.timeoutMs ?? 20_000;
+  const token = randomBytes(24).toString("hex");
+  writeCompanionE2eDatabase(options.dbPath, (db) => db.prepare(
+    `INSERT INTO trusted_lan_pairings (id, display_name, pairing_token_hash, expires_at)
+     VALUES ('companion_e2e_read_only', 'Companion E2E phone', ?, datetime('now', '+10 minutes'))`,
+  ).run(createHash("sha256").update(token).digest("hex")));
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const page = await context.newPage();
+    let rateLimited = false;
+    page.on("response", (response) => {
+      rateLimited ||= response.status() === 429;
+    });
+    await page.addInitScript(() => localStorage.setItem("bfm-companion-locale", "en"));
+    const url = new URL(`/companion?pairing=${token}`, `${options.baseUrl}/`).toString();
+    const spools = page.locator('[data-action="select-spool"]').first();
+    await page.goto(url, { timeout: timeoutMs });
+    try {
+      await spools.waitFor({ timeout: Math.min(timeoutMs, 5_000) });
+    } catch (error) {
+      // The earlier workflows can use up what one address may ask for. The Host
+      // gives back four requests a second, and one full page needs about 80.
+      if (!rateLimited) throw error;
+      await wait(40_000);
+      await page.goto(url, { timeout: timeoutMs });
+      await spools.waitFor({ timeout: timeoutMs }).catch(async (cause) => {
+        const body = (await page.locator("body").innerText()).replaceAll(/\s+/g, " ").slice(0, 700);
+        throw new Error(`The paired device did not open the library. Body: ${body || "<empty>"}`, { cause });
+      });
+    }
+    const openFlow = (flow) =>
+      page.locator(`[data-action="set-root-flow"][data-root-flow="${flow}"]`).click();
+    const offered = await countChangingControls(page);
+    if (offered.actions.length === 0) {
+      throw new Error("A device with full access was offered nothing to change.");
+    }
+
+    setReadOnlyAccess(options.dbPath, true);
+    const before = readCompanionInventoryMutationSnapshot(options.dbPath);
+    const refused = await page.evaluate(async (id) => {
+      const session = await fetch("/api/v1/auth/session").then((response) => response.json());
+      const response = await fetch(`/api/v1/spools/${id}/weight`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-csrf-token": session.csrf_token },
+        body: JSON.stringify({ measured_total_weight_g: 1 }),
+      });
+      return { status: response.status, code: (await response.json()).code };
+    }, spoolId);
+    if (refused.status !== 403 || refused.code !== "companion.read_only") {
+      throw new Error(`A read-only change was answered with ${JSON.stringify(refused)}.`);
+    }
+
+    // The page follows the Host without being paired or opened again.
+    await openFlow("settings");
+    await page.locator('[data-action="refresh"]').click();
+    await page.locator(".read-only-notice").waitFor({ timeout: timeoutMs });
+    for (const flow of ["storage", "loans", "printers", "settings"]) {
+      await openFlow(flow);
+      if (options.readOnlyScreenshotDirectory) {
+        await page.screenshot({ path: `${options.readOnlyScreenshotDirectory}/${flow}.png`, fullPage: true });
+      }
+      const left = await countChangingControls(page);
+      if (left.actions.length > 0 || left.forms.length > 0 || left.photo) {
+        throw new Error(`Read-only ${flow} still offers changes: ${JSON.stringify(left)}.`);
+      }
+    }
+    await openFlow("storage");
+    await page.locator(`[data-action="select-spool"][data-spool-id="${spoolId}"]`).click();
+    await page.locator('form[data-action="update-spool-details-form"]').waitFor({ state: "attached", timeout: timeoutMs });
+    if (options.readOnlyScreenshotDirectory) {
+      await page.screenshot({ path: `${options.readOnlyScreenshotDirectory}/detail.png` });
+    }
+    const detail = await countChangingControls(page);
+    if (detail.actions.length > 0 || detail.forms.length > 0) {
+      throw new Error(`Read-only roll details still offer changes: ${JSON.stringify(detail)}.`);
+    }
+    if (readCompanionInventoryMutationSnapshot(options.dbPath) !== before) {
+      throw new Error("A read-only device changed the inventory.");
+    }
+
+    setReadOnlyAccess(options.dbPath, false);
+    await page.keyboard.press("Escape");
+    await openFlow("settings");
+    await page.locator('[data-action="refresh"]').click();
+    await page.locator(".read-only-notice").waitFor({ state: "detached", timeout: timeoutMs });
+    await openFlow("storage");
+    await page.locator('[data-action="toggle-add-spool-form"]').first().waitFor({ timeout: timeoutMs });
+  } finally {
+    await context.close();
+  }
+}
+
 async function runCompanionDataPageWorkflows(page, options, pageErrors) {
   const timeoutMs = options.timeoutMs ?? 20_000;
   const record = options.record ?? COMPANION_E2E_RECORD;
@@ -1181,6 +1309,7 @@ async function runCompanionDataPageWorkflows(page, options, pageErrors) {
   if (pageErrors.length > 0) {
     throw new Error(`Companion page errors: ${pageErrors.join("; ")}`);
   }
+  await verifyReadOnlyDevice(page.context().browser(), options, spoolId);
   return {
     createdSpoolId: spoolId,
     finalLoanStatus: state.loan.loan_status,
@@ -1309,6 +1438,7 @@ export async function runCompanionDataE2e(options = {}) {
           chromium: options.chromium,
           dbPath: preparedDatabase.targetPath,
           record: options.record,
+          readOnlyScreenshotDirectory: options.readOnlyScreenshotDirectory,
           runPageWorkflows: options.runPageWorkflows,
           timeoutMs: options.timeoutMs,
         }),
@@ -1355,6 +1485,7 @@ export function formatCompanionDataE2eReport(result) {
     `  - weight after return: ${result.workflows.postReturnWeight} g`,
     `  - final loan status: ${result.workflows.finalLoanStatus}`,
     `  - history: ${result.workflows.historyEvents.join(", ")}`,
+    "  - read-only device: sees the library and cannot change it",
   ].join("\n");
 }
 
@@ -1410,9 +1541,11 @@ export function parseCompanionDataE2eCliOptions(args) {
       "Companion data E2E refuses --source. It always generates a sanitized fixture.",
     );
   }
+  const readOnlyScreenshotDirectory = readCliOption(args, "--read-only-screenshots");
   return {
     appExecutable: readCliOption(args, "--executable"),
     live: args.includes("--live"),
+    ...(readOnlyScreenshotDirectory ? { readOnlyScreenshotDirectory } : {}),
     startupTimeoutMs: parsePositiveIntegerCliOption(
       args,
       "--startup-timeout-ms",

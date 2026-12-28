@@ -518,6 +518,7 @@ test("buildTrustedLanActionErrorMessage returns stable action fallback copy", ()
     copyPairingFailed: "Failed to copy the trusted-LAN pairing link.",
     createPairingFailed: "Failed to create a trusted-LAN pairing link.",
     revokeAllBrowsersFailed: "Failed to revoke trusted-LAN browsers.",
+    changeBrowserAccessFailed: "Failed to change the client's access.",
     revokeBrowserFailed: "Failed to revoke the trusted-LAN browser.",
   };
 

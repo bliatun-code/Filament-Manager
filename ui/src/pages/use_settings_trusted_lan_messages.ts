@@ -47,6 +47,10 @@ export function useSettingsTrustedLanMessages(t: SettingsTranslator) {
       "All trusted-LAN clients revoked.",
     ),
     browserRevoked: t("settings.trustedLanBrowserRevoked", "Trusted-LAN client revoked."),
+    changeBrowserAccessFailed: t(
+      "settings.error.changeTrustedLanBrowserAccess",
+      "Failed to change the client's access.",
+    ),
     copyPairingFailed: t(
       "settings.error.copyTrustedLanPairing",
       "Failed to copy the trusted-LAN pairing link.",

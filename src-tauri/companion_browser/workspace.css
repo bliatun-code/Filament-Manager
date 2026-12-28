@@ -139,6 +139,22 @@
   grid-column: 1 / -1;
 }
 
+.read-only-notice {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--info-border);
+  border-radius: var(--control-radius);
+  background: var(--info-soft);
+}
+
+form[data-read-only] :is(input, select, textarea):disabled {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--muted);
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
+}
+
 .missing-tare-notice {
   grid-column: 1 / -1;
   margin: 0;

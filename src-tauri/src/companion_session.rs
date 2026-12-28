@@ -42,6 +42,8 @@ pub(crate) struct CompanionSession {
     created_at_epoch_s: u64,
     paired_browser_id: Option<String>,
     qa_session: bool,
+    /// Read from the paired device on every request, so a change applies at once.
+    pub(crate) read_only: bool,
 }
 
 impl Drop for CompanionSession {
@@ -218,7 +220,7 @@ pub(crate) fn find_active_session(
         return Ok(None);
     };
 
-    let Some(session) = sessions.get_active(session_id.as_str(), unix_epoch_seconds())? else {
+    let Some(mut session) = sessions.get_active(session_id.as_str(), unix_epoch_seconds())? else {
         return Ok(None);
     };
 
@@ -234,7 +236,10 @@ pub(crate) fn find_active_session(
         .get_trusted_lan_paired_browser_by_id(browser_id)
         .map_err(CompanionApiError::from)?;
     match browser {
-        Some(browser) if browser.revoked_at.is_none() => Ok(Some(session)),
+        Some(browser) if browser.revoked_at.is_none() => {
+            session.read_only = browser.read_only;
+            Ok(Some(session))
+        }
         _ => {
             sessions.remove(&session_id)?;
             Ok(None)
@@ -278,6 +283,18 @@ pub(crate) fn find_active_trusted_lan_browser(
         .map_err(CompanionApiError::from)
 }
 
+/// Pairing again gives a new credential, but not more access.
+pub(crate) fn keep_read_only_access(
+    db: &FilamentDatabase,
+    browser_id: &str,
+    headers: &HeaderMap,
+) -> Result<(), CompanionApiError> {
+    if let Some(previous) = trusted_lan_device_token_from_headers(headers) {
+        db.inherit_trusted_lan_read_only(browser_id, &hash_secret(&previous))?;
+    }
+    Ok(())
+}
+
 pub(crate) fn build_authenticated_session_response(
     sessions: &CompanionSessionStore,
     db_path: &str,
@@ -317,6 +334,7 @@ fn build_session_response(
         created_at_epoch_s,
         paired_browser_id: paired_browser_id.clone(),
         qa_session,
+        read_only: false,
     };
 
     if let Some(browser_id) = paired_browser_id.as_deref() {
@@ -389,6 +407,7 @@ mod tests {
             created_at_epoch_s,
             paired_browser_id: None,
             qa_session: true,
+            read_only: false,
         }
     }
 

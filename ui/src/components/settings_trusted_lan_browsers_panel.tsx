@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { I18nContextValue } from "../lib/i18n";
 import type { TrustedLanPairedBrowserRowModel } from "../pages/settings_companion_model";
 import { inlineStatusSignalClass } from "../lib/chip_styles";
@@ -15,6 +15,7 @@ type SettingsTrustedLanBrowsersPanelProps = {
   totalBrowserCount: number;
   onRevokeAllBrowsers: () => void;
   onRevokeBrowser: (browserId: string) => void;
+  onSetBrowserReadOnly: (browserId: string, readOnly: boolean) => void;
   onToggleRevokedBrowsers: () => void;
 };
 
@@ -32,6 +33,7 @@ function TrustedLanBrowserRow({
   onCancelRevoke,
   onConfirmRevoke,
   onRequestRevoke,
+  onSetReadOnly,
 }: {
   browser: TrustedLanPairedBrowserRowModel;
   actionBusy: boolean;
@@ -41,7 +43,9 @@ function TrustedLanBrowserRow({
   onCancelRevoke: () => void;
   onConfirmRevoke: () => void;
   onRequestRevoke: () => void;
+  onSetReadOnly: (readOnly: boolean) => void;
 }) {
+  const accessHintId = useId();
   const recentlyActive = browser.statusTone === "live";
   const revokeAriaLabel = t(
     "settings.trustedLanRevokeBrowserAria",
@@ -86,6 +90,23 @@ function TrustedLanBrowserRow({
               </span>
             </div>
             <TrustedLanBrowserMeta browser={browser} t={t} />
+            <label className="mt-2 flex w-fit items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+              <input
+                type="checkbox"
+                aria-label={`${t("settings.trustedLanReadOnly", "Read-only access")} · ${browser.displayName}`}
+                aria-describedby={accessHintId}
+                checked={browser.readOnly}
+                disabled={actionBusy}
+                onChange={(event) => onSetReadOnly(event.target.checked)}
+              />
+              {t("settings.trustedLanReadOnly", "Read-only access")}
+            </label>
+            <div id={accessHintId} className="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
+              {t(
+                "settings.trustedLanReadOnlyHint",
+                "The client can see everything in the library, but not change it.",
+              )}
+            </div>
           </div>
         </div>
 
@@ -220,6 +241,7 @@ export function SettingsTrustedLanBrowsersPanel({
   totalBrowserCount,
   onRevokeAllBrowsers,
   onRevokeBrowser,
+  onSetBrowserReadOnly,
   onToggleRevokedBrowsers,
 }: SettingsTrustedLanBrowsersPanelProps) {
   const [revokeConfirmation, setRevokeConfirmation] =
@@ -355,6 +377,7 @@ export function SettingsTrustedLanBrowsersPanel({
                   onRequestRevoke={() =>
                     setRevokeConfirmation({ kind: "browser", browserId: browser.id })
                   }
+                  onSetReadOnly={(readOnly) => onSetBrowserReadOnly(browser.id, readOnly)}
                 />
               ))}
             </ul>

@@ -30,6 +30,7 @@ export function createInitialCompanionState() {
     accessMode: "trusted-lan",
     authMode: "pairing-session",
     csrfToken: "",
+    readOnly: false,
     pairingToken: "",
     pairingRequired: false,
     reauthPromise: null,

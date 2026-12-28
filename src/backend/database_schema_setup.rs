@@ -132,6 +132,12 @@ const STRUCTURAL_MIGRATIONS: &[StructuralMigration] = &[
         sql: include_str!("../database/migrations/018_project_files.sql"),
         to_version: 17,
     },
+    StructuralMigration {
+        from_version: 17,
+        name: "019_companion_read_only.sql",
+        sql: include_str!("../database/migrations/019_companion_read_only.sql"),
+        to_version: 18,
+    },
 ];
 
 pub(crate) fn apply_schema_migrations(conn: &Connection, schema_sql: &str) -> InventoryResult<()> {
@@ -263,7 +269,7 @@ mod tests {
         let last = STRUCTURAL_MIGRATIONS.last().expect("last migration");
         assert_eq!(first.name, "003_library_domain_revisions.sql");
         assert_eq!(first.from_version, BASELINE_SCHEMA_VERSION);
-        assert_eq!(last.name, "018_project_files.sql");
+        assert_eq!(last.name, "019_companion_read_only.sql");
         assert_eq!(last.to_version, CURRENT_SCHEMA_VERSION);
     }
 
