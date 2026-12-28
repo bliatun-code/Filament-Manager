@@ -668,6 +668,14 @@ fn visual_qa_scenario_from_env() -> Option<&'static str> {
     normalize_visual_qa_scenario(&value)
 }
 
+/// The AMS weight estimate is only offered while the printer is connected. The
+/// printer in the fixture is saved as connected but cannot be reached, so this
+/// view shows the saved state instead of trying.
+#[cfg(debug_assertions)]
+fn visual_qa_uses_saved_printer_state(scenario: Option<&str>) -> bool {
+    scenario == Some("printer-ams-weight-estimate")
+}
+
 #[cfg(debug_assertions)]
 fn normalize_visual_qa_locale(value: &str) -> &'static str {
     match value.trim().to_ascii_lowercase().as_str() {

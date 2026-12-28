@@ -359,6 +359,12 @@ pub fn start_background_tasks(app: &App) -> Result<(), String> {
         subscribe_to_shutdown(app),
     );
     register_background_task(app, tauri::async_runtime::spawn(cleanup))?;
+    #[cfg(debug_assertions)]
+    if app.state::<DesktopLifecycleState>().visual_qa
+        && crate::visual_qa_uses_saved_printer_state(crate::visual_qa_scenario_from_env())
+    {
+        return Ok(());
+    }
     let live_state = app.state::<AppState>().inner().clone();
     let live_shutdown = subscribe_to_shutdown(app);
     register_background_task(
