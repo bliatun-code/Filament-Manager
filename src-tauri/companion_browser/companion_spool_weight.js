@@ -82,8 +82,4 @@ export function updateCompanionWeightPreviews(root, locale = "en") {
   }
 }
 
-export function parsePrinterObservationTime(value) {
-  if (!value) return NaN;
-  const stamp = String(value).trim().replace(" ", "T");
-  return Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(stamp) ? stamp : stamp + "Z");
-}
+export { parseStoredTime as parsePrinterObservationTime } from "./formatters.js";

@@ -1,3 +1,4 @@
+import { ContentState } from "./components/feedback_content";
 import { AppErrorBoundary } from "./components/app_error_boundary";
 import { ProjectStorageNotice } from "./components/project_storage_notice";
 import type { AlbumLink } from "./lib/project_gallery";
@@ -491,9 +492,9 @@ export default function App() {
         <AppErrorBoundary resetKey={activePage}>
           <Suspense
             fallback={
-              <div className="surface-card mx-auto mt-4 flex min-h-[14rem] w-[calc(100%-2rem)] max-w-[1500px] items-center justify-center px-6 text-sm font-medium text-slate-500 dark:text-slate-300">
+              <ContentState kind="loading" className="mx-auto mt-4 w-[calc(100%-2rem)] max-w-[1500px]">
                 {t("app.loadingPage", "Loading page...")} {activePageLabel}
-              </div>
+              </ContentState>
             }
           >
             {content}

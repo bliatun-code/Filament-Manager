@@ -22,10 +22,11 @@ function ModelTile({ tile, scope, open, placement, largest }: Omit<Props, "tiles
   const label = tile.name + " · " + t("printers.jobs", "Jobs") + " · " + tile.count;
   return <button type="button" disabled={!open} title={label} onClick={() => open?.(tile.card)}
     aria-label={t("inventory.projectAlbum", "Project album") + " · " + label}
-    className={"app-control-focus group relative min-w-0 overflow-hidden rounded-2xl bg-gradient-to-br from-slate-100 to-slate-300 text-left focus-visible:-outline-offset-4 " + placement}>
+    className={"app-control-focus group relative min-w-0 overflow-hidden rounded-2xl bg-gradient-to-br text-left focus-visible:-outline-offset-4 " +
+      (image ? "from-slate-100 to-slate-300 " : "from-slate-700 to-slate-800 ") + placement}>
     {image ? <img src={"data:image/png;base64," + image} decoding="async" alt=""
       className="absolute inset-0 size-full object-contain motion-safe:transition-transform motion-safe:group-hover:scale-105" /> :
-      <Box aria-hidden="true" size={36} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-slate-500" />}
+      <Box aria-hidden="true" size={36} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-slate-300" />}
     {largest && <span className="absolute left-2 top-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-lg bg-slate-950/85 px-2 py-1 text-xs font-semibold text-amber-200">
       <Trophy size={14} className="shrink-0" aria-hidden="true" />{t("inventory.largestProject", "Largest project")}
     </span>}

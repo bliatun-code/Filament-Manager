@@ -2,16 +2,21 @@
 .printers-balanced-page .page-subtitle { display:none; }
 .printers-balanced-page .app-primary-action { background:var(--app-theme-primary-action-background); border-color:var(--app-theme-primary-action-border); color:var(--app-theme-primary-action-text); }
 .printers-balanced-page .printer-balanced-card { padding:1rem; border:1px solid var(--printer-line); background:var(--printer-surface); border-radius:.85rem; color:var(--printer-text); box-shadow:none; }
-.printers-balanced-page .printer-balanced-header { display:grid; grid-template-columns:minmax(0,1fr) minmax(20rem,42%); gap:.3rem 1rem; align-items:center; }
+.printers-balanced-page .printer-balanced-header { display:grid; grid-template-columns:minmax(0,1fr) minmax(20rem,46%); gap:.5rem 1.25rem; align-items:center; }
 .printers-balanced-page .printer-balanced-identity { display:flex; gap:.85rem; align-items:center; min-width:0; }
 .printers-balanced-page .printer-balanced-identity img { height:3.3rem; }
 .printers-balanced-page .printer-balanced-identity > div:first-child > div { border:0; background:transparent; padding:0; }
-.printers-balanced-page .printer-balanced-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:.65rem 0; background:var(--printer-subtle); border-radius:.7rem; }
-.printers-balanced-page .printer-balanced-metric { display:flex; flex-direction:column; text-align:center; gap:.15rem; font-size: .75rem; padding-inline:.25rem; overflow-wrap:anywhere; }
-.printers-balanced-page .printer-metric-label { color:var(--printer-muted); order:2; }
-.printers-balanced-page .printer-balanced-metric + .printer-balanced-metric { border-inline-start:1px solid var(--printer-line); }
-.printers-balanced-page .printer-metric-value { font-size:1.05rem; font-weight:650; font-variant-numeric:tabular-nums; }
-.printers-balanced-page .printer-balanced-telemetry { grid-column:1/-1; padding-left:6rem; }
+.printers-balanced-page .printer-balanced-metrics { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:.15rem 1.1rem; margin:0; padding-top:.5rem; border-top:1px solid var(--printer-line); color:var(--printer-muted); font-size:.75rem; }
+.printers-balanced-page .printer-balanced-metric { display:flex; align-items:baseline; gap:.35rem; min-width:0; overflow-wrap:anywhere; }
+.printers-balanced-page .printer-metric-value { margin:0; color:var(--printer-text); font-weight:600; font-variant-numeric:tabular-nums; }
+.printers-balanced-page .printer-balanced-telemetry { min-width:0; }
+.printers-balanced-page .printer-current-job { display:grid; gap:.35rem; }
+.printers-balanced-page .printer-current-job-line { display:flex; align-items:baseline; justify-content:space-between; gap:.75rem; font-size:.875rem; font-weight:600; }
+.printers-balanced-page .printer-current-progress { flex:none; font-size:1.6rem; line-height:1.1; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+.printers-balanced-page .printer-current-track { height:.5rem; overflow:hidden; border-radius:1rem; background:var(--app-theme-remaining-track); }
+.printers-balanced-page .printer-current-track > span { display:block; height:100%; border-radius:inherit; background:var(--app-theme-accent); }
+.printers-balanced-page .printer-current-remaining { display:flex; align-items:center; gap:.4rem; margin:0; font-size:.9375rem; font-weight:600; font-variant-numeric:tabular-nums; }
+.printers-balanced-page .printer-current-remaining svg { flex:none; color:var(--printer-muted); }
 .printers-balanced-page .printer-slot-table-wrap { margin-top:.7rem; }
 .printers-balanced-page .printer-slot-table { width:100%; border-collapse:collapse; color:inherit; font-size:.8125rem; text-align:left; table-layout:fixed; }
 .printers-balanced-page .printer-slot-table th { font-weight:500; }
@@ -56,13 +61,11 @@
 .printers-balanced-page .printer-candidate-hint { color:var(--printer-muted); margin-top:.5rem; }
 @media(max-width:1100px) {
  .printers-balanced-page .printer-balanced-header { grid-template-columns:1fr; }
- .printers-balanced-page .printer-balanced-metrics { max-width:36rem; }
  .printers-balanced-page .printer-slot-table thead th:nth-child(2) { width:29%; }
  .printers-balanced-page .printer-slot-table thead th:nth-child(5) { width:27%; }
 }
 @media(max-width:720px) {
  .printers-balanced-page .printer-balanced-card { padding:.8rem; }
- .printers-balanced-page .printer-balanced-telemetry,.printers-balanced-page .printer-balanced-metrics { padding-left:0; }
  .printers-balanced-page .printer-slot-table,.printers-balanced-page .printer-slot-table tbody,.printers-balanced-page .printer-slot-table tr { display:block; }
  .printers-balanced-page .printer-slot-table thead { display:none; }
  .printers-balanced-page .printer-slot-table .printer-slot-row { display:grid; grid-template-columns:minmax(0,1fr) auto; padding:.65rem 0; border-top:1px solid var(--printer-line); gap:.3rem .5rem; }

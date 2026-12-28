@@ -72,6 +72,7 @@ export function createInitialCompanionState() {
     pendingPrinterSlotTarget: null,
     activeSection: "inventory",
     detailReturnSection: "inventory",
+    inventoryFilter: "ALL",
     loanStatusFilter: "ACTIVE",
     activeTaskSheet: null,
     expandedLoanReturnId: "",

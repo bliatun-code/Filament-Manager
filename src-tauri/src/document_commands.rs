@@ -667,12 +667,25 @@ fn png_crc32(bytes: &[u8]) -> u32 {
     crc.sum()
 }
 
+/// The current time in nanoseconds, moved forward when needed so that no two
+/// calls in this process get the same ID. The macOS clock only counts whole
+/// microseconds, so parallel calls can read the same time.
 pub(crate) fn chrono_id() -> String {
-    let nanos = std::time::SystemTime::now()
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static LAST: AtomicU64 = AtomicU64::new(0);
+
+    let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
-        .as_nanos();
-    nanos.to_string()
+        .as_nanos() as u64;
+    let mut last = LAST.load(Ordering::Relaxed);
+    loop {
+        let id = now.max(last + 1);
+        match LAST.compare_exchange_weak(last, id, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return id.to_string(),
+            Err(newer) => last = newer,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -693,6 +706,25 @@ mod tests {
     use std::path::Path;
     use std::sync::{mpsc, Arc, Barrier};
     use std::time::Duration;
+
+    #[test]
+    fn parallel_ids_are_unique() {
+        let start = Arc::new(Barrier::new(8));
+        let threads: Vec<_> = (0..8)
+            .map(|_| {
+                let start = Arc::clone(&start);
+                std::thread::spawn(move || {
+                    start.wait();
+                    (0..500).map(|_| chrono_id()).collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let ids: std::collections::HashSet<_> = threads
+            .into_iter()
+            .flat_map(|thread| thread.join().unwrap())
+            .collect();
+        assert_eq!(ids.len(), 8 * 500);
+    }
 
     fn credential_test_state(label: &str) -> AppState {
         credential_test_state_with_store(label, CredentialStore::in_memory())

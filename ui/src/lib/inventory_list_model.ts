@@ -349,6 +349,7 @@ export function remainingBarClass(ratio: number): string {
   return "bg-emerald-500 dark:bg-emerald-300";
 }
 
+/** Groups keep the order of their first roll. */
 export function groupInventorySpools(filteredSpools: InventorySpool[]): SpoolGroup[] {
   const index = new Map<string, SpoolGroup>();
   for (const spool of filteredSpools) {
@@ -375,13 +376,5 @@ export function groupInventorySpools(filteredSpools: InventorySpool[]): SpoolGro
     group.rolls.push(spool);
     group.totalRemaining += spool.remainingGrams ?? 0;
   }
-  return Array.from(index.values()).sort((left, right) => {
-    if (left.material !== right.material) {
-      return left.material.localeCompare(right.material);
-    }
-    if (left.filamentName !== right.filamentName) {
-      return left.filamentName.localeCompare(right.filamentName);
-    }
-    return left.colorName.localeCompare(right.colorName);
-  });
+  return Array.from(index.values());
 }

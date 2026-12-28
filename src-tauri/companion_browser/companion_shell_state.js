@@ -3,6 +3,7 @@ import { randomReceiptId } from "./wishlist_receipt_attempt.js";
 import { formatPrinterSlotLabelForModel } from "./printer_slot_labels.js";
 import { resolveSpoolTareWeight } from "./companion_spool_weight.js";
 import { normalizeOwnershipType } from "./companion_domain.js";
+import { normalizeInventoryFilter } from "./companion_logic.js";
 
 const ROOT_FLOW_STORAGE = "storage";
 const ROOT_FLOW_PRINTERS = "printers";
@@ -444,6 +445,12 @@ export function createCompanionShellState(options) {
     render();
   }
 
+  function setInventoryFilter(nextFilter) {
+    state.inventoryFilter = normalizeInventoryFilter(nextFilter);
+    state.inventoryRenderLimit = 150;
+    render();
+  }
+
   function showMoreInventory() {
     state.inventoryRenderLimit = Math.max(150, Number(state.inventoryRenderLimit) || 150) + 150;
     render();
@@ -551,6 +558,7 @@ export function createCompanionShellState(options) {
     setFilamentOwnership,
     setBorrowedInDraftField,
     setDetailReturnContext,
+    setInventoryFilter,
     setLoanStatusFilter,
     setPrinterSpoolSearch,
     startLoanPicker,

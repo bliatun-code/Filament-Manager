@@ -185,7 +185,11 @@ export function handleCompanionClickEvent(event, options) {
       options.showAllLoans();
       options.documentRef?.querySelector?.('[data-loan-status="ALL"]')?.focus({ preventScroll: true });
     },
-    setLoanStatusFilter: options.setLoanStatusFilter,
+    // Rendering replaces the buttons, so keep keyboard focus on the chosen filter.
+    setLoanStatusFilter: (filter) => {
+      options.setLoanStatusFilter(filter);
+      options.documentRef?.querySelector?.('[data-loan-status][aria-pressed="true"]')?.focus({ preventScroll: true });
+    },
     setWishlistQueueFilter: options.setWishlistQueueFilter,
     openStorageSpool: (spoolId) => {
       options.openSpoolDetail(spoolId, { rootFlow: "storage" });
@@ -249,6 +253,10 @@ export function handleCompanionChangeEvent(event, options) {
     return false;
   }
 
+  if (target.name === "inventory-filter") {
+    options.setInventoryFilter(target.value);
+    return true;
+  }
   return false;
 }
 

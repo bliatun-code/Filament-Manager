@@ -5,8 +5,7 @@
       "rail": {
         "eyebrow": "Browser Companion",
         "title": "Filament Manager",
-        "copy": "Trusted-LAN browser access to the desktop-owned library.",
-        "activeLoans": "{count} active loans"
+        "copy": "Trusted-LAN browser access to the desktop-owned library."
       },
       "common": {
         "minutes": "min",
@@ -237,7 +236,10 @@
         "hiddenSelectedTitle": "Selected spool hidden",
         "hiddenSelectedBody": "{title} stays selected for detail, slots, and loans.",
         "clearSearch": "Clear search",
-        "searchShortPlaceholder": "Search inventory"
+        "searchShortPlaceholder": "Search inventory",
+        "filterLow": "Low stock",
+        "filterAria": "Filters",
+        "noFilterMatch": "No spools match current filters."
       },
       "loans": {
         "title": "Loans",
@@ -721,10 +723,9 @@
     },
     "nb": {
       "rail": {
-        "eyebrow": "Nettleserkompanjong",
+        "eyebrow": "Companion",
         "title": "Filament Manager",
-        "copy": "Trusted-LAN-nettlesertilgang til det desktop-eide biblioteket.",
-        "activeLoans": "{count} aktive utlån"
+        "copy": "Biblioteket ditt i nettleseren, på ditt eget nettverk."
       },
       "common": {
         "minutes": "min",
@@ -823,25 +824,25 @@
         "printers": "Printere",
         "settings": "Innstillinger",
         "visibleCount": "{count} synlige",
-        "activeCount": "{count} aktive",
+        "activeCount": "{count, plural, one {# aktivt} other {# aktive}}",
         "configuredCount": "{count} konfigurert",
-        "trustedLanSession": "Trusted-LAN-økt",
+        "trustedLanSession": "Tilkoblet på lokalnettet",
         "disconnected": "Frakoblet",
-        "spoolCountOne": "{count} spole",
-        "spoolCountMany": "{count} spoler",
+        "spoolCountOne": "{count} rull",
+        "spoolCountMany": "{count} ruller",
         "printerCountOne": "{count} printer",
         "printerCountMany": "{count} printere",
         "activeLoanCountOne": "{count} aktivt utlån",
         "activeLoanCountMany": "{count} aktive utlån",
-        "spoolCount": "{count, plural, one {# spole} other {# spoler}}",
+        "spoolCount": "{count, plural, one {# rull} other {# ruller}}",
         "printerCount": "{count, plural, one {# printer} other {# printere}}",
         "activeLoanCount": "{count, plural, one {# aktivt utlån} other {# aktive utlån}}",
         "primaryFlowsAria": "Hovedflyter"
       },
       "shell": {
         "refresh": "Oppdater",
-        "refreshLocalData": "Oppdater kompanjongdata",
-        "refreshCompanionData": "Oppdater kompanjongdata",
+        "refreshLocalData": "Oppdater Companion",
+        "refreshCompanionData": "Oppdater Companion",
         "refreshing": "Oppdaterer...",
         "openingDetail": "Åpner detaljer...",
         "forget": "Glem",
@@ -854,18 +855,18 @@
         "openingId": "Åpner {id}...",
         "openingNamedSpool": "Åpner {noun} {id}...",
         "openingNoun": "Åpner {noun}...",
-        "loanSelectSpool": "Velg en spole fra lager før du oppretter et utlån.",
-        "loanBorrowedInBlocked": "Innlånte spoler kan ikke lånes ut fra nettleserkompanjongen.",
-        "loanAlreadyLoanedOut": "Denne spolen er allerede utlånt.",
-        "loanEmptyOrLostBlocked": "Tomme eller tapte spoler kan ikke lånes ut her.",
+        "loanSelectSpool": "Velg en rull fra lager før du oppretter et utlån.",
+        "loanBorrowedInBlocked": "Innlånte ruller kan ikke lånes ut fra Companion.",
+        "loanAlreadyLoanedOut": "Denne rullen er allerede utlånt.",
+        "loanEmptyOrLostBlocked": "Tomme eller tapte ruller kan ikke lånes ut her.",
         "loanInUseBlocked": "Filamenter som er lastet i printerspor, kan ikke lånes ut."
       },
       "recovery": {
-        "selectSuggested": "Velg foreslått spole",
-        "openingSpool": "Åpner spole",
+        "selectSuggested": "Velg foreslått rull",
+        "openingSpool": "Åpner rull",
         "suggested": "Foreslått gjenoppretting",
         "openingNow": "Åpner nå",
-        "nextSpool": "Foreslått neste spole",
+        "nextSpool": "Foreslått neste rull",
         "sourceInventory": "Lager",
         "sourcePrinterSlot": "Printerspor",
         "sourceLoanHistory": "Utlånshistorikk",
@@ -875,12 +876,12 @@
         "openingFromSource": "Åpner fra {source}",
         "recoveryInSection": "Gjenoppretting i {section}",
         "openingSpoolFromSourceNow": "Åpner {spool} fra {source} nå.",
-        "openingSuggestedFromSourceNow": "Åpner den foreslåtte spolen fra {source} nå.",
+        "openingSuggestedFromSourceNow": "Åpner den foreslåtte rullen fra {source} nå.",
         "openingSpoolNow": "Åpner {spool} nå",
         "openingFromSourceNow": "Åpner fra {source} nå",
         "openingSpoolShort": "Åpner {spool}",
         "handedBack": "Tilbakelevert",
-        "selectSpool": "Velg en spole"
+        "selectSpool": "Velg en rull"
       },
       "storage": {
         "title": "Lager",
@@ -888,12 +889,12 @@
         "searchPlaceholder": "Søk på filament, farge, eier eller plassering",
         "ownership": "Filamenteierskap",
         "addFilament": "Legg til filament",
-        "addFilamentHelp": "Velg en leverandørkilde, og legg så spolen direkte i lager eller behold den i ønskeliste-/bestillingskøen.",
+        "addFilamentHelp": "Velg en leverandørkilde, og legg så rullen direkte i lager eller behold den i ønskeliste-/bestillingskøen.",
         "stockEntry": "Lagerføring",
         "selectionPreview": "Forhåndsvisning",
-        "addSpool": "Legg til spole",
+        "addSpool": "Legg til rull",
         "addSpoolDetail": "Legg dette valget direkte i lager, enten som eid eller innlånt.",
-        "addSpoolToInventory": "Legg spole i lager",
+        "addSpoolToInventory": "Legg rull i lager",
         "borrowedInAction": "Innlånt",
         "owned": "Eid",
         "vendorBambu": "Bambu",
@@ -935,8 +936,8 @@
         "qrPlaceholder": "Klistrelapp, QR eller intern referanse",
         "noteOptional": "Notat (valgfritt)",
         "notePlaceholder": "Returtidspunkt eller annen kontekst",
-        "registerBorrowedIn": "Registrer innlånt spole",
-        "registerBorrowedInHelp": "Registrer denne spolen som innlånt, men behold samme katalog- og ønskelisteflyt som i desktop-appen.",
+        "registerBorrowedIn": "Registrer innlånt rull",
+        "registerBorrowedInHelp": "Registrer denne rullen som innlånt. Katalog og ønskeliste virker som i skrivebordsappen.",
         "addToWishlist": "Legg til i ønskeliste / bestilling",
         "addToWishlistHelp": "Bruk samme valg for å holde ønskeliste- og bestillingssporing i nettleserskallet.",
         "addCurrentSelectionToWishlist": "Legg gjeldende valg i ønskelisten",
@@ -950,19 +951,22 @@
         "quantity": "Ant.",
         "noWishlistItems": "Ingen ønskelisteposter ennå.",
         "noWishlistMatch": "Ingen ønskelisteposter matcher dette filteret.",
-        "openSpool": "Åpne filament",
+        "openSpool": "Åpne rull",
         "noMatch": "Ingen lokale filamenter matchet dette søket.",
-        "hiddenSelectedTitle": "Valgt spole er skjult",
+        "hiddenSelectedTitle": "Valgt rull er skjult",
         "hiddenSelectedBody": "{title} forblir valgt for detaljer, printerspor og utlån.",
         "clearSearch": "Tøm søk",
-        "searchShortPlaceholder": "Søk i lageret"
+        "searchShortPlaceholder": "Søk i lageret",
+        "filterLow": "Lav beholdning",
+        "filterAria": "Filtre",
+        "noFilterMatch": "Ingen ruller matcher valgte filtre."
       },
       "loans": {
         "title": "Utlån",
         "subtitle": "Følg utlån og fullfør returer.",
         "searchPlaceholder": "Søk på låner, notat, filament eller referanse",
         "filterAria": "Utlånsfiltre",
-        "loanPickerHelp": "Velg en spole som skal lånes ut. Utlånet fullføres når utgående vekt lagres.",
+        "loanPickerHelp": "Velg en rull som skal lånes ut. Utlånet fullføres når utgående vekt lagres.",
         "activeOnly": "Bare aktive",
         "returnedOnly": "Bare returnerte",
         "allLoans": "Alle utlån",
@@ -971,9 +975,9 @@
         "allFilter": "Alle {count}",
         "showAll": "Vis alle utlån",
         "noMatch": "Ingen utlån matcher dette søket eller filteret.",
-        "noEligibleSpools": "Ingen spoler er tilgjengelige for utlån akkurat nå.",
+        "noEligibleSpools": "Ingen ruller er tilgjengelige for utlån akkurat nå.",
         "hiddenSelectedMessage": "{title} forblir valgt for detaljer og utlånshandlinger.",
-        "openSpool": "Åpne filament",
+        "openSpool": "Åpne rull",
         "returnLoan": "Registrer retur",
         "active": "Aktiv",
         "borrowedInActive": "Innlånt",
@@ -982,7 +986,7 @@
         "returnedAt": "Returnert {date}",
         "lentAt": "Lånt ut {date}",
         "borrowedFrom": "Lånt fra {name}",
-        "hiddenSelectedTitle": "Valgt spole er skjult",
+        "hiddenSelectedTitle": "Valgt rull er skjult",
         "hiddenSelectedBody": "{title} har fortsatt utlånsrader. Fjern filtrene for å se dem her.",
         "loanNote": "Utlånsnotat:",
         "returnNote": "Returnotat:",
@@ -990,7 +994,7 @@
         "borrower": "Låner",
         "lentOut": "Lånt ut",
         "lentAtLabel": "Lånt ut",
-        "onSpool": "på spolen",
+        "onSpool": "på rullen",
         "returnedWeight": "Returnert vekt (gram)",
         "returnedMeasuredWeight": "Returnert totalvekt inkl. spole (g)",
         "returnNoteOptional": "Returnotat (valgfritt)",
@@ -1028,8 +1032,8 @@
         "openSlot": "Åpent spor",
         "loadTarget": "Lastepunkt",
         "chooseBelow": "Velg filament nedenfor.",
-        "loadHere": "Last inn en spole her.",
-        "openSpool": "Åpne filament",
+        "loadHere": "Last inn en rull her.",
+        "openSpool": "Åpne rull",
         "updateWeight": "Oppdater vekt",
         "outgoingWeight": "Utgående vekt (g)",
         "clearSlot": "Tøm spor",
@@ -1088,7 +1092,7 @@
         "title": "Innstillinger",
         "subtitle": "Tema, språk og gjeldende økt.",
         "appearance": "Utseende",
-        "appearanceHelp": "Velg hvordan kompanjongen skal se ut.",
+        "appearanceHelp": "Velg hvordan Companion skal se ut.",
         "language": "Språk",
         "languageHelp": "Velg språk for nettleserskallet. Mer nettleserkopi vil fortsette å bli forbedret herfra.",
         "norwegian": "Norsk",
@@ -1109,21 +1113,21 @@
         "connection": "Tilkobling",
         "connectionHelp": "Oppdatering og øktkontroller.",
         "connected": "Tilkoblet",
-        "trustedLanConnected": "Trusted-LAN tilkoblet",
+        "trustedLanConnected": "Tilkoblet på lokalnettet",
         "disconnected": "Frakoblet",
-        "spoolCountOne": "{count} spole",
-        "spoolCountMany": "{count} spoler",
+        "spoolCountOne": "{count} rull",
+        "spoolCountMany": "{count} ruller",
         "printerCountOne": "{count} printer",
         "printerCountMany": "{count} printere",
         "activeLoanCountOne": "{count} aktivt utlån",
         "activeLoanCountMany": "{count} aktive utlån",
-        "spoolCount": "{count, plural, one {# spole} other {# spoler}}",
+        "spoolCount": "{count, plural, one {# rull} other {# ruller}}",
         "printerCount": "{count, plural, one {# printer} other {# printere}}",
         "activeLoanCount": "{count, plural, one {# aktivt utlån} other {# aktive utlån}}",
-        "desktopInCharge": "Desktop-appen og SQLite er fortsatt kilden til sannhet.",
-        "trustedLanDesktopInCharge": "Desktop-appen og SQLite er fortsatt kilden til sannhet. Trusted-LAN-tilgang styres fortsatt fra desktop og er ikke kryptert på nettverket.",
+        "desktopInCharge": "Skrivebordsappen har fortsatt kontrollen over biblioteket.",
+        "trustedLanDesktopInCharge": "Skrivebordsappen har fortsatt kontrollen over biblioteket og tilgangen. Trafikken på nettverket er ikke kryptert.",
         "license": "Lisens",
-        "licenseHelp": "Vilkår for åpen kildekode for denne nettleserkompanjongen.",
+        "licenseHelp": "Vilkår for åpen kildekode for Companion.",
         "sourceCode": "Kildekode",
         "viewLicense": "Vis lisens",
         "viewNotices": "Notiser",
@@ -1134,10 +1138,10 @@
         "themeLightClean": "Lys · Ren"
       },
       "trustedLan": {
-        "title": "Trusted-LAN-nettleserkompanjong",
-        "copy": "Denne nettleseren bruker trusted-LAN-kompanjongstien. Åpne en parringlenke fra desktop-innstillinger for å godkjenne denne nettleseren. Trusted-LAN-trafikk er ikke kryptert, så bruk dette bare på et nettverk du stoler på.",
-        "pairingHint": "Desktop-innstillinger lager kortvarige engangslenker for menneskelig nettlesertilgang.",
-        "awaiting": "Venter på en trusted-LAN-parringlenke."
+        "title": "Companion på lokalnettet",
+        "copy": "Åpne en parringlenke fra innstillingene i skrivebordsappen for å godkjenne denne nettleseren. Trafikken er ikke kryptert, så bruk Companion bare på et nettverk du stoler på.",
+        "pairingHint": "Lenkene lages i innstillingene i skrivebordsappen. De varer kort og kan bare brukes én gang.",
+        "awaiting": "Venter på en parringlenke."
       },
       "format": {
         "unknown": "Ukjent",
@@ -1147,7 +1151,7 @@
         "inStock": "På lager",
         "assigned": "Tildelt",
         "inUse": "I bruk",
-        "loanedOut": "Lånt ut",
+        "loanedOut": "Utlånt",
         "empty": "Tom",
         "lost": "Tapt",
         "owned": "Eid",
@@ -1155,20 +1159,20 @@
       },
       "status": {
         "languageSelected": "Valgt språk: {language}.",
-        "companionReady": "Kompanjongøkten er klar.",
-        "refreshed": "Kompanjongdata er oppdatert.",
-        "trustedLanPairingMissing": "Åpne en parringlenke fra desktop-innstillinger for å starte denne trusted-LAN-nettleserøkten.",
-        "trustedLanPairing": "Parrer trusted-LAN-nettleser...",
-        "trustedLanReady": "Trusted-LAN-nettleserøkt klar.",
-        "trustedLanRenewing": "Trusted-LAN-økt utløp. Prøver å fornye med paret nettleser...",
-        "trustedLanRestored": "Trusted-LAN-økt gjenopprettet.",
-        "trustedLanReopen": "Trusted-LAN-økt utløp. Åpne en ny parringlenke fra desktop-innstillinger.",
-        "trustedLanAwaitPairing": "Åpne en parringlenke fra desktop-innstillinger for å starte denne trusted-LAN-nettleserøkten.",
-        "sessionStatusFailed": "Kunne ikke verifisere gjeldende kompanjongøkt.",
-        "trustedLanPairFailed": "Kunne ikke pare trusted-LAN-nettleser.",
-        "trustedLanRenewFailed": "Kunne ikke fornye trusted-LAN-økt.",
-        "refreshFailed": "Kunne ikke laste kompanjongdata.",
-        "detailLoadFailed": "Kunne ikke laste filamentdetaljer.",
+        "companionReady": "Companion er klar.",
+        "refreshed": "Companion er oppdatert.",
+        "trustedLanPairingMissing": "Åpne en parringlenke fra innstillingene i skrivebordsappen for å koble til denne nettleseren.",
+        "trustedLanPairing": "Parer nettleseren...",
+        "trustedLanReady": "Nettleseren er koblet til.",
+        "trustedLanRenewing": "Tilkoblingen er utløpt. Prøver å fornye den...",
+        "trustedLanRestored": "Tilkoblingen er gjenopprettet.",
+        "trustedLanReopen": "Tilkoblingen er utløpt. Åpne en ny parringlenke fra innstillingene i skrivebordsappen.",
+        "trustedLanAwaitPairing": "Åpne en parringlenke fra innstillingene i skrivebordsappen for å koble til denne nettleseren.",
+        "sessionStatusFailed": "Kunne ikke kontrollere tilkoblingen til Companion.",
+        "trustedLanPairFailed": "Kunne ikke pare nettleseren.",
+        "trustedLanRenewFailed": "Kunne ikke fornye tilkoblingen.",
+        "refreshFailed": "Kunne ikke laste data til Companion.",
+        "detailLoadFailed": "Kunne ikke laste rulldetaljer.",
         "weightInvalid": "Skriv inn en gyldig ikke-negativ vekt i gram.",
         "weightSaving": "Lagrer vektoppdatering...",
         "weightUpdated": "Vekt oppdatert.",
@@ -1190,7 +1194,7 @@
         "clearingPrinterSlot": "Tømmer printerspor...",
         "printerSlotRequired": "Printer og spor må være valgt for å oppdatere sporet.",
         "printerSlotFailed": "Kunne ikke oppdatere printersporet.",
-        "loanSelectSpool": "Velg en spole før du oppretter et utlån.",
+        "loanSelectSpool": "Velg en rull før du oppretter et utlån.",
         "loanBorrowerRequired": "Skriv inn navn på låner før du oppretter utlån.",
         "loanOutgoingWeightInvalid": "Skriv inn en gyldig ikke-negativ utgående vekt i gram.",
         "loanCreating": "Oppretter utlån...",
@@ -1204,20 +1208,20 @@
         "loanReturnedJustNow": "Utlån returnert nettopp.",
         "loanReturnFailed": "Kunne ikke registrere retur av utlån.",
         "stockCatalogRequired": "Velg et katalogfilament før lagerføring.",
-        "manualMaterialRequired": "Skriv inn materiale før du legger til manuell spole.",
-        "manualFilamentRequired": "Skriv inn filamentnavn før du legger til manuell spole.",
-        "manualColorRequired": "Skriv inn farge før du legger til manuell spole.",
-        "borrowedInOwnerRequired": "Skriv inn hvem den innlånte spolen er lånt fra.",
+        "manualMaterialRequired": "Skriv inn materiale før du legger til manuell rull.",
+        "manualFilamentRequired": "Skriv inn filamentnavn før du legger til manuell rull.",
+        "manualColorRequired": "Skriv inn farge før du legger til manuell rull.",
+        "borrowedInOwnerRequired": "Skriv inn hvem den innlånte rullen er lånt fra.",
         "swatchHexInvalid": "Skriv inn gyldig swatch-hex med #RGB eller #RRGGBB.",
         "startingWeightInvalid": "Skriv inn en gyldig ikke-negativ startvekt i gram.",
-        "borrowedInRegistering": "Registrerer innlånt spole...",
-        "stockAdding": "Legger spole til i lager...",
-        "borrowedInRegistered": "Innlånt spole registrert.",
-        "borrowedInRegisteredJustNow": "Innlånt spole registrert nettopp.",
-        "stockAdded": "Spole lagt til i lager.",
-        "stockAddedJustNow": "Spole lagt til i lager nettopp.",
-        "borrowedInRegisterFailed": "Kunne ikke registrere innlånt spole.",
-        "stockAddFailed": "Kunne ikke legge spole til i lager.",
+        "borrowedInRegistering": "Registrerer innlånt rull...",
+        "stockAdding": "Legger rull til i lager...",
+        "borrowedInRegistered": "Innlånt rull registrert.",
+        "borrowedInRegisteredJustNow": "Innlånt rull registrert nettopp.",
+        "stockAdded": "Rull lagt til i lager.",
+        "stockAddedJustNow": "Rull lagt til i lager nettopp.",
+        "borrowedInRegisterFailed": "Kunne ikke registrere innlånt rull.",
+        "stockAddFailed": "Kunne ikke legge rull til i lager.",
         "wishlistCatalogRequired": "Velg et katalogfilament før du legger det til i ønskelisten.",
         "wishlistManualIncomplete": "Fullfør manuelle filamentdetaljer før du legger til i ønskeliste.",
         "wishlistAdding": "Legger filament i ønskeliste...",
@@ -1229,59 +1233,59 @@
         "wishlistStatusUpdated": "Ønskelistestatus oppdatert.",
         "wishlistStatusUpdateFailed": "Kunne ikke oppdatere ønskelistestatus.",
         "wishlistSelectBeforeStock": "Velg en ønskelistepost før lagerføring.",
-        "wishlistStocking": "Legger ønskeliste-spole i lager...",
-        "wishlistStocked": "Ønskeliste-spole lagt til i lager.",
-        "wishlistStockedJustNow": "Ønskeliste-spole lagerført nettopp.",
-        "wishlistStockFailed": "Kunne ikke lagerføre spole fra ønskeliste.",
+        "wishlistStocking": "Legger rull fra ønskelisten på lager...",
+        "wishlistStocked": "Rull fra ønskelisten er lagt på lager.",
+        "wishlistStockedJustNow": "Rull fra ønskelisten ble lagt på lager nettopp.",
+        "wishlistStockFailed": "Kunne ikke lagerføre rull fra ønskeliste.",
         "wishlistSelectBeforeDelete": "Velg en ønskelistepost før du fjerner den.",
         "wishlistDeleting": "Fjerner ønskelistepost...",
         "wishlistDeleted": "Ønskelistepost fjernet.",
         "wishlistDeleteFailed": "Kunne ikke fjerne ønskelistepost.",
-        "qrLookupRequired": "Åpne en gyldig filamentlenke før filament lastes.",
-        "qrLookupSearching": "Åpner filamentlenke...",
-        "qrLookupMissingSpoolId": "Filamentlenken returnerte ingen spool-id",
-        "qrLookupMatched": "Filamentlenke åpnet.",
-        "qrLookupFailed": "Kunne ikke åpne filamentlenke.",
-        "borrowedInSelectBeforeUpdate": "Velg en innlånt spole før du oppdaterer detaljer.",
-        "borrowedInSaving": "Lagrer detaljer for innlånt spole...",
-        "borrowedInUpdated": "Detaljer for innlånt spole oppdatert.",
-        "borrowedInUpdatedJustNow": "Detaljer for innlånt spole oppdatert nettopp.",
-        "borrowedInUpdateFailed": "Kunne ikke oppdatere detaljer for innlånt spole.",
-        "selectSpoolBeforeEdit": "Velg en spole før du redigerer detaljer.",
+        "qrLookupRequired": "Åpne en gyldig rullenke før rullen lastes.",
+        "qrLookupSearching": "Åpner rullenke...",
+        "qrLookupMissingSpoolId": "Lenken inneholdt ingen rull-ID",
+        "qrLookupMatched": "Rullenken er åpnet.",
+        "qrLookupFailed": "Kunne ikke åpne rullenken.",
+        "borrowedInSelectBeforeUpdate": "Velg en innlånt rull før du oppdaterer detaljer.",
+        "borrowedInSaving": "Lagrer detaljer for innlånt rull...",
+        "borrowedInUpdated": "Detaljer for innlånt rull oppdatert.",
+        "borrowedInUpdatedJustNow": "Detaljer for innlånt rull oppdatert nettopp.",
+        "borrowedInUpdateFailed": "Kunne ikke oppdatere detaljer for innlånt rull.",
+        "selectSpoolBeforeEdit": "Velg en rull før du redigerer detaljer.",
         "invalidDetailStatus": "Velg en gyldig status før du lagrer detaljer.",
-        "savingSpoolDetails": "Lagrer spoledetaljer...",
-        "spoolDetailsUpdated": "Spoledetaljer oppdatert.",
+        "savingSpoolDetails": "Lagrer rulldetaljer...",
+        "spoolDetailsUpdated": "Rulldetaljer oppdatert.",
         "homeLocationSaved": "Hjemmeplassering lagret.",
         "spoolDetailsUpdatedJustNow": "Detaljer oppdatert nettopp.",
-        "spoolDetailsUpdateFailed": "Kunne ikke oppdatere spoledetaljer.",
+        "spoolDetailsUpdateFailed": "Kunne ikke oppdatere rulldetaljer.",
         "homeLocationSaveFailed": "Kunne ikke lagre hjemmeplassering.",
-        "loadedSpoolEditBlocked": "Lastede spoler må endres via handlingene på printersporet, ikke med manuelle status-/plasseringsendringer.",
-        "loanedOutEditBlocked": "Utlånte spoler må håndteres via returflyten i webappen, ikke med manuelle status-/plasseringsendringer.",
-        "browserStatusLocationLimited": "Status- og plasseringsendringer i webappen er begrenset til På lager, Tom eller Tapt.",
+        "loadedSpoolEditBlocked": "Lastede ruller endres med handlingene på printersporet. Status og plassering kan ikke endres manuelt.",
+        "loanedOutEditBlocked": "Utlånte ruller må returneres under Utlån. Status og plassering kan ikke endres manuelt.",
+        "browserStatusLocationLimited": "I Companion kan du bare sette status til På lager, Tom eller Tapt.",
         "savingSpoolRfid": "Lagrer RFID...",
         "rfidSaved": "RFID lagret.",
         "rfidSavedJustNow": "RFID lagret nettopp.",
         "rfidSaveFailed": "Kunne ikke lagre RFID.",
         "rfidCaptureNothingToSave": "Ingen observert RFID var tilgjengelig å lagre.",
-        "rfidCandidateAlreadyRegistered": "Denne spolen har allerede lagret RFID.",
-        "rfidLiveCandidateStale": "Oppdater kompanjongdata; live-identiteten i sporet endret seg før RFID kunne lagres.",
+        "rfidCandidateAlreadyRegistered": "Denne rullen har allerede lagret RFID.",
+        "rfidLiveCandidateStale": "Oppdater Companion. Rullen i sporet endret seg før RFID kunne lagres.",
         "borrowedInHandBackSelectActive": "Velg et aktivt innlån før tilbakelevering.",
         "borrowedInHandBackWeightInvalid": "Skriv inn en gyldig ikke-negativ tilbakelevert vekt i gram.",
-        "borrowedInHandingBack": "Tilbakeleverer innlånt spole...",
-        "borrowedInHandedBack": "Innlånt spole tilbakelevert.",
-        "borrowedInHandBackFailed": "Kunne ikke tilbakelevere innlånt spole."
+        "borrowedInHandingBack": "Tilbakeleverer innlånt rull...",
+        "borrowedInHandedBack": "Innlånt rull tilbakelevert.",
+        "borrowedInHandBackFailed": "Kunne ikke tilbakelevere innlånt rull."
       },
       "detail": {
         "openDetail": "Detaljer",
-        "spoolHeading": "Spole",
-        "spoolDetailsFallback": "Spoledetaljer",
+        "spoolHeading": "Rull",
+        "spoolDetailsFallback": "Rulldetaljer",
         "noSelection": "Ingen valgt",
-        "noSelectedSpool": "Ingen valgt spole",
-        "selectSpool": "Velg en spole",
-        "selectSpoolHint": "Velg en spole fra Lager, Utlån eller Printere for å se detaljer her.",
-        "borrowedInRemovedHint": "Den sist innlånte spolen ble fjernet fra lager etter tilbakelevering. Velg en annen spole fra Lager for å fortsette.",
+        "noSelectedSpool": "Ingen valgt rull",
+        "selectSpool": "Velg en rull",
+        "selectSpoolHint": "Velg en rull fra Lager, Utlån eller Printere for å se detaljer her.",
+        "borrowedInRemovedHint": "Den sist innlånte rullen ble fjernet fra lager etter tilbakelevering. Velg en annen rull fra Lager for å fortsette.",
         "loan": "Utlån",
-        "lendSpool": "Lån ut spole",
+        "lendSpool": "Lån ut rull",
         "borrowedInHelp": "Eierdetaljer og tilbakelevering.",
         "currentlyOnLoan": "Er utlånt nå.",
         "activeInbound": "Aktiv innlånsregistrering.",
@@ -1296,7 +1300,7 @@
         "saveEmptySpoolWeight": "Lagre rullens tomvekt",
         "details": "Detaljer",
         "qrPreview": "QR-kode",
-        "qrPreviewAlt": "Filament-QR-kode for rask oppslag av detaljer i kompanjongen",
+        "qrPreviewAlt": "QR-kode som åpner rulldetaljene i Companion",
         "status": "Status",
         "locationOptional": "Plassering (valgfritt)",
         "locationPlaceholder": "Hylle, skuff eller tralle",
@@ -1318,8 +1322,8 @@
         "handBackMeasuredWeight": "Tilbakelevert totalvekt inkl. spole (g)",
         "handBackNoteOptional": "Tilbakeleveringsnotat (valgfritt)",
         "handBackPlaceholder": "Tilstand eller tilbakeleveringsnotat",
-        "handBackSpool": "Lever tilbake spole",
-        "noBorrowedRecord": "Ingen aktiv innlånsregistrering ble funnet for denne spolen.",
+        "handBackSpool": "Lever tilbake rull",
+        "noBorrowedRecord": "Ingen aktiv innlånsregistrering ble funnet for denne rullen.",
         "counterparty": "Motpart",
         "lentOut": "Lånt ut",
         "lentAt": "Lånt ut",
@@ -1327,9 +1331,9 @@
         "returnedMeasuredWeight": "Returnert totalvekt inkl. spole (g)",
         "returnNoteOptional": "Returnotat (valgfritt)",
         "returnPlaceholder": "Tilstand eller returnotat",
-        "useBorrowedInSection": "Lever tilbake denne innlånte spolen fra seksjonen for innlån ovenfor.",
+        "useBorrowedInSection": "Lever tilbake denne innlånte rullen fra seksjonen for innlån ovenfor.",
         "borrowerName": "Lånernavn",
-        "borrowerPlaceholder": "Hvem tar denne spolen?",
+        "borrowerPlaceholder": "Hvem tar denne rullen?",
         "outgoingWeight": "Utgående vekt (g)",
         "outgoingMeasuredWeight": "Utgående totalvekt inkl. spole (g)",
         "loanNoteOptional": "Utlånsnotat (valgfritt)",
@@ -1371,7 +1375,7 @@
       },
       "inventory": {
         "rfidButton": "RFID",
-        "rfidHintReady": "Fang og lagre observert AMS-identitet på denne spolen.",
+        "rfidHintReady": "Fang og lagre observert AMS-identitet på denne rullen.",
         "rfidCurrentTag": "Lagret RFID",
         "rfidSourceSlot": "RFID-kildespor",
         "rfidNoCaptureSource": "Ingen live AMS-spor tilgjengelig",
@@ -1441,8 +1445,7 @@
       "rail": {
         "eyebrow": "Browser-Companion",
         "title": "Filament Manager",
-        "copy": "Vertrauenswürdiger LAN-Zugriff auf die vom Desktop verwaltete Bibliothek.",
-        "activeLoans": "{count} aktive Ausleihen"
+        "copy": "Vertrauenswürdiger LAN-Zugriff auf die vom Desktop verwaltete Bibliothek."
       },
       "common": {
         "minutes": "Min.",
@@ -1673,7 +1676,10 @@
         "hiddenSelectedTitle": "Ausgewählte Rolle ausgeblendet",
         "hiddenSelectedBody": "{title} bleibt für Details, Plätze und Ausleihen ausgewählt.",
         "clearSearch": "Suche löschen",
-        "searchShortPlaceholder": "Bestand durchsuchen"
+        "searchShortPlaceholder": "Bestand durchsuchen",
+        "filterLow": "Niedriger Bestand",
+        "filterAria": "Filter",
+        "noFilterMatch": "Keine Rollen entsprechen den aktuellen Filtern."
       },
       "loans": {
         "title": "Ausleihen",
@@ -2159,8 +2165,7 @@
       "rail": {
         "eyebrow": "Companion navigateur",
         "title": "Filament Manager",
-        "copy": "Accès par réseau local de confiance à la bibliothèque gérée par l’application.",
-        "activeLoans": "{count} prêts actifs"
+        "copy": "Accès par réseau local de confiance à la bibliothèque gérée par l’application."
       },
       "common": {
         "minutes": "min",
@@ -2391,7 +2396,10 @@
         "hiddenSelectedTitle": "Bobine sélectionnée masquée",
         "hiddenSelectedBody": "{title} reste sélectionnée pour les détails, les emplacements et les prêts.",
         "clearSearch": "Effacer la recherche",
-        "searchShortPlaceholder": "Rechercher dans le stock"
+        "searchShortPlaceholder": "Rechercher dans le stock",
+        "filterLow": "Stock faible",
+        "filterAria": "Filtres",
+        "noFilterMatch": "Aucune bobine ne correspond aux filtres actuels."
       },
       "loans": {
         "title": "Prêts",
@@ -2877,8 +2885,7 @@
       "rail": {
         "eyebrow": "Companion para navegador",
         "title": "Filament Manager",
-        "copy": "Acceso por red local de confianza a la biblioteca gestionada por la aplicación.",
-        "activeLoans": "{count} préstamos activos"
+        "copy": "Acceso por red local de confianza a la biblioteca gestionada por la aplicación."
       },
       "common": {
         "minutes": "min",
@@ -3075,7 +3082,10 @@
         "clearSearch": "Borrar búsqueda",
         "optionalDetailsBorrowedMeta": "Contacto del propietario, proveedor, muestra, ubicación, nota",
         "registerBorrowedInHelp": "Registre este bobina como prestado mientras mantiene el mismo flujo de catálogo y lista de deseos que en el escritorio.",
-        "searchShortPlaceholder": "Buscar en el inventario"
+        "searchShortPlaceholder": "Buscar en el inventario",
+        "filterLow": "Existencias bajas",
+        "filterAria": "Filtros",
+        "noFilterMatch": "Ninguna bobina coincide con los filtros actuales."
       },
       "loans": {
         "title": "Préstamos",
@@ -3967,7 +3977,6 @@
         "photoHint": "Insira este código de uso único em Fotos do projeto no computador em até 10 minutos."
       },
       "rail": {
-        "activeLoans": "{count} empréstimos ativos",
         "copy": "Acesso do navegador Trusted-LAN à biblioteca de propriedade de desktop.",
         "eyebrow": "Navegador Companion",
         "title": "Filament Manager"
@@ -4244,7 +4253,10 @@
         "wishlist": "Lista de desejos",
         "wishlistQueue": "Lista de desejos/fila de pedidos",
         "wishlistQueueHelp": "Mova itens entre lista de desejos, pedidos e recebidos ou armazene-os diretamente agora.",
-        "searchShortPlaceholder": "Pesquisar no estoque"
+        "searchShortPlaceholder": "Pesquisar no estoque",
+        "filterLow": "Estoque baixo",
+        "filterAria": "Filtros",
+        "noFilterMatch": "Nenhuma bobina corresponde aos filtros atuais."
       },
       "trustedLan": {
         "awaiting": "Aguardando um link de emparelhamento de LAN confiável.",
@@ -4685,7 +4697,6 @@
         "photoHint": "Inserisci il codice monouso entro 10 minuti in Foto del progetto sul computer."
       },
       "rail": {
-        "activeLoans": "{count} prestiti attivi",
         "copy": "Trusted-LAN accesso tramite browser alla libreria di proprietà di desktop.",
         "eyebrow": "Companion per browser",
         "title": "Filament Manager"
@@ -4962,7 +4973,10 @@
         "wishlist": "Lista dei desideri",
         "wishlistQueue": "Lista dei desideri/coda degli ordini",
         "wishlistQueueHelp": "Sposta gli articoli tra la lista dei desideri, in ordine e ricevuti oppure immagazzinali direttamente adesso.",
-        "searchShortPlaceholder": "Cerca nell’inventario"
+        "searchShortPlaceholder": "Cerca nell’inventario",
+        "filterLow": "Scorte basse",
+        "filterAria": "Filtri",
+        "noFilterMatch": "Nessun rullo corrisponde ai filtri attuali."
       },
       "trustedLan": {
         "awaiting": "In attesa di un collegamento di accoppiamento LAN attendibile.",
@@ -5403,7 +5417,6 @@
         "photoHint": "Wpisz jednorazowy kod w sekcji Zdjęcia projektu na komputerze w ciągu 10 minut."
       },
       "rail": {
-        "activeLoans": "{count} aktywne pożyczki",
         "copy": "Trusted-LAN dostęp przez przeglądarkę do biblioteki będącej własnością desktop.",
         "eyebrow": "Przeglądarka Companion",
         "title": "Filament Manager"
@@ -5680,7 +5693,10 @@
         "wishlist": "Lista życzeń",
         "wishlistQueue": "Lista życzeń / kolejka zamówień",
         "wishlistQueueHelp": "Przenoś produkty pomiędzy listą życzeń, zamówionymi i otrzymanymi lub przechowuj je bezpośrednio w magazynie.",
-        "searchShortPlaceholder": "Szukaj w magazynie"
+        "searchShortPlaceholder": "Szukaj w magazynie",
+        "filterLow": "Niski stan",
+        "filterAria": "Filtry",
+        "noFilterMatch": "Żadna szpula nie pasuje do bieżących filtrów."
       },
       "trustedLan": {
         "awaiting": "Oczekiwanie na łącze parujące z zaufaną siecią LAN.",
@@ -6121,7 +6137,6 @@
         "photoHint": "Voer deze eenmalige code binnen 10 minuten op de computer in bij Projectfoto’s."
       },
       "rail": {
-        "activeLoans": "{count} actieve leningen",
         "copy": "Trusted-LAN browsertoegang tot de bibliotheek die eigendom is van desktop.",
         "eyebrow": "Browser-Companion",
         "title": "Filament Manager"
@@ -6398,7 +6413,10 @@
         "wishlist": "Verlanglijst",
         "wishlistQueue": "Verlanglijst / bestelwachtrij",
         "wishlistQueueHelp": "Verplaats artikelen tussen verlanglijst, in bestelling en ontvangen, of sla ze nu direct op.",
-        "searchShortPlaceholder": "Zoek in voorraad"
+        "searchShortPlaceholder": "Zoek in voorraad",
+        "filterLow": "Lage voorraad",
+        "filterAria": "Filters",
+        "noFilterMatch": "Er zijn geen spoelen die overeenkomen met de huidige filters."
       },
       "trustedLan": {
         "awaiting": "Wachten op een vertrouwde LAN-koppelingslink.",
@@ -6839,7 +6857,6 @@
         "photoHint": "Do 10 minut zadejte jednorázový kód na počítači v části Fotky projektu."
       },
       "rail": {
-        "activeLoans": "{count} aktivní půjčky",
         "copy": "Přístup prohlížeče Trusted-LAN ke knihovně vlastněné desktop.",
         "eyebrow": "Prohlížeč Companion",
         "title": "Filament Manager"
@@ -7116,7 +7133,10 @@
         "wishlist": "Seznam přání",
         "wishlistQueue": "Seznam přání / fronta objednávek",
         "wishlistQueueHelp": "Přesouvejte položky mezi seznamem přání, na objednávku a přijatými, nebo je rovnou skladujte.",
-        "searchShortPlaceholder": "Hledat ve skladu"
+        "searchShortPlaceholder": "Hledat ve skladu",
+        "filterLow": "Nízký stav zásob",
+        "filterAria": "Filtry",
+        "noFilterMatch": "Aktuálním filtrům neodpovídají žádné cívky."
       },
       "trustedLan": {
         "awaiting": "Čeká se na spojení s důvěryhodnou sítí LAN.",
@@ -7557,7 +7577,6 @@
         "photoHint": "请在 10 分钟内在电脑的“项目照片”中输入此一次性代码。"
       },
       "rail": {
-        "activeLoans": "{count} 活跃贷款",
         "copy": "Trusted-LAN 浏览器访问 desktop 拥有的库。",
         "eyebrow": "浏览器 Companion",
         "title": "Filament Manager"
@@ -7834,7 +7853,10 @@
         "wishlist": "愿望清单",
         "wishlistQueue": "愿望清单/订单队列",
         "wishlistQueueHelp": "在心愿单、已订购和已收到商品之间移动商品，或者立即直接入库。",
-        "searchShortPlaceholder": "搜索库存"
+        "searchShortPlaceholder": "搜索库存",
+        "filterLow": "库存低",
+        "filterAria": "过滤器",
+        "noFilterMatch": "没有线轴与当前过滤器匹配。"
       },
       "trustedLan": {
         "awaiting": "等待可信 LAN 配对链接。",
@@ -8275,7 +8297,6 @@
         "photoHint": "10 分以内にパソコンの「プロジェクト写真」にこのワンタイムコードを入力してください。"
       },
       "rail": {
-        "activeLoans": "{count} アクティブ ローン",
         "copy": "Trusted-LAN ブラウザーから desktop が所有するライブラリへのアクセス。",
         "eyebrow": "ブラウザ Companion",
         "title": "Filament Manager"
@@ -8552,7 +8573,10 @@
         "wishlist": "ウィッシュリスト",
         "wishlistQueue": "ウィッシュリスト/注文キュー",
         "wishlistQueueHelp": "アイテムをウィッシュリスト、注文中、入荷済みの間で移動したり、今すぐ在庫に追加したりできます。",
-        "searchShortPlaceholder": "在庫を検索"
+        "searchShortPlaceholder": "在庫を検索",
+        "filterLow": "在庫が少ない",
+        "filterAria": "フィルター",
+        "noFilterMatch": "現在のフィルターに一致するスプールがありません。"
       },
       "trustedLan": {
         "awaiting": "トラステッド LAN ペアリング リンクを待機しています。",
@@ -8993,7 +9017,6 @@
         "photoHint": "10분 이내에 컴퓨터의 프로젝트 사진에 일회용 코드를 입력하세요."
       },
       "rail": {
-        "activeLoans": "{count} 활성 대출",
         "copy": "desktop 소유 라이브러리에 대한 Trusted-LAN 브라우저 액세스.",
         "eyebrow": "브라우저 Companion",
         "title": "Filament Manager"
@@ -9270,7 +9293,10 @@
         "wishlist": "위시리스트",
         "wishlistQueue": "위시리스트/주문 대기열",
         "wishlistQueueHelp": "위시리스트, 주문 중, 수령 간 항목을 이동하거나 지금 바로 재고를 확보하세요.",
-        "searchShortPlaceholder": "재고 검색"
+        "searchShortPlaceholder": "재고 검색",
+        "filterLow": "재고 부족",
+        "filterAria": "필터",
+        "noFilterMatch": "현재 필터와 일치하는 스풀이 없습니다."
       },
       "trustedLan": {
         "awaiting": "신뢰할 수 있는 LAN 페어링 링크를 기다리는 중입니다.",
@@ -9711,7 +9737,6 @@
         "photoHint": "請在 10 分鐘內於電腦的「專案相片」中輸入此一次性代碼。"
       },
       "rail": {
-        "activeLoans": "{count} 活躍貸款",
         "copy": "Trusted-LAN瀏覽器存取desktop擁有的程式庫。",
         "eyebrow": "瀏覽器 Companion",
         "title": "Filament Manager"
@@ -9988,7 +10013,10 @@
         "wishlist": "願望清單",
         "wishlistQueue": "願望清單/訂單佇列",
         "wishlistQueueHelp": "在願望清單、已訂購和已收到商品之間移動商品，或立即直接入庫。",
-        "searchShortPlaceholder": "搜尋庫存"
+        "searchShortPlaceholder": "搜尋庫存",
+        "filterLow": "庫存低",
+        "filterAria": "過濾器",
+        "noFilterMatch": "沒有線材捲與當前過濾器匹配。"
       },
       "trustedLan": {
         "awaiting": "等待可信 LAN 配對連結。",
@@ -10429,7 +10457,6 @@
         "photoHint": "Tek kullanımlık kodu 10 dakika içinde bilgisayardaki Proje fotoğrafları bölümüne girin."
       },
       "rail": {
-        "activeLoans": "{count} aktif krediler",
         "copy": "desktop'ye ait kitaplığa Trusted-LAN tarayıcı erişimi.",
         "eyebrow": "Tarayıcı Yardımcısı",
         "title": "Filament Manager"
@@ -10706,7 +10733,10 @@
         "wishlist": "İstek listesi",
         "wishlistQueue": "İstek listesi / sipariş kuyruğu",
         "wishlistQueueHelp": "Öğeleri istek listesi, sipariş üzerine ve alınanlar arasında taşıyın veya doğrudan şimdi stoklayın.",
-        "searchShortPlaceholder": "Stokta ara"
+        "searchShortPlaceholder": "Stokta ara",
+        "filterLow": "Düşük stok",
+        "filterAria": "Filtreler",
+        "noFilterMatch": "Mevcut filtrelerle eşleşen makara yok."
       },
       "trustedLan": {
         "awaiting": "Güvenilir LAN eşleştirme bağlantısı bekleniyor.",
@@ -11147,7 +11177,6 @@
         "photoHint": "Протягом 10 хвилин введіть одноразовий код на комп’ютері в розділі «Фото проєкту»."
       },
       "rail": {
-        "activeLoans": "{count} активні позики",
         "copy": "Доступ браузера Trusted-LAN до бібліотеки, що належить desktop.",
         "eyebrow": "Браузер Companion",
         "title": "Filament Manager"
@@ -11424,7 +11453,10 @@
         "wishlist": "Бажання",
         "wishlistQueue": "Бажання",
         "wishlistQueueHelp": "Черга замовлень",
-        "searchShortPlaceholder": "Пошук у запасах"
+        "searchShortPlaceholder": "Пошук у запасах",
+        "filterLow": "Низький запас",
+        "filterAria": "Фільтри",
+        "noFilterMatch": "Немає спулів, що відповідають поточним фільтрам."
       },
       "trustedLan": {
         "awaiting": "Очікування зв’язку з довіреною локальною мережею.",
@@ -11593,7 +11625,6 @@
       },
       "rail": {
         "title": "Filament Manager",
-        "activeLoans": "Активные выдачи: {count}",
         "eyebrow": "Браузерный компаньон",
         "copy": "Trusted-LAN доступ через браузер к библиотеке, принадлежащей настольному компьютеру."
       },
@@ -11932,7 +11963,10 @@
         "wishlistQueueHelp": "Перемещайте товары между списком желаний, заказанными и полученными или храните их прямо сейчас.",
         "registerBorrowedInHelp": "Зарегистрируйте эту катушку как заимствованную, сохранив при этом тот же каталог и список желаний, что и на настольном компьютере.",
         "addToWishlistHelp": "Используйте тот же выбор, чтобы сохранить список желаний и отслеживание заказов в оболочке браузера.",
-        "searchShortPlaceholder": "Поиск в запасах"
+        "searchShortPlaceholder": "Поиск в запасах",
+        "filterLow": "Низкий остаток",
+        "filterAria": "Фильтры",
+        "noFilterMatch": "Ни одна катушка не соответствует фильтрам тока."
       },
       "detail": {
         "spoolHeading": "катушка",
@@ -12358,7 +12392,6 @@
       },
       "rail": {
         "title": "Filament Manager",
-        "activeLoans": "{count} aktív hitelek",
         "eyebrow": "Böngészőtárs",
         "copy": "Trusted-LAN böngésző hozzáférés az asztali számítógép könyvtárához."
       },
@@ -12627,7 +12660,10 @@
         "noWishlistMatch": "Egyetlen kívánságlista elem sem felel meg ennek a szűrőnek.",
         "stockNow": "Raktáron most",
         "hiddenSelectedBody": "A {title} kiválasztva marad a részletek, a résidők és a kölcsönök tekintetében.",
-        "searchShortPlaceholder": "Keresés a készletben"
+        "searchShortPlaceholder": "Keresés a készletben",
+        "filterLow": "Alacsony készlet",
+        "filterAria": "Szűrők",
+        "noFilterMatch": "Egyetlen orsó sem felel meg az aktuális szűrőknek."
       },
       "loans": {
         "title": "Kölcsönök",
@@ -13062,7 +13098,6 @@
       },
       "rail": {
         "title": "Filament Manager",
-        "activeLoans": "{count} aktiva lån",
         "eyebrow": "Webbläsarkompanjon",
         "copy": "Trusted-LAN webbläsaråtkomst till det skrivbordsägda biblioteket."
       },
@@ -13368,7 +13403,10 @@
         "noWishlistMatch": "Inga objekt på önskelistan matchar detta filter.",
         "stockNow": "Lager nu",
         "hiddenSelectedBody": "{title} förblir utvald för detaljer, slots och lån.",
-        "searchShortPlaceholder": "Sök i lagret"
+        "searchShortPlaceholder": "Sök i lagret",
+        "filterLow": "Låg lagernivå",
+        "filterAria": "Filter",
+        "noFilterMatch": "Inga spolar matchar nuvarande filter."
       },
       "detail": {
         "spoolHeading": "Spole",
@@ -13780,7 +13818,6 @@
       },
       "rail": {
         "title": "Filament Manager",
-        "activeLoans": "{count} aktive lån",
         "eyebrow": "Companion i browseren",
         "copy": "Trusted-LAN browseradgang til skrivebordsejet bibliotek."
       },
@@ -14086,7 +14123,10 @@
         "noWishlistMatch": "Ingen ønskelisteelementer matcher dette filter.",
         "stockNow": "Lager nu",
         "hiddenSelectedBody": "{title} forbliver fremhævet for detaljer, slots og lån.",
-        "searchShortPlaceholder": "Søg på lageret"
+        "searchShortPlaceholder": "Søg på lageret",
+        "filterLow": "Lav beholdning",
+        "filterAria": "Filtre",
+        "noFilterMatch": "Ingen spoler matcher det aktuelle filter."
       },
       "detail": {
         "spoolHeading": "Spole",
@@ -14498,7 +14538,6 @@
       },
       "rail": {
         "title": "Filament Manager",
-        "activeLoans": "{count} aktiiviset lainat",
         "eyebrow": "Selain-Companion",
         "copy": "Trusted-LAN selaimen pääsy työpöydän omistamaan kirjastoon."
       },
@@ -14804,7 +14843,10 @@
         "noWishlistMatch": "Yksikään toivelista ei vastaa tätä suodatinta.",
         "stockNow": "Varastossa nyt",
         "hiddenSelectedBody": "{title} pysyy esillä yksityiskohtien, lähtö- ja lainojen osalta.",
-        "searchShortPlaceholder": "Hae varastosta"
+        "searchShortPlaceholder": "Hae varastosta",
+        "filterLow": "Vähäinen varasto",
+        "filterAria": "Suodattimet",
+        "noFilterMatch": "Yksikään kela ei vastaa nykyistä suodatinta."
       },
       "detail": {
         "spoolHeading": "Kela",

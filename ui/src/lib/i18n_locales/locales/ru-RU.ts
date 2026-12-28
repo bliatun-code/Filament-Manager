@@ -695,7 +695,8 @@ export const ruRUDictionary: DictionaryNode = {
     "restoreLowStockSuggestion": "Показать снова",
     "atOrBelowThreshold": "Не более {count, number} г",
     "materialLowStockThresholds": "Пороги по материалам",
-    "legacyLowStockFallback": "Резервный порог 200 г для старых версий хоста"
+    "legacyLowStockFallback": "Резервный порог 200 г для старых версий хоста",
+    "last90": "Последние 90 дней",
   },
   "printers": {
       replaceRoll: "Заменить катушку",
@@ -1167,7 +1168,6 @@ export const ruRUDictionary: DictionaryNode = {
     "filters": "Фильтры",
     "clientWriteRequiresPairing": "Прежде чем выполнять действия защищенной синхронизации, выполните сопряжение этого клиента настольного компьютера с хостом.",
     "spoolResult": "катушка",
-    "activeFilters": "активный",
     "spoolResults": "катушки",
     "resetFilters": "Сбросить фильтры",
     "clientLoanOutUnpairedHint": "Прежде чем создавать заимствование на этом устройстве, выполните сопряжение этого настольного клиента с хостом.",
@@ -1178,7 +1178,7 @@ export const ruRUDictionary: DictionaryNode = {
     "ownershipAll": "Все",
     "vendorGroup": "Продавец",
     "vendorAll": "Все",
-    "hideAdvancedFilters": "Скрыть детали",
+    "hideAdvancedFilters": "Скрыть фильтры",
     "typeAll": "Все",
     "viewList": "Просмотр списка",
     "viewGroup": "Вид",
@@ -1781,7 +1781,17 @@ export const ruRUDictionary: DictionaryNode = {
       "loadInPrinterStale": "Выбранный слот принтера больше недоступен. Обновите данные и выберите другой слот.",
       "expectedReturnInvalid": "Выберите допустимую ожидаемую дату возврата.",
       "expectedReturnPast": "Ожидаемая дата возврата не может быть раньше сегодняшней."
-    }
+    },
+    "activeFilterCount": "{count, plural, one {# активный фильтр} few {# активных фильтра} many {# активных фильтров} other {# активного фильтра}}",
+    "moreActions": "Ещё",
+    "sortLabel": "Сортировать по",
+    "sortName": "Название",
+    "sortRecent": "Последнее изменение",
+    "sortLeast": "Наименьший остаток",
+    "sortMost": "Наибольший остаток",
+    "quickPlaceholder": "Поиск катушек, страниц и действий",
+    "weightSavesSeparately": "Вес сохраняется отдельно, когда вы выбираете {action}.",
+    "weightNotSaved": "Новый вес ещё не сохранён. Выберите {action}.",
   },
   "settings": {
     themeGraySoft: "Серый · Мягкий",

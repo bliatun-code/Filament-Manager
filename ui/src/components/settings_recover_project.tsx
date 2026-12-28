@@ -1,3 +1,4 @@
+import { ContentState } from "./feedback_content";
 import { useState } from "react";
 import { useI18n } from "../lib/i18n";
 import { settingsActionButtonClass } from "../lib/settings_ui_classes";
@@ -62,7 +63,7 @@ export function SettingsRecoverProject({ review, busy }: { review: LocalLibraryR
           {t("common.restore", "Restore")}
         </button>
       </div>}
-      {state === "busy" && <p role="status">{t("common.loading", "Loading...")}</p>}
+      {state === "busy" && <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}
       {state === "failed" && <p role="alert">{t("errors.requestFailed", "The request could not be completed.")}</p>}
       {state === "done" && <p role="status">{t("printers.success", "Success")}</p>}
     </fieldset>

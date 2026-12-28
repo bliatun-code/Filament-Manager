@@ -218,7 +218,8 @@ test("multi-roll label workflow is rendered in Inventory and linked from roll de
     ),
   );
 
-  assert.match(html, />\s*Labels<\/button>/);
+  assert.match(html, /aria-haspopup="menu" aria-expanded="false"[^>]*>More /);
+  assert.match(readComponentSource("inventory_controls_panel.tsx"), /<ActionMenu items=\{\[\s*\{ key: "labels", label: t\("inventory\.labelsAction", "Labels"\)/);
   assert.match(
     html,
     /Need labels for several rolls\? Choose “Select multiple” in Inventory, or create a label sheet for all stock from the header\./,

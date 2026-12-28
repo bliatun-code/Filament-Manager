@@ -172,6 +172,27 @@ test("card and list placements use printer metadata for opaque slot IDs", () => 
   }
 });
 
+test("cards and rows name the borrower of a loaned-out roll", () => {
+  const spools = ["lent", "home"].map((id): InventorySpool => ({
+    id, masterId: "master-a", vendor: "Bambu Lab", material: "PLA", filamentName: "Basic", colorName: "Black",
+    initialWeightGrams: 1000, remainingGrams: 640, ownershipType: "OWNED",
+    status: id === "lent" ? "BORROWED" : "IN_STOCK", location: "Shelf A",
+  }));
+  for (const inventoryView of ["CARDS", "LIST"] as const) {
+    const render = (loanedTo?: ReadonlyMap<string, string>) => renderToStaticMarkup(<I18nContext.Provider value={i18nValue}>
+      <InventorySpoolCollection addSpoolDisabled={false} bulkSelectionActive={false}
+        bulkSelectionDisabled={false} filteredSpools={spools} groupedSpools={groupInventorySpools(spools)}
+        inventoryView={inventoryView} loading={false} loanedTo={loanedTo} onAddSpool={() => {}}
+        onBulkSelectionChange={() => {}} onResetFilters={() => {}} onSelectRoll={() => {}}
+        recentlyAddedSpoolId={null} resolvedTheme="dark" selectedSpoolId={null}
+        selectedBulkSpoolIds={new Set()} totalSpoolCount={2} slotLabelById={new Map()} />
+    </I18nContext.Provider>);
+    assert.equal(render(new Map([["lent", "Alex"]])).match(/class="inventory-loaned-to"><svg.*?<\/svg>[^<]*: Alex<\/strong>/g)?.length, 1);
+    // The loan list can arrive after the rolls. The status alone still shows the loan.
+    assert.equal(render().match(/class="inventory-loaned-to"/g)?.length, 1);
+  }
+});
+
 test("remaining meters consistently follow the configured low-stock threshold for every filament colour", () => {
   const cases = [
     {remainingGrams:null, lowStockThresholdGrams:200, status:"IN_STOCK", low:false},

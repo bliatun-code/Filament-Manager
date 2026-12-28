@@ -74,13 +74,7 @@ function InventoryAddModalBoundary({
           panelClassName={inventoryWideModalPanelClassName}
           returnFocusElement={returnFocusElement}
         >
-          <div
-            aria-live="polite"
-            className="flex min-h-48 items-center justify-center p-6 text-sm text-slate-600 dark:text-slate-300"
-            role="status"
-          >
-            {loadingLabel}
-          </div>
+          <ContentState kind="loading" className="m-5">{loadingLabel}</ContentState>
         </AppModal>
       }
     >
@@ -194,6 +188,7 @@ export function InventoryPageWorkspace({
   return (
     <>
       <h1 className="sr-only">{t("nav.inventory", "Inventory")}</h1>
+      <div className="inventory-workspace-bar">
       <InventoryWorkspaceNavigation
         activeView={activeView}
         loanCount={totalLoanCount}
@@ -225,6 +220,7 @@ export function InventoryPageWorkspace({
             {t("inventory.addToWishlist", "Add to wishlist / order")}
           </PageHeaderButton>
         ) : null}
+      </div>
       </div>
 
       {activeView === "STOCK" ? (

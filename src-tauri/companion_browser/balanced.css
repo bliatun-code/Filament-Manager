@@ -205,6 +205,10 @@ body { background:linear-gradient(165deg,var(--bg-top),var(--bg-bottom)); }
 }
 .inventory-search-control button:focus-visible { outline-offset:-4px; }
 .inventory-search-control button:is(:active,:hover) { background:var(--accent-soft); color:var(--text); }
+/* The filter shares the row with the search field, so the first roll stays high on a phone. */
+.storage-controls:has(.inventory-filter) { grid-template-columns:auto minmax(0,28rem) auto minmax(0,1fr); }
+.storage-controls .inventory-filter { width:auto; min-width:0; max-width:14rem; min-height:2.75rem; margin:0; text-overflow:ellipsis; }
+.storage-controls .toolbar-actions { justify-self:end; }
 .storage-controls .toolbar-actions { display:flex; width:auto; }
 .storage-controls .toolbar-actions > * { width:auto; flex:none; white-space:nowrap; }
 .storage-shell .spool-list-row.with-physical-spool { grid-template-columns:3.5rem minmax(0,1fr) 4.5rem; gap:.6rem; padding:.65rem; }
@@ -237,6 +241,7 @@ body { background:linear-gradient(165deg,var(--bg-top),var(--bg-bottom)); }
 @media(min-width:768px) and (max-width:1199px) {
   .storage-controls { gap:.75rem; }
   .storage-controls .inventory-search-control { max-width:22rem; }
+  .storage-controls:has(.inventory-filter) { grid-template-columns:auto minmax(0,22rem) auto minmax(0,1fr); }
   .storage-shell .spool-list-row.with-physical-spool { grid-template-columns:3.5rem minmax(0,1fr) 4.5rem; }
   .storage-shell .companion-remaining-track { width:4rem; }
 }
@@ -247,6 +252,9 @@ body { background:linear-gradient(165deg,var(--bg-top),var(--bg-bottom)); }
   .storage-controls h1 { overflow-wrap:anywhere; }
   .storage-controls .toolbar-actions { grid-column:2; grid-row:1; }
   .storage-controls .inventory-search-control { grid-column:1/-1; grid-row:2; }
+  .storage-controls:has(.inventory-filter) { grid-template-columns:minmax(0,1fr) auto; }
+  .storage-controls:has(.inventory-filter) .inventory-search-control { grid-column:1; }
+  .storage-controls .inventory-filter { grid-column:2; grid-row:2; max-width:8.5rem; }
   .storage-controls .toolbar-actions > * { min-height:2.75rem; padding:.5rem .7rem; font-size:.75rem; }
   .storage-controls .search-input { min-height:2.75rem; font-size:max(1rem,16px); padding:.5rem .7rem; }
   .storage-shell .spool-list-row.with-physical-spool { grid-template-columns:3rem minmax(0,1fr) 3.75rem; gap:.5rem; padding:.625rem; }
@@ -269,6 +277,7 @@ body { background:linear-gradient(165deg,var(--bg-top),var(--bg-bottom)); }
     font-size: max(16px, 1rem);
   }
 }
+@media (pointer: coarse) { :root .filter-chip-button { min-height:44px; } }
 
 /* Keep the spool and saved weights together above the measurement form. */
 .detail-weight-overview { display:grid; grid-template-columns:clamp(3rem,16vw,5rem) minmax(0,1fr); gap:.75rem; align-items:center; }

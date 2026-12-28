@@ -265,7 +265,8 @@ export const nlNLDictionary: DictionaryNode = {
     "restoreLowStockSuggestion": "Opnieuw tonen",
     "atOrBelowThreshold": "Op of onder {count, number} g",
     "materialLowStockThresholds": "Drempels per materiaal",
-    "legacyLowStockFallback": "Terugvalwaarde van 200 g voor oudere host"
+    "legacyLowStockFallback": "Terugvalwaarde van 200 g voor oudere host",
+    "last90": "Laatste 90 dagen",
   },
   "errors": {
     "savedLabelFileUnavailable": "Het opgeslagen etiketbestand is niet meer beschikbaar of is gewijzigd. Sla het opnieuw op voordat je het opent.",
@@ -633,7 +634,6 @@ export const nlNLDictionary: DictionaryNode = {
     "bambuBatchEdit": "Batch bewerken",
     "bambuBatchNew": "Nieuwe batch starten",
     "bambuBatchRemaining": "{count, plural, one {# rij moet nog worden gecontroleerd en is bewaard voor de volgende batch.} other {# rijen moeten nog worden gecontroleerd en zijn bewaard voor de volgende batch.}}",
-    "activeFilters": "actief",
     "addCurrentSelectionToWishlist": "Voeg huidige selectie toe aan verlanglijst",
     "addDirectlyToStock": "Direct toevoegen aan de voorraad",
     "addedFromWishlist": "Toegevoegd vanuit verlanglijst",
@@ -972,7 +972,7 @@ export const nlNLDictionary: DictionaryNode = {
     "field": "Veld",
     "fields": "velden",
     "filters": "Filters",
-    "hideAdvancedFilters": "Details verbergen",
+    "hideAdvancedFilters": "Filters verbergen",
     "historyEvent": {
       "addedToLibrary": "Toegevoegd aan bibliotheek",
       "addedToLibraryDetail": "Er is filament aan de bibliotheek toegevoegd.",
@@ -1262,7 +1262,17 @@ export const nlNLDictionary: DictionaryNode = {
     "wishlistOrders": "Verlanglijst & bestellingen",
     "wishlistQueueHelp": "Bewaar geplande aankopen hier, verplaats ze naar bestelling en sla ze op wanneer ze aankomen.",
     "wishlistWorkflow": "Workflow voor verlanglijstjes",
-    "workspace": "Werkruimte"
+    "workspace": "Werkruimte",
+    "activeFilterCount": "{count, plural, one {# actief filter} other {# actieve filters}}",
+    "moreActions": "Meer",
+    "sortLabel": "Sorteren op",
+    "sortName": "Naam",
+    "sortRecent": "Laatst gewijzigd",
+    "sortLeast": "Minste resterend",
+    "sortMost": "Meeste resterend",
+    "quickPlaceholder": "Zoek rollen, pagina's en acties",
+    "weightSavesSeparately": "Het gewicht wordt apart opgeslagen wanneer je {action} selecteert.",
+    "weightNotSaved": "Het nieuwe gewicht is nog niet opgeslagen. Selecteer {action}.",
   },
   "loans": {
     person: "Persoon",

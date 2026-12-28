@@ -1,3 +1,4 @@
+import { ContentState } from "./feedback_content";
 import type {
   Dispatch,
   SetStateAction,
@@ -208,9 +209,7 @@ export function SettingsPrintersTab({
           <SettingsPrinterOrder key={orderKey} storageKey={orderKey} printers={printers} slots={printerSlotsByPrinterId} />
         )}
         {loading ? (
-          <div className="surface-subtle px-3 py-2 text-sm text-slate-600 dark:text-slate-300">
-            {t("common.loadingPrinters", "Loading printers...")}
-          </div>
+          <ContentState kind="loading">{t("common.loadingPrinters", "Loading printers...")}</ContentState>
         ) : null}
         {!loading && printers.length === 0 ? (
           <div className="surface-subtle border-dashed px-3 py-3 text-sm text-slate-600 dark:text-slate-300">

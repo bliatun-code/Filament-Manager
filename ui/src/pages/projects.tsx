@@ -1,3 +1,4 @@
+import { ContentState } from "../components/feedback_content";
 import { useProjectMaterials } from "../lib/use_project_materials";
 import { control, primary } from "../components/project_controls";
 import { ProjectNavigation, type ProjectView } from "../components/project_navigation";
@@ -66,7 +67,7 @@ export default function ProjectsPage(props: Props) {
     {library ? <Workspace key={library.scope} {...props} {...library} /> : library === null ?
       <div role="alert">{t("inventory.projectReadError", "Could not open the project library.")}
         <button type="button" className={control} onClick={() => { setLibrary(undefined); setRetry(retry + 1); }}>{t("common.refresh", "Refresh")}</button>
-      </div> : t("common.loading", "Loading...")}
+      </div> : <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}
   </div>;
 }
 
@@ -212,7 +213,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
   const matchesAms = ams.filter(item => item.name.toLowerCase().includes(name));
   const visible = matches.filter(s => matchModel(s));
   const visibleAms = matchesAms.filter(item => matchAms(item));
-  const loading = t("common.loading", "Loading...");
+  const loading = <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>;
   const saveError = t("inventory.paletteSaveError", "Could not save changes.");
   async function store(project: SelectedProject, archived = false, original?: File) {
     const row = await saveModel(scope, project, archived, original);
@@ -309,7 +310,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     if (ref.kind === "ams") {
       const item = ams.find(p => p.name === ref.id);
       return item && { key: "ams:" + ref.id, historical: false, title: item.name, subtitle: t("inventory.amsStudio", "AMS Studio"),
-        artwork: <PaletteArtwork colors={item.colors} motif={item.motif} />, open: () => setPalette(item) };
+        artwork: <PaletteArtwork colors={item.colors} motif={item.motif} />, plain: false, open: () => setPalette(item) };
     }
     const item = summaries.find(s => s.project.digest === ref.id &&
       (ref.round === null ? !s.past : s.past && s.round === ref.round));
@@ -318,7 +319,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     return { key: ref.id, historical: item.past, title: projectTitle(item.project.filename, item.displayName),
       subtitle: runLabel + " " + (item.round + 1) + " · " + labels[item.status],
       artwork: image ? <img alt="" className="size-full object-contain" src={"data:image/png;base64," + image} />
-        : <Layers size={22} aria-hidden="true" className="text-slate-600" />,
+        : <Layers size={22} aria-hidden="true" className="text-slate-500" />, plain: !image,
       open: (trigger: HTMLButtonElement) => openRun(item, trigger) };
   }).filter(item => item !== undefined) : [];
   // A small library already shows the same projects in the first row. Keep
@@ -423,7 +424,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
       <div className="grid gap-2 md:grid-cols-3">
         {recent.map(item => <button key={item.key} type="button" data-project-link={"recent:" + item.key} onClick={e => item.open(e.currentTarget)} title={item.title}
           className="app-control-focus app-soft-control flex min-w-0 items-center gap-3 rounded-xl border p-2 text-left">
-          <span className="grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-200">{item.artwork}</span>
+          <span className={"grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg " + (item.plain ? "project-art-empty" : "bg-slate-200")}>{item.artwork}</span>
           <span className="min-w-0 flex-1">
             <strong className="block truncate">{item.title}</strong>
             <span className="block text-xs">{item.subtitle}</span>
@@ -446,7 +447,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
         reviews={snapshot?.scope === scope && snapshot.generation === source.clientTargetGeneration ? snapshot.reviews : undefined}
         updateAms={updateAms} setPalette={setPalette} openRun={openRun} changed={() => setEntries(old => [...old])} />
     </Suspense>}
-    {palette && (!stock || !overview) && <div role="status">{stock === null ? t("errors.requestFailed", "The request could not be completed.") : loading}
+    {palette && (!stock || !overview) && <div>{stock === null ? <p role="alert">{t("errors.requestFailed", "The request could not be completed.")}</p> : loading}
       <button type="button" className={control} onClick={back}>{t("common.cancel", "Cancel")}</button></div>}
     {palette && stock && overview && <Suspense fallback={loading}>
       <ColorMap initialProject={palette === "new" ? null : palette} printers={overview.printers} printerSourceLive={overview.source === "LIVE"}

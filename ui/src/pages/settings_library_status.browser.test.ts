@@ -88,7 +88,7 @@ test("library status compares verified builds and discards stale or unavailable 
   const openLibrary = async () => {
     await page.goto(`http://127.0.0.1:${address.port}/?bfm_locale=nb`);
     await page.getByRole("navigation").first().getByRole("button", { name: "Innstillinger", exact: true }).click();
-    await page.getByRole("tab", { name: "Bibliotek og webapp" }).click();
+    await page.getByRole("tab", { name: "Bibliotek og Companion" }).click();
   };
   await openLibrary();
   const same = overview.getByText("Vert og klient bruker samme bygg.");

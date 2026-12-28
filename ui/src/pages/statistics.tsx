@@ -1,3 +1,4 @@
+import { ContentState } from "../components/feedback_content";
 import type { AlbumLink } from "../lib/project_gallery";
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { FeedbackBanner } from "../components/feedback_banner";
@@ -548,7 +549,7 @@ export default function StatisticsPage({ onOpenFilamentDefaults, onOpenAlbum }: 
             {t("statistics.restockPlanner", "Restock planner")}
           </summary>
           {plannerOpen && (
-            <Suspense fallback={<div role="status">{t("common.loading", "Loading...")}</div>}>
+            <Suspense fallback={<ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}>
               <RestockPlanner key={traceScope} target={restockTarget} pending={loading || refreshing} />
             </Suspense>
           )}
@@ -632,20 +633,20 @@ export default function StatisticsPage({ onOpenFilamentDefaults, onOpenAlbum }: 
 
       <StatisticsAnalysisPanel activeView={analysisView} view="PRODUCTION">
         {analysisView === "PRODUCTION" && (projectScope ?
-          <Suspense fallback={t("common.loading", "Loading...")}>
+          <Suspense fallback={<ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}>
             <StatisticsProductionPanel key={projectScope} scope={projectScope} period={periodPickerState.period}
               onYear={year => setPeriodPickerState(current => applyCustomStatisticsPeriod({
                 ...current, customStartDate: year + "-01-01", customEndDate: year + "-12-31",
               }))} />
-          </Suspense> : loading || refreshing ? t("common.loading", "Loading...") :
+          </Suspense> : loading || refreshing ? <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState> :
             t("inventory.projectReadError", "Could not open the project library."))}
       </StatisticsAnalysisPanel>
 
       <StatisticsAnalysisPanel activeView={analysisView} view="YEAR">
         {analysisView === "YEAR" && (yearTarget && projectScope ?
-          <Suspense fallback={t("common.loading", "Loading...")}>
+          <Suspense fallback={<ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}>
             <PrintYearPanel onOpenAlbum={onOpenAlbum} key={projectScope} scope={projectScope} target={yearTarget} />
-          </Suspense> : loading || refreshing ? t("common.loading", "Loading...") :
+          </Suspense> : loading || refreshing ? <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState> :
             t("inventory.projectReadError", "Could not open the project library."))}
       </StatisticsAnalysisPanel>
 
@@ -673,7 +674,7 @@ export default function StatisticsPage({ onOpenFilamentDefaults, onOpenAlbum }: 
       </StatisticsAnalysisPanel>
 
       {showConsumptionModal ? (
-        <Suspense fallback={<div role="status">{t("common.loading", "Loading...")}</div>}>
+        <Suspense fallback={<ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}>
           <StatisticsConsumptionModal
             consumptionError={consumptionError}
             consumptionLoading={consumptionLoading}
@@ -692,7 +693,7 @@ export default function StatisticsPage({ onOpenFilamentDefaults, onOpenAlbum }: 
       ) : null}
 
       {showBorrowerModal ? (
-        <Suspense fallback={<div role="status">{t("common.loading", "Loading...")}</div>}>
+        <Suspense fallback={<ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}>
           <StatisticsBorrowerUsageModal
             borrowerError={borrowerError}
             borrowerLoading={borrowerLoading}

@@ -30,7 +30,7 @@ export type SegmentedChoiceRowProps<T extends string> = {
 function segmentedChoiceGroupClass(className = ""): string {
   return joinClassNames(
     appControlGroupClassName,
-    "inline-flex flex-wrap gap-1 rounded-2xl border p-1",
+    "app-choice-row inline-flex flex-wrap gap-1 rounded-2xl border p-1",
     className,
   );
 }

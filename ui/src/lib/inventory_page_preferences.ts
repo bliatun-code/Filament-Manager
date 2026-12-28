@@ -3,11 +3,14 @@ import {
   writeVersionedLocalPreference,
   type LocalPreferenceStorage,
 } from "./local_preference_storage";
+import { isInventorySort, type InventorySort } from "./inventory_sort";
 
 export type InventoryViewMode = "CARDS" | "LIST";
 
 export type InventoryPagePreferences = {
   advancedFiltersOpen: boolean;
+  /** Null follows the order each view has by default. */
+  inventorySort: InventorySort | null;
   inventoryView: InventoryViewMode;
 };
 
@@ -17,6 +20,7 @@ const INVENTORY_PAGE_PREFERENCES_VERSION = 1;
 
 export const DEFAULT_INVENTORY_PAGE_PREFERENCES: InventoryPagePreferences = Object.freeze({
   advancedFiltersOpen: false,
+  inventorySort: null,
   inventoryView: "CARDS",
 });
 
@@ -37,6 +41,9 @@ export function normalizeInventoryPagePreferences(
       typeof candidate.advancedFiltersOpen === "boolean"
         ? candidate.advancedFiltersOpen
         : DEFAULT_INVENTORY_PAGE_PREFERENCES.advancedFiltersOpen,
+    inventorySort: isInventorySort(candidate.inventorySort)
+      ? candidate.inventorySort
+      : DEFAULT_INVENTORY_PAGE_PREFERENCES.inventorySort,
     inventoryView:
       candidate.inventoryView === "CARDS" || candidate.inventoryView === "LIST"
         ? candidate.inventoryView

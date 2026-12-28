@@ -265,7 +265,8 @@ export const csCZDictionary: DictionaryNode = {
     "restoreLowStockSuggestion": "Znovu zobrazit",
     "atOrBelowThreshold": "Nejvýše {count, number} g",
     "materialLowStockThresholds": "Limity podle materiálu",
-    "legacyLowStockFallback": "Záložní limit 200 g pro starší verzi hostitele"
+    "legacyLowStockFallback": "Záložní limit 200 g pro starší verzi hostitele",
+    "last90": "Posledních 90 dní",
   },
   "errors": {
     "savedLabelFileUnavailable": "Uložený soubor štítku již není dostupný nebo byl změněn. Před otevřením jej znovu uložte.",
@@ -633,7 +634,6 @@ export const csCZDictionary: DictionaryNode = {
     "bambuBatchEdit": "Upravit dávku",
     "bambuBatchNew": "Zahájit novou dávku",
     "bambuBatchRemaining": "{count, plural, one {# řádek stále vyžaduje kontrolu a byl ponechán pro další dávku.} few {# řádky stále vyžadují kontrolu a byly ponechány pro další dávku.} other {# řádků stále vyžaduje kontrolu a bylo ponecháno pro další dávku.}}",
-    "activeFilters": "aktivní",
     "addCurrentSelectionToWishlist": "Přidat aktuální výběr do seznamu přání",
     "addDirectlyToStock": "Přidejte přímo do zásoby",
     "addedFromWishlist": "Přidáno ze seznamu přání",
@@ -843,7 +843,7 @@ export const csCZDictionary: DictionaryNode = {
     "field": "Pole",
     "fields": "pole",
     "filters": "Filtry",
-    "hideAdvancedFilters": "Skrýt podrobnosti",
+    "hideAdvancedFilters": "Skrýt filtry",
     "historyEvent": {
       "addedToLibrary": "Přidáno do knihovny",
       "addedToLibraryDetail": "Do knihovny bylo přidáno filament.",
@@ -1262,7 +1262,17 @@ export const csCZDictionary: DictionaryNode = {
     "borrowerContactOptional": "Kontaktní údaje (volitelné)",
     "borrowerContactPlaceholder": "Telefon, e-mail nebo uživatelské jméno",
     "expectedReturnDateOptional": "Očekávané datum vrácení (volitelné)",
-    "labelSheetInventoryHint": "Potřebujete štítky pro více cívek? Ve skladu zvolte „Vybrat více“ nebo v záhlaví vytvořte arch štítků pro celý sklad."
+    "labelSheetInventoryHint": "Potřebujete štítky pro více cívek? Ve skladu zvolte „Vybrat více“ nebo v záhlaví vytvořte arch štítků pro celý sklad.",
+    "activeFilterCount": "{count, plural, one {# aktivní filtr} few {# aktivní filtry} many {# aktivního filtru} other {# aktivních filtrů}}",
+    "moreActions": "Více",
+    "sortLabel": "Řadit podle",
+    "sortName": "Název",
+    "sortRecent": "Naposledy změněno",
+    "sortLeast": "Nejméně zbývá",
+    "sortMost": "Nejvíce zbývá",
+    "quickPlaceholder": "Hledat role, stránky a akce",
+    "weightSavesSeparately": "Hmotnost se uloží samostatně, když vyberete {action}.",
+    "weightNotSaved": "Nová hmotnost ještě není uložena. Vyberte {action}.",
   },
   "loans": {
     person: "Osoba",

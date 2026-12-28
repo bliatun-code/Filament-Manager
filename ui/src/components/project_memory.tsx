@@ -87,7 +87,8 @@ function MemoryContent({ project, album, history, sets, planId, round, onError }
   return <>
     <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
       <div className="min-w-0">
-        <div className="grid h-[min(42dvh,64vw,380px)] place-items-center overflow-hidden rounded-2xl bg-gradient-to-br from-slate-100 to-slate-300">
+        <div className={"grid h-[min(42dvh,64vw,380px)] place-items-center overflow-hidden rounded-2xl " +
+          (current ? "bg-gradient-to-br from-slate-100 to-slate-300" : "project-art-empty")}>
           {current ? <img alt={current.label} className="h-[min(42dvh,64vw,380px)] w-full object-contain"
             src={"data:image/png;base64," + current.image} /> : <Layers size={48} className="text-slate-600" />}
         </div>

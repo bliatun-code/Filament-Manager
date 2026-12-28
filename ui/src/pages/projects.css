@@ -24,7 +24,6 @@
   .calendar-preview { display: none; }
 }
 .calendar-panel td:focus-within { z-index: 1; }
-.project-detail [data-testid="project-stats"] > div { background: var(--app-theme-subtle-background); }
 .project-card-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
 /* Fill the row on a laptop without stretching a short list across a wide monitor. */
 .project-card-grid[data-cards="1"] { max-inline-size: 27rem; }
@@ -44,6 +43,7 @@
   max-height: 17rem;
   isolation: isolate;
 }
+.project-art-empty { background: var(--app-theme-subtle-background); box-shadow: inset 0 0 0 1px var(--app-theme-subtle-border); }
 .project-art-backdrop {
   position: absolute;
   width: 100%;

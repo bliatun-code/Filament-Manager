@@ -358,7 +358,8 @@ export const zhTWDictionary: DictionaryNode = {
     "badgeSlotReadiness": "插槽準備狀況",
     "badgeSlotReadinessDesc": "配置時保持AMS/MMU插槽就緒；單材料印表機計數 EXT。",
     "badgeSlotsLoaded": "插槽已載入",
-    "badgeNoPrinterSlots": "尚未配置印表機插槽。"
+    "badgeNoPrinterSlots": "尚未配置印表機插槽。",
+    "last90": "過去 90 天",
   },
   "inventory": {
     labelsAction: "標籤",
@@ -661,10 +662,9 @@ export const zhTWDictionary: DictionaryNode = {
     "filters": "過濾器",
     "spoolResult": "線材捲",
     "spoolResults": "線材捲",
-    "activeFilters": "啟用",
     "resetFilters": "重置過濾器",
     "showAdvancedFilters": "更多過濾器",
-    "hideAdvancedFilters": "隱藏詳細訊息",
+    "hideAdvancedFilters": "隱藏篩選條件",
     "viewGroup": "看法",
     "viewCards": "卡片檢視",
     "viewList": "清單檢視",
@@ -1268,7 +1268,17 @@ export const zhTWDictionary: DictionaryNode = {
       "toggleLost": "無法更新遺失狀態。",
       "refill": "無法重新啟動滾動。",
       "refillRequiresWeight": "在重新啟動之前，將測得的總重量設定為高於空線材捲重量。"
-    }
+    },
+    "activeFilterCount": "{count, plural, other {# 個已啟用的篩選條件}}",
+    "moreActions": "更多",
+    "sortLabel": "排序方式",
+    "sortName": "名稱",
+    "sortRecent": "最近變更",
+    "sortLeast": "剩餘最少",
+    "sortMost": "剩餘最多",
+    "quickPlaceholder": "搜尋線材捲、頁面和操作",
+    "weightSavesSeparately": "選擇「{action}」時會單獨儲存重量。",
+    "weightNotSaved": "新重量尚未儲存。請選擇「{action}」。",
   },
   "chart": {
     "rollUsageAria": "線材捲使用表",

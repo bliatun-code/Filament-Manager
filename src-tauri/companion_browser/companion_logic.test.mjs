@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { createCompanionLogic } from "./companion_logic.js";
+import { createCompanionLogic, inventoryFilterCounts } from "./companion_logic.js";
 import { createInitialCompanionState, resetSessionState } from "./session_state.js";
 
 const SECTIONS = new Set(["inventory", "printers", "detail", "loans"]);
@@ -293,7 +293,7 @@ test("recovery and loan guard copy follows norwegian locale", () => {
       spoolId: "spool-9",
       sourceTag: "Utlånshistorikk",
       previewLabel: "spool-9 · Alex",
-      buttonLabel: "Velg foreslått spole",
+      buttonLabel: "Velg foreslått rull",
     },
   });
 
@@ -307,7 +307,7 @@ test("recovery and loan guard copy follows norwegian locale", () => {
     }),
   );
   assert.equal(borrowedInState.allowed, false);
-  assert.match(borrowedInState.reason, /Innlånte spoler/);
+  assert.match(borrowedInState.reason, /Innlånte ruller/);
 });
 
 test("session reset clears stale companion data but preserves the current layout mode", () => {
@@ -351,4 +351,27 @@ test("session reset clears stale companion data but preserves the current layout
   assert.equal(state.busy, false);
   assert.equal(state.compactLayout, true);
   assert.deepEqual(state.borrowedInDraft, createInitialCompanionState().borrowedInDraft);
+});
+
+test("inventory filters narrow the list together with the search", () => {
+  const { state, logic } = createLogic({
+    spools: [
+      createSpoolRow("low", { spool: { remaining_g: 90 } }),
+      createSpoolRow("loaded", { spool: { status: "ASSIGNED", remaining_g: 700 } }),
+      createSpoolRow("lent", { spool: { status: "BORROWED", remaining_g: 40 } }),
+      createSpoolRow("empty", { spool: { status: "EMPTY", remaining_g: 0 } }),
+    ].map((row) => ({ ...row, low_stock_threshold_g: 200 })),
+  });
+  const shown = (inventoryFilter) => {
+    state.inventoryFilter = inventoryFilter;
+    return logic.filteredSpools().map((row) => row.spool.id);
+  };
+  assert.deepEqual(shown("ALL"), ["low", "loaded", "lent"]);
+  assert.deepEqual(shown("LOW"), ["low"], "a loaned-out roll is not waiting to be restocked");
+  assert.deepEqual(shown("LOANED"), ["lent"]);
+  assert.deepEqual(shown("ASSIGNED"), ["loaded"]);
+  assert.deepEqual(shown("toString"), ["low", "loaded", "lent"]);
+  assert.deepEqual(inventoryFilterCounts(state), { ALL: 3, LOW: 1, LOANED: 1, ASSIGNED: 1 });
+  state.search = "not-present";
+  assert.deepEqual(shown("LOANED"), []);
 });

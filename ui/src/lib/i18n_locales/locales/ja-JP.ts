@@ -358,7 +358,8 @@ export const jaJPDictionary: DictionaryNode = {
     "badgeSlotReadiness": "Slot の準備完了",
     "badgeSlotReadinessDesc": "構成時に AMS/MMU slots を準備しておいてください。単一材料プリンタは EXT をカウントします。",
     "badgeSlotsLoaded": "slots ロードされました",
-    "badgeNoPrinterSlots": "プリンター slots がまだ構成されていません。"
+    "badgeNoPrinterSlots": "プリンター slots がまだ構成されていません。",
+    "last90": "過去 90 日間",
   },
   "inventory": {
     labelsAction: "ラベル",
@@ -661,10 +662,9 @@ export const jaJPDictionary: DictionaryNode = {
     "filters": "フィルター",
     "spoolResult": "スプール",
     "spoolResults": "スプール",
-    "activeFilters": "アクティブ",
     "resetFilters": "フィルターをリセットする",
     "showAdvancedFilters": "その他のフィルター",
-    "hideAdvancedFilters": "詳細を隠す",
+    "hideAdvancedFilters": "フィルターを隠す",
     "viewGroup": "ビュー",
     "viewCards": "カードビュー",
     "viewList": "リストビュー",
@@ -1268,7 +1268,17 @@ export const jaJPDictionary: DictionaryNode = {
       "toggleLost": "紛失ステータスの更新に失敗しました。",
       "refill": "ロールを再アクティブ化できませんでした。",
       "refillRequiresWeight": "再起動する前に、測定された総重量を空のスプール重量よりも高く設定してください。"
-    }
+    },
+    "activeFilterCount": "{count, plural, other {適用中のフィルター # 件}}",
+    "moreActions": "その他",
+    "sortLabel": "並べ替え",
+    "sortName": "名前",
+    "sortRecent": "最終変更",
+    "sortLeast": "残量が少ない順",
+    "sortMost": "残量が多い順",
+    "quickPlaceholder": "ロール、ページ、操作を検索",
+    "weightSavesSeparately": "「{action}」を選択すると、重量だけが保存されます。",
+    "weightNotSaved": "新しい重量はまだ保存されていません。「{action}」を選択してください。",
   },
   "chart": {
     "rollUsageAria": "ロール使用量チャート",

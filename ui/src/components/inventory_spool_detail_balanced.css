@@ -27,6 +27,7 @@
 .inventory-balanced-tare > div:last-child { margin:0; }
 .inventory-balanced-weight-fields .inventory-balanced-tare > label { text-transform:none; letter-spacing:normal; font-size:.75rem; }
 .inventory-balanced-weight-result { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75rem; margin-top:1rem; font-size:.75rem; color:var(--app-theme-control-placeholder); }
+.inventory-balanced-weight-note { margin:.5rem 0 0; font-size:.75rem; color:var(--app-theme-control-placeholder); }
 .inventory-balanced-weight-slider { margin-top:.75rem; font-size:.75rem; color:var(--app-theme-control-placeholder); }
 .inventory-balanced-weight-slider input { margin:.75rem 0 .25rem; }
 .inventory-balanced-placement > div { padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; }

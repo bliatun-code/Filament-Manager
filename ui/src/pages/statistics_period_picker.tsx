@@ -2,7 +2,7 @@ import { focusGroupButton } from "../lib/button_group_navigation";
 import { CalendarDays } from "lucide-react";
 import { useId } from "react";
 import type { I18nContextValue } from "../lib/i18n";
-import { formatDisplayInteger, type NumberDisplayLocale } from "../lib/number_display";
+import type { NumberDisplayLocale } from "../lib/number_display";
 import {
   formatStatisticsPeriodRange,
   type StatisticsCustomPeriodValidationError,
@@ -94,7 +94,7 @@ export function StatisticsPeriodPicker({
             className={presetButtonClass(state.appliedPreset === "90_DAYS")}
             onClick={() => onSelectPreset("90_DAYS")}
           >
-            {`${formatDisplayInteger(90, locale)} ${t("common.daysShort", "d")}`}
+            {t("dashboard.last90", "Last 90 days")}
           </button>
           <button
             type="button"

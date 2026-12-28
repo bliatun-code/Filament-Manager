@@ -42,7 +42,7 @@ try{for(const theme of ['dark','dark-deep','blue','light','auto']){
  function Review(){const state=useCompanionAccessRequestState();const[open,setOpen]=React.useState(false);return React.createElement(CompanionAccessRequestsContext.Provider,{value:state},React.createElement('main',null,
  React.createElement('h1',{style:{margin:'24px',fontSize:'24px'}},'Filament Manager · Companion'),
  React.createElement(CompanionAccessRequestBanner,{onOpen:()=>{state.setReviewRequested(true);setOpen(true);}}),
- open?React.createElement('div',{className:'surface-card',style:{margin:'24px',padding:'24px'}},React.createElement('h2',{style:{fontSize:'22px',marginBottom:'20px'}},'Bibliotek og webapp'),React.createElement(SettingsCompanionAccessRequests)):null));}
+ open?React.createElement('div',{className:'surface-card',style:{margin:'24px',padding:'24px'}},React.createElement('h2',{style:{fontSize:'22px',marginBottom:'20px'}},'Bibliotek og Companion'),React.createElement(SettingsCompanionAccessRequests)):null));}
  createRoot(document.getElementById('root')).render(React.createElement(I18nProvider,null,React.createElement(Review)));
  </script></body></html>`;
  const modules=[...html.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)];

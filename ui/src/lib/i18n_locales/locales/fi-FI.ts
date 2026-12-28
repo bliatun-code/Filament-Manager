@@ -358,7 +358,8 @@ export const fiFIDictionary: DictionaryNode = {
     "badgeSlotReadiness": "Slottivalmius",
     "badgeSlotReadinessDesc": "Pidä AMS/MMU-paikat valmiina, kun ne on määritetty; materiaalin tulostin laskee EXT.",
     "badgeSlotsLoaded": "istuimet täynnä",
-    "badgeNoPrinterSlots": "Tulostinpaikkoja ei ole vielä määritetty."
+    "badgeNoPrinterSlots": "Tulostinpaikkoja ei ole vielä määritetty.",
+    "last90": "Viimeiset 90 päivää",
   },
   "inventory": {
     labelsAction: "Etiketit",
@@ -661,10 +662,9 @@ export const fiFIDictionary: DictionaryNode = {
     "filters": "Suodattimet",
     "spoolResult": "kela",
     "spoolResults": "kelat",
-    "activeFilters": "aktiivinen",
     "resetFilters": "Nollaa suodatin",
     "showAdvancedFilters": "Lisää suodattimia",
-    "hideAdvancedFilters": "Piilota tiedot",
+    "hideAdvancedFilters": "Piilota suodattimet",
     "viewGroup": "Katso",
     "viewCards": "Korttinäkymä",
     "viewList": "Luettelonäkymä",
@@ -1268,7 +1268,17 @@ export const fiFIDictionary: DictionaryNode = {
       "toggleLost": "Kadonneen tilan päivittäminen epäonnistui.",
       "refill": "Kelan ottaminen uudelleen käyttöön epäonnistui.",
       "refillRequiresWeight": "Aseta mitattu kokonaispaino tyhjän kelan painon yläpuolelle ennen uudelleenaktivointia."
-    }
+    },
+    "activeFilterCount": "{count, plural, one {# aktiivinen suodatin} other {# aktiivista suodatinta}}",
+    "moreActions": "Lisää",
+    "sortLabel": "Lajitteluperuste",
+    "sortName": "Nimi",
+    "sortRecent": "Viimeksi muutettu",
+    "sortLeast": "Vähiten jäljellä",
+    "sortMost": "Eniten jäljellä",
+    "quickPlaceholder": "Hae rullia, sivuja ja toimintoja",
+    "weightSavesSeparately": "Paino tallennetaan erikseen, kun valitset {action}.",
+    "weightNotSaved": "Uutta painoa ei ole vielä tallennettu. Valitse {action}.",
   },
   "chart": {
     "rollUsageAria": "Rullan käyttökaavio",
