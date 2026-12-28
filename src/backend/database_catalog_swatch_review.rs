@@ -34,9 +34,9 @@ pub struct EditedCatalogColor {
     /// Sent back with the release, so a row that changed since is left alone.
     pub saved_at: String,
     pub current: CatalogRowValues,
-    /// The values right after a release of the listed rows. For a row in use that
-    /// is merged into another one, these are the values of that other row.
-    /// `None` means the catalog removes the row.
+    /// The values right after a release, whichever other rows are released with it.
+    /// For a row in use that is merged into another one, these are the values of
+    /// that other row. `None` means the catalog removes the row.
     pub released: Option<CatalogRowValues>,
 }
 
@@ -104,10 +104,11 @@ impl FilamentDatabase {
 }
 
 const RELEASED_TIMES_SETTING_KEY: &str = "catalog_color_released_times_json";
-/// The source of a `manual` row is lost. `unknown` lets both the bundled catalog
-/// and the vendor lookup take it over again.
-const RELEASED_SOURCE: &str =
-    "CASE WHEN catalog_source = 'manual' THEN 'unknown' ELSE catalog_source END";
+/// Lets both the bundled catalog and the vendor lookup take the row over again.
+/// A row that stayed `seeded` could be merged into another spelling of the same
+/// filament. What happens to it would then depend on which other rows are still
+/// marked, and the review could not show it.
+const RELEASED_SOURCE: &str = "'unknown'";
 const EDITED: &str = "catalog_user_edited != 0 AND hex_color LIKE '#______'";
 const VALUE_COLUMNS: &str = "vendor, hex_color, product_url, default_weight, is_discontinued";
 
@@ -158,7 +159,8 @@ fn apply_bundled_catalog(conn: &Connection) -> InventoryResult<()> {
 fn preview_release(conn: &Connection, rows: &mut [EditedCatalogColor]) -> InventoryResult<()> {
     let copy = Connection::open_in_memory()?;
     copy.execute_batch(SCHEMA_SQL)?;
-    // The whole catalog, because a released row can be merged into any other row.
+    // The whole catalog, because a row the bundled catalog takes over can be merged
+    // into another spelling from an earlier version.
     copy_rows(
         conn,
         &format!(

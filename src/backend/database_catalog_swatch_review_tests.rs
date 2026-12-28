@@ -204,71 +204,122 @@ fn a_row_the_catalog_removes_is_shown_as_removed_unless_it_is_in_use() {
     );
 }
 
-#[test]
-fn a_row_that_is_merged_shows_the_row_its_rolls_and_purchases_get() {
-    let db = database();
-    let conn = db.connection();
-    let bundled: [String; 2] = conn
+/// A bundled eSUN row with another weight and color than the marked rows.
+fn bundled_black(db: &FilamentDatabase) -> (String, [String; 2]) {
+    db.connection()
         .query_row(
-            "SELECT material, filament_name FROM filament_master_list
+            "SELECT id, material, filament_name FROM filament_master_list
              WHERE vendor = 'eSUN' AND material = 'PETG' AND color_name = 'Black'
                AND is_discontinued = 0 AND default_weight != 750 AND hex_color != ?1
              ORDER BY id LIMIT 1",
             [GUESS],
-            |row| Ok([row.get(0)?, row.get(1)?]),
+            |row| Ok((row.get(0)?, [row.get(1)?, row.get(2)?])),
         )
-        .unwrap();
-    // Seeded by an earlier version, and not in the bundled catalog any more.
-    conn.execute(
-        "INSERT INTO filament_master_list (
-            id, material, filament_name, color_name, hex_color, product_url, default_weight,
-            vendor, catalog_source
-         ) VALUES ('older', 'PLA', 'Older line', 'Black', '#0A0B0C', 'https://old.example', 900,
-                   'eSUN', 'seeded')",
-        [],
-    )
-    .unwrap();
-    for (id, material, filament_name, color_name) in [
-        ("used", bundled[0].as_str(), bundled[1].as_str(), "BLACK"),
-        ("unused", &bundled[0], &bundled[1], "black"),
-        ("used-older", "PLA", "Older line", "BLACK"),
-    ] {
-        insert_marked(&db, id, "eSUN", [material, filament_name, color_name]);
-        conn.execute(
-            "UPDATE filament_master_list SET catalog_source = 'seeded' WHERE id = ?1",
+        .unwrap()
+}
+
+fn buy(db: &FilamentDatabase, id: &str) {
+    db.connection()
+        .execute(
+            "INSERT INTO wishlist_items (id, master_id, material, filament_name, color_name)
+             SELECT id, id, material, filament_name, color_name
+             FROM filament_master_list WHERE id = ?1",
             [id],
         )
         .unwrap();
-        if id != "unused" {
-            conn.execute(
-                "INSERT INTO wishlist_items (id, master_id, material, filament_name, color_name)
-                 VALUES (?1, ?1, ?2, ?3, ?4)",
-                [id, material, filament_name, color_name],
-            )
-            .unwrap();
-        }
-    }
+}
+
+/// The row that a purchase of `id` belongs to now.
+fn bought(db: &FilamentDatabase, id: &str) -> Stored {
+    let master: String = db
+        .connection()
+        .query_row(
+            "SELECT master_id FROM wishlist_items WHERE id = ?1",
+            [id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    stored(db, &master).unwrap()
+}
+
+fn assert_shown(shown: &EditedCatalogColor, now: &Stored, context: &str) {
+    let shown = shown.released.as_ref().unwrap();
+    assert_eq!(shown.hex_color, now.hex_color, "{context}");
+    assert_eq!(shown.product_url, now.product_url, "{context}");
+    assert_eq!(shown.default_weight, now.default_weight, "{context}");
+}
+
+#[test]
+fn a_row_that_is_merged_shows_the_row_its_rolls_and_purchases_get() {
+    let db = database();
+    let (marked, [material, filament_name]) = bundled_black(&db);
+    db.connection()
+        .execute(
+            "UPDATE filament_master_list
+             SET hex_color = ?2, catalog_user_edited = 1, updated_at = ?3 WHERE id = ?1",
+            [&marked, GUESS, SAVED],
+        )
+        .unwrap();
+    // Seeded by an earlier version. The catalog keeps the row with the first ID.
+    db.connection()
+        .execute(
+            "INSERT INTO filament_master_list (
+                id, material, filament_name, color_name, hex_color, product_url, default_weight,
+                vendor, catalog_source
+             ) VALUES ('a-older', ?1, ?2, 'black', '#0A0B0C', 'https://old.example', 900, 'eSUN',
+                       'seeded')",
+            [&material, &filament_name],
+        )
+        .unwrap();
+    assert_eq!(find(&listed(&db), &marked).released, None);
+    buy(&db, &marked);
 
     let rows = listed(&db);
-    assert_eq!(find(&rows, "unused").released, None);
-    db.release_edited_catalog_colors(&rows.iter().map(reference).collect::<Vec<_>>())
+    db.release_edited_catalog_colors(&[reference(find(&rows, &marked))])
         .unwrap();
 
-    for id in ["used", "used-older"] {
-        assert!(stored(&db, id).is_none());
-        let master: String = conn
-            .query_row(
-                "SELECT master_id FROM wishlist_items WHERE id = ?1",
-                [id],
-                |row| row.get(0),
+    assert!(stored(&db, &marked).is_none());
+    let now = bought(&db, &marked);
+    assert_eq!(now.hex_color.as_deref(), Some("#0A0B0C"));
+    assert_shown(find(&rows, &marked), &now, "merged");
+}
+
+#[test]
+fn a_row_ends_up_as_shown_whichever_other_rows_are_released() {
+    // The same filament in three spellings. The catalog merges seeded spellings,
+    // but not while the user has one of them marked as edited.
+    let spellings = [("title", "Black"), ("upper", "BLACK"), ("lower", "black")];
+    for chosen in 1..1_usize << spellings.len() {
+        let db = database();
+        let (bundled, [material, filament_name]) = bundled_black(&db);
+        db.connection()
+            .execute("DELETE FROM filament_master_list WHERE id = ?1", [bundled])
+            .unwrap();
+        for (id, color_name) in spellings {
+            insert_marked(&db, id, "eSUN", [&material, &filament_name, color_name]);
+            buy(&db, id);
+        }
+        db.connection()
+            .execute_batch(
+                "UPDATE filament_master_list SET catalog_source = 'seeded'
+                 WHERE id IN ('title', 'upper', 'lower');",
             )
             .unwrap();
-        let now = stored(&db, &master).unwrap();
-        let shown = find(&rows, id).released.as_ref().unwrap();
-        assert_ne!(now.hex_color.as_deref(), Some(GUESS));
-        assert_eq!(shown.hex_color, now.hex_color, "{id}");
-        assert_eq!(shown.product_url, now.product_url);
-        assert_eq!(shown.default_weight, now.default_weight);
+
+        let rows = listed(&db);
+        let refs: Vec<_> = spellings
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| chosen & (1 << index) != 0)
+            .map(|(_, (id, _))| reference(find(&rows, id)))
+            .collect();
+        db.release_edited_catalog_colors(&refs).unwrap();
+
+        for row in &refs {
+            let id = &row.master_id;
+            let context = format!("{id} in release {chosen:03b}");
+            assert_shown(find(&rows, id), &bought(&db, id), &context);
+        }
     }
 }
 
