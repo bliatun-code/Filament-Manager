@@ -271,7 +271,8 @@ mod tests {
         let path = std::env::temp_dir().join(format!(
             "filament-version-validation-{}-{}.sqlite",
             std::process::id(),
-            crate::document_commands::chrono_id()
+            // Tests that start in the same microsecond must not share it.
+            crate::companion_session::random_hex_token(16)
         ));
         let db = FilamentDatabase::open(&path).unwrap();
         db.apply_schema().unwrap();
