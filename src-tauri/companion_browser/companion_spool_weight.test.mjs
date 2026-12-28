@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   defaultSpoolTareWeightForVendor,
+  renderMissingTareNotice,
   resolveSpoolRowTareWeight,
   resolveSpoolTareWeight,
 } from "./companion_spool_weight.js";
@@ -26,6 +27,15 @@ test("companion spool row tare helper reads spool and master shape", () => {
     }),
     224,
   );
+});
+
+test("a missing empty spool weight is only pointed out when nothing is known", () => {
+  const notice = (tare, vendor) =>
+    renderMissingTareNotice({ spool_tare_weight_g: tare }, vendor, { escapeHtml: String });
+  assert.match(notice(null, "Generic"), /Empty spool weight is missing/);
+  assert.equal(notice(null, "eSUN"), "");
+  assert.equal(notice(180, "Generic"), "");
+  assert.equal(notice(0, "Generic"), "");
 });
 
 test("live weight previews track edited values, invalid drafts and restored forms", async () => {

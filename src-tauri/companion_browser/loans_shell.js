@@ -7,7 +7,7 @@ import {
   isLoanReturned,
   normalizeLoanDirection,
 } from "./companion_loan_state.js";
-import { resolveSpoolTareWeight } from "./companion_spool_weight.js";
+import { renderMissingTareNotice, resolveSpoolTareWeight } from "./companion_spool_weight.js";
 import { formatInventoryDisplayTitle, formatRollReference } from "./formatters.js";
 import { suggestSwatchHex, swatchCssBackground } from "./companion_theme.js";
 import {
@@ -431,6 +431,7 @@ export function renderLoanReturnTaskSheetBody(options) {
                 ),
               )}</div>
             </div>
+            ${renderMissingTareNotice(loanRow, loanRow.vendor, { escapeHtml, locale })}
             ${renderDetailField({
               escapeHtml,
               label:
@@ -564,6 +565,7 @@ export function renderLoanCreateTaskSheetBody(options) {
             )}</div>
             <div class="metric-value">${escapeHtml(outgoingWeightCalculation)}</div>
           </div>
+          ${renderMissingTareNotice(selectedSpool.spool, selectedSpool.master.vendor, { escapeHtml, locale })}
           ${renderDetailField({
             escapeHtml,
             label: t(locale, "detail.loanNoteOptional", "Loan note (optional)"),

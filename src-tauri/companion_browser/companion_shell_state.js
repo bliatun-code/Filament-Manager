@@ -422,6 +422,7 @@ export function createCompanionShellState(options) {
       currentRemainingWeight: remaining,
       currentMeasuredWeight: remaining == null ? "" : String(remaining + tare),
       currentTareWeight: tare,
+      currentSavedTareWeight: (currentSpoolRow?.spool || details)?.spool_tare_weight_g ?? null,
       currentSwatchColor:
         String(currentSpoolRow?.master?.hex_color || slotRow?.spool_hex_color || taskOptions.swatchColor || "").trim(),
     };

@@ -26,6 +26,18 @@ export function resolveSpoolTareWeight(spoolLike, vendor) {
   return defaultSpoolTareWeightForVendor(vendor);
 }
 
+/** Without an empty spool weight, the carrier would count as filament. */
+export function renderMissingTareNotice(spoolLike, vendor, { escapeHtml, locale = "en" }) {
+  if (Number.isFinite(spoolLike?.spool_tare_weight_g) || defaultSpoolTareWeightForVendor(vendor) > 0) {
+    return "";
+  }
+  return `<p class="missing-tare-notice" role="status">${escapeHtml(t(
+    locale,
+    "detail.emptySpoolWeightMissing",
+    "Empty spool weight is missing for this roll, so the spool itself counts as filament. Set the weight in the roll's details, or subtract it from the measured total.",
+  ))}</p>`;
+}
+
 export function resolveSpoolRowTareWeight(row) {
   return resolveSpoolTareWeight(row?.spool, row?.master?.vendor);
 }
