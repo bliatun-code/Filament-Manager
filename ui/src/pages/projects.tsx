@@ -31,7 +31,7 @@ import { planKey } from "../lib/inventory_plate_plan";
 import { attachEstimates, withEstimates } from "../lib/inventory_plate_revision";
 import { withoutPrinterEstimates } from "../lib/project_printer_estimates";
 import { loadLibrarySyncPageState, type LibrarySyncPageState } from "../lib/library_sync_state";
-import { refreshHistory, isModelFavorite, saveModelFavorite, listModels, projectSummary, saveModel, type SavedModel, type ProjectStatus } from "../lib/project_library";
+import { missedHistory, refreshHistory, isModelFavorite, saveModelFavorite, listModels, projectSummary, saveModel, type SavedModel, type ProjectStatus } from "../lib/project_library";
 import type { LibraryReadTarget } from "../lib/tauri_library_sync_client";
 import type { SelectedProject } from "../lib/tauri_project_client";
 
@@ -98,8 +98,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     return row && { ...row, project: projectSummary(row).project };
   });
   useEffect(() => {
-    function added(event: Event) {
-      const items = (event as CustomEvent<SavedModel[]>).detail.filter(row => row.scope === scope);
+    function apply(items: SavedModel[]) {
       if (!items.length) return;
       const incoming = new Map(items.map(item => [item.project.digest, item]));
       function refresh(row: SavedModel) {
@@ -113,9 +112,13 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
       });
       setSelected(row => row && refresh(row));
     }
+    function added(event: Event) {
+      apply((event as CustomEvent<SavedModel[]>).detail.filter(row => row.scope === scope));
+    }
     window.addEventListener("fm-history-added", added);
+    apply(missedHistory(scope, models, db.models.values()));
     return () => window.removeEventListener("fm-history-added", added);
-  }, [scope]);
+  }, [scope, models, db]);
   const initialCard = albumLink?.scope === scope && albumLink.generation === source.clientTargetGeneration
     ? albumLink.card : null;
   const [view, setView] = useState<ProjectView>(initialCard === null ? "library" : "gallery");
