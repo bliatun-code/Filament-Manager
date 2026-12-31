@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { planKey, saveChanges, type Change } from "./inventory_plate_plan";
-import { completesHistory, projectSummary, refreshHistory, type SavedModel } from "./project_library";
+import { completesHistory, missedHistory, projectSummary, refreshHistory, type SavedModel } from "./project_library";
 import { journalKey, startRound } from "./project_rounds";
 
 const project = {
@@ -46,6 +46,18 @@ test("manual misprints, unrelated failures and later rounds keep normal planning
   assert.equal(projectSummary(saved, storage).status, "planned");
   saveChanges(journalKey(key, 1), 2, [failed], storage);
   assert.equal(projectSummary(saved, storage).status, "active");
+});
+
+test("catching up with the library only copies visible changes to print history", () => {
+  const calibration = { ...saved, project: { ...project, digest: "b".repeat(64), filename: "auto_cali.gcode" } };
+  const plan = { ...saved, project: { ...project, digest: "c".repeat(64), historyRun: undefined } };
+  const rows = [active, calibration, plan, { ...saved, scope: "another library" }];
+  const added = missedHistory(saved.scope, [], rows);
+  assert.deepEqual(added, [active]);
+  assert.notEqual(added[0].project, active.project);
+  assert.deepEqual(missedHistory(saved.scope, added, rows), []);
+  assert.deepEqual(missedHistory(saved.scope, added, [saved]), [saved]);
+  assert.deepEqual(missedHistory(saved.scope, [saved], [active]), []);
 });
 
 test("only an open capture of the same job, printer and library can be replaced", () => {

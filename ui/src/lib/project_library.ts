@@ -112,14 +112,26 @@ export async function listModels(scope: string): Promise<SavedModel[]> {
   if (!scope) return [];
   const db = await repository(scope);
   await db.refresh();
-  const rows = structuredClone([...db.models.values()]);
-  return rows.filter(row => {
-    const key = planKey(scope, row.project?.digest);
-    if (row.scope !== scope || !key || !Array.isArray(row.project.plates)) return false;
-    // Hide old calibration entries without deleting them. Keep named or promoted models.
-    const automatic = row.project.historyRun && !row.project.modelDigest && !row.archived;
-    return !automatic || !calibrationTask(row.project.filename) || !!readProjectName(key) || closedRounds(key).length > 0;
-  });
+  return structuredClone([...db.models.values()].filter(row => visibleModel(scope, row)));
+}
+
+function visibleModel(scope: string, row: SavedModel) {
+  const key = planKey(scope, row.project?.digest);
+  if (row.scope !== scope || !key || !Array.isArray(row.project.plates)) return false;
+  // Hide old calibration entries without deleting them. Keep named or promoted models.
+  const automatic = row.project.historyRun && !row.project.modelDigest && !row.archived;
+  return !automatic || !calibrationTask(row.project.filename) || !!readProjectName(key) || closedRounds(key).length > 0;
+}
+
+// A print can start or finish between the initial list read and subscription.
+// Only copy new or updated captures from this library's in-memory repository.
+export function missedHistory(scope: string, initial: SavedModel[], current: Iterable<SavedModel>) {
+  const known = new Map(initial.map(row => [row.project.digest, row]));
+  return structuredClone([...current].filter(row => {
+    if (!row.project?.historyRun || !visibleModel(scope, row)) return false;
+    const previous = known.get(row.project.digest);
+    return !previous || refreshHistory(previous, row) !== previous;
+  }));
 }
 
 export type Rate = { price: number; currency: string };

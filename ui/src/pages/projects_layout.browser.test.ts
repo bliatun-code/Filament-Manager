@@ -44,11 +44,23 @@ for (const success of [true, false]) test("unplanned live history in an empty li
   const artwork: { preview?: string; cover?: string } = {};
   const rows: { id: string; model: string; revision: number; preferences: string; has_original: boolean; deleted: boolean }[] = [];
   let writes = 0;
-  await installTauriFixtureBridge(page, fixture, [], (data, command, payload) => {
+  // In the failed run, publish the first capture after Projects reads an empty
+  // library but before the final library status check lets the list mount.
+  const releasePrinter = Promise.withResolvers<void>();
+  const published = Promise.withResolvers<void>();
+  let historyReads = 0;
+  let emptyRead = false;
+  await installTauriFixtureBridge(page, fixture, [], async (data, command, payload) => {
     if (command === "get_project_capture") return true;
+    if (command === "get_library_sync_page_status" && emptyRead && !writes) {
+      releasePrinter.resolve();
+      await published.promise;
+    }
     if (command === "project_library_exchange") {
       const { request } = payload as { request: { op: string; after: number;
         entries: { id: string; expected: number; model: string; preferences: Record<string, string> }[] } };
+      // The dashboard also reads the library during startup.
+      if (!success && !writes && request.op === "changes" && await page.locator(".projects-page").count()) emptyRead = true;
       if (request.op === "save") {
         const [patch] = request.entries;
         assert.equal(patch.expected, rows[0]?.revision ?? 0);
@@ -68,6 +80,10 @@ for (const success of [true, false]) test("unplanned live history in an empty li
         plate: { content_sha256: sha, plate_index: 1, file_name: job.file, objects: [], filaments: [] } };
     }
     if (command === "get_printer_settings") {
+      if (!writes && payload?.historyPrinter === id) {
+        historyReads++;
+        await releasePrinter.promise;
+      }
       const { preview, cover } = artwork;
       const now = new Date().toISOString();
       return { ...data.printerSettings, active_project_run: ended ? null : { ...job, seen: now,
@@ -86,10 +102,22 @@ for (const success of [true, false]) test("unplanned live history in an empty li
     await page.getByRole("navigation").first().getByRole("button", { name: "Projects", exact: true }).click();
   };
   await page.goto(`http://127.0.0.1:${address.port}/?bfm_locale=en`);
+  if (!success) {
+    await page.exposeFunction("historyPublished", () => published.resolve());
+    await page.evaluate(() => window.addEventListener("fm-history-added", () => window.historyPublished(), { once: true }));
+    // Both the initial collection and the live monitor are waiting for the printer.
+    await t.waitFor(() => assert.ok(historyReads >= 2), { timeout: 6500 });
+  }
   await open();
+  if (success) {
+    await page.getByRole("button", { name: "All · 0", exact: true }).waitFor();
+    assert.equal(writes, 0);
+    releasePrinter.resolve();
+  }
   const card = page.getByTestId("project-card");
   await page.getByRole("button", { name: "In progress · 1" }).click();
   await card.getByTestId("round-live").waitFor();
+  assert.equal(await card.count(), 1);
   assert.match(await card.innerText(), /Box/);
   assert.equal(writes, 1);
   const key = rows[0].id;
