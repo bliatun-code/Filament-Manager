@@ -11,6 +11,7 @@ export type CameraVideo = {
 };
 
 export type PrinterMedia = {
+  cover?: string;
   video?: CameraVideo;
   plate?: {
     file_name: string;

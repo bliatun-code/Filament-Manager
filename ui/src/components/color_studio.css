@@ -1,0 +1,151 @@
+.app-modal-panel.color-studio {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 104rem);
+  height: min(100%, 68rem);
+  max-height: calc(100dvh - 3rem);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.color-studio :is(.studio-tools,.studio-top,.studio-footer,.studio-line) {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+.color-studio :is(.studio-top,.studio-footer,.studio-line) { justify-content: space-between; }
+.color-studio :is(.studio-top,.studio-footer,.studio-status) { padding: .8rem 1.25rem; }
+.color-studio .studio-top { border-bottom: 1px solid var(--app-theme-subtle-border); }
+.color-studio .studio-footer, .color-studio .studio-status { border-top: 1px solid var(--app-theme-subtle-border); }
+.color-studio .studio-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  min-height: 2.4rem;
+  max-width: 100%;
+  padding: .35rem .8rem;
+  border: 1px solid var(--app-theme-subtle-border);
+  border-radius: .7rem;
+  font-size: .8125rem;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.color-studio .studio-button svg { flex-shrink: 0; }
+.color-studio select.studio-button { max-width: min(17rem, 100%); }
+.color-studio :is(button, input):disabled { opacity: .54; }
+.color-studio :is(.studio-button,.studio-lock)[aria-pressed=true] {
+  box-shadow: inset 0 0 0 1.5px var(--app-theme-accent);
+  background: color-mix(in srgb, var(--app-theme-accent) 15%, var(--app-theme-subtle-background));
+}
+.color-studio .studio-layout {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(22rem, 31%, 27rem);
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.color-studio :is(.studio-empty,.studio-stage) {
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--app-theme-subtle-background), #9eb6c6 20%), var(--app-theme-subtle-background));
+}
+.color-studio .studio-empty { flex: 1; display: grid; place-items: center; padding: 2rem 0; }
+.color-studio .studio-sample { display: flex; justify-content: center; padding: 1rem 0 2rem; }
+.color-studio .studio-sample span {
+  display: block;
+  width: clamp(2.25rem, 7vw, 4.75rem);
+  aspect-ratio: 2 / 3;
+  border-radius: .65rem;
+  box-shadow: inset 0 0 0 1px #80808055, 0 6px 16px #0002;
+  transform: rotate(-14deg);
+  margin-inline: -.2rem;
+}
+.color-studio .studio-sample span:nth-child(2) { transform: rotate(-5deg) translateY(-10%); }
+.color-studio .studio-sample span:nth-child(3) { transform: rotate(5deg) translateY(-10%); }
+.color-studio .studio-sample span:nth-child(4) { transform: rotate(14deg); }
+.color-studio .studio-stage { min-width: 0; display: flex; flex-direction: column; }
+.color-studio .studio-stage > .studio-tools { padding: 1rem 1rem .25rem; }
+.color-studio .studio-scene { position: relative; min-height: 20rem; flex: 1; }
+.color-studio .studio-captions {
+  position: absolute;
+  inset: 1rem 0 auto;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  justify-items: center;
+  text-align: center;
+  pointer-events: none;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+.color-studio .studio-captions > * { max-width: 90%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.color-studio .studio-captions select { pointer-events: auto; }
+.color-studio .studio-side {
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 1px solid var(--app-theme-subtle-border);
+  padding: 1.1rem;
+  font-size: .8rem;
+}
+.color-studio .studio-side h3 { font-size: .94rem; }
+.color-studio .studio-line { margin-bottom: .6rem; }
+.color-studio .studio-side .studio-button { font-size: .75rem; min-height: 2.15rem; padding-inline: .55rem; }
+.color-studio .studio-chip {
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  box-shadow: inset 0 0 0 1px #7f7f7f66;
+  border-radius: .55rem;
+}
+.color-studio .studio-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 4.1rem 5.15rem 2.25rem;
+  align-items: center;
+  font-size: .75rem;
+  text-align: right;
+  border: 1px solid transparent;
+  border-radius: .7rem;
+  padding-left: .35rem;
+  margin-bottom: .3rem;
+}
+.color-studio .studio-head { opacity: .82; align-items: end; }
+.color-studio .studio-head span:first-child { text-align: left; }
+.color-studio .studio-row small { font-size: .685rem; opacity: .85; }
+.color-studio .studio-row[data-selected=true] {
+  border-color: var(--app-theme-accent);
+  background: color-mix(in srgb, var(--app-theme-accent) 11%, transparent);
+}
+.color-studio .studio-row:hover { background-color: var(--app-theme-subtle-background); }
+.color-studio .studio-select { display: grid; grid-template-columns: subgrid; grid-column: 1/4; align-items: center; min-height: 3rem; text-align: right; }
+.color-studio .studio-lock { display: grid; place-items: center; min-height: 2.25rem; margin: 0 .15rem; border-radius: .5rem; }
+.color-studio .studio-hint { font-size: .76rem; margin-block: .5rem; }
+.color-studio hr { border-color: var(--app-theme-subtle-border); margin-block: .9rem; }
+.color-studio input[type=color] { width: 2.1rem; height: 2rem; }
+.color-studio .studio-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.4rem,1fr)); gap: .4rem; }
+.color-studio .studio-swatches button {
+  border-radius: .55rem;
+  border: 1px solid #85858555;
+  min-height: 2.25rem;
+  display: grid;
+  place-items: center;
+}
+.color-studio .studio-swatches button:is(:hover,[aria-pressed=true]) { outline: 2px solid var(--app-theme-accent); outline-offset: 1px; }
+@media (max-width: 850px), (max-height: 630px) {
+  .app-modal-panel.color-studio { overflow-y: auto; overscroll-behavior: contain; }
+  .color-studio .studio-layout { display: flex; flex-direction: column; flex: none; }
+  .color-studio .studio-scene { height: clamp(20rem, 49dvh, 36rem); flex: none; }
+  .color-studio .studio-side { overflow: visible; border-left: 0; padding: .8rem; }
+  .color-studio :is(.studio-footer,.studio-top,.studio-stage > .studio-tools) { padding: .75rem; }
+  .color-studio .studio-footer > div:first-child { flex-basis: 100%; }
+}
+@media (max-width: 560px) {
+  .color-studio .studio-top .studio-tools { order: 1; width: 100%; }
+  .color-studio select.studio-button { min-width: 6rem; flex: 1; }
+  .color-studio .studio-button { font-size: .75rem; padding: .35rem .6rem; }
+  .color-studio .studio-row { grid-template-columns: minmax(0,1fr) 3.5rem 4.4rem 2.1rem; }
+  .color-studio .studio-chip { width: 1.3rem; height: 1.75rem; }
+}

@@ -108,6 +108,7 @@ mod macos_login_service;
 mod macos_login_service_backend;
 #[cfg(target_os = "macos")]
 mod macos_service_management;
+mod makerworld_cover;
 mod optional_update;
 mod packaged_desktop_e2e;
 mod packaged_host_client_e2e;
@@ -326,6 +327,8 @@ fn main() {
             printer_media_commands::set_project_capture,
             printer_settings_commands::get_printer_settings,
             bambu_live::plate_archive::project_preview::inspect_bambu_project,
+            bambu_live::plate_archive::project_preview::studio::color_studio_mesh,
+            bambu_live::plate_archive::project_preview::studio::color_studio_copy,
             bambu_live::plate_archive::project_preview::download::download_project_model,
             printer_read_commands::list_printer_overview,
             desktop_build::get_app_build_info,

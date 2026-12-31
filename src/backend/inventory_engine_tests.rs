@@ -5934,6 +5934,7 @@ fn replayed_manual_ams_acceptance_cannot_reverse_a_plate_debit_but_a_new_reading
                 ..Default::default()
             },
             progress: None,
+            report: None,
         }),
     )
     .unwrap();

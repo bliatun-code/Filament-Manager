@@ -105,7 +105,7 @@ export function PrinterOverviewCardHeader({
               )}
             </div>
           )}
-          <PrinterJobDetails details={liveTelemetry.jobDetails} />
+          <PrinterJobDetails details={liveTelemetry.jobDetails} conflict={liveTelemetry.colorConflict} />
           <PrinterLiveTelemetryStrip telemetry={liveTelemetry} />
         </div>
       ) : null}

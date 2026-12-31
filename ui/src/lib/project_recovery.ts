@@ -27,10 +27,11 @@ export function reviewContext(model: SavedModel, models: Iterable<SavedModel>, s
     let linked: Set<string> | undefined;
     peers.push(run => {
       const result = compare(run);
-      if (!result) return false;
-      if (result.kind === "match") return true;
-      // A user can accept an estimate difference on another revision. Read
-      // its journals only if the file and plate actually overlap.
+      if (result?.kind === "match") return true;
+      // A manually linked failure may predate a reimport or be recorded
+      // under a different filename. The session still belongs to that log.
+      if (!result && run.success) return false;
+      // A user can also accept an estimate difference on another revision.
       const peerKey = planKey(scope, other.project.digest);
       linked ??= previousRunIds(peerKey, other.project.plates.map(p => p.index),
         closedRounds(peerKey, storage).length + 1, storage);

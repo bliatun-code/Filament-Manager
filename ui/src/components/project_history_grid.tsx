@@ -5,9 +5,10 @@ import { formatDisplayGrams } from "../lib/number_display";
 import type { galleryRuns } from "../lib/project_gallery";
 import { projectUsage } from "../lib/project_history";
 import { historyGroups } from "../lib/project_history_identity";
+import { hasCapturedIdentity } from "../lib/project_model_identity";
 import { InventorySwatchChip } from "./inventory_swatch_chip";
 
-type Item = Pick<ReturnType<typeof galleryRuns>[number], "displayName" | "status" | "historyPrinter" | "project" | "round" | "history">;
+type Item = Pick<ReturnType<typeof galleryRuns>[number], "row" | "displayName" | "status" | "historyPrinter" | "project" | "round" | "history">;
 
 export function ProjectGrid({ children, grouped = false }: { children: ReactNode[]; grouped?: boolean }) {
   // Explicit count keeps the width in sync when filtering removes adjacent cards in WebKit.
@@ -17,7 +18,10 @@ export function ProjectGrid({ children, grouped = false }: { children: ReactNode
 
 export default function ProjectHistoryGrid({ items, children }: { items: Item[]; children: ReactNode[] }) {
   const { t, locale } = useI18n();
-  const { repeated, singles } = historyGroups(items);
+  // Two different verified designs can have exactly the same title.
+  const { repeated } = historyGroups(items.filter(item => !hasCapturedIdentity(item.row)));
+  const nested = new Set(repeated.flatMap(([, rows]) => rows));
+  const singles = items.filter(item => !nested.has(item));
   const cards = new Map(items.map((item, i) => [item, children[i]]));
   const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
   return <>
@@ -69,7 +73,7 @@ export function ProjectArtwork({ images, colors, label, archived, printer }: {
     <Printer size={18} aria-hidden="true" className="shrink-0" />
     <span className="min-w-0 truncate font-semibold">{printer}</span>
     <span className="flex -space-x-1">{colors.slice(0, 4).map(color =>
-      <InventorySwatchChip key={color} className="size-4 rounded-full border" swatchColor={color} />)}</span>
+      <InventorySwatchChip key={color} title={color ?? undefined} className="size-4 rounded-full border" swatchColor={color} />)}</span>
   </span>;
   const single = images.length === 1 && images[0].image;
   return <span className={"project-art relative block w-full overflow-hidden rounded-xl " + (images.length ? "bg-slate-200" : "project-art-empty")}>
@@ -82,7 +86,7 @@ export function ProjectArtwork({ images, colors, label, archived, printer }: {
       {archived && <Archive size={13} aria-hidden="true" />}{label}
     </span>}
     {colors.length > 0 && <span className="absolute bottom-2 right-2 flex gap-1 rounded-full bg-white/95 px-2 py-1">
-      {colors.slice(0,8).map(c => <InventorySwatchChip key={c} className="size-3.5 rounded-full border" swatchColor={c} />)}
+      {colors.slice(0,8).map(c => <InventorySwatchChip key={c} title={c ?? undefined} className="size-3.5 rounded-full border" swatchColor={c} />)}
     </span>}
   </span>;
 }

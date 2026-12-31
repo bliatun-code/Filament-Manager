@@ -30,7 +30,9 @@ Et lagikon på fargeruten betyr at flere overflater har samme fargekode. Velg ru
 
 Se [skjermbildene av fargekartet og palettforslagene i den engelske veiledningen](USER_GUIDE.md#from-filament-swatches-to-a-palette).
 
-Vil du planlegge en flerfarget utskrift, åpner du **AMS-studio** og fyller inn hvor mange gram du trenger av hver farge. Sporene i planen er virtuelle. Ingenting endres på printeren.
+Velg **Min modell** ved siden av de tre motivene for å [prøve paletten på din egen 3MF-fil](#color-studio).
+
+I **AMS-studio** fyller du inn hvor mange gram du trenger av hver farge. Gi planen et navn og velg **Lagre prosjekt**. **AMS-planer** (kalt **Projects** på det engelske skjermbildet) teller bare lagrede planer for AMS-sporene. Planen endrer ingenting på skriveren.
 
 ## Ett bibliotek, flere måter å bruke det på
 
@@ -242,6 +244,8 @@ For en fullført plate med flere filamenter oppgir filen hver andel, og skrivere
 
 Ved avbrudd bruker appen den meldte fremdriften til å anslå forbruket. Har appen fulgt utskriften siden oppstart og sett at bare én kjent rull har matet, føres estimatet på den rullen, opptil rullens planlagte andel av hele platen. Eksempelvis gir 55 % av 8,83 g et estimat på 4,857 g. Hvis bare A2 har matet og filen planla 5,34 g fra A2, føres 4,857 g på A2 og 0 g på A3.
 
+Hvis flere farger peker på samme AMS-spor, legger FM sammen de planlagte mengdene for det sporet. Har én bekreftet rull stått for hele utskriften fram til avbruddet, beregnes kostnaden fra forbruksestimatet og rullens innkjøpspris. Har AMS allerede redusert restvekten på den rullen under jobben, beholdes både restvekten og avrundingsresten. Uten et slikt trekk gjelder vanlig lagerføring.
+
 Når alle planlagte spor har matet, fordeler appen det anslåtte forbruket i forhold til den planlagte vekten for hvert filament. Et avbrudd ved 10 % av en plate på 50,11 g gir for eksempel et jobbestimat på 5,011 g. Hvis begge rullene starter uten avrundingsrest og AMS ikke korrigerer vekten underveis, blir fordelingen slik.
 
 | Rull | Planlagt for platen | Anslått ved 10 % | Lagertrekk | Rest til neste utskrift |
@@ -250,6 +254,16 @@ Når alle planlagte spor har matet, fordeler appen det anslåtte forbruket i for
 | A3 | 27,63 g | 2,763 g | 3 g | −0,237 g |
 
 Neste gang rullen brukes, regner appen med 0,248 g ekstra for A2 eller 0,237 g mindre for A3 før den avrunder lagertrekket. Hvis appen kobler seg til midt i en flerfargeutskrift og bare ser ett spor mate, står jobbens anslåtte forbruk ufordelt.
+
+### Registrer en RFID-rull etter utskrift
+
+Bambu Live lagrer RFID-en på utskriften når skriveren bekrefter at rullen mater filament. Hvis rullen mangler i lageret, kan du registrere den senere eller knytte RFID-en til en eksisterende rull. Ved ett sikkert treff kobler appen automatisk rullens andel av det registrerte forbruket til riktig utskrift. Prosjektet viser materialkostnaden når alle andelene har innkjøpspris, valuta og opprinnelig vekt.
+
+Koblingen endrer verken restvekten eller utskriftens totalforbruk. Hvis AMS viser 830 g igjen etter en utskrift på 2,51 g, beholder du 830 g når du godtar AMS-estimatet. De 2,51 grammene telles én gang i historikken.
+
+Mangler RFID på selve utskriften, kan FM likevel finne rullen når du registrerer den. Skriveren må ha brukt sporet, og samme RFID-brikke og rull-ID må være lest i det sporet på samme skriver innen seks timer før start og seks timer etter avslutning. Du kan registrere rullen senere. Hvis sporet ble tømt, skriveren mistet forbindelsen, avlesningene spriker eller flere ruller passer, lar FM forbruket stå ufordelt.
+
+Når Bambu Live starter, eller du registrerer en RFID-rull, sjekker FM også eldre utskrifter som har registrert forbruk uten en tilknyttet rull. Alle førte vekttrekk og korrigeringer må gjelde samme utskrift, spor og RFID, og summen etter korrigering må stemme nøyaktig med utskriftens forbruk. Hvis én rull passer, viser FM kostnaden ut fra den registrerte innkjøpsprisen. Restvekten og det opprinnelige forbruket forblir uendret.
 
 ### Etterregistrer forbruk for en fullført utskrift
 
@@ -324,6 +338,22 @@ Under en gjenkjent utskrift viser **Skriver ut på** hvilken skriver som jobber.
 
 I **Oversikt** og **Prosjekter** viser **Skriver ut brett 1** hvilket brett som er i gang. Prosenttallet ved skriveren gjelder dette brettet. I et prosjekt med tre brett står **Fullført** på 0/3 til den første utskriften er registrert.
 
+### Color Studio
+
+Velg **Prosjekter → Bibliotek → Color Studio → Åpne 3MF**. Du kan prøve en redigerbar `.3mf` du har lastet ned for Bambu Studio, før du registrerer den som prosjekt. En G-kodeeksport alene er ikke nok til å bytte farger. Har du lagret en modell i et prosjekt, kan du åpne **Color Studio** derfra.
+
+1. Dra for å rotere, hold Skift og dra for å flytte modellen, eller rull for å zoome. Klikk på prosenttallet for å tilbakestille visningen. **Printstruktur** gir et inntrykk av overflaten og glansen.
+2. Klikk på en farge på modellen og velg en fargeprøve. Byttet gjelder alle brett som bruker filamentet. Velg **Lås farge** for å beholde den når du prøver **Inspirer meg** eller **Roter fargene**.
+3. Gi varianten et navn og velg **Lagre**. Du finner **Lagrede varianter** igjen for samme fil i samme bibliotek på denne enheten. Velg **Sammenlign** for å se originalen eller en lagret variant til venstre. Begge visningene beveger seg sammen.
+
+Velg **Hent estimater fra G-kode** og åpne en tilhørende `.gcode.3mf` med alle brettene skivet. Color Studio bruker anslagene for originalfargene bare i forhåndsvisningen. **Bare farger med nok på én rull** sjekker hver rull etter reservasjoner i AMS-planene. Bruker du samme materiale og farge flere steder på valgt brett, legges grammene sammen.
+
+**Lagre 3MF i Nedlastinger** beholder filnavnet med `CS-`-koden. Ligger en identisk kopi der fra før, bruker FM den igjen. Hvis en annen fil har samme navn, lagrer FM kopien i en ny undermappe som starter med `FM-Color-Studio-`. Den eksisterende fila blir liggende urørt. Miniatyrbildene i fila kan fortsatt vise originalfargene. **Planlegg prosjekt** registrerer varianten i Prosjekter med en lagret kopi. Du kan også hente den der under **… → Last ned lagret 3MF**.
+
+**Korteste vei til utskrift.** Åpne kopien i Bambu Studio og behold filnavnet med `CS-`-koden. Velg den planlagte skriveren, skiv brettet og sjekk hvilken AMS-plass hver farge skal bruke før du sender jobben. La Filament Manager følge utskriften med Bambu Live. Ved [sikkert treff](#koble-en-fullført-utskrift-til-et-prosjekt) henter appen anslagene fra skriveren og teller den ferdige kopien. Da kan du hoppe over **Oppdater 3MF** og **Hent estimater fra G-kode**.
+
+**Hvis du endrer modellen eller trenger anslag på forhånd**, lagrer du den redigerbare 3MF-fila i Bambu Studio og skiver alle brettene på nytt. For å [beholde prosjekthistorikken](#ta-vare-på-modellen-og-oppdater-estimatene) velger du **Oppdater 3MF** i samme prosjekt. La valget om å lagre en kopi stå på og bekreft med **Oppdater prosjekt**. Legg til den nye `.gcode.3mf`-fila der med **Hent estimater fra G-kode** eller **Oppdater G-kode**.
+
 ### Sjekk filament før utskrift
 
 Åpne **Kommende behov** for den valgte skriveren. Hvert brett viser hva som trengs til neste kopi. Totalen gjelder alle gjenstående kopier og utelater utskriften som allerede er i gang.
@@ -352,8 +382,20 @@ Uten RFID viser en profil som **Generic TPU** hva sporet er satt opp for. Hvis b
 
 La Filament Manager kjøre på verten mens du skriver ut. Når appen har fulgt en vellykket jobb, kan den telle én manglende kopi på et planlagt brett. Navn, brettnummer og anslått filamentforbruk fra G-koden må peke på ett prosjekt. Hvis appen har registrert fargene som ble brukt, må også de stemme.
 
-- **Koblet automatisk** vises i **Bretthistorikk** og øverst i prosjektet for den nyeste utskriften det siste døgnet. Velg **Angre** hvis jobben ble koblet til feil prosjekt. Den kan vurderes manuelt igjen.
-- Velg **Feil print** hvis utskriften hører til prosjektet, men resultatet ikke kan brukes. Forbruk og kostnad blir stående, og brettet mangler igjen én kopi.
+**Flere utskrifter av samme modell.** Har du slått på automatisk utskriftshistorikk, kan du åpne en samlet modell i **Bibliotek** og se hver produksjon. Tallet 3/3 kan for eksempel bety én kopi i hver av tre produksjoner. FM teller hver skriverjobb én gang. Hvis en utskrift mangler rullpris, kan FM vise et estimat fra en entydig gruppepris. Den delen av kostnaden vises på egen linje.
+
+Starter du en ny produksjon fra en slik historikkoppføring, kan FM også telle en kopi med ny farge eller endret skiving. Begge utskriftene må kunne bekreftes i skriverens lokale arkiv. FM sammenligner MakerWorld-modell, brett og objekter. Mangler modell-ID, kan et entydig samsvar mellom brettbilde, filnavn og objekter brukes. Jobben må tilhøre én åpen produksjon på riktig skriver. Hver jobb beholder sitt eget forbruk, og koblingen trekker ingenting fra rullene. Velg **Angre** for å fjerne en automatisk kobling.
+
+For en lagret Color Studio-variant uten egne anslag må appen kunne lese G-koden fra skriveren. Den sjekker blant annet filnavn, brett, antall deler, materialer, farger og AMS-plasser mot prosjektet. Den kontrollerer også at skriverloggen bekrefter samme jobb og G-kode. Mangler det opplysninger, må du vurdere treffet selv. Anslag for tid, lag når tilgjengelig og gram per farge følger koblingen i denne produksjonen. **Angre** fjerner koblingen og anslagene for den utskriften. Forbruket i skriverloggen og den lagrede 3MF-fila er uendret.
+
+**Avbrutt Color Studio-utskrift.** Med automatisk utskriftshistorikk og automatisk kobling slått på kan FM registrere et mislykket forsøk på et planlagt brett selv om alle fargene var sendt til samme spor. FM må ha fulgt jobben fra start og bekreftet prosjektet, G-koden og rullen som matet. FM kan fortsatt registrere forsøket etter en kort pause før avbruddet hvis det er mulig å bekrefte at det er samme jobb. Forsøket inngår i forbruk og kostnad. Antall fullførte kopier og fargeplanen er uendret.
+
+Mens utskriften pågår, bruker **Kommende behov** det bekreftede anslaget fra skriveren for flere kopier av samme brett. Skiver du brettet på nytt med én ekstra rull **Support for PLA** eller **Support for PLA/PETG**, kan appen gjenkjenne den når både profilen og AMS-sporet stemmer. Du ser støttematerialet på en egen linje, selv om modellfilamentet har samme farge. Manglende filament eller usikre treff gir fortsatt varsel.
+
+- **Koblet automatisk** vises i **Bretthistorikk** og øverst i prosjektet for den nyeste utskriften det siste døgnet. Velg **… → Angre kobling** ved utskriften hvis jobben ble koblet til feil prosjekt. Utskriftshistorikken og rullvektene er uendret. Den kan vurderes manuelt igjen.
+- Når du skiver på nytt med samme filnavn, kan skriveren vise forrige G-kode under oppvarming. Etter en vellykket utskrift kan FM etterregistrere forbruket automatisk hvis arkivet fra utskriften, brettet, AMS-sporene og RFID på alle rullene stemmer. FM beregner kostnaden fra registrerte rullpriser. Etterregistreringen endrer ingen rullvekter.
+- Hvis to ulike filer er observert under selve utskriften, eller rullene er usikre, blir ikke konflikten løst automatisk. Etter en vellykket utskrift kan du velge **Fullført** på brettet for å telle kopien manuelt. Sjekk registrerte AMS-endringer før du eventuelt justerer rullene.
+- Hvis utskriften hører til prosjektet, men resultatet ikke kan brukes, åpner du **…** ved utskriften og velger årsak under **Feilprint**. Forbruk og kostnad blir stående, og brettet mangler igjen én kopi.
 - Eldre jobber, usikre treff og ekstra kopier krever manuell vurdering. Sjekk tidspunktet før du kobler jobben til brettet. Forslagene bygger på de siste 150 avsluttede jobbene med brukbare data fra den valgte skriveren.
 
 Hvis du kaller brett 1 *Lokk* i `Eske.3mf`, kjenner appen igjen både `Eske_Lokk` og `Eske_plate_1`. Lagre brettnavnet i Bambu Studio før du importerer filen. Bambu Live kan vise jobben som pågår, før du har bekreftet koblingen til brettet.
@@ -376,7 +418,7 @@ Materialkostnaden bygger på spolenes innkjøpspris, startvekt og registrert for
 
 Etter en utskrift kan **Vurder utskrift** vises når appen finner én passende fullført jobb. Sjekk brettnummer og sluttid. Fargeprøvene for forbruk kommer fra rullene som er registrert på jobben, og vises bare når fargen er kjent.
 
-Hvis skoene på brett 3 ble røde i stedet for svarte, velger du **Feil print** og **Feil farge** på den røde jobben. Bruk **Annen feil** for andre mangler. I **Bretthistorikk** kan du også merke en allerede registrert kopi eller omgjøre valget med **Tell som fullført**. Merkingen gjelder bare prosjektet. Skriveren kan ha fullført begge jobbene, mens bare det svarte paret teller mot målet når du kobler det til. Tid, forbruk og materialkostnad for begge forsøkene blir med i rapporten når dataene finnes.
+Hvis skoene på brett 3 ble røde i stedet for svarte, velger du **… → Feil farge** på den røde jobben. Bruk **Annen feil** for andre mangler. I **Bretthistorikk** kan du også merke en allerede registrert kopi eller omgjøre valget med **… → Tell som fullført**. Merkingen gjelder bare prosjektet. Skriveren kan ha fullført begge jobbene, mens bare det svarte paret teller mot målet når du kobler det til. Tid, forbruk og materialkostnad for begge forsøkene blir med i rapporten når dataene finnes.
 
 **Svinn** i prosjektlisten følger søket og filtrene dine. Velg **Arkivert** for å se tidligere produksjonsrunder. Du kan fordele svinnet på feilårsak, skriver eller prosjekt og se hvilke brett det gjelder inne i en produksjonsrunde.
 
@@ -410,7 +452,17 @@ For et eksisterende prosjekt kan du velge **… → Lagre 3MF-kopi** og finne de
 
 ### Samle utskrifter uten å planlegge
 
-Slå på **Legg uplanlagte utskrifter under Fullført automatisk** i **Prosjekter → Bibliotek → Prosjektinnstillinger** på verten eller den frittstående maskinen. Appen sjekker de siste 150 avsluttede jobbene per godkjent skriver, også jobber fra før du slo på valget. Vellykkede utskrifter uten en tilhørende plan vises under **Fullført**. Åpne en utskrift for å legge til bilder eller velge **Ny produksjon**. Den siste jobben kan få med et lagret brettbilde når medier fra skriveren er aktivert. Skriverloggen kan ikke gjenopprette en redigerbar 3MF-fil.
+Slå på **Opprett prosjekter automatisk når uplanlagte utskrifter starter** i **Prosjekter → Bibliotek → Prosjektinnstillinger** på verten eller den frittstående maskinen.
+
+Når Bambu Live identifiserer en ny utskrift på en godkjent skriver, vises den under **Pågår**. FM beholder eksisterende planer og lager et eget kort for hvert uplanlagte forsøk. Du kan åpne kortet for å følge fremdriften. En pause eller et brudd i forbindelsen lar kortet stå under **Pågår**.
+
+Når skriveren bekrefter resultatet, flyttes samme kort til **Fullført** eller **Feilet**. Avbrutte forsøk teller ikke som ferdige kopier. FM følger opp kortet også etter omstart og hvis du slår av automatisk oppretting underveis. Prosjektet bruker tall fra skriverloggen uten å trekke filament på nytt.
+
+Når medier fra skriveren er aktivert, viser FM brettbildet så snart det er tilgjengelig under **Pågår**. FM ser etter en original 3MF-fil i **Nedlastinger** og ett nivå med undermapper på verten eller den frittstående maskinen. Hvis både modell-ID og profil-ID fra MakerWorld stemmer og bildet er entydig, får prosjektkortet originalens forsidebilde. Ellers bruker FM brettbildet. Åpne kortet under utskrift for å se brettet med fargene du valgte.
+
+Oppslaget skjer lokalt. FM lagrer bildene i prosjektbiblioteket, der de også blir synlige for tilkoblede klienter. Originalfila blir liggende urørt. Et albumfoto du selv har valgt som forside, har førsteprioritet.
+
+FM sjekker også de siste 150 avsluttede jobbene per godkjent skriver og henter inn vellykkede uplanlagte utskrifter du gikk glipp av. Åpne en utskrift for å legge til bilder eller velge **Ny produksjon**. Skriverloggen kan ikke gjenopprette en redigerbar 3MF-fil.
 
 Under **Utskrifter med samme navn** kan du åpne en gruppe og velge hver enkelt jobb. Appen grupperer utskrifter med samme beskrivende navn, skriver og brettnummer. En gruppe kan inneholde ulike versjoner av modellen. Tid og gram vises for gruppen når alle jobbene har tall for dem.
 

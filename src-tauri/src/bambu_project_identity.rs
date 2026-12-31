@@ -2,10 +2,60 @@
 // missing/unsupported representation still permits preview, never transfer.
 use super::*;
 use sha2::{Digest, Sha256};
+use std::fmt::Write;
+use std::io::{self, BufReader};
+
+// Detailed painted models can expand to hundreds of MiB. Hash the exact
+// uncompressed member as we scan it, without holding the XML in memory.
+struct HashReader<R> {
+    input: R,
+    hash: Sha256,
+    invalid: bool,
+}
+
+impl<R: Read> Read for HashReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.input.read(buf).inspect_err(|_| self.invalid = true)?;
+        self.hash.update(&buf[..n]);
+        Ok(n)
+    }
+}
+
+fn component(input: impl Read, size: u64) -> Option<(String, paint::Paint)> {
+    let mut source = HashReader {
+        input: input.take(size + 1),
+        hash: Sha256::new(),
+        invalid: false,
+    };
+    let colors = paint::read(BufReader::new(&mut source)).unwrap_or_default();
+    // Even if paint metadata is unsupported, preserve existing identities by
+    // reading the full component. CRC errors and size mismatches fail closed.
+    io::copy(&mut source, &mut io::sink()).ok()?;
+    if source.invalid || source.input.limit() != 1 {
+        return None;
+    }
+    let mut hash = String::with_capacity(64);
+    for byte in source.hash.finalize() {
+        write!(&mut hash, "{byte:02x}").ok()?;
+    }
+    Some((hash, colors))
+}
+
+#[test]
+fn component_identity_matches_previously_imported_mesh_bytes() {
+    let data = format!("<model>{}</model>", " ".repeat(131_072));
+    let size = data.len() as u64;
+    assert_eq!(
+        component(data.as_bytes(), size).unwrap().0,
+        sha256_hex(data.as_bytes())
+    );
+    assert!(component(data.as_bytes(), size - 1).is_none());
+    assert!(component(data.as_bytes(), size + 1).is_none());
+}
 
 #[derive(Default)]
 pub(super) struct Geometry {
-    pub(super) paint: BTreeMap<i64, BTreeSet<i64>>,
+    pub(super) paint: paint::Paint,
     components: BTreeMap<i64, Vec<String>>,
     placements: BTreeMap<i64, Vec<String>>,
     unit: String,
@@ -17,7 +67,7 @@ impl Geometry {
         let mut reader = Reader::from_reader(xml.as_slice());
         let mut result = Self::default();
         let mut files = HashMap::new();
-        let mut budget = 128 * 1024 * 1024;
+        let mut budget = MAX_GEOMETRY_BYTES;
         let mut active = None;
         let mut depth = 0;
         loop {
@@ -57,13 +107,13 @@ impl Geometry {
                             return None;
                         }
                         if !files.contains_key(name) {
-                            let data = read_member(archive, name, budget).ok()?;
-                            if data.is_empty() {
+                            let file = archive.by_name(name).ok()?;
+                            let size = file.size();
+                            if size == 0 || size > budget {
                                 return None;
                             }
-                            budget -= data.len();
-                            let colors = paint::read(&data).unwrap_or_default();
-                            files.insert(name.to_owned(), (sha256_hex(&data), colors));
+                            budget -= size;
+                            files.insert(name.to_owned(), component(file, size)?);
                         }
                         let (hash, colors) = &files[name];
                         if let Some(id) = attribute(&e, "objectid").and_then(|v| positive(&v).ok())

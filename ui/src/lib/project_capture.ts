@@ -10,6 +10,9 @@ import { loadLibrarySyncPageState, type LibrarySyncPageState } from "./library_s
 import { readVersionedLocalPreference, writeVersionedLocalPreference } from "./local_preference_storage";
 import { loadPrinterOverviewData } from "./printer_data_source";
 import { ignoredPrint, listModels, saveModel, type SavedModel } from "./project_library";
+import { repository } from "./project_repository";
+import { modelProof, saveProof } from "./project_model_identity";
+import { reconcileReprints } from "./project_reprints";
 import { closedRounds, previousRunIds } from "./project_rounds";
 import { isProjectPreset } from "./project_filament";
 import type { ProjectRun } from "./tauri_printer_client";
@@ -73,27 +76,37 @@ export async function enableCapture(scope: string, value: boolean) {
   }
 }
 
+export async function historyDigest(id: string) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("history:" + id));
+  return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
+}
+
 // The log identifies an execution, not a reusable 3MF. Never map a roll to
 // a palette position or distribute the total weight across the colors.
-export async function historyModel(run: ProjectRun, printer: string, media?: PrinterMedia, printerId?: string) {
+export async function historyModel(run: ProjectRun, printer: string, media?: PrinterMedia, printerId?: string,
+  active?: SelectedProject) {
+  if (active && (!active.historyActive || active.historyRun !== run.id || active.historyPrinterId !== printerId)) return null;
   if (calibrationTask(run.file) || calibrationTask(run.name)) return null;
   const matched = media?.status === "ready" && media.label === run.id ? media : undefined;
   const plate = matched?.plate && matched.plate.plate_index === run.plate ? matched.plate : undefined;
   const at = Date.parse(run.finished);
-  const filename = (run.file || plate?.file_name || run.name || "").trim().replace(/_plate_\d+(?=(?:\.gcode)?(?:\.3mf)?$)/i, "");
-  if (typeof run.id !== "string" || !run.id || run.success !== true || !Number.isFinite(at) || !filename) return null;
+  const filename = (run.file || plate?.file_name || run.name || active?.filename || "").trim().replace(/_plate_\d+(?=(?:\.gcode)?(?:\.3mf)?$)/i, "");
+  if (typeof run.id !== "string" || !run.id || !(run.success === true || (active && run.success === false)) ||
+      !Number.isFinite(at) || !filename) return null;
   const suffix = stem(run.file || run.name || "").match(/_plate_(\d+)$/);
-  const index = run.plate ?? (suffix ? Number(suffix[1]) : 1);
+  const index = run.plate ?? (suffix ? Number(suffix[1]) : active?.plates[0]?.index ?? 1);
   if (!Number.isSafeInteger(index) || index < 1) return null;
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("history:" + run.id));
-  const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
+  const digest = await historyDigest(run.id);
+  if (active && active.digest !== digest) return null;
   const { id, finished, grams, seconds, colors, filaments, cost, estimated } = run;
-  const event: Change = { stage: "completed", at, run: { id, finished, grams, seconds, colors, filaments, cost, estimated, printer, printerId } };
+  const event: Change = { stage: run.success ? "completed" : "planned", at,
+    run: { id, finished, grams, seconds, colors, filaments, cost, estimated, printer, printerId, ...(!run.success && { failed: true }) } };
   const project: SelectedProject = { digest, historyRun: id, historyPrinterId: printerId, historyName: run.name?.trim(), filename, printer, plates: [{
     index, name: null, image: null, grams: run.planned_grams ?? null, seconds: null,
     materials: (colors ?? []).map((color, i) => ({ id: i + 1, color, material: null, grams: null })),
   }] };
   const preview = project.plates[0];
+  if (plate && matched?.cover) project.cover = matched.cover;
   if (matched?.data_url?.startsWith("data:image/png;base64,") && (!matched.plate || plate))
     preview.image = matched.data_url.split(",")[1];
   if (plate) {
@@ -109,10 +122,19 @@ export async function historyModel(run: ProjectRun, printer: string, media?: Pri
         ...(isProjectPreset(profileId) && { profileId }) };
     });
   }
+  if (active) {
+    project.filename = active.filename;
+    project.historyName = active.historyName;
+    project.printer = active.printer;
+    if (active.plates[0]?.index === index) {
+      if (active.cover) project.cover = active.cover;
+      if (active.plates[0].image) preview.image = active.plates[0].image;
+    }
+  }
   return { project, event, index };
 }
 
-export function unplannedRuns(rows: SavedModel[], runs: ProjectRun[]) {
+export function historyExclusions(rows: Iterable<SavedModel>, runs: ProjectRun[] = []) {
   const used = new Set<string>();
   const planned = new Set<string>();
   for (const row of rows) {
@@ -131,13 +153,18 @@ export function unplannedRuns(rows: SavedModel[], runs: ProjectRun[]) {
     }
     for (const matches of projectAttempts(project, runs).values()) for (const job of matches) used.add(job.id);
   }
+  const reserved = (name?: string | null) => {
+    if (!name) return false;
+    const value = stem(name);
+    return calibrationTask(name) || planned.has(value) || planned.has(value.replace(/_plate_\d+$/, ""));
+  };
+  return { used, reserved };
+}
+
+export function unplannedRuns(rows: SavedModel[], runs: ProjectRun[]) {
+  const { used, reserved } = historyExclusions(rows, runs);
   return runs.filter(run => {
-    if (!run.success || calibrationTask(run.file) || calibrationTask(run.name) || used.has(run.id)) return false;
-    if ([run.file, run.name].some(name => {
-      if (!name) return false;
-      const value = stem(name);
-      return planned.has(value) || planned.has(value.replace(/_plate_\d+$/, ""));
-    })) return false;
+    if (!run.success || reserved(run.file) || reserved(run.name) || used.has(run.id)) return false;
     used.add(run.id);
     return true;
   });
@@ -170,7 +197,14 @@ export async function captureHistory() {
       const config = await readProductionLive({ ...source, client: source.clientReadOnly, printerSourceLive: true }, printer.id, undefined, true);
       if (config?.tls_trust_state !== "TRUSTED" || !config.runs?.length) continue;
       const rows = await listModels(scope);
+      const db = await repository(scope);
+      if (!captureEnabled(scope) || source.clientTargetGeneration == null ||
+          db.target.expected_library_id !== source.clientLibraryId ||
+          db.target.target_generation !== source.clientTargetGeneration || db.target.base_url !== null) return;
+      const extra = config.enabled ? await reconcileReprints(db, scope, source.clientTargetGeneration,
+        printer, config.runs, Date.now()) : new Set<string>();
       const jobs = unplannedRuns(rows, config.runs);
+      for (const run of config.runs) if (extra.has(run.id) && !jobs.includes(run)) jobs.push(run);
       if (!jobs.length) continue;
       const picture = config.media_available && jobs.some(job => !job.archived_plate) ? await historyMedia(source, printer.id).catch(() => undefined) : undefined;
       const current = await loadLibrarySyncPageState();
@@ -192,8 +226,11 @@ export async function captureHistory() {
           const { project, event, index } = entry;
           const key = planKey(scope, project.digest);
           const preferences: Record<string, string> = {};
-          if (!saveChanges(key, index, [event], { getItem: () => null,
-            setItem: (k, v) => { preferences[k.slice(scope.length + 1)] = v; } })) throw new Error("History storage unavailable");
+          const storage = { getItem: () => null,
+            setItem: (k: string, v: string) => { preferences[k.slice(scope.length + 1)] = v; } };
+          const proof = modelProof(job, printer.id);
+          if (!key || !saveChanges(key, index, [event], storage) ||
+              (proof && !saveProof(key, proof, storage))) throw new Error("History storage unavailable");
           added.push(await saveModel(scope, project, false, undefined, event.at, preferences));
         }
       } finally {

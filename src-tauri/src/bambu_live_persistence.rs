@@ -8,6 +8,13 @@ use crate::bambu_live_observation::is_live_print_running;
 use crate::bambu_thermal::nozzle_thermal_state_name;
 use serde_json::{json, Value};
 
+#[path = "bambu_live_rfid_events.rs"]
+mod rfid_events;
+
+// Notification only. Project capture takes its own authorized, consistent
+// snapshot after the observation commits. Never publish printer data here.
+pub(crate) static PRINT_CHANGED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
 pub(crate) fn persist_observation(
     db_path: &str,
     entry: &BambuLiveIntegrationEntryRow,
@@ -33,8 +40,46 @@ pub(crate) fn persist_observation(
     if let Some(next_state) = next {
         log_state_changes(&db, &entry.printer_id, previous, next_state)
             .map_err(|error| error.to_string())?;
+        if print_changed(previous, next_state) {
+            PRINT_CHANGED.notify_one();
+        }
     }
     Ok(())
+}
+
+fn print_changed(
+    previous: Option<&BambuLiveObservedStateRow>,
+    next: &BambuLiveObservedStateRow,
+) -> bool {
+    let active = is_live_print_running(next);
+    if previous.is_some_and(is_live_print_running) != active {
+        return true;
+    }
+    active
+        && previous.is_some_and(|old| {
+            old.gcode_state != next.gcode_state
+                || old.subtask_name != next.subtask_name
+                || old.subtask_id != next.subtask_id
+                || (old
+                    .job_details
+                    .as_ref()
+                    .and_then(|job| job.print_plate.as_ref())
+                    .is_none()
+                    && next
+                        .job_details
+                        .as_ref()
+                        .and_then(|job| job.print_plate.as_ref())
+                        .is_some())
+                || crate::bambu_live_observation::explicit_execution_change(next, old)
+                || old
+                    .job_details
+                    .as_ref()
+                    .and_then(|job| job.gcode_file.as_ref())
+                    != next
+                        .job_details
+                        .as_ref()
+                        .and_then(|job| job.gcode_file.as_ref())
+        })
 }
 
 pub(crate) fn log_state_changes(
@@ -112,7 +157,7 @@ pub(crate) fn log_state_changes(
         )?;
     }
 
-    Ok(())
+    rfid_events::record(db, printer_id, previous, next)
 }
 
 fn live_print_event_payload(

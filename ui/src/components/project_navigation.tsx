@@ -1,14 +1,14 @@
 import type { KeyboardEvent, ReactNode } from "react";
-import { CalendarDays, FolderOpen, Images, Lightbulb, Palette, Settings2 } from "lucide-react";
+import { CalendarDays, FolderOpen, Images, Lightbulb, Palette, Settings2, SwatchBook } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 
 const sections = ["library", "gallery", "ideas", "calendar"] as const;
 export type ProjectView = typeof sections[number];
 const icons = { library: FolderOpen, gallery: Images, ideas: Lightbulb, calendar: CalendarDays };
 
-export function ProjectNavigation({ view, change, studio, settings, control, create, children }: {
+export default function ProjectNavigation({ view, change, studio, colors, settings, control, create, children }: {
   view: ProjectView; change: (view: ProjectView) => void; studio: () => void; settings: () => void;
-  control: string; create: ReactNode; children: ReactNode;
+  colors: () => void; control: string; create: ReactNode; children: ReactNode;
 }) {
   const { t } = useI18n();
   const labels = {
@@ -45,6 +45,9 @@ export function ProjectNavigation({ view, change, studio, settings, control, cre
       {view === "library" && <div className="project-create">
         <button type="button" className={control} onClick={studio}>
           <Palette size={16} aria-hidden="true" />{t("inventory.amsStudio", "AMS Studio")}
+        </button>
+        <button type="button" className={control} aria-haspopup="dialog" onClick={colors}>
+          <SwatchBook size={16} aria-hidden="true" />{t("studio.title", "Color Studio")}
         </button>
         {create}
         <button type="button" className={control + " w-10 shrink-0 !px-0"} aria-label={options} title={options}

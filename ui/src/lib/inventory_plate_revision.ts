@@ -5,6 +5,7 @@ import { productionTargets, readTargets } from "./inventory_plate_targets";
 import { stem } from "./inventory_project_match";
 import { isProjectPreset, projectMaterialType } from "./project_filament";
 import { profileModel } from "./project_printer_choice";
+import { withoutPrinterEstimates, withPrinterEstimates } from "./project_printer_estimates";
 import { MAX_LOCAL_PREFERENCE_LENGTH, readVersionedLocalPreference, writeVersionedLocalPreference,
   type LocalPreferenceStorage } from "./local_preference_storage";
 import type { SelectedProject } from "./tauri_project_client";
@@ -135,6 +136,7 @@ function reprint(key: string, project: SelectedProject, source: SelectedProject,
 }
 
 function matchingSlice(project: SelectedProject, source: SelectedProject) {
+  project = withoutPrinterEstimates(project);
   const restoringOriginal = project.slicedDigest && project.slicedDigest !== source.digest && /\.gcode\.3mf$/i.test(project.filename);
   if (!source.filename.toLowerCase().endsWith(".gcode.3mf") ||
       (project.digest === source.digest && !restoringOriginal)) return null;
@@ -156,6 +158,28 @@ function matchingSlice(project: SelectedProject, source: SelectedProject) {
   return merged && estimates ? { merged, estimates } : null;
 }
 
+// Color Studio can only check stock when the model accounts for every
+// filament used on a plate, including supports. Match by ID, never item order.
+export function samePreviewMaterials(project: SelectedProject, preview: SelectedProject) {
+  if (project.plates.length !== preview.plates.length) return false;
+  return project.plates.every(plate => {
+    const rows = preview.plates.find(p => p.index === plate.index)?.materials;
+    if (!rows || rows.length !== plate.materials.length) return false;
+    const byId = new Map(rows.map(row => [row.id, row]));
+    return byId.size === rows.length && plate.materials.every(m => {
+      const row = byId.get(m.id);
+      return row && m.color && m.color.slice(0, 7).toUpperCase() === row.color?.slice(0, 7).toUpperCase()
+        && projectMaterialType(m) && projectMaterialType(m) === projectMaterialType(row);
+    });
+  });
+}
+
+// Previewing an export must not attach it to the live production journal.
+export function previewEstimates(project: SelectedProject, source: SelectedProject) {
+  const preview = matchingSlice(project, source)?.merged;
+  return preview && samePreviewMaterials(project, preview) ? preview : null;
+}
+
 export function sliceForReprint(scope: string, project: SelectedProject, source: SelectedProject, storage?: LocalPreferenceStorage) {
   const key = planKey(scope, project.digest);
   return !!key && reprint(key, project, source, storage) && !!matchingSlice(project, source);
@@ -175,10 +199,12 @@ export function attachEstimates(scope: string | null, project: SelectedProject, 
 }
 
 export function withEstimates(scope: string | null, project: SelectedProject, storage?: LocalPreferenceStorage) {
+  project = withoutPrinterEstimates(project);
   const key = planKey(scope, project.digest);
-  const estimates = key && readVersionedLocalPreference({ key: key + ":estimates", storage, version: 1,
+  if (!key) return project;
+  const estimates = readVersionedLocalPreference({ key: key + ":estimates", storage, version: 1,
     normalize: validEstimates, fallback: null });
-  return estimates ? merge(project, estimates) ?? project : project;
+  return estimates ? merge(project, estimates) ?? project : withPrinterEstimates(key, project, storage);
 }
 
 // This is a different plan, never an automatic estimate match. Only offer

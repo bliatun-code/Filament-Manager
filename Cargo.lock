@@ -1200,6 +1200,7 @@ dependencies = [
  "base64 0.23.1",
  "icu_collator",
  "icu_locale_core",
+ "png",
  "rand 0.10.5",
  "regex",
  "reqwest",

@@ -18,10 +18,14 @@ mod ams_corrections;
 pub(crate) use ams_corrections::discrepancy as ams_discrepancy;
 pub(crate) use ams_corrections::record_live_ams_correction;
 pub use ams_corrections::LiveAmsInventoryCorrection;
+#[path = "database_plate_rfid.rs"]
+mod rfid;
+pub(crate) use rfid::link_registered_spool;
+pub use rfid::LiveFeederRfid;
 #[path = "database_plate_history.rs"]
 mod history;
-pub(crate) use history::recovery_layers;
 pub use history::sources::{ProjectSlice, RecoveryFile, RecoveryJob, SavedUsage};
+pub(crate) use history::{recover_finished_plate, recovery_layers};
 
 #[derive(Default)]
 pub struct LivePlateObservation<'a> {
@@ -30,11 +34,15 @@ pub struct LivePlateObservation<'a> {
     pub observed_from_start: bool,
     pub plate: Option<&'a BambuPrintPlate>,
     pub reported_plate_index: Option<i64>,
+    pub current_layer: Option<i64>,
     pub total_layers: Option<i64>,
+    /// Distinguish an explicit but unresolved tray map from a status-only delta.
+    pub mapping_reported: bool,
     pub mapped_slots: BTreeMap<i64, String>,
     pub feeder_slot: Option<&'a str>,
     /// When physical feeding was confirmed, if separate from the last job status.
     pub feeder_at: Option<&'a str>,
+    pub feeder_rfid: Option<LiveFeederRfid<'a>>,
     pub feeder_identity: LiveFeederIdentity<'a>,
     pub progress: Option<(i64, &'a str)>,
     pub start_time: Option<i64>,
@@ -68,6 +76,8 @@ enum FeederUncertainty {
 pub struct LivePlateTerminal<'a> {
     pub observation: LivePlateObservation<'a>,
     pub progress: Option<(i64, &'a str)>,
+    /// Fresh terminal report, never a display projection or a cached reading.
+    pub report: Option<&'a super::database_printer_models::BambuLiveObservedStateRow>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -87,8 +97,22 @@ struct Evidence {
     #[serde(skip_serializing_if = "Option::is_none")]
     planned_for_layers: Option<i64>,
     conflict: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    warmup_plan: bool,
+    // Only a single change of archive on the same plate can be reviewed automatically.
+    // An older receipt with an unexplained conflict must remain blocked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    superseded_plan: Option<Plan>,
     mapped_slots: BTreeMap<i64, String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    incomplete_mapping: bool,
     feeders: BTreeMap<String, BTreeSet<String>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    feeder_rfids: BTreeMap<String, rfid::Reading>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    rfid_pending_mg: BTreeMap<String, i64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    rfid_linked: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     feeder_uncertainty: BTreeMap<String, FeederUncertainty>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -109,6 +133,23 @@ struct Evidence {
 impl Evidence {
     fn observed_from_start(&self) -> bool {
         self.feeder_history_from_start
+    }
+
+    // An RFID may be registered later. Keep the physical slot distinct from
+    // the inventory binding, but never collapse a refill or a conflicting tag.
+    fn sole_abort_slot(&self) -> Option<&str> {
+        let (slot, ids) = self.feeders.first_key_value()?;
+        (self.observed_from_start()
+            && !self.incomplete_mapping
+            && self.feeders.len() == 1
+            && ids.len() <= 1
+            && self.feeder_uncertainty.is_empty()
+            && self
+                .feeder_rfids
+                .iter()
+                .all(|(s, tag)| s == slot && !tag.ambiguous)
+            && self.ams_net_decrease_g.keys().all(|id| ids.contains(id)))
+        .then_some(slot.as_str())
     }
 }
 
@@ -310,10 +351,10 @@ pub(super) fn observe_in_transaction(
     id: &str,
     input: LivePlateObservation<'_>,
 ) -> InventoryResult<()> {
-    let (raw, observed_at): (Option<String>, String) = conn.query_row(
-        "SELECT plate_evidence_json,last_seen_at FROM printer_live_usage_sessions WHERE id = ?1",
+    let (raw, observed_at, started_at): (Option<String>, String, String) = conn.query_row(
+        "SELECT plate_evidence_json,last_seen_at,started_at FROM printer_live_usage_sessions WHERE id = ?1",
         [id],
-        |row| Ok((row.get(0)?, row.get(1)?)),
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
     let mut data = decode(raw.as_deref())?;
     if let Some(start) = input.start_time {
@@ -335,33 +376,73 @@ pub(super) fn observe_in_transaction(
         };
         if invalidated {
             data.plan = None;
+            data.superseded_plan = None;
+            data.warmup_plan = false;
             data.planned_for_layers = None;
         }
     }
     if let Some(plan) = input.plate.and_then(Plan::from_plate) {
-        data.conflict |= data.plan.as_ref().is_some_and(|old| old != &plan);
+        let warmup = input.current_layer == Some(0)
+            && data.feeders.is_empty()
+            && input.feeder_slot.is_none();
+        if let Some(old) = data.plan.as_ref().filter(|old| **old != plan) {
+            // An archive already observed during production must never be
+            // replaced by a later upload with the same name and layer count.
+            data.superseded_plan = (data.warmup_plan && !data.conflict
+                && old.plate == plan.plate && old.sha256 != plan.sha256
+                && matches!((input.current_layer,input.total_layers), (Some(layer),Some(n)) if (0..n).contains(&layer)))
+                .then(|| old.clone());
+            data.conflict = true;
+        }
+        data.warmup_plan = warmup && !data.conflict && (data.plan.is_none() || data.warmup_plan);
         data.plan = Some(plan);
         data.planned_for_layers = input
             .total_layers
             .filter(|_| input.reported_plate_index.is_none());
     }
+    // A later explicit map can contain an unknown tray. The accumulated map
+    // must not make that look like a fully confirmed single feeder at abort.
+    if input.mapping_reported || !input.mapped_slots.is_empty() {
+        data.incomplete_mapping = match &data.plan {
+            Some(plan) => plan
+                .filament_mg
+                .iter()
+                .any(|(id, mg)| *mg > 0 && !input.mapped_slots.contains_key(id)),
+            // The G-code download may finish after the updated map. Until
+            // then, any lost assignment could belong to a required color.
+            None => data
+                .mapped_slots
+                .keys()
+                .any(|id| !input.mapped_slots.contains_key(id)),
+        };
+    }
     for (filament, slot) in input.mapped_slots {
-        data.conflict |= data
+        if data
             .mapped_slots
             .get(&filament)
-            .is_some_and(|old| old != &slot);
+            .is_some_and(|old| old != &slot)
+        {
+            data.conflict = true;
+            data.superseded_plan = None;
+        }
         data.mapped_slots.insert(filament, slot);
     }
     if let Some(slot) = input.feeder_slot {
-        let spool: Option<String> = conn
+        let assignment: Option<Option<String>> = conn
             .query_row(
                 "SELECT s.spool_id FROM ams_slots s JOIN ams_units u ON u.id = s.ams_id
                      WHERE u.printer_id = ?1 AND s.id = ?2",
                 params![printer, slot],
                 |row| row.get(0),
             )
-            .optional()?
-            .flatten();
+            .optional()?;
+        if assignment.is_some()
+            && let (Some(tag), Some(at)) = (input.feeder_rfid, input.feeder_at)
+            && let Some(reading) = rfid::Reading::capture(tag, at, &started_at, &observed_at)
+        {
+            rfid::remember(&mut data, slot.to_owned(), reading);
+        }
+        let spool = assignment.flatten();
         record_feeder(
             &mut data,
             slot,
@@ -537,6 +618,8 @@ pub(super) fn merge_evidence(conn: &Connection, target: &str, source: &str) -> I
     if old == Evidence::default() {
         return Ok(());
     }
+    kept.superseded_plan = None;
+    kept.warmup_plan = false;
     kept.conflict |= old.conflict
         || matches!((&kept.plan, &old.plan), (Some(a), Some(b)) if a != b)
         || matches!((kept.start_time,old.start_time), (Some(a),Some(b)) if a != b);
@@ -546,6 +629,7 @@ pub(super) fn merge_evidence(conn: &Connection, target: &str, source: &str) -> I
     }
     kept.start_time = kept.start_time.or(old.start_time);
     kept.execution = kept.execution.or(old.execution);
+    kept.incomplete_mapping |= old.incomplete_mapping;
     for (id, slot) in old.mapped_slots {
         kept.conflict |= kept
             .mapped_slots
@@ -578,6 +662,9 @@ pub(super) fn merge_evidence(conn: &Connection, target: &str, source: &str) -> I
         } else {
             kept.feeder_uncertainty.remove(slot);
         }
+    }
+    for (slot, reading) in old.feeder_rfids {
+        rfid::remember(&mut kept, slot, reading);
     }
     for (slot, spools) in old.feeders {
         kept.feeders.entry(slot).or_default().extend(spools);
@@ -625,17 +712,78 @@ fn allocations(
     target_mg: i64,
     success: bool,
 ) -> BTreeMap<String, i64> {
+    let mut result = BTreeMap::new();
+    for (slot, mg) in slot_allocations(data, plan, target_mg, success) {
+        if let Some(spool) = bound_spool(data, &slot) {
+            *result.entry(spool.to_owned()).or_default() += mg;
+        }
+    }
+    result
+}
+
+// A local watcher may record a failed attempt only if the entire estimate
+// actually landed on the sole witnessed spool. A planned palette, an archive
+// by itself or an old weight-based row cannot certify an interrupted job.
+pub(super) fn interrupted_archive(conn: &Connection, id: &str) -> rusqlite::Result<Option<String>> {
+    let mut query = conn.prepare_cached(
+        "SELECT u.plate_evidence_json, u.plate_estimated_mg, part.spool_id, a.metadata
+         FROM printer_live_usage_sessions u
+         JOIN printer_live_usage_session_spools part ON part.session_id=u.id
+         JOIN project_plate_archive a ON a.printer_id=u.printer_id
+           AND a.digest=json_extract(u.plate_evidence_json,'$.plan.sha256')
+           AND a.plate=json_extract(u.plate_evidence_json,'$.execution.plate')
+         WHERE u.id=?1 AND u.source='BAMBU_LIVE' AND u.status='FAILED' AND u.success=0
+           AND u.plate_usage_source='plate_progress' AND u.plate_estimated_mg>0
+           AND part.plate_added_mg=u.plate_estimated_mg AND part.used_g=u.total_used_g
+           AND NOT EXISTS (SELECT 1 FROM printer_live_usage_session_spools other
+                           WHERE other.session_id=u.id AND other.id<>part.id)",
+    )?;
+    let mut rows = query.query([id])?;
+    let Some(row) = rows.next()? else {
+        return Ok(None);
+    };
+    let raw: String = row.get(0)?;
+    let mg: i64 = row.get(1)?;
+    let spool: String = row.get(2)?;
+    let archive: String = row.get(3)?;
+    let (Ok(data), Ok(plate)) = (decode(Some(&raw)), serde_json::from_str(&archive)) else {
+        return Ok(None);
+    };
+    let Some(plan) = Plan::from_plate(&plate) else {
+        return Ok(None);
+    };
+    if data.history_only
+        || data.conflict
+        || !data.file_usage_settled
+        || data.plan.as_ref() != Some(&plan)
+        || mg > plan.total_mg
+        || !super::database_project_library::digest(&plan.sha256)
+        || data.sole_abort_slot().and_then(|s| bound_spool(&data, s)) != Some(spool.as_str())
+        || allocations(&data, &plan, mg, false).get(&spool) != Some(&mg)
+    {
+        return Ok(None);
+    }
+    Ok(Some(plan.sha256))
+}
+
+// Resolve the slicer's plan to observed physical feeders before looking up inventory IDs.
+// An unregistered feeder can still have a precise share of the finished job.
+fn slot_allocations(
+    data: &Evidence,
+    plan: &Plan,
+    target_mg: i64,
+    success: bool,
+) -> BTreeMap<String, i64> {
     let used: Vec<_> = plan.filament_mg.iter().filter(|(_, g)| **g > 0).collect();
     let mut result = BTreeMap::new();
     if used.len() == 1 && data.feeders.len() == 1 {
         let slot = data.feeders.first_key_value().unwrap().0;
-        if let Some(spool) = bound_spool(data, slot)
-            && used
-                .first()
-                .and_then(|(id, _)| data.mapped_slots.get(id))
-                .is_none_or(|mapped| mapped == slot)
+        if used
+            .first()
+            .and_then(|(id, _)| data.mapped_slots.get(id))
+            .is_none_or(|mapped| mapped == slot)
         {
-            result.insert(spool.to_owned(), target_mg);
+            result.insert(slot.to_owned(), target_mg);
         }
         return result;
     }
@@ -655,29 +803,30 @@ fn allocations(
         return result;
     }
     if !success {
-        // A physical feed can identify a filament's plan only with an unambiguous mapping.
+        // The printer can route several virtual colors through one slot.
+        // Require a complete mapping before summing the physical roll's cap.
         let mut slot_plans = BTreeMap::new();
         for (filament, grams) in &used {
             let Some(slot) = data.mapped_slots.get(filament) else {
                 return result;
             };
-            if slot_plans.insert(slot, **grams).is_some() {
-                return result;
-            }
+            *slot_plans.entry(slot.as_str()).or_insert(0_i64) += **grams;
         }
         if data.feeders.len() == 1 {
-            let slot = data.feeders.first_key_value().unwrap().0;
-            if data.observed_from_start()
-                && !data.feeder_uncertainty.contains_key(slot)
-                && let Some(spool) = bound_spool(data, slot)
+            if let Some(slot) = data.sole_abort_slot()
                 && let Some(planned) = slot_plans.get(slot)
             {
-                result.insert(spool.to_owned(), target_mg.min(*planned));
+                result.insert(slot.to_owned(), target_mg.min(*planned));
             }
             return result;
         }
         // Seeing all planned feeders allows a proportional estimate even after a late join.
-        if !slot_plans.keys().copied().eq(data.feeders.keys()) {
+        if slot_plans.len() != used.len()
+            || !slot_plans
+                .keys()
+                .copied()
+                .eq(data.feeders.keys().map(String::as_str))
+        {
             return result;
         }
     }
@@ -687,13 +836,12 @@ fn allocations(
     for (filament, grams) in used {
         cumulative += grams;
         let next = (cumulative * target_mg + parts / 2) / parts;
-        if let Some(spool) = data
+        if let Some(slot) = data
             .mapped_slots
             .get(filament)
             .filter(|slot| success || !data.feeder_uncertainty.contains_key(*slot))
-            .and_then(|slot| bound_spool(data, slot))
         {
-            *result.entry(spool.to_owned()).or_default() += next - boundary;
+            *result.entry(slot.to_owned()).or_default() += next - boundary;
         }
         boundary = next;
     }
@@ -805,7 +953,12 @@ pub(crate) fn settle(
             } else {
                 (planned - ams_decrease_g.saturating_mul(1000)).max(0)
             };
-            let added = if weight.is_some() {
+            // A percentage at cancellation is an estimate. When AMS has
+            // already reduced this sole feeder's stock, book the estimate
+            // for cost only. Do not carry its difference into a later print.
+            let keep_ams_balance =
+                !success && ams_decrease_g > 0 && data.sole_abort_slot() == Some(slot.as_str());
+            let added = if weight.is_some() && !keep_ams_balance {
                 debit_plate_balance(conn, &spool, available, remainder_mg, uncovered_mg)?
             } else {
                 0
@@ -860,6 +1013,9 @@ pub(crate) fn settle(
             "unallocated_mg": target.filter(|_| !legacy).map(|n| (n - covered_mg).max(0)),
         }),
     )?;
+    if !legacy && let Some(mg) = target.filter(|mg| *mg > covered_mg) {
+        rfid::save_pending(conn, id, &data, plan, mg, success, at)?;
+    }
     Ok(())
 }
 

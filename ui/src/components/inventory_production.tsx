@@ -23,7 +23,8 @@ const card = "min-w-0 rounded-2xl border border-[var(--app-theme-subtle-border)]
 const control = "app-control-focus app-soft-control inline-flex min-h-10 min-w-0 max-w-full items-center gap-2 rounded-xl border px-3 text-sm font-semibold";
 const heading = "flex items-center gap-2 text-sm font-semibold";
 
-export type RenderPlan = (active: number | null, runs?: ProjectRun[], printer?: string, liveGrams?: number, printerId?: string, busyUntil?: number | null) => ReactNode;
+export type RenderPlan = (active: number | null, runs?: ProjectRun[], printer?: string, liveGrams?: number,
+  printerId?: string, busyUntil?: number | null, livePlates?: SelectedProject["plates"]) => ReactNode;
 
 export function InventoryProduction({ scope, assigned, schedule, settings, stock, unit, onQueue, onLoad, children }: {
   scope: string | null;

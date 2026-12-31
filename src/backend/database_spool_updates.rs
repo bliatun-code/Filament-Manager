@@ -90,7 +90,8 @@ pub(crate) fn update_spool_rfid_tag(
             spool_id
         ],
     )?;
-    require_rows(affected)
+    require_rows(affected)?;
+    super::database_plate_usage::link_registered_spool(conn, spool_id, rfid_tag)
 }
 
 pub(crate) fn set_spool_location(

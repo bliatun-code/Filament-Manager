@@ -127,6 +127,7 @@ struct Run {
     key: String,
     start: OffsetDateTime,
     end: OffsetDateTime,
+    require_exact: bool,
 }
 
 impl Run {
@@ -134,6 +135,8 @@ impl Run {
         &self,
         conn: &Connection,
         data: &Evidence,
+        start: &str,
+        end: &str,
     ) -> rusqlite::Result<Option<BTreeMap<String, Slot>>> {
         // created_at is SQLite UTC, while the measurement may have an offset.
         // Use the index to limit the scan, then compare the actual sample clocks.
@@ -149,6 +152,26 @@ impl Run {
         ])?;
         let mut slots = BTreeMap::<String, Slot>::new();
         let mut other_tags = BTreeSet::new();
+        if self.require_exact {
+            // Newer sessions retain physical tag pairs even for a short feed
+            // that never caused an AMS weight change.
+            for (slot, reading) in &data.feeder_rfids {
+                let Some(ids) = data.feeders.get(slot) else {
+                    return Ok(None);
+                };
+                let Some((tray, uid)) = reading.confirmed_tags(start, end) else {
+                    return Ok(None);
+                };
+                let proof = slots.entry(slot.clone()).or_default();
+                proof.tray = positive_rfid(tray).map(str::to_ascii_lowercase);
+                proof.uid = positive_rfid(uid).map(str::to_ascii_lowercase);
+                proof.paired = proof.tray.is_some() && proof.uid.is_some();
+                if proof.tags().next().is_none() {
+                    return Ok(None);
+                }
+                proof.witnessed.clone_from(ids);
+            }
+        }
         while let Some(row) = rows.next()? {
             let kind: String = row.get(0)?;
             let Ok(event) = serde_json::from_str::<Value>(&row.get::<_, String>(1)?) else {
@@ -197,6 +220,13 @@ impl Run {
                 continue;
             };
             let proof = slots.entry(slot.to_owned()).or_default();
+            if self.require_exact
+                && (kind == "LIVE_AUTO_SLOT_EMPTIED"
+                    || kind == "LIVE_AUTO_WEIGHT_SYNC"
+                        && (!exact || event["usage_recorded_grams"] != 0))
+            {
+                return Ok(None);
+            }
             if !proof.observe(&event, slot_event, exact)
                 || event["printer_id"]
                     .as_str()
@@ -211,7 +241,7 @@ impl Run {
                 return Ok(None);
             };
             if slot_event {
-                if data.observed_from_start() {
+                if data.observed_from_start() && !self.require_exact {
                     proof.witnessed.insert(id.to_owned());
                 }
             } else if let Some(key) = key {
@@ -245,9 +275,13 @@ pub(super) fn resolve(
     conn: &Connection,
     session: &str,
     data: &mut Evidence,
+    require_exact: bool,
 ) -> rusqlite::Result<bool> {
-    let from_start = data.observed_from_start();
-    if !from_start
+    let from_start = data.observed_from_start() && !require_exact;
+    // Automatic reconciliation has a fresh 100% FINISH report. The separate
+    // historical picker has to prove completion from the last RUNNING sample.
+    if !require_exact
+        && !from_start
         && (data.execution.as_ref().and_then(|run| run.progress) != Some(100)
             || data.progress.as_ref().map(|p| p.0) != Some(100))
     {
@@ -265,10 +299,10 @@ pub(super) fn resolve(
         [session],
         |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?)),
     ).optional()?;
-    let Some((printer, key, start, end)) = execution else {
+    let Some((printer, key, start_raw, end)) = execution else {
         return Ok(false);
     };
-    let (Some(start), Some(finished)) = (execution_time(&start), execution_time(&end)) else {
+    let (Some(start), Some(finished)) = (execution_time(&start_raw), execution_time(&end)) else {
         return Ok(false);
     };
     if start >= finished || key.trim().is_empty() {
@@ -279,8 +313,9 @@ pub(super) fn resolve(
         key,
         start,
         end: finished,
+        require_exact,
     };
-    let Some(slots) = run.readings(conn, data)? else {
+    let Some(slots) = run.readings(conn, data, &start_raw, &end)? else {
         return Ok(false);
     };
     for (slot, ids) in &mut data.feeders {

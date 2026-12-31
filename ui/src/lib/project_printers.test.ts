@@ -5,7 +5,7 @@ import { planKey, readJournal } from "./inventory_plate_plan";
 import { replaceModel } from "./inventory_plate_revision";
 import { historyModel } from "./project_capture";
 import { galleryRuns } from "./project_gallery";
-import { wasteReport } from "./project_history";
+import { productionReport, wasteReport } from "./project_history";
 import { historyGroups } from "./project_history_identity";
 import { inspirationDeck } from "./project_inspiration";
 import { projectSummary } from "./project_library";
@@ -142,4 +142,113 @@ test("a history-only receipt follows the job across renames and cannot replace r
     assert.equal(printers.run(different).grams, different.grams);
   }
   assert.equal(saved.grams, 0);
+});
+
+test("an RFID price refreshes a completed card without a project edit or a second material charge", async () => {
+  const saved = { id: "print", printer: "Desk", printerId: "p", finished: "2026-12-10T08:00:00Z", grams: 2.51,
+    estimated: true, seconds: 184, automatic: true };
+  const card = await capture(saved.id, 1, saved.printer, saved.printerId);
+  card.preferences = JSON.stringify({ ["plates:" + card.id + ":1"]: packed([
+    { stage: "completed", at: Date.parse(saved.finished), run: saved },
+  ]) });
+  const priced = { ...saved, name: "Snowman", file: null, success: true, plate: 1, cost: { NOK: 0.502 },
+    seconds: 212, colors: ["#224466"], filaments: ["Blue PLA"] };
+  const db = new ProjectRepository(scope, target, async (_, request) => {
+    assert.equal(request.op, "changes");
+    if (!request.after) return { ...empty, rows: [card] };
+    return { ...empty, rows: [], run_usage: { print: ["p", priced] } };
+  });
+  await db.refresh();
+  db.bind();
+  const close = db.edit();
+  const gallery = () => galleryRuns([...db.models.values()], scope)[0];
+  assert.equal(gallery().history.prints[0].run?.cost, undefined);
+  assert.ok(await db.refresh());
+  assert.equal(await db.refresh(), false);
+  const { history, project } = gallery();
+  const report = productionReport(history, project.plates, 1).total;
+  assert.deepEqual([report.grams, report.priced, report.count, report.costs.get("NOK")], [2.51, 1, 1, 0.502]);
+  assert.deepEqual(history.prints[0].run, { ...saved, cost: priced.cost, colors: priced.colors, filaments: priced.filaments });
+  assert.deepEqual(readJournal(planKey(scope, card.id), [1])[1][0].run, saved);
+  assert.equal(db.versions.get(card.id), 1);
+  assert.equal(db.saveState, "saved");
+  close();
+});
+
+test("an RFID price only fills the exact settled plate and never replaces saved choices", () => {
+  const { printers } = new ProjectRepository(scope, target);
+  const saved = { id: "print", printer: "Desk", printerId: "p", finished: "2026-12-10T08:00:00Z", grams: 2.51,
+    estimated: true, colors: ["#000000"], filaments: ["Original"] };
+  const job = { ...saved, name: "Snowman", file: null, success: true, plate: 2, cost: { NOK: 0.502 },
+    colors: ["#224466"], filaments: ["Blue PLA"] };
+  assert.ok(printers.update({ run_usage: { print: ["p", job] } }));
+  assert.deepEqual(printers.run(saved, 2), { ...saved, cost: job.cost });
+  assert.deepEqual(printers.run(saved, 1), saved);
+  for (const patch of [{ id: "other" }, { printerId: "other" }, { printerId: undefined }, { finished: "2026-12-10T08:00:01Z" },
+    { failed: true }, { grams: 2.50 }, { estimated: false }, { cost: { NOK: 0 } }]) {
+    const different = { ...saved, ...patch };
+    assert.deepEqual(printers.run(different, 2), different);
+  }
+  const failed = { ...saved, id: "failed", failed: true };
+  printers.update({ run_printers: { print: "p" } });
+  assert.equal(printers.run({ ...saved, printerId: undefined }, 2).cost, undefined);
+  assert.ok(printers.update({ run_usage: { failed: ["p", { ...job, id: "failed", success: false }] } }));
+  assert.deepEqual(printers.run(failed, 2), { ...failed, cost: job.cost });
+  for (const other of [{ ...failed, failed: false }, { ...failed, grams: 0 }, { ...failed, grams: 2.52 }]) {
+    assert.deepEqual(printers.run(other, 2), other);
+  }
+});
+
+test("an old measured AMS job gains the verified price through its Host session, without changing the journal", async () => {
+  const saved = { id: "measured", printer: "Desk", finished: "2026-06-01T00:00:00.000Z", grams: 110, estimated: false, cost: null };
+  const row = await capture(saved.id, 1, saved.printer);
+  row.preferences = JSON.stringify({ ["plates:" + row.id + ":1"]: packed([
+    { stage: "completed", at: Date.parse(saved.finished), run: saved },
+  ]) });
+  const priced = { ...saved, name: "Clip", plate: null, file: null, success: true, cost: { NOK: 37.29 }, colors: ["#FFC72C"] };
+  const db = new ProjectRepository(scope, target, async (_, request) => {
+    assert.equal(request.op, "changes");
+    if (!request.after) return { ...empty, rows: [row] };
+    return { ...empty, rows: [], printer_names: { p: "Renamed" },
+      run_printers: { measured: "p" }, run_usage: { measured: ["p", priced] } };
+  });
+  await db.refresh();
+  db.bind();
+  const close = db.edit();
+  const gallery = () => galleryRuns([...db.models.values()], scope)[0];
+  assert.equal(gallery().history.prints[0].run?.cost, null);
+  assert.ok(await db.refresh());
+  assert.equal(await db.refresh(), false);
+  const { history, project } = gallery();
+  assert.deepEqual(history.prints[0].run, { ...saved, printerId: "p", printer: "Renamed", cost: priced.cost,
+    colors: priced.colors, filaments: undefined });
+  const total = productionReport(history, project.plates, 1).total;
+  assert.deepEqual([total.grams, total.priced, total.costs.get("NOK")], [110, 1, 37.29]);
+  assert.deepEqual(readJournal(planKey(scope, row.id), [1])[1][0].run, saved);
+  assert.equal(db.versions.get(row.id), 1);
+  close();
+});
+
+test("a measured price requires the same owner, result, finished time and whole grams", () => {
+  const { printers } = new ProjectRepository(scope, target);
+  const saved = { id: "measured", printer: "Desk", finished: "2026-06-01T00:00:00.000Z", grams: 40, estimated: false };
+  const job = { ...saved, name: "Clip", file: null, plate: null, success: true, cost: { NOK: 13.56 } };
+  printers.update({ run_usage: { measured: ["p", job] } });
+  assert.deepEqual(printers.run(saved, 1), saved);
+  assert.deepEqual(printers.run({ ...saved, printerId: "p" }, 1).cost, job.cost);
+  printers.update({ run_printers: { measured: "other" } });
+  assert.equal(printers.run(saved, 1).cost, undefined);
+  printers.update({ run_printers: { measured: "p" } });
+  for (const patch of [{ id: "other" }, { printerId: "other" }, { finished: "2026-06-01T00:00:01.000Z" },
+    { failed: true }, { grams: 39 }, { grams: 0 }, { grams: null }, { estimated: true }, { estimated: undefined }]) {
+    assert.equal(printers.run({ ...saved, ...patch }, 1).cost, undefined);
+  }
+  assert.deepEqual(printers.run({ ...saved, cost: { NOK: 0 } }, 1).cost, { NOK: 0 });
+  for (const patch of [{ plate: 1 }, { estimated: true }, { planned_grams: 40 }, { archived_plate: true }]) {
+    printers.update({ run_usage: { measured: ["p", { ...job, ...patch }] } });
+    assert.equal(printers.run(saved, 1).cost, undefined);
+  }
+  printers.update({ run_usage: { measured: ["p", { ...job, success: false }] } });
+  assert.equal(printers.run(saved, 1).cost, undefined);
+  assert.deepEqual(printers.run({ ...saved, failed: true }, 1).cost, job.cost);
 });

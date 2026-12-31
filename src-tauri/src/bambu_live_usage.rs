@@ -175,6 +175,7 @@ pub(crate) fn sync_observed_usage(
                         session_started_at,
                     ),
                     progress: plate_usage::progress(observed),
+                    report: Some(observed),
                 },
             );
         db.finish_live_usage_with_plate(

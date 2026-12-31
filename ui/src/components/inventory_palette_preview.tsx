@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { RotateCw, X } from "lucide-react";
+import { Box, RotateCw, X } from "lucide-react";
 import { parseSwatchSpec } from "../lib/color_utils";
 import { useI18n } from "../lib/i18n";
 import { complementaryShades, printFinishLabels, type StockShade } from "../lib/inventory_color_map";
@@ -99,7 +99,8 @@ export function PaletteArtwork({ colors, motif }: { colors: string[]; motif: Mot
   );
 }
 
-export function InventoryPalettePreview({ palette, shades, onChange, motif, onMotif, printed }: {
+export function InventoryPalettePreview({ onModel, palette, shades, onChange, motif, onMotif, printed }: {
+  onModel: () => void;
   printed: boolean;
   motif: Motif;
   onMotif: (value: Motif) => void;
@@ -133,6 +134,10 @@ export function InventoryPalettePreview({ palette, shades, onChange, motif, onMo
         {motifs.map(value => <button type="button" key={value}
           className="app-control-focus app-soft-control min-h-9 flex-1 rounded-lg border px-2 text-xs font-semibold [overflow-wrap:anywhere] aria-pressed:!bg-[var(--app-theme-primary-action-background)] aria-pressed:!text-[var(--app-theme-primary-action-text)]"
           aria-pressed={motif === value} onClick={() => onMotif(value)}>{titles[value]}</button>)}
+        <button type="button" data-testid="palette-my-model" onClick={onModel}
+          className="app-control-focus app-soft-control inline-flex min-h-9 flex-auto items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-semibold">
+          <Box aria-hidden="true" size={16} />{t("studio.model", "My model")}
+        </button>
       </div>
       <p className="my-3 text-xs leading-5">{t("inventory.paletteHint", "Choose up to four colors. The first sets the background.")}</p>
       <ol className="grid grid-cols-4 gap-2">

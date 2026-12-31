@@ -217,6 +217,30 @@ impl FilamentDatabase {
         insert_printer_live_event_row(self.connection(), printer_id, event_type, payload_json)
     }
 
+    /// Limit unchanged RFID observations to one per hour, except for the
+    /// first fresh reading after a print or an interruption in slot history.
+    pub fn tray_rfid_observation_due(
+        &self,
+        printer: &str,
+        slot_id: &str,
+        at: i64,
+    ) -> InventoryResult<bool> {
+        // SQLite audit times are whole seconds. On a tie keep looking for a
+        // reading strictly after FINISH instead of trusting a terminal frame.
+        let mut stmt = self.connection().prepare_cached(
+            "SELECT coalesce((
+                SELECT event_type<>'LIVE_TRAY_RFID_OBSERVED'
+                FROM printer_live_events WHERE printer_id=?1
+                  AND created_at>=datetime(?3,'unixepoch','-1 hour')
+                  AND (event_type IN ('LIVE_PRINT_FINISHED','LIVE_OFFLINE','LIVE_ONLINE')
+                       OR (event_type IN ('LIVE_TRAY_RFID_OBSERVED','LIVE_TRAY_RFID_INVALIDATED')
+                           AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.slot_id')=?2 END))
+                ORDER BY created_at DESC, event_type IN ('LIVE_PRINT_FINISHED','LIVE_ONLINE') DESC, rowid DESC LIMIT 1
+            ),1)",
+        )?;
+        Ok(stmt.query_row(rusqlite::params![printer, slot_id, at], |row| row.get(0))?)
+    }
+
     pub fn insert_printer_live_event_unless_recent_duplicate(
         &self,
         printer_id: &str,

@@ -1,4 +1,5 @@
 import { possiblePlate } from "../lib/inventory_project_match";
+import { withLivePrinterEstimate, type PrinterEstimate } from "../lib/project_printer_estimates";
 import type { SelectedProject } from "../lib/tauri_project_client";
 import { Clock3, Heater, Radio, Thermometer } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -17,6 +18,7 @@ import type { RenderPlan } from "./inventory_production";
 import type { ProjectRun } from "../lib/tauri_printer_client";
 
 type LiveOptions = {
+  liveEstimate?: PrinterEstimate;
   identity?: ReactNode;
   hint?: ReactNode;
   renderPlan: RenderPlan; project: SelectedProject | null; source: ProductionSource; gap: number; onStart?: (start: string) => void };
@@ -41,7 +43,7 @@ export function InventoryProductionLive({ printers, printerId, initialPrinterId,
   </div>;
 }
 
-function LiveReadings({ renderPlan, project, row, source, gap, onStart, identity, hint }: LiveOptions & { row?: PrinterOverviewRow }) {
+function LiveReadings({ renderPlan, project, liveEstimate, row, source, gap, onStart, identity, hint }: LiveOptions & { row?: PrinterOverviewRow }) {
   const { t, locale } = useI18n();
   const printerId = row?.printer.id;
   const { client, clientHostBaseUrl, clientLibraryId, clientTargetGeneration, printerSourceLive } = source;
@@ -96,7 +98,13 @@ function LiveReadings({ renderPlan, project, row, source, gap, onStart, identity
     printer: row, liveConfig: config ?? null, t, locale,
     syncSource: cached ? "client-cached" : client ? "client-live" : "local",
   });
-  const candidate = possiblePlate(project, telemetry);
+  // Recheck the separately refreshed detail card. A stale observation, a
+  // different plate or a conflicting mapping must not inherit the last slice.
+  const view = project && liveEstimate && !client && config?.enabled && config.tls_trust_state === "TRUSTED" &&
+    telemetry?.state === "printing" && !telemetry.colorConflict && liveEstimate.profile === printer.model &&
+    liveEstimate.index === telemetry.jobDetails?.plate_index && liveEstimate.grams === telemetry.jobDetails.planned_weight_g
+    ? withLivePrinterEstimate(project, liveEstimate) : project;
+  const candidate = possiblePlate(view, telemetry);
   const label = failed ? t("dashboard.printerLiveUnavailable", "Live status unavailable")
     : !cached && config === undefined ? t("common.loading", "Loading...")
     : stateLabel ?? t("dashboard.printerLiveDisabled", "Live connection is not enabled");
@@ -149,7 +157,7 @@ function LiveReadings({ renderPlan, project, row, source, gap, onStart, identity
         {telemetry?.remainingLabel && <p className="mt-1.5 flex items-center gap-1.5">
           <Clock3 size={14} aria-hidden="true" />{t("dashboard.printerRemaining", "{time} remaining", { time: telemetry.remainingLabel })}
         </p>}
-        {telemetry?.jobDetails && <PrinterJobDetails details={{
+        {telemetry?.jobDetails && <PrinterJobDetails conflict={telemetry.colorConflict} details={{
           ...telemetry.jobDetails, gcode_file: null, plate_index: candidate ? null : telemetry.jobDetails.plate_index,
         }} />}
       </div>}
@@ -173,7 +181,8 @@ function LiveReadings({ renderPlan, project, row, source, gap, onStart, identity
           </button>
         </div>}
     </section>
-    {renderPlan(candidate, config?.runs, printer.name, telemetry?.jobDetails?.planned_weight_g, printer.id, busyUntil)}
+    {renderPlan(candidate, config?.runs, printer.name, telemetry?.jobDetails?.planned_weight_g, printer.id, busyUntil,
+      candidate && view !== project ? view?.plates : undefined)}
     </>
   );
 }

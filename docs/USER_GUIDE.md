@@ -32,7 +32,9 @@ A layers icon marks colours available in more than one finish. Select the swatch
 
 > **Label your printed swatches with the spool reference from Filament Manager.** For a spool shown as `#123456`, search for `123456` in **Color map**. Clear the search to bring the other colours back.
 
-To plan a multicolour print, open **AMS Studio** and enter the grams needed per colour. The slot plan is virtual. It leaves the printer and its loaded spools unchanged.
+Choose **My model** beside the three designs to [try the palette on your own 3MF](#color-studio).
+
+In **AMS Studio**, enter the grams needed per colour, name the plan and choose **Save project**. **AMS plans** (labelled **Projects** in the screenshot above) counts only saved slot plans. The printer and its loaded spools stay unchanged.
 
 ## One library, several ways to use it
 
@@ -244,6 +246,8 @@ For a completed multi-filament plate, the file gives each filament’s share and
 
 On an interrupted print, the app uses reported progress to estimate consumption. If it followed the print from startup and saw only one identified roll feed, it assigns the estimate to that roll, up to its planned share for the whole plate. For example, stopping at 55% of an 8.83 g plate gives a 4.857 g estimate. If only A2 fed and the file planned 5.34 g from A2, the app records 4.857 g against A2 and 0 g against A3.
 
+When several colors map to the same AMS slot, FM adds their planned amounts together for that slot. If one confirmed roll fed the entire print up to the interruption, FM calculates the cost from the estimated usage and the roll’s purchase price. If the AMS already reduced the remaining weight on that roll during the job, FM leaves the balance and rounding remainder unchanged. Otherwise, the usual stock deduction applies.
+
 When all planned slots have fed, the app divides the estimated consumption in proportion to each filament’s planned weight. For example, stopping at 10% of a 50.11 g plate gives a job estimate of 5.011 g. If both rolls start with zero rounding remainder and have no AMS weight corrections, the app records the following amounts.
 
 | Roll | Planned for the plate | Estimated at 10% | Stock deduction | Remainder carried forward |
@@ -252,6 +256,16 @@ When all planned slots have fed, the app divides the estimated consumption in pr
 | A3 | 27.63 g | 2.763 g | 3 g | −0.237 g |
 
 The next time each roll feeds a print, the app adds its signed remainder before rounding that roll’s stock deduction. If the app connects halfway through a multi-color print and sees only one slot feed, the estimated job consumption stays unallocated.
+
+### Register an RFID roll after printing
+
+Bambu Live saves a roll’s RFID with the print when the printer confirms that the roll is feeding filament. If the roll is missing from inventory, register it later or link its RFID to an existing roll. When there is one clear match, the app automatically assigns that roll’s share of the recorded usage to the correct print. The project shows the material cost once all shares have a purchase price, currency and initial weight.
+
+Linking preserves both the remaining weight and the job total. If the AMS reports 830 g left after a 2.51 g print, accepting the AMS estimate leaves 830 g on the roll. History counts the 2.51 g once.
+
+If the print itself lacks an RFID reading, FM can still identify the roll when you register it. The printer must have fed filament from that slot. Both the tag UID and tray UUID must match in the same slot on the same printer within six hours before the start and six hours after the end. You can register the roll later. If the slot was emptied, the printer disconnected, readings conflict or multiple rolls match, FM leaves the usage unassigned.
+
+When Bambu Live starts or you register an RFID roll, FM also checks older prints with recorded usage and no linked roll. Every recorded deduction and correction must belong to the same print, slot and RFID. The corrected total must match the print's recorded usage exactly. If just one roll matches, FM calculates the cost from its recorded purchase price. The remaining weight and the original usage stay unchanged.
 
 ### Record missing usage for a completed print
 
@@ -328,6 +342,22 @@ During a recognised print, **Printing on** shows which printer is running the jo
 
 On the Dashboard and in **Projects**, **Printing plate 1** shows which plate is running. The percentage next to the printer tracks that plate. In a three-plate project, **Completed** stays at 0/3 until the first print is recorded.
 
+### Color Studio
+
+Open **Projects → Library → Color Studio → Open 3MF**. You can try an editable `.3mf` downloaded for Bambu Studio before registering it as a project. A G-code export alone cannot be recoloured. If a project already has a saved model, open **Color Studio** inside the project.
+
+1. Drag to rotate, hold Shift and drag to pan, or scroll to zoom. Click the zoom percentage to reset the view. **Print texture** approximates the surface and sheen.
+2. Click a colour on the model and choose a swatch. The change applies to every plate using that filament. **Lock color** keeps it in place while **Inspire me** or **Rotate colors** changes the others.
+3. Name a variant and choose **Save**. **Saved variants** belong to this file and library on this device. **Compare** shows the original or a saved variant on the left. Both views move together.
+
+For a stock check, choose **Add G-code estimates** and open a matching `.gcode.3mf` with all plates sliced. Color Studio uses the original estimates for preview only. **Only colors with enough on one roll** checks each spool after AMS reservations. It adds up uses of the same material and colour on the selected plate.
+
+**Save 3MF to Downloads** keeps the filename with its `CS-` code. FM reuses an identical copy. If a different file has the same name, FM saves your copy in a new subfolder starting with `FM-Color-Studio-` and leaves the existing file untouched. Embedded thumbnails may still show the original colours. **Plan project** saves the chosen version in Projects. You can retrieve the copy there under **… → Download saved 3MF**.
+
+**Quick print.** Open your copy in Bambu Studio and keep the filename with its `CS-` code. Select the planned printer, slice the plate and check the AMS slot for each colour before sending the job. Leave Filament Manager running with Bambu Live. When it [confirms a match](#link-a-finished-print-to-a-project), it takes the estimates from the printer and counts the finished copy. You can skip **Update 3MF** and **Add G-code estimates**.
+
+**If you change the model or need estimates in advance**, save the editable 3MF in Bambu Studio and slice all plates again. To [keep the project history](#keep-a-design-and-refresh-estimates), use **Update 3MF** in the same project, keep the copy option selected and confirm **Update project**. Attach the new `.gcode.3mf` there with **Add G-code estimates** or **Update G-code**.
+
 ### Check filament before printing
 
 Open **Upcoming needs** for the selected printer. Each plate shows what the next copy needs. The total covers the remaining copies and excludes the print already in progress.
@@ -356,8 +386,20 @@ For rolls without RFID, a profile such as **Generic TPU** tells you how the slot
 
 Keep Filament Manager running on the Host while you print. After following a successful job, the app can count one outstanding copy on a planned plate. The name, plate number and sliced filament estimate must identify a single project. If the app recorded the colors used, they must also match.
 
-- **Linked automatically** appears in **Plate history** and at the top of the project for the latest print within 24 hours. Choose **Undo** if the link is wrong. You can review the job manually again.
-- Choose **Misprint** if the job belongs to the project but the result is unusable. The project keeps the usage and cost, and the plate needs another copy.
+**Repeat prints of the same model.** With automatic print history enabled, expand a model in **Library** to see its individual production runs. For example, 3/3 can represent one copy in each of three runs. FM counts each printer job once. If a print has no recorded spool price, FM can estimate its share using a unique matching filament group price. That share appears separately.
+
+When you start a new production run from a history entry, FM can also count a copy printed in another colour or sliced again. Both jobs must be verifiable in the local printer archive. FM checks the MakerWorld model, plate and objects. If a model ID is missing, FM can use an unambiguous match on the plate image, filename and objects. The job must match one open production run on the correct printer. Each job keeps its own usage and linking leaves spool weights unchanged. Select **Undo** to remove an automatic link.
+
+For a saved Color Studio variant without estimates, the app needs access to the printer's G-code. It checks the filename, plate, part count, materials, colours and AMS assignments against the plan. The printer log must confirm the same execution and G-code. Missing evidence leaves the job for review. The link supplies estimated time, layer count when available and grams per colour for the current production run. **Undo** removes the link and its estimates. Recorded printer usage and the saved 3MF stay unchanged.
+
+**Interrupted Color Studio print.** With automatic print history and automatic linking enabled, FM can record a failed attempt on a planned plate even if every color was sent to the same slot. FM must have followed the job from the start and verified the project, G-code and feeding roll. FM can still recognise the attempt after a brief pause before cancellation if it can verify the same print. The attempt contributes to usage and cost. The completed copy count and color plan stay unchanged.
+
+During printing, **Upcoming needs** uses the confirmed printer estimate for further copies of the same plate. If you slice it again with one additional roll of **Support for PLA** or **Support for PLA/PETG**, the app can recognise it when the preset and AMS slot agree. Support appears separately even when the model filament is the same colour. Shortages and uncertain matches still trigger a warning.
+
+- **Linked automatically** appears in **Plate history** and at the top of the project for the latest print within 24 hours. Choose **… → Undo link** next to the print if the link is wrong. Print history and spool weights stay the same. You can review the job manually again.
+- When you re-slice under the same filename, the printer may show the previous G-code during warmup. After a successful print, FM can recover usage automatically when the archive captured during the print, the plate, the AMS slots and every spool's RFID agree. FM calculates cost from recorded spool prices. Recovery leaves all spool weights unchanged.
+- If FM sees two different files during printing or cannot verify the spools, the conflict stays unresolved. After a successful print, choose **Completed** on the plate to count the copy manually. Check recorded AMS changes before adjusting spool weights.
+- If the job belongs to the project but the result is unusable, open **…** next to the print and choose a reason under **Misprint**. The project keeps the usage and cost, and the plate needs another copy.
 - Older jobs, uncertain matches and extra copies still need review. Check the finish time before linking a job. Suggestions use up to 150 recent finished jobs with usable evidence from the selected printer.
 
 If you name plate 1 *Lid* in `Box.3mf`, the app can recognize both `Box_Lid` and `Box_plate_1`. Save the plate name in Bambu Studio before importing. The live panel can show the printer’s current job before you confirm a match.
@@ -380,7 +422,7 @@ Material cost uses the purchase price, initial weight and recorded use of each s
 
 **Review print** can appear when the app finds one matching completed job after a print. Check the plate number and finish time. Usage swatches come from the rolls recorded against that job and appear only when the color is known.
 
-If plate 3 produced red shoes instead of black ones, choose **Misprint** and **Wrong color** for the red job. Use **Other defect** for other problems. In **Plate history** you can also flag a previously recorded copy or reverse the decision with **Count as completed**. The decision applies only to this project. The printer can report both jobs as successful while only the linked black pair counts toward the target. Time, material and cost for both attempts remain in the report when available.
+If plate 3 produced red shoes instead of black ones, choose **… → Wrong color** for the red job. Use **Other defect** for other problems. In **Plate history** you can also flag a previously recorded copy or reverse the decision with **… → Count as completed**. The decision applies only to this project. The printer can report both jobs as successful while only the linked black pair counts toward the target. Time, material and cost for both attempts remain in the report when available.
 
 **Print waste** follows the search and filters in Projects. Select **Archived** to review past production runs. Group waste by cause, printer or project. Open a production run to see the breakdown by plate.
 
@@ -414,7 +456,17 @@ For an existing project, choose **… → Save 3MF copy** and select the matchin
 
 ### Collect prints without planning
 
-On the Host or a standalone computer, open **Projects → Library → Project settings** and enable **Add unplanned prints to Completed automatically**. The app checks the latest 150 finished jobs per trusted printer, including recent jobs from before you enabled the option. Successful jobs without a matching plan appear under **Completed**. Open one to add photos or start a **New run**. The latest job may include its cached plate image when printer media is enabled. The printer log cannot recover an editable 3MF.
+On the Host or a standalone computer, open **Projects → Library → Project settings** and enable **Create projects automatically when unplanned prints start**.
+
+When Bambu Live identifies a new print on a trusted printer, it appears under **In progress**. FM keeps existing plans and creates a separate card for each unplanned attempt. Open the card to follow progress. It stays under **In progress** through pauses and connection drops.
+
+Once the printer confirms the outcome, the same card moves to **Completed** or **Failed**. Cancelled attempts do not count as finished copies. FM follows up on the card even after a restart or if you turn off automatic creation during the print. The project uses the printer log without deducting filament again.
+
+With printer media enabled, FM shows the plate preview under **In progress** as soon as it becomes available. FM looks for the original 3MF in **Downloads** and its immediate subfolders on the Host or standalone computer. When the MakerWorld model and profile IDs both match and the cover is unambiguous, the card uses the original cover. Otherwise it uses the plate preview. Open the card during the print to see the plate in your chosen colors.
+
+The lookup runs locally. FM saves the pictures in the project library where connected clients can also see them. The original file stays untouched. A cover photo you choose from the album takes priority.
+
+FM also checks the last 150 finished jobs per trusted printer and imports successful unplanned prints you missed. Open one to add photos or start a **New run**. The printer log cannot recover an editable 3MF.
 
 Expand **Prints with the same name** to open individual jobs grouped by descriptive name, printer and plate number. A group can contain different revisions. Time and weight totals appear when every job has the corresponding measurement.
 

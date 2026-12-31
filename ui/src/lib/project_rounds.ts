@@ -1,4 +1,5 @@
 import { readJournal } from "./inventory_plate_plan";
+import { projectPreferences } from "./project_preferences";
 import { productionTargets, readTargets, targets, type PlateTargets } from "./inventory_plate_targets";
 import { MAX_LOCAL_PREFERENCE_LENGTH, readVersionedLocalPreference, writeVersionedLocalPreference,
   type LocalPreferenceStorage } from "./local_preference_storage";
@@ -19,6 +20,17 @@ function normalize(value: unknown): ClosedRound[] | null {
 
 export function closedRounds(key: string | null, storage?: LocalPreferenceStorage): ClosedRound[] {
   return key ? readVersionedLocalPreference({ key: key + ":rounds", version: 1, storage, fallback: [], normalize }) : [];
+}
+
+// Only a missing record means the first round. An unreadable round list
+// must never make an old printer receipt current again.
+export function checkedCurrentRound(key: string, storage?: LocalPreferenceStorage): number | null {
+  const field = key + ":rounds";
+  try {
+    const source = storage ?? projectPreferences(field) ?? localStorage;
+    if (source.getItem(field) === null) return 0;
+    return readVersionedLocalPreference({ key: field, version: 1, storage: source, fallback: null, normalize })?.length ?? null;
+  } catch { return null; }
 }
 
 // Keep the first journal in place. Each round has its own journal and note.

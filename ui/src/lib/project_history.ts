@@ -12,7 +12,7 @@ export function projectHistory(plan: ReturnType<typeof productionTargets>, attem
   for (const [index, row] of plan.rows) {
     required += row.target;
     for (const event of [...row.attempts, ...row.failures.values()]) {
-      const saved = event.run && printers ? printers.run(event.run) : event.run;
+      const saved = event.run && printers ? printers.run(event.run, index) : event.run;
       // Enrich links made before the journal stored timing and spool costs.
       const source = saved && attempts?.get(index)?.find(r => r.id === saved.id && r.finished === saved.finished && r.success === !saved.failed);
       const enriched = source && saved ? { ...saved, colors: saved.colors?.length ? saved.colors : source.colors, filaments: saved.filaments ?? source.filaments,

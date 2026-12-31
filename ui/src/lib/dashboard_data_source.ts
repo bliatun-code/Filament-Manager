@@ -615,7 +615,7 @@ async function readDashboardData(
   return {
     printerOverview: printers,
     printerOverviewAvailable: true,
-    bambuLiveIntegrations: sanitizeDashboardBambuLiveIntegrations(printerSettings?.bambu_live_integrations ?? []),
+    bambuLiveIntegrations: sanitizeDashboardBambuLiveIntegrations(printerSettings?.bambu_live_integrations ?? [], "local-live"),
     lowStockPreview: stock.preview,
     lowStockPreviewAvailable: true,
     libraryTarget: purchaseTarget,

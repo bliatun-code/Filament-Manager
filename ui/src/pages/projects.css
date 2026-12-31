@@ -68,6 +68,7 @@
 }
 .project-status[data-status=completed]::before { background: #10b981; }
 .project-status[data-status=active]::before { background: #8b5cf6; }
+.project-status[data-status=failed]::before { background: #f43f5e; }
 .project-status[data-status=waiting]::before { background: #e89923; }
 .project-status[data-status=archived]::before { background: #94a3b8; }
 .project-filter-row:has(+ .project-tag-row) { margin-bottom: .35rem; }
@@ -136,12 +137,15 @@
   .project-sections { grid-template-columns: repeat(4, auto); gap: .125rem; }
   .project-navigation .app-view-tab { flex-direction: column; gap: .25rem; font-size: .75rem; padding-inline: .125rem; }
   .project-create { gap: .35rem; width: 100%; }
-  .project-create button:not([aria-haspopup=dialog]) { flex: 1 1 6.25rem; padding-inline: .5rem; font-size: .8125rem; }
-  .project-create button[aria-haspopup=dialog] { margin-left: auto; }
+  .project-create button:not([data-testid=project-settings]) { flex: 1 1 6.25rem; padding-inline: .5rem; font-size: .8125rem; }
+  .project-create button[data-testid=project-settings] { margin-left: auto; }
   .project-filter-row label { flex-basis: 100%; order: -1; }
   .projects-page.page-shell { padding: .85rem .75rem; }
   .projects-page > header button { text-wrap: balance; }
   .project-detail [data-compact=true] dl { gap: .25rem; }
   .project-detail [data-compact=true] dl > div { padding: .125rem .25rem; }
   .project-detail [data-compact=true] dt svg { display: none; }
+}
+@media (max-width: 27rem) {
+  .project-create > button:nth-of-type(-n+2) { flex-basis: calc(50% - .35rem); }
 }

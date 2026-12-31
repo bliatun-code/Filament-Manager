@@ -121,7 +121,30 @@ export type BambuLiveObservedTray = {
 
 export type BambuLiveJobDetails = {
   planned_weight_g?: number | null;
-  print_plate?: { weight_g?: number; plate_index?: number } | null;
+  print_plate?: {
+    weight_g?: number;
+    plate_index?: number;
+    file_name?: string;
+    content_sha256?: string;
+    prediction_seconds?: number | null;
+    objects?: { name: string | null }[];
+    filaments?: {
+      filament_id: number;
+      used_g: number;
+      color: string | null;
+      material?: string | null;
+      profile_id?: string | null;
+    }[];
+  } | null;
+  tray_mapping?: {
+    source: "mapping" | "ams_mapping";
+    observed_at?: string | null;
+    slots: {
+      kind: "ams" | "external" | "unused" | "unknown";
+      ams_index: number | null;
+      tray_index: number | null;
+    }[];
+  } | null;
   gcode_file?: string | null;
   plate_index?: number | null;
   current_layer?: number | null;
@@ -197,6 +220,17 @@ export type ProjectRun = {
   name: string | null;
   file: string | null;
   plate: number | null;
+  // Local history repairs only carry a digest if the live execution was
+  // independently verified during recovery.
+  history_only?: true;
+  plate_digest?: string;
+  // Local only. A failed single-feeder settlement cannot prove a successful print.
+  failed_plate_digest?: string;
+  // Only from the local execution archive. A model can have many plate digests.
+  model_key?: string;
+  preview_key?: string;
+  standard_cost?: Record<string, number>;
+  started?: string;
   finished: string;
   archived_plate?: boolean;
   recovery_layers?: number;
@@ -205,7 +239,14 @@ export type ProjectRun = {
   success: boolean;
 };
 
+export type ActiveProjectRun = Pick<ProjectRun, "id" | "name" | "file" | "plate"> & {
+  started: string; seen: string; artwork_digest?: string; has_design?: boolean;
+};
+export type ClosedProjectRun = Pick<ProjectRun, "id" | "finished" | "success">;
+
 export type PrinterSettingsSnapshot = {
+  active_project_run?: ActiveProjectRun | null;
+  closed_project_runs?: ClosedProjectRun[];
   project_runs?: ProjectRun[];
   active_printer_id?: string | null;
   printers: PrinterRow[];

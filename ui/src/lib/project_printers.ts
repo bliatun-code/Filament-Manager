@@ -15,8 +15,13 @@ function valid(value: unknown): value is string {
   return typeof value === "string" && !!value.trim();
 }
 
-// One directory per repository. The Host sends all current names, but only
-// session links for legacy records on this page. Never infer an ID from a name.
+function measuredUsage(job: ProjectRun) {
+  return job.estimated === false && job.plate === null && !job.archived_plate && !job.plate_digest &&
+    job.planned_grams == null && Number.isSafeInteger(job.grams);
+}
+
+// One directory per repository. The Host sends all current names and only
+// journal-linked usage. Never infer an ID from a name.
 export class ProjectPrinters {
   private names = new Map<string, string>();
   private readonly runs = new Map<string, string>();
@@ -44,7 +49,8 @@ export class ProjectPrinters {
     for (const [id, pair] of Object.entries(run_usage ?? {})) {
       if (!Array.isArray(pair)) continue;
       const [printer, job] = pair;
-      if (valid(printer) && job?.id === id && job.success && job.grams != null && job.grams > 0 &&
+      const pricedFailure = job?.success === false && job.cost != null && (job.estimated === true || measuredUsage(job));
+      if (valid(printer) && valid(id) && job?.id === id && (job.success === true || pricedFailure) && job.grams != null && job.grams > 0 &&
           validRunDetails(job) && JSON.stringify(pair) !== JSON.stringify(this.usage.get(id))) {
         this.usage.set(id, pair);
         changed = true;
@@ -58,15 +64,24 @@ export class ProjectPrinters {
     return valid(stored) ? stored : this.runs.get(run);
   }
 
-  run(run: Run): Run {
+  run(run: Run, plate?: number): Run {
     const printerId = this.id(run.id, run.printerId);
     if (!printerId) return run;
     const pair = this.usage.get(run.id);
-    const job = pair && pair[0] === printerId ? pair[1] : undefined;
-    const fill = !run.failed && !run.grams && job && job.finished === run.finished;
+    const job = pair && pair[0] === printerId && pair[1].success === !run.failed && pair[1].finished === run.finished ? pair[1] : undefined;
+    // Only older measured AMS entries can use a Host-resolved session owner
+    // instead of a stored ID. Sliced estimates still require the exact plate.
+    const measured = job && run.estimated === false && measuredUsage(job) &&
+      (run.printerId === printerId || (run.printerId == null && this.runs.get(run.id) === printerId));
+    const sliced = job && run.printerId === printerId && run.estimated === true && job.estimated === true &&
+      plate != null && plate > 0 && Number.isSafeInteger(plate) && plate === job.plate;
+    const price = job && (measured || sliced) && run.grams === job.grams && run.cost == null &&
+      job.cost && Object.keys(job.cost).length > 0;
     return { ...run, printerId, printer: this.names.get(printerId) ?? run.printer,
-      ...(fill && { grams: job.grams, estimated: job.estimated, seconds: job.seconds ?? run.seconds,
+      ...(job?.success && job.estimated !== false && !run.grams && { grams: job.grams, estimated: job.estimated, seconds: job.seconds ?? run.seconds,
         colors: job.colors ?? run.colors, filaments: job.filaments ?? run.filaments, cost: job.cost }),
+      ...(price && { cost: job.cost, colors: run.colors?.length ? run.colors : job.colors,
+        filaments: run.filaments?.length ? run.filaments : job.filaments }),
     };
   }
 
