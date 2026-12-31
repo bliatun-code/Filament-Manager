@@ -19,7 +19,19 @@ use super::database_spool_queries::{
 
 impl FilamentDatabase {
     pub fn insert_spool(&self, spool: &SpoolRow) -> InventoryResult<()> {
-        insert_spool_row(self.connection(), spool)
+        let insert = |conn: &rusqlite::Connection| {
+            insert_spool_row(conn, spool)?;
+            super::database_plate_usage::link_registered_spool(
+                conn,
+                &spool.id,
+                spool.rfid_tag.as_deref(),
+            )
+        };
+        if self.connection().is_autocommit() {
+            self.with_inventory_transaction(insert)
+        } else {
+            insert(self.connection())
+        }
     }
 
     pub fn get_spool_by_qr(&self, qr_code: &str) -> InventoryResult<Option<SpoolRow>> {

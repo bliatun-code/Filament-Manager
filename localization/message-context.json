@@ -195,6 +195,12 @@
     },
     {
       "surface": "desktop",
+      "key": "printers.amsColorConflict",
+      "meaning": "Different filament colours point to one physical AMS slot. Ask the user to check the slot assignments in Bambu Studio. Keep AMS and Bambu Studio unchanged.",
+      "screenshot": "docs/images/v0.60.0/printers.png"
+    },
+    {
+      "surface": "desktop",
       "key": "printers.autoSelected",
       "meaning": "The app inferred this slot's roll from the material and colour. The user can correct this estimate. No RFID was confirmed.",
       "screenshot": "docs/images/v0.60.0/printers.png"
@@ -2136,6 +2142,138 @@
     },
     {
       "surface": "desktop",
+      "key": "inventory.studioZoomIn",
+      "meaning": "Camera control to move closer to the printed model.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.studioZoomOut",
+      "meaning": "Camera control to see more of the build plate.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.studioReset",
+      "meaning": "Restore the default model orientation, position and magnification. Does not reset colors.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.studioUnavailable",
+      "meaning": "Fallback if neither graphics acceleration nor the software renderer can display the plate.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.studioNavigate",
+      "meaning": "Short navigation instructions for the 3D view. Shift is the keyboard key.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.title",
+      "meaning": "Desktop workspace name. Keep Color Studio in English.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.model",
+      "meaning": "Fourth choice next to the three sample pictures in Palette. Opens the user's own 3MF.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.open",
+      "meaning": "File picker for a Bambu Studio model, without registering a project yet.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.original",
+      "meaning": "Colors stored in the source model. Also restores the initial palette.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.compare",
+      "meaning": "Show two synchronized 3D views with different palettes.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.lock",
+      "meaning": "Keep this filament color when generating or rotating suggestions.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.unlock",
+      "meaning": "Allow edits to this palette entry again.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.enough",
+      "meaning": "Limit palette suggestions to materials with enough known unreserved grams on one physical roll for the selected plate.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.free",
+      "meaning": "Amount remaining on one matching spool after reservations. Compact column heading.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.plan",
+      "meaning": "Register the current model and a file copy in the project library before printing.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.save",
+      "meaning": "Write a new 3MF to the operating system Downloads folder. Never replace the original.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.unsliced",
+      "meaning": "Color Studio needs editable geometry. A sliced print job alone cannot be used for color changes.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.hint",
+      "meaning": "The creator's printer preset in a downloaded file may differ from the user's printer.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.reslice",
+      "meaning": "Original slice weights can guide the choice but new colors may change purge consumption.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.global",
+      "meaning": "One filament number is shared by all build plates in the file.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.variants",
+      "meaning": "Local named color combinations for the current model on this device.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "studio.copyError",
+      "meaning": "Error when a new 3MF cannot be generated, for example when the archive already contains print commands.",
+      "screenshot": "docs/images/v0.60.0/inventory.png"
+    },
+    {
+      "surface": "desktop",
       "key": "inventory.amsProjects",
       "meaning": "List of saved virtual AMS projects.",
       "screenshot": "docs/images/v0.60.0/inventory.png"
@@ -2576,6 +2714,12 @@
       "surface": "desktop",
       "key": "inventory.autoLinked",
       "meaning": "Short label in project history for a printer job that the app linked to a planned plate automatically.",
+      "screenshot": "docs/images/v0.60.0/projects.png"
+    },
+    {
+      "surface": "desktop",
+      "key": "inventory.undoPrintLink",
+      "meaning": "Removes the automatic link between one print and the project. The printer history and spool weights stay unchanged.",
       "screenshot": "docs/images/v0.60.0/projects.png"
     },
     {

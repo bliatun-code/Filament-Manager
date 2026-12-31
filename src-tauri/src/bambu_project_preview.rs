@@ -10,7 +10,11 @@ pub(crate) mod download;
 mod identity;
 #[path = "bambu_project_paint.rs"]
 mod paint;
+#[path = "color_studio.rs"]
+pub(crate) mod studio;
 use tauri::ipc::{InvokeBody, Request};
+
+const MAX_GEOMETRY_BYTES: u64 = 256 * 1024 * 1024;
 
 #[tauri::command]
 pub(crate) async fn inspect_bambu_project(request: Request<'_>) -> Result<Value, String> {
@@ -62,6 +66,13 @@ fn positive(value: &str) -> Result<i64, String> {
 struct ObjectInfo {
     materials: BTreeSet<i64>,
     config: Sha256,
+    extruder: Option<u32>,
+    parts: BTreeMap<i64, Part>,
+}
+
+struct Part {
+    normal: bool,
+    extruder: Option<u32>,
 }
 type ObjectMaterials = BTreeMap<i64, ObjectInfo>;
 
@@ -74,6 +85,7 @@ fn model(bytes: &[u8]) -> Result<(Vec<ModelPlate>, ObjectMaterials), String> {
     let mut objects = ObjectMaterials::new();
     let mut root_seen = false;
     let mut active = None;
+    let mut part = None;
     let mut current = ModelPlate::default();
     loop {
         match reader.read_event().map_err(|_| "invalid model")? {
@@ -110,6 +122,21 @@ fn model(bytes: &[u8]) -> Result<(Vec<ModelPlate>, ObjectMaterials), String> {
                         }
                         active = Some(id);
                     }
+                    (["config", "object"], "part") => {
+                        part = field("id").and_then(|v| positive(&v).ok());
+                        if let (Some(info), Some(id)) =
+                            (active.and_then(|id| objects.get_mut(&id)), part)
+                        {
+                            let normal = field("subtype").is_none_or(|s| s == "normal_part");
+                            info.parts.insert(
+                                id,
+                                Part {
+                                    normal,
+                                    extruder: None,
+                                },
+                            );
+                        }
+                    }
                     (["config", "object"] | ["config", "object", "part"], "metadata")
                         if field("key").as_deref() == Some("extruder") =>
                     {
@@ -119,6 +146,11 @@ fn model(bytes: &[u8]) -> Result<(Vec<ModelPlate>, ObjectMaterials), String> {
                                 .filter(|v| *v <= 256)
                         {
                             set.materials.insert(id);
+                            if path.len() == 2 {
+                                set.extruder = Some(id as u32);
+                            } else if let Some(p) = part.and_then(|key| set.parts.get_mut(&key)) {
+                                p.extruder = Some(id as u32);
+                            }
                         }
                     }
                     (["config", "plate"], "metadata") => match field("key").as_deref() {
@@ -283,9 +315,14 @@ fn inspect_for_profile(bytes: &[u8], previous: Option<&str>) -> Result<Value, St
     let settings_hash = sha256_hex(&serde_json::to_vec(&settings).map_err(|_| "invalid settings")?);
     let (layout_hash, previous_hash) = identity::profile_hashes(&settings, previous);
     let geometry = identity::Geometry::read(&mut archive);
-    if let Some(geometry) = &geometry {
-        let count = settings["filament_colour"].as_array().map_or(0, Vec::len);
-        for (id, colors) in &geometry.paint {
+    let count = settings["filament_colour"].as_array().map_or(0, Vec::len);
+    let inline = if geometry.is_none() && count > 1 {
+        paint::inline(&mut archive)
+    } else {
+        None
+    };
+    if let Some(paint) = geometry.as_ref().map(|g| &g.paint).or(inline.as_ref()) {
+        for (id, colors) in paint {
             if let Some(object) = objects.get_mut(id) {
                 object
                     .materials

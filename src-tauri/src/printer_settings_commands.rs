@@ -1,3 +1,4 @@
+use crate::backend::database_project_runs::{ActiveProjectRun, ClosedProjectRun, ProjectRun};
 use crate::backend::filament_database::{
     BambuLiveIntegrationEntryRow, BambuLiveObservedStateRow, PrinterRow,
 };
@@ -11,7 +12,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize, Serialize)]
 pub(crate) struct PrinterSettingsSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) project_runs: Option<Vec<crate::backend::database_project_runs::ProjectRun>>,
+    pub(crate) project_runs: Option<Vec<ProjectRun>>,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    active_project_run: Option<ActiveProjectRun>,
+    #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    closed_project_runs: Vec<ClosedProjectRun>,
     active_printer_id: Option<String>,
     printers: Vec<PrinterRow>,
     printer_models: Vec<String>,
@@ -94,14 +99,18 @@ pub(crate) async fn get_printer_settings(
 ) -> Result<PrinterSettingsSnapshot, String> {
     let state = state.inner().clone();
     run_local_blocking(move || {
-        let (entries, project_runs) = with_db(&state, |db| {
+        let (entries, project_runs, capture) = with_db(&state, |db| {
             db.with_read_transaction(|snapshot| {
+                let printer = history_printer.as_deref();
                 Ok((
                     crate::bambu_live_sync::printer_display_integrations(snapshot)?,
-                    history_printer
-                        .as_deref()
-                        .map(|id| snapshot.recent_project_runs(id))
+                    printer
+                        .map(|id| snapshot.recent_local_project_runs(id))
                         .transpose()?,
+                    printer
+                        .map(|id| snapshot.local_project_capture(id))
+                        .transpose()?
+                        .unwrap_or_default(),
                 ))
             })
         })?;
@@ -110,6 +119,8 @@ pub(crate) async fn get_printer_settings(
         with_inventory(&state, |engine| {
             Ok(PrinterSettingsSnapshot {
                 project_runs,
+                active_project_run: capture.active,
+                closed_project_runs: capture.closed,
                 active_printer_id: engine.get_active_printer()?,
                 printers: engine.list_printers()?,
                 printer_models: supported_printer_models(),
@@ -224,6 +235,19 @@ mod tests {
     use crate::backend::filament_database::{BambuLiveIntegrationRow, BambuLiveTlsIdentityRow};
     use crate::bambu_live_observation::default_offline_state;
     use crate::credential_store::SecretValue;
+
+    #[test]
+    fn a_host_settings_response_cannot_supply_local_capture_status() {
+        let remote: PrinterSettingsSnapshot = serde_json::from_value(serde_json::json!({
+            "printers":[], "printer_models":[], "bambu_live_integrations":[],
+            "active_project_run":{"id":"remote"},
+            "closed_project_runs":[{"id":"remote","success":true,"finished":"2026-01-01T00:00:00Z"}]
+        }))
+        .unwrap();
+        let serialized = serde_json::to_value(remote).unwrap();
+        assert!(serialized.get("active_project_run").is_none());
+        assert!(serialized.get("closed_project_runs").is_none());
+    }
 
     fn integration_with_identity(
         trusted_spki: Option<&str>,

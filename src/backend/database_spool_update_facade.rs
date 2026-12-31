@@ -82,7 +82,14 @@ impl FilamentDatabase {
         rfid_tag: Option<&str>,
         rfid_observed_at: Option<&str>,
     ) -> InventoryResult<()> {
-        update_spool_rfid_tag_row(self.connection(), spool_id, rfid_tag, rfid_observed_at)
+        let update = |conn: &rusqlite::Connection| {
+            update_spool_rfid_tag_row(conn, spool_id, rfid_tag, rfid_observed_at)
+        };
+        if self.connection().is_autocommit() {
+            self.with_inventory_transaction(update)
+        } else {
+            update(self.connection())
+        }
     }
 
     pub fn set_spool_location(

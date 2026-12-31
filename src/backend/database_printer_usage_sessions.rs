@@ -170,6 +170,11 @@ pub(crate) fn finish_with_plate(
     let printer_id = normalize_required_text(printer_id, "printer id")?;
     let session_key = normalize_required_text(session_key, "session key")?;
     let exact = find_active_live_usage_session(conn, &printer_id, &session_key)?;
+    let finish = terminal
+        .as_ref()
+        .filter(|t| success && matches!(t.progress, Some((100, _))))
+        .and_then(|t| t.report)
+        .zip(observed_at);
     let id = if let Some(id) = exact.as_ref() {
         id.clone()
     } else {
@@ -177,27 +182,29 @@ pub(crate) fn finish_with_plate(
         if let Some((latest, _)) = find_latest_live_usage_session(conn, &printer_id, &session_key)?
         {
             if let (Some(terminal), Some(at)) = (terminal, observed_at) {
-                // A carried near-finish can close legacy sessions before FINISH arrives.
-                let eligible: bool = conn.query_row(
-                    "SELECT plate_usage_source IS NULL AND success = ?2
+                // A near-finish can close the session before FINISH arrives.
+                // Keep its original end as the evidence cutoff. A subsequent
+                // execution on this printer rules out replay, even if now idle.
+                let closed: Option<String> = conn.query_row(
+                    "SELECT finished_at FROM printer_live_usage_sessions job
+                     WHERE id=?1 AND finished_at IS NOT NULL
+                     AND plate_usage_source IS NULL AND success = ?2
                      AND (json_extract(plate_evidence_json, '$.plan') IS NOT NULL
-                       OR COALESCE(json_extract(plate_evidence_json, '$.start_time') = ?4, 0))
-                     AND unixepoch(?3) - unixepoch(finished_at) BETWEEN 0 AND 180
-                     AND (?4 IS NULL OR json_extract(plate_evidence_json,'$.start_time') IS NULL
-                          OR json_extract(plate_evidence_json,'$.start_time') = ?4)
+                       OR json_extract(plate_evidence_json, '$.start_time') = ?3)
+                     AND (?3 IS NULL OR json_extract(plate_evidence_json,'$.start_time') IS NULL
+                          OR json_extract(plate_evidence_json,'$.start_time') = ?3)
                      AND NOT EXISTS (SELECT 1 FROM printer_live_usage_sessions next
-                        WHERE next.printer_id = ?5 AND next.finished_at IS NULL)
-                     FROM printer_live_usage_sessions WHERE id = ?1",
-                    params![
-                        latest,
-                        success,
-                        at,
-                        terminal.observation.start_time,
-                        printer_id
-                    ],
+                        WHERE next.printer_id=job.printer_id AND next.id<>job.id
+                          AND (next.finished_at IS NULL OR julianday(next.finished_at)>=julianday(job.finished_at)))",
+                    params![latest, success, terminal.observation.start_time],
                     |row| row.get(0),
-                )?;
-                if eligible {
+                ).optional()?;
+                if let Some(closed) = closed
+                    && let (Some(end), Some(received)) =
+                        (execution_time(&closed), execution_time(at))
+                    && (time::Duration::ZERO..=time::Duration::minutes(3))
+                        .contains(&(received - end))
+                {
                     super::database_plate_usage::observe_in_transaction(
                         conn,
                         &printer_id,
@@ -211,6 +218,11 @@ pub(crate) fn finish_with_plate(
                         at,
                         terminal.progress,
                     )?;
+                    if let Some((report, _)) = finish {
+                        super::database_plate_usage::recover_finished_plate(
+                            conn, &latest, report, &closed,
+                        )?;
+                    }
                 }
             }
             return Ok(());
@@ -259,6 +271,11 @@ pub(crate) fn finish_with_plate(
             normalized_optional_text(observed_at),
         ],
     )?;
+    if exact.is_some()
+        && let Some((report, finished)) = finish
+    {
+        super::database_plate_usage::recover_finished_plate(conn, session_id, report, finished)?;
+    }
     Ok(())
 }
 

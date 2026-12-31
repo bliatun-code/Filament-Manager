@@ -22,6 +22,7 @@ icu_locale_core = "2.2"
 regex = "1"
 base64 = { version = "0.23.0", default-features = false, features = ["std"] }
 sha2 = "0.11.1"
+png = "0.18.1"
 
 [workspace]
 members = ["src-tauri"]

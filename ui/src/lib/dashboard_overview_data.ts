@@ -2,6 +2,7 @@ import type { DashboardStockPreviewRow } from "./tauri_library_sync_client";
 import { isSpoolLowStock, resolveSpoolStockGrams } from "./inventory_domain";
 import { resolveSpoolLowStockThreshold } from "./low_stock_policy";
 import { normalizePrinterJobDetails } from "./printer_job_details";
+import { projectPrinterColorConflict } from "./printer_color_conflict";
 import type { NormalizedSpoolWithMasterRow } from "./spool_row_normalization";
 import type { BambuLiveIntegrationEntry } from "./tauri_client";
 
@@ -38,6 +39,7 @@ export function buildDashboardLowStockPreview(
 /** Keep only the fields needed by the compact read-only live-status cards. */
 export function sanitizeDashboardBambuLiveIntegrations(
   entries: BambuLiveIntegrationEntry[],
+  source: "local-live" | "snapshot" = "snapshot",
 ): BambuLiveIntegrationEntry[] {
   return entries.map(({ printer_id, config }) => {
     const observed = config.observed_state;
@@ -64,6 +66,7 @@ export function sanitizeDashboardBambuLiveIntegrations(
           remaining_minutes: observed.remaining_minutes,
           subtask_name: observed.subtask_name,
           job_details: normalizePrinterJobDetails(observed.job_details),
+          ...(source === "local-live" && projectPrinterColorConflict(config)),
           nozzle_temp_c: observed.nozzle_temp_c,
           bed_temp_c: observed.bed_temp_c,
           ams_temperature_c: observed.ams_temperature_c,

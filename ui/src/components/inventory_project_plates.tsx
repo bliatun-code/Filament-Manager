@@ -44,6 +44,7 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
     estimateReviews: (differences: EstimateDifference[]) => EstimateDifference[];
     planRun?: () => void;
     busyUntil?: number | null;
+    livePlates?: SelectedProject["plates"];
     cost: (grams: number | null) => React.ReactNode;
     materials?: { reservations: ReadonlyMap<string, number>; slotLabels: StudioAssignments["slotLabels"]; printerId?: string; printerModel?: string } | null;
     refresh: () => void;
@@ -65,10 +66,12 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
   const [previous] = useState(() => round ? new Map<number, Change[]>() : previousPlates(scope, project));
   const [failed, setFailed] = useState(false);
   const [goal, setGoal] = useState(() => readTargets(key));
-  const plates = detail?.mismatch ? withoutEstimates(project.plates) : project.plates;
+  // Only planning uses the current printer estimate. Earlier attempts and
+  // editable project data still refer to the saved revision.
+  const plates = detail?.mismatch ? withoutEstimates(project.plates) : detail?.livePlates ?? project.plates;
   const printers = projectPrinters(scope);
   const displayJournal = printers ? Object.fromEntries(Object.entries(journal).map(([index, entries]) =>
-    [index, entries.map(entry => entry.run ? { ...entry, run: printers.run(entry.run) } : entry)])) : journal;
+    [index, entries.map(entry => entry.run ? { ...entry, run: printers.run(entry.run, Number(index)) } : entry)])) : journal;
   const plan = productionTargets(plates, displayJournal, active, goal);
   const [expanded, setExpanded] = useState<number | null>(null);
   const supply = detail?.materials && projectMaterials(plates, plan, { colors: stock, assigned, ...detail.materials });
@@ -77,7 +80,7 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
   const { stage, remaining, next } = plan;
   const { attempts, differences } = useMemo(() => compareProjectRuns(project, runs), [project, runs]);
   const warnings = detail?.estimateReviews(differences) ?? [];
-  const timeline = detail && projectHistory(plan, attempts, scope);
+  const timeline = detail && projectHistory(plan, attempts);
   const label = t("printers.jobPlate", "Build plate");
   const history = t("inventory.plateHistory", "Plate history");
   const labels = {
@@ -137,7 +140,8 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
       </button>
       {!!plan.rows.get(index)?.manual && <button type="button" className="app-control-focus app-soft-control min-h-9 rounded-lg border px-2"
         disabled={!key} onClick={() => update(index, "completed", run, true)}>+ {extraLabel}</button>}
-      {key && <PrintReview onReview={reason => { if (reason) update(index, "completed", run, true, reason); }} />}
+      {key && <PrintReview context={printer + " · " + date.format(Date.parse(run.finished))}
+        onReview={reason => { if (reason) update(index, "completed", run, true, reason); }} />}
     </div>;
   }
   return <section data-testid="project-plates" className="space-y-3 rounded-2xl border border-[var(--app-theme-subtle-border)] p-3">

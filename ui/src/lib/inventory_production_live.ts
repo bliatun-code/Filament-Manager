@@ -15,7 +15,7 @@ export async function readProductionLive(source: ProductionSource, printerId: st
     : await readers.local(history ? printerId : undefined);
   const entry = snapshot.bambu_live_integrations?.find(item => item.printer_id === printerId);
   return entry ? {
-    ...sanitizeDashboardBambuLiveIntegrations([entry])[0].config,
+    ...sanitizeDashboardBambuLiveIntegrations([entry], source.client ? "snapshot" : "local-live")[0].config,
     runs: history ? snapshot.project_runs : undefined,
   } : null;
 }

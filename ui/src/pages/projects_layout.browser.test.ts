@@ -27,6 +27,132 @@ async function projectsPage(t: TestContext) {
   return { page, errors, address, fixture };
 }
 
+for (const success of [true, false]) test("unplanned live history in an empty library ends " +
+  (success ? "completed" : "failed") + " without creating a second project", async t => {
+  const { page, errors, address, fixture } = await projectsPage(t);
+  page.setDefaultTimeout(6500);
+  await page.setViewportSize({ width: success ? 1220 : 768, height: 760 });
+  const printer = fixture.printerRows[0];
+  const id = printer.printer.id;
+  fixture.printerRows = [printer];
+  const started = new Date(Date.now() - 30000).toISOString();
+  const job = { id: "session-1", name: "Box", file: "Box.gcode.3mf", plate: 1, started };
+  let ended = "";
+  let priced = false;
+  const settled = () => ({ ...job, success, finished: ended, grams: 2.51, estimated: true, seconds: 30 });
+  const sha = "a".repeat(64);
+  const artwork: { preview?: string; cover?: string } = {};
+  const rows: { id: string; model: string; revision: number; preferences: string; has_original: boolean; deleted: boolean }[] = [];
+  let writes = 0;
+  await installTauriFixtureBridge(page, fixture, [], (data, command, payload) => {
+    if (command === "get_project_capture") return true;
+    if (command === "project_library_exchange") {
+      const { request } = payload as { request: { op: string; after: number;
+        entries: { id: string; expected: number; model: string; preferences: Record<string, string> }[] } };
+      if (request.op === "save") {
+        const [patch] = request.entries;
+        assert.equal(patch.expected, rows[0]?.revision ?? 0);
+        if (rows.length) assert.equal(patch.id, rows[0].id);
+        rows[0] = { id: patch.id, model: patch.model, revision: ++writes,
+          preferences: patch.preferences ? JSON.stringify(patch.preferences) : rows[0].preferences, has_original: false, deleted: false };
+      }
+      return { rows: rows.filter(row => row.revision > request.after), more: false,
+        run_usage: priced ? { [job.id]: [id, { ...settled(), cost: { NOK: 0.75049 } }] } : undefined,
+        revisions: rows.length ? { [rows[0].id]: rows[0].revision } : {}, original: null };
+    }
+    if (command === "get_printer_media") {
+      const { preview, cover } = artwork;
+      if (!preview || ended) return { status: "unavailable" };
+      assert.equal((payload as { runId: string }).runId, job.id);
+      return { status: "ready", label: job.id, cover, data_url: "data:image/png;base64," + preview,
+        plate: { content_sha256: sha, plate_index: 1, file_name: job.file, objects: [], filaments: [] } };
+    }
+    if (command === "get_printer_settings") {
+      const { preview, cover } = artwork;
+      const now = new Date().toISOString();
+      return { ...data.printerSettings, active_project_run: ended ? null : { ...job, seen: now,
+        artwork_digest: preview ? sha : undefined, has_design: !!cover },
+        project_runs: !ended ? [] : [settled()],
+        bambu_live_integrations: [{ printer_id: id, config: { enabled: true, media_available: true, tls_trust_state: "TRUSTED",
+          observed_state: { online: true, mqtt_connected: true, last_seen_at: now, job_activity_at: now,
+            gcode_state: ended ? success ? "FINISH" : "FAILED" : "RUNNING", progress_percent: ended ? null : 22,
+            remaining_minutes: ended ? null : 7, subtask_name: job.name, trays: [],
+            job_details: { plate_index: 1, current_layer: 10, total_layers: 100, gcode_file: job.file } } } }],
+      };
+    }
+    return resolveUiBrowserPerformanceInvoke(data, command, payload);
+  });
+  const open = async () => {
+    await page.getByRole("navigation").first().getByRole("button", { name: "Projects", exact: true }).click();
+  };
+  await page.goto(`http://127.0.0.1:${address.port}/?bfm_locale=en`);
+  await open();
+  const card = page.getByTestId("project-card");
+  await page.getByRole("button", { name: "In progress · 1" }).click();
+  await card.getByTestId("round-live").waitFor();
+  assert.match(await card.innerText(), /Box/);
+  assert.equal(writes, 1);
+  const key = rows[0].id;
+  assert.equal(JSON.parse(rows[0].model).project.historyActive, true);
+  assert.deepEqual(JSON.parse(rows[0].preferences), {});
+  await page.reload();
+  await open();
+  await card.click();
+  const detail = page.getByTestId("history-active");
+  await detail.getByTestId("round-live").waitFor();
+  assert.match(await detail.innerText(), /22/);
+  assert.equal(await page.getByTestId("update-model").count(), 0);
+  assert.equal(writes, 1);
+  const images = await page.evaluate(() => ["#005577", "#ff9020"].map(color => {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = color;
+    context.fillRect(0, 0, 100, 100);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }));
+  artwork.preview = images[0];
+  artwork.cover = success ? images[1] : undefined;
+  const { preview, cover } = artwork;
+  await page.evaluate(() => window.dispatchEvent(new Event("fm-capture-changed")));
+  const activeImage = detail.getByTestId("history-active-plate");
+  await activeImage.waitFor();
+  assert.equal(await activeImage.getAttribute("src"), "data:image/png;base64," + preview);
+  assert.equal(writes, 2);
+  assert.equal(JSON.parse(rows[0].model).project.historyActive, true);
+  await page.locator(".projects-page").getByRole("button", { name: "Projects", exact: true }).click();
+  await card.locator('[data-status="active"]').waitFor();
+  assert.equal(await card.locator("img").first().getAttribute("src"), "data:image/png;base64," + (cover ?? preview));
+  await card.click();
+  await activeImage.waitFor();
+  ended = new Date().toISOString();
+  await page.evaluate(() => window.dispatchEvent(new Event("fm-capture-changed")));
+  await detail.waitFor({ state: "detached" });
+  await page.getByTestId(success ? "project-stats" : "history-failed").waitFor();
+  assert.equal(rows[0].id, key);
+  assert.equal(writes, 3);
+  assert.equal(JSON.parse(rows[0].model).project.cover, cover);
+  assert.equal(JSON.parse(rows[0].model).project.plates[0].image, preview);
+  const events = JSON.parse(JSON.parse(rows[0].preferences)["plates:" + key + ":1"]).value;
+  assert.equal(events.length, 1);
+  assert.equal(events[0].run.id, job.id);
+  assert.equal(!!events[0].run.failed, !success);
+  await page.locator(".projects-page").getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: (success ? "Completed" : "Failed") + " · 1" }).click();
+  await card.locator(success ? '[data-status="completed"]' : '[data-status="failed"]').waitFor();
+  assert.equal(await card.count(), 1);
+  assert.equal(await page.getByTestId("round-live").count(), 0);
+  // A later RFID registration changes the valuation without saving another attempt.
+  const totals = card.getByTestId("archive-totals");
+  assert.match(await totals.innerText(), /Not valued/);
+  priced = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("fm-capture-changed")));
+  await totals.getByText(/0\.75/).waitFor();
+  assert.match(await totals.innerText(), /2\.51 g/);
+  assert.equal(writes, 3);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  assert.deepEqual(errors, []);
+});
+
 test("project stock separates three black TPU products and shows RFID only on tagged slots", async t => {
   const { page, errors, address, fixture } = await projectsPage(t);
   const now = new Date().toISOString();
@@ -90,6 +216,96 @@ test("project stock separates three black TPU products and shows RFID only on ta
   assert.equal(await platesShown.nth(2).getAttribute("data-state"), "review");
   await page.setViewportSize({ width: 360, height: 740 });
   assert.ok(await supply.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  assert.deepEqual(errors, []);
+});
+
+test("verified model repeats show one total across colors and all three production cards remain accessible", async t => {
+  const { page, errors, address, fixture } = await projectsPage(t);
+  page.setDefaultTimeout(7000);
+  const image = await page.evaluate(() => document.createElement("canvas").toDataURL().split(",")[1]);
+  const printerId = fixture.printerRows[0].printer.id;
+  const saved = Date.UTC(2026, 2, 29, 12);
+  const preference = (value: unknown) => JSON.stringify({ version: 1, value });
+  // Only the first capture mentions the model name. The later slice has its own filename.
+  const filenames = ["Marvin.3mf", "0.20mm_PETG_Reprint.3mf"];
+  const rows = ["a", "b"].map((letter, i) => {
+    const id = letter.repeat(64);
+    const prefix = "plates:" + id;
+    const color = i ? "#FFFFFF" : "#238433";
+    const project = { digest: id, filename: filenames[i], historyRun: "job-" + i,
+      historyPrinterId: printerId, printer: "Workshop", cover: image,
+      plates: [{ index: 1, grams: 10 + i, seconds: 900, materials: [{ id: 1, material: "PLA", color, grams: 10 + i }] }] };
+    const preferences: Record<string, string> = {};
+    if (i) {
+      preferences[prefix + ":rounds"] = preference([{ closed: saved + 90000, goal: { sets: 1, perSet: {} } }]);
+      preferences[prefix + ":profile"] = preference({ model: id, printer: null, colors: [color], plates: [[1, 1, 11, 900, null]] });
+    }
+    for (const job of i ? [1, 2] : [0]) {
+      const at = saved + 60000 * job;
+      const receipt = { id: "job-" + job, grams: 10 + job, finished: new Date(at).toISOString() };
+      const run = { ...receipt, printerId, printer: "Workshop", colors: job === 1 ? undefined : ["#238433"],
+        estimated: true, ...(job === 2 ? { automatic: true } : { cost: { NOK: job ? 0.80 : 0.74 } }) };
+      preferences[prefix + (job === 2 ? ":round:1:1" : ":1")] = preference([{ stage: "completed", at, run }]);
+      preferences[prefix + ":capture:" + receipt.id] = preference({ ...receipt, printer: printerId, plate: 1,
+        model: "d".repeat(64), preview: String(job).repeat(64), ...(job === 2 && { standard: { NOK: 0.502 } }) });
+    }
+    return { id, revision: i + 1, model: JSON.stringify({ project, saved: saved + 60000 * i, archived: false }),
+      preferences: JSON.stringify(preferences), album: null, has_original: false, deleted: false };
+  });
+  const attempts: string[] = [];
+  await installTauriFixtureBridge(page, fixture, [], (data, command, payload) => {
+    if (command === "get_project_capture") return false;
+    if (command === "project_library_exchange") {
+      const { request } = payload as { request: { op: string; after: number } };
+      if (request.op !== "changes") attempts.push(request.op);
+      return { rows: rows.filter(row => row.revision > request.after), more: false, revisions: {}, original: null };
+    }
+    return resolveUiBrowserPerformanceInvoke(data, command, payload);
+  });
+  await page.goto(`http://127.0.0.1:${address.port}/?bfm_locale=en`);
+  await page.getByRole("navigation").first().getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Completed · 1", exact: true }).click();
+  const group = page.getByTestId("model-group");
+  const summary = group.locator("summary").first();
+  assert.equal(await summary.locator("strong").first().innerText(), "Marvin");
+  assert.match(await summary.innerText(), /33 g/);
+  assert.equal(await summary.getByTestId("model-total").innerText(), "Completed 3/3");
+  assert.match(await summary.getByTestId("model-cost").innerText(), /≈ NOK\s*2\.04/);
+  assert.match(await summary.getByTestId("model-priced-cost").innerText(), /≈ NOK\s*1\.54 \(2\/3\)/);
+  assert.match(await summary.getByTestId("model-standard-cost").innerText(), /≈ NOK\s*0\.50 \(1\/3\)/);
+  assert.equal(await summary.locator("img").count(), 1);
+  const swatches = "span[title^='#']";
+  assert.deepEqual(await summary.locator(swatches).evaluateAll(nodes => nodes.map(n => n.getAttribute("title")).sort()), ["#238433", "#FFFFFF"]);
+  assert.equal(await page.getByTestId("history-group").count(), 0);
+  const search = page.getByRole("searchbox", { name: "Project name" });
+  await search.fill("0.20mm_PETG");
+  assert.equal(await summary.locator("strong").first().innerText(), "Marvin");
+  await page.getByRole("button", { name: "Archived · 1", exact: true }).click();
+  await search.fill("Marvin");
+  assert.equal(await summary.getByTestId("model-total").innerText(), "Completed 3/3");
+  await search.clear();
+  await page.getByRole("button", { name: "Completed · 1", exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 740 });
+  assert.ok(await summary.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await page.setViewportSize({ width: 1220, height: 760 });
+  await summary.click();
+  assert.equal(await page.getByTestId("project-card").count(), 3);
+  const audit = await new AxeBuilder({ page }).include('[data-testid="model-group"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  assert.deepEqual(audit.violations.map(v => [v.id, v.nodes.map(n => n.target)]), []);
+  for (const [i, round, past] of [[0, 0, false], [1, 0, true], [1, 1, false]] as const) {
+    const card = group.locator('[data-project-link="' + rows[i].id + ':' + round + '"]');
+    const title = card.locator("strong[title]");
+    assert.equal(await title.getAttribute("title"), filenames[i]);
+    assert.equal(await title.innerText(), i === 0 ? "Marvin" : "0.20mm PETG Reprint");
+    assert.equal(await card.locator(swatches).getAttribute("title"), past ? "#FFFFFF" : "#238433");
+    await card.click();
+    await page.getByTestId("project-timeline").waitFor();
+    assert.equal(await page.getByTestId("archived-round").count(), Number(past));
+    assert.match(await page.getByTestId("project-stats").innerText(), /1\/1/);
+    await page.locator(".projects-page").getByRole("button", { name: "Projects", exact: true }).click();
+    await card.waitFor();
+  }
+  assert.deepEqual(attempts, []);
   assert.deepEqual(errors, []);
 });
 
@@ -170,7 +386,7 @@ test("project navigation keeps a short library readable and calendar browsing re
   assert.deepEqual(errors, []);
 });
 
-async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "difference" | "automatic" | "disabled" | "shared") {
+async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "difference" | "automatic" | "disabled" | "shared" | "studio" | "studioSupport") {
   const { page, errors, address, fixture } = await projectsPage(t);
   const printer = fixture.printerRows[0];
   fixture.printerRows = [{ ...printer, printer: { ...printer.printer, name: "Brutus", model: "Bambu Lab P1S" } }];
@@ -179,7 +395,9 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
   const key = "plates:" + id;
   const now = Date.now();
   const archived = scenario === "archived";
-  const automatic = scenario === "automatic" || scenario === "disabled";
+  const support = scenario === "studioSupport";
+  const studio = scenario === "studio" || support;
+  const automatic = scenario === "automatic" || scenario === "disabled" || studio;
   const shared = scenario === "shared";
   const slot = printer.slots[0];
   if (shared) Object.assign(slot, {
@@ -187,7 +405,10 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
     live_matched_inventory_mode: "exact_rfid", live_match_status: "clear_match",
     live_matched_inventory_spool_id: slot.spool_id, live_color_hex: slot.spool_hex_color, live_filament_type: "PLA",
   });
-  const materials = automatic || shared ? [{ id: 1, color: shared ? slot.spool_hex_color : "#224477", material: "PLA", grams: 21.57 }] : [];
+  const colors = support ? ["#224477", "#FFFFFF", "#C12E1F"] : ["#224477"];
+  const materials = automatic || shared ? colors.map((color, i) => ({
+    id: i + 1, color: shared ? slot.spool_hex_color : color, material: "PLA", grams: studio ? null : 21.57,
+  })) : [];
   const plate = { index: 1, name: "Roll clip", grams: null, seconds: null, exportKey: id, materials };
   const plates = shared ? [plate, ...[2, 3].map(index => ({ ...plate, index, name: "Clip " + index, exportKey: String(index).repeat(64) }))] : [plate];
   const project = { digest: id, filename: "Paper.3mf", printer: "P1S", plates };
@@ -196,8 +417,30 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
   const row = { id, model: JSON.stringify({ project, archived, saved: now - 600000 }),
     revision: 1, preferences: JSON.stringify({ [key + ":estimates"]: estimate }), album: null, has_original: false, deleted: false };
   const run = { id: "clip", name: "Paper_Roll clip", file: "Paper_Roll clip.gcode.3mf", plate: 1, success: true,
-    finished: new Date(now - 10000).toISOString(), planned_grams: scenario === "difference" ? 32.2 : 21.57,
-    grams: 28.71, colors: ["#224477"] };
+    finished: new Date(now - 10000).toISOString(), planned_grams: scenario === "difference" ? 32.2 : support ? 23.02 : 21.57,
+    grams: 28.71, colors };
+  const name = "Desk clip - CS-" + id.slice(0, 12);
+  // White model PLA and white support have separate filament IDs and physical trays.
+  const weights = support ? [12.34, 4.56, 4.67] : [21.57];
+  const filaments = colors.map((color, i) => ({
+    filament_id: i + 1, material: "PLA", color, used_g: weights[i], profile_id: "GFA00",
+  }));
+  if (support) filaments.push({ filament_id: 4, material: "PLA", color: "#FFFFFF", used_g: 1.45, profile_id: "GFS02" });
+  const slots = filaments.map((_, tray_index) => ({ kind: "ams", ams_index: 0, tray_index }));
+  const trays = support ? filaments.map(({ material, color, profile_id }, tray_index) => ({
+    ams_index: 0, tray_index, loaded: true, filament_type: material, color_hex: color, tray_info_idx: profile_id,
+  })) : [];
+  const print_plate = { file_name: name + ".gcode.3mf", plate_index: 1, content_sha256: "a".repeat(64),
+    weight_g: run.planned_grams, prediction_seconds: 1530, objects: [{ name: "clip" }], filaments };
+  if (studio) {
+    const original = { ...project, filename: name + ".3mf", printer: "Bambu Lab A1",
+      plates: [{ ...plate, parts: 1, name: null }] };
+    const targets = { version: 1, value: { sets: 2, perSet: {} } };
+    Object.assign(row, { model: JSON.stringify({ project: original, archived, saved: now - 600000, originalDigest: id }),
+      preferences: support ? JSON.stringify({ [key + ":targets"]: JSON.stringify(targets) }) : "{}", has_original: true });
+    Object.assign(run, { name, file: null, started: new Date(now - 580000).toISOString(),
+      plate_digest: print_plate.content_sha256, grams: print_plate.weight_g, estimated: true });
+  }
   const older = { ...run, id: "earlier", finished: new Date(now - (archived ? 120000 : 2 * 86400000)).toISOString(),
     planned_grams: archived ? 21.57 : 49.55, grams: 46 };
   const rows = [row];
@@ -216,9 +459,10 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
   const watched = scenario === "live" || automatic || shared;
   const activityAt = new Date(now - (automatic ? 30000 : 120000)).toISOString();
   let printing = watched;
+  let omitPlate = false;
   const published: { plate: number }[][] = [];
   await installTauriFixtureBridge(page, fixture, [], (data, command, payload) => {
-    if (command === "get_project_capture") return false;
+    if (command === "get_project_capture") return support;
     if (command === "publish_project_status") {
       published.push((payload as { rows: { plate: number }[] }).rows);
       return null;
@@ -237,13 +481,16 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
       return { rows: rows.filter(item => item.revision > request.after), more: false, revisions: { [id]: row.revision }, original: null };
     }
     if (command === "get_printer_settings") return { ...data.printerSettings,
+      active_project_run: support && printing ? { id: run.id, name, file: "plate_1.gcode", plate: 1,
+        started: new Date(now - 580000).toISOString(), seen: new Date().toISOString(), artwork_digest: print_plate.content_sha256 } : null,
       project_runs: printing ? [] : watched ? [run] : [older, run],
       bambu_live_integrations: [{ printer_id: printer.printer.id, config: { enabled: true, tls_trust_state: "TRUSTED",
         observed_state: { online: true, mqtt_connected: true, last_seen_at: new Date().toISOString(),
           gcode_state: printing ? "RUNNING" : "IDLE", job_activity_at: activityAt,
-          progress_percent: printing ? 63 : null, remaining_minutes: printing ? 7 : null, trays: [],
+          progress_percent: printing ? (omitPlate ? 64 : 63) : null, remaining_minutes: printing ? 7 : null, trays,
           subtask_name: printing ? run.name : null, job_details: printing ? { plate_index: 1, current_layer: 66,
-            total_layers: 100, planned_weight_g: run.planned_grams, gcode_file: run.file } : null },
+            total_layers: 100, planned_weight_g: run.planned_grams, gcode_file: studio ? print_plate.file_name : run.file,
+            ...(studio && !omitPlate && { print_plate }), ...(support && { tray_mapping: { source: "mapping", slots } }) } : null },
       } }] };
     return resolveUiBrowserPerformanceInvoke(data, command, payload);
   });
@@ -257,9 +504,10 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
     if (automatic) run.finished = new Date().toISOString();
     await page.evaluate(() => window.dispatchEvent(new Event("fm-models-changed")));
   };
-  if (automatic) {
+  if (automatic && !support) {
     // Let the monitor see a live print before the printer returns to IDLE.
     await page.getByTestId("round-live").waitFor();
+    if (studio) await page.getByTestId("project-card").click();
     if (scenario === "disabled") {
       await page.getByRole("button", { name: "Project settings" }).click();
       const link = page.getByRole("checkbox", { name: /Automatically link confirmed print matches/ });
@@ -270,7 +518,12 @@ async function reviewLibrary(t: TestContext, scenario: "live" | "archived" | "di
     await finish();
     await page.getByTestId("round-live").waitFor({ state: "hidden" });
   }
-  return { page, errors, printer, openLibrary, finish, published, id, peerId, row, run, older, key, estimate };
+  const briefUpdate = async () => {
+    omitPlate = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("fm-models-changed")));
+    await page.getByTestId("round-live").filter({ hasText: /64\s*%/ }).waitFor();
+  };
+  return { page, errors, printer, openLibrary, finish, briefUpdate, published, id, peerId, row, run, older, key, estimate };
 }
 
 test("Dashboard and Projects distinguish an ongoing print from an actionable review", async t => {
@@ -321,6 +574,75 @@ test("disabling automatic links during a print leaves the job for review and per
   assert.deepEqual(errors, []);
 });
 
+test("an open Color Studio plan gains the printer estimate on finish and loses it on Undo", async t => {
+  const { page, errors, row, key } = await reviewLibrary(t, "studio");
+  const linked = page.getByTestId("auto-linked-print");
+  await linked.waitFor();
+  await page.getByText("Print profile · Bambu Lab P1S", { exact: true }).waitFor({ timeout: 5000 });
+  assert.match(await page.locator(".project-detail").innerText(), /26 min/);
+  assert.match(await page.getByTestId("project-stats").innerText(), /1\/1/);
+  const prefs = JSON.parse(row.preferences);
+  assert.equal(prefs[key + ":estimates"], undefined);
+  const [event] = JSON.parse(prefs[key + ":1"]).value;
+  assert.equal(event.run.printerEstimate.seconds, 1530);
+  assert.equal(event.run.printerEstimate.grams, 21.57);
+  assert.equal(event.run.printerEstimate.layers, 100);
+  assert.equal(JSON.parse(row.model).project.plates[0].grams, null);
+  await linked.getByRole("button", { name: /^Review print · / }).click();
+  await page.getByRole("dialog", { name: "Review print" }).getByRole("button", { name: "Undo link" }).click();
+  await page.getByText("Saved automatically", { exact: true }).waitFor();
+  await page.getByText("Print profile · Bambu Lab A1", { exact: true }).waitFor({ timeout: 5000 });
+  assert.doesNotMatch(await page.locator(".project-detail").innerText(), /26 min/);
+  assert.match(await page.getByTestId("project-stats").innerText(), /0\/1/);
+  assert.deepEqual(JSON.parse(JSON.parse(row.preferences)[key + ":1"]).value, []);
+  assert.deepEqual(errors, []);
+});
+
+test("a live Color Studio repeat shows the sliced support separately and saves it only on completion", async t => {
+  const { page, errors, row, key, finish, briefUpdate, openLibrary } = await reviewLibrary(t, "studioSupport");
+  const card = page.getByTestId("project-card");
+  await card.getByTestId("round-live").waitFor();
+  await card.getByText("After the current print · 1 · 23.02 g · 26 min").waitFor();
+  await briefUpdate();
+  assert.match(await card.innerText(), /After the current print · 1 · 23.02 g · 26 min/);
+  await card.click();
+  const stats = page.getByTestId("project-stats");
+  const supply = page.getByTestId("material-summary");
+  const checkRepeat = async () => {
+    await page.getByTestId("target-estimates").filter({ hasText: "Jobs · 1 · 23.02 g · 26 min" }).waitFor();
+    await supply.locator("summary").click();
+    for (const [material, grams] of [["PLA", "4.56"], ["PLA-S", "1.45"]]) {
+      const line = supply.getByText(material + " #FFFFFF", { exact: true }).locator("..");
+      await line.getByText("Remaining · " + grams + " g", { exact: true }).waitFor();
+    }
+    assert.doesNotMatch(await page.locator(".project-detail").innerText(), /No sliced estimates/);
+  };
+  await checkRepeat();
+  assert.match(await stats.innerText(), /0\/2/);
+  assert.match(await stats.innerText(), /Planned filament\s+46\.04 g/);
+  assert.equal(row.revision, 1);
+  assert.deepEqual(Object.keys(JSON.parse(row.preferences)), [key + ":targets"]);
+  await finish();
+  await page.getByTestId("auto-linked-print").waitFor();
+  await stats.filter({ hasText: "1/2" }).waitFor();
+  const prefs = JSON.parse(row.preferences);
+  assert.equal(prefs[key + ":estimates"], undefined);
+  const [event] = JSON.parse(prefs[key + ":1"]).value;
+  assert.equal(event.run.automatic, true);
+  assert.deepEqual(event.run.printerEstimate.materials, [
+    { id: 1, grams: 12.34 }, { id: 2, grams: 4.56 }, { id: 3, grams: 4.67 },
+    { id: 4, grams: 1.45, support: { profileId: "GFS02", material: "PLA-S", color: "#FFFFFF" } },
+  ]);
+  const original = JSON.parse(row.model).project.plates[0];
+  assert.equal(original.grams, null);
+  assert.equal(original.materials.length, 3);
+  await page.reload();
+  await openLibrary();
+  await card.click();
+  await checkRepeat();
+  assert.deepEqual(errors, []);
+});
+
 test("undoing an automatic link keeps the run available for manual review after reload", async t => {
   const { page, errors, openLibrary, row, key, run } = await reviewLibrary(t, "automatic");
   const linked = page.getByTestId("auto-linked-print");
@@ -332,7 +654,8 @@ test("undoing an automatic link keeps the run available for manual review after 
   assert.match(await linked.innerText(), /Linked automatically/);
   assert.match(await stats.innerText(), /1\/1/);
   assert.equal(await review.count(), 0);
-  await linked.getByRole("button", { name: "Undo", exact: true }).click();
+  await linked.getByRole("button", { name: /^Review print · / }).click();
+  await page.getByRole("dialog", { name: "Review print" }).getByRole("button", { name: "Undo link" }).click();
   await saved.waitFor();
   assert.match(await stats.innerText(), /0\/1/);
   await page.reload();
@@ -361,9 +684,21 @@ test("a narrow project view can reject an automatic print without losing its usa
   const saved = page.getByText("Saved automatically", { exact: true });
   await page.getByTestId("project-card").click();
   await page.setViewportSize({ width: 320, height: 700 });
-  await linked.getByRole("button", { name: "Misprint" }).click();
+  const trigger = linked.getByRole("button", { name: /^Review print · / });
+  const dialog = page.getByRole("dialog", { name: "Review print" });
+  await trigger.waitFor();
+  assert.equal(await linked.getByRole("button").count(), 1);
+  assert.doesNotMatch(await timeline.innerText(), /Misprint|Undo/);
+  await trigger.press("Enter");
+  await dialog.getByRole("group", { name: "Misprint" }).waitFor();
   assert.ok(await linked.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
-  await linked.getByRole("button", { name: "Wrong color" }).click();
+  assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  assert.ok(await trigger.evaluate(node => node === document.activeElement));
+  assert.match(await stats.innerText(), /1\/1/);
+  await trigger.click();
+  await dialog.getByRole("button", { name: "Wrong color" }).click();
   await saved.waitFor();
   assert.match(await stats.innerText(), /0\/1/);
   await page.setViewportSize({ width: 1302, height: 840 });
@@ -374,7 +709,8 @@ test("a narrow project view can reject an automatic print without losing its usa
   assert.equal(await linked.count(), 0);
   assert.match(await stats.innerText(), /0\/1/);
   assert.match(await stats.innerText(), /28\.71/);
-  await timeline.getByRole("button", { name: "Count as completed" }).click();
+  await timeline.getByRole("button", { name: /^Review print · / }).click();
+  await dialog.getByRole("button", { name: "Count as completed" }).click();
   await saved.waitFor();
   assert.match(await stats.innerText(), /1\/1/);
   assert.equal(await timeline.getByRole("listitem").count(), 1);

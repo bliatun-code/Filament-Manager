@@ -7,7 +7,7 @@ use super::{
     tls_identity::{assess_trust, identity_from_leaf_der, BambuTlsPin, BambuTlsTrustDecision},
     trusted_pin_from_config, CredentialKey, PrinterObserver,
 };
-use crate::backend::bambu_print_plate::BambuPrintPlate;
+use crate::backend::bambu_print_plate::{BambuPrintPlate, MakerWorldIdentity};
 use rustls::pki_types::ServerName;
 use std::{
     io::Write,
@@ -35,13 +35,14 @@ pub(super) async fn fetch_print_plate(
     request: &PlateRequest,
     stop: watch::Receiver<bool>,
 ) -> Result<BambuPrintPlate, String> {
-    let (plate, png) = fetch_archive(observer, request, stop, false).await?;
+    let Download { plate, png, design } =
+        download_plate(observer, request, stop, 990, false).await?;
     {
         // A cache or disk failure must never interrupt usage accounting.
         let observer = observer.clone();
         let plate = plate.clone();
         tokio::spawn(async move {
-            let _ = super::plate_preview::cache_active_plate(observer, plate, png).await;
+            let _ = super::plate_preview::cache_active_design(observer, plate, png, design).await;
         });
     }
     Ok(plate)
@@ -59,10 +60,28 @@ pub(super) async fn fetch_archive(
 pub(super) async fn fetch_archive_at(
     observer: &PrinterObserver,
     request: &PlateRequest,
-    mut stop: watch::Receiver<bool>,
+    stop: watch::Receiver<bool>,
     port: u16,
     media_only: bool,
 ) -> Result<(BambuPrintPlate, Option<Vec<u8>>), String> {
+    let Download { plate, png, .. } =
+        download_plate(observer, request, stop, port, media_only).await?;
+    Ok((plate, png))
+}
+
+struct Download {
+    plate: BambuPrintPlate,
+    png: Option<Vec<u8>>,
+    design: Option<MakerWorldIdentity>,
+}
+
+async fn download_plate(
+    observer: &PrinterObserver,
+    request: &PlateRequest,
+    mut stop: watch::Receiver<bool>,
+    port: u16,
+    media_only: bool,
+) -> Result<Download, String> {
     if !valid_file_name(&request.name) || request.index.is_some_and(|i| i <= 0) {
         return Err("invalid print plate selection".into());
     }
@@ -84,11 +103,17 @@ pub(super) async fn fetch_archive_at(
                 // The long-lived MQTT worker may predate a media preference change.
                 // Config and cache failures must not change the outcome for accounting.
                 let preview = media_only || observer.with_media_binding(|_, _| Ok(())).ok().flatten().is_some();
-                if inferred {
+                let (plate, png) = if inferred {
                     read_checked_plate(&file_name, plate_index, total_layers, &bytes, preview, true)
                 } else {
                     read_plate(&file_name, plate_index, total_layers, &bytes, preview)
-                }
+                }?;
+                let design = if preview && !media_only {
+                    crate::makerworld_cover::identity(&bytes)
+                } else {
+                    None
+                };
+                Ok(Download { plate, png, design })
             }).await.map_err(|_| "plate parser stopped")?
         }) => result.map_err(|_| "plate read timed out".to_owned())?,
     }

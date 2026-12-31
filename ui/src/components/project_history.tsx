@@ -72,12 +72,8 @@ export function AutoLinkedPrint({ print, onUndo, onReview }: Actions & { print: 
         {run.grams != null && " · " + (run.estimated === false ? "" : "≈ ") + formatDisplayGrams(run.grams, locale, { maximumFractionDigits: 2 })}</p>
       <PrintColors colors={run.colors} />
     </div>
-    <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className="app-control-focus app-soft-control min-h-9 rounded-lg border px-2" onClick={() => onUndo(index, position)}>
-        {t("dashboard.lowStockUndo", "Undo")}
-      </button>
-      <PrintReview key={run.id} onReview={reason => onReview(index, position, reason)} />
-    </div>
+    <PrintReview key={run.id} context={run.printer + " · " + date.format(at)}
+      onUndo={() => onUndo(index, position)} onReview={reason => onReview(index, position, reason)} />
   </aside>;
 }
 
@@ -120,15 +116,14 @@ export function ProjectTimeline({ history, onReview, onUndo }: {
         {defect && <div className="my-1 font-semibold text-amber-800 dark:text-amber-300">
           {t("inventory.misprint", "Misprint")} · {defect === "color" ? t("inventory.wrongColor", "Wrong color") : t("inventory.otherDefect", "Other defect")}
         </div>}
-        <time dateTime={new Date(at).toISOString()}>{date.format(at)}</time>
-        {run?.automatic && <div className="flex flex-wrap items-center gap-x-2 font-semibold">
-          <span>{t("inventory.autoLinked", "Linked automatically")}</span>
-          {onUndo && <button type="button" className="app-control-focus min-h-9 underline" onClick={() => onUndo(index, position)}>
-            {t("dashboard.lowStockUndo", "Undo")}
-          </button>}
-        </div>}
-        {onReview && !run?.failed && <div className="mt-1"><PrintReview defect={defect}
-          onReview={reason => onReview(index, position, reason)} /></div>}
+        <div className="flex flex-wrap items-center justify-between gap-x-1">
+          <time dateTime={new Date(at).toISOString()}>{date.format(at)}</time>
+          {onReview && !run?.failed && <PrintReview defect={defect}
+            context={(run?.printer ?? t("statistics.valueCostSourceManual", "Manual job")) + " · " + date.format(at)}
+            onReview={reason => onReview(index, position, reason)}
+            onUndo={run?.automatic && onUndo ? () => onUndo(index, position) : undefined} />}
+        </div>
+        {run?.automatic && <div className="font-semibold">{t("inventory.autoLinked", "Linked automatically")}</div>}
       </li>)}
     </ol>
     {visible.length > 6 && <button type="button" className="app-control-focus mt-2 min-h-9 underline"

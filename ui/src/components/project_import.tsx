@@ -5,7 +5,7 @@ import { autoCopy } from "../lib/project_library";
 import { useI18n } from "../lib/i18n";
 import { formatDisplayGrams } from "../lib/number_display";
 import { alternativePlate, attachEstimates, modelRevision, replaceModel, sliceForReprint, withEstimates } from "../lib/inventory_plate_revision";
-import { inspectProject, type SelectedProject } from "../lib/tauri_project_client";
+import { inspectProject, isStudioCopy, type SelectedProject } from "../lib/tauri_project_client";
 
 async function attachSlice(scope: string, base: SelectedProject, source: SelectedProject, file: File) {
   const db = await repository(scope);
@@ -60,7 +60,10 @@ export function ProjectImport({ scope, project, onOpen, onClear, onAdopt, update
         setError(undefined);
         setBusy(true);
         try {
-          const document = await inspectProject(file, base);
+          const inspected = await inspectProject(file, base);
+          const document = isStudioCopy(inspected)
+            ? await (await import("../lib/color_studio_preview")).studioProjectPreviews(inspected, file)
+            : inspected;
           try {
             if (replace && base && scope && updateModel) {
               const status = modelRevision(scope, base, document);

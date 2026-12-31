@@ -24,8 +24,8 @@ fn media_requests_fit_on_the_windows_dispatch_stack() {
     for (entry, bytes) in [
         (
             "desktop",
-            future_size(|(state, id, kind, target)| {
-                get_printer_media(state, id, kind, target, None, None)
+            future_size(|(app, state, id, kind, target)| {
+                get_printer_media(app, state, id, kind, target, None, None)
             }),
         ),
         (
@@ -203,6 +203,84 @@ fn media_results_require_current_trust_and_opt_in_even_if_a_read_began_earlier()
     let mut changed = observer.entry.config.clone();
     changed.tls_identity.as_mut().unwrap().observed_spki_sha256 = "b".repeat(64);
     assert_hidden(&changed);
+}
+
+#[tokio::test]
+async fn only_local_capture_can_resolve_a_running_plate_against_downloads() {
+    use std::io::{Cursor, Write};
+    use zip::{write::SimpleFileOptions, ZipWriter};
+    let fixture = Fixture::new();
+    let observer = fixture.observer();
+    fixture.db.set_project_capture(true).unwrap();
+    let downloads = tempfile::tempdir().unwrap();
+    let mut png = vec![];
+    png::Encoder::new(&mut png, 1, 1)
+        .write_header()
+        .unwrap()
+        .write_image_data(&[77])
+        .unwrap();
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    zip.start_file("3D/3dmodel.model", SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(br#"<model><metadata name="DesignModelId">USacbd1234</metadata><metadata name="DesignProfileId">778899</metadata></model>"#).unwrap();
+    zip.start_file(
+        "Auxiliaries/.thumbnails/thumbnail_3mf.png",
+        SimpleFileOptions::default(),
+    )
+    .unwrap();
+    zip.write_all(&png).unwrap();
+    let bytes = zip.finish().unwrap().into_inner();
+    std::fs::write(downloads.path().join("original project.3mf"), &bytes).unwrap();
+    let design = crate::makerworld_cover::identity(&bytes).unwrap();
+    let digest = "a".repeat(64);
+    let plate = serde_json::from_value(serde_json::json!({
+        "file_name":"Sliced.3mf","content_sha256":digest,"plate_index":1,"weight_g":2.51,
+        "objects":[],"filaments":[]
+    }))
+    .unwrap();
+    fixture
+        .db
+        .archive_project_design(PRINTER, &plate, Some(&[1, 2, 3]), Some(&design))
+        .unwrap();
+    fixture.db.connection().execute("INSERT INTO printer_live_usage_sessions
+        (id,printer_id,session_key,started_at,last_seen_at,status,source,plate_evidence_json)
+        VALUES ('active',?1,'1','2026-12-12','2026-12-12','RUNNING','BAMBU_LIVE',json_object('plan',json_object('sha256',?2,'plate',1)))",
+        [PRINTER,&digest]).unwrap();
+    let request = |local| {
+        fetch_from(
+            fixture.path.clone(),
+            fixture.credentials.clone(),
+            observer.authority.target_generation,
+            MediaQuery {
+                library_id: observer.authority.library_id.clone(),
+                printer_id: PRINTER.into(),
+                kind: MediaKind::History,
+                run_id: Some("active".into()),
+                camera_cursor: None,
+            },
+            local,
+        )
+    };
+    let local = || {
+        Some(LocalCapture {
+            downloads: Some(downloads.path().to_owned()),
+        })
+    };
+    assert_eq!(request(None).await.unwrap().status, "unavailable");
+    let image = request(local()).await.unwrap();
+    assert_eq!(image.label.as_deref(), Some("active"));
+    assert_eq!(
+        image.data_url.as_deref(),
+        Some("data:image/png;base64,AQID")
+    );
+    assert_eq!(image.cover, Some(STANDARD.encode(png)));
+    let fallback = request(Some(LocalCapture { downloads: None }))
+        .await
+        .unwrap();
+    assert_eq!(fallback.data_url, image.data_url);
+    assert!(fallback.cover.is_none());
+    fixture.db.set_project_capture(false).unwrap();
+    assert_eq!(request(local()).await.unwrap().status, "unavailable");
 }
 
 #[tokio::test]

@@ -441,11 +441,11 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
   await toggle.click();
   await gallery.click();
   await saved.click();
-  await map.getByRole("button", { name: /Prosjekter/ }).click();
+  await map.getByRole("button", { name: /AMS-planer/ }).click();
   await savedProject.click();
   assert.equal(await roll(4).inputValue(), "roll-2");
   assert.equal(await demand(4).inputValue(), "100");
-  await map.getByRole("button", { name: /Prosjekter/ }).click();
+  await map.getByRole("button", { name: /AMS-planer/ }).click();
   assert.equal(await status.inputValue(), "ready");
   await status.selectOption("completed");
   assert.match(await reserved.innerText(), /^0/);
@@ -555,8 +555,12 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
   assert.match(await stats.innerText(), /14 g/);
   assert.match(await stats.innerText(), /1\/2/);
   const manual = timeline.locator("li").filter({ hasText: "Manuell jobb" });
-  await manual.getByRole("button", { name: "Feilprint" }).click();
-  await manual.getByRole("button", { name: "Feil farge" }).click();
+  const reviewManual = manual.getByRole("button", { name: /^Vurder utskrift · Manuell jobb/ });
+  const printDialog = page.getByRole("dialog", { name: "Vurder utskrift" });
+  await reviewManual.click();
+  await printDialog.waitFor();
+  assert.equal(await printDialog.getByRole("button", { name: "Angre kobling" }).count(), 0);
+  await printDialog.getByRole("button", { name: "Feil farge" }).click();
   const waste = page.getByTestId("print-waste");
   await waste.locator("summary").click();
   assert.match(await waste.innerText(), /Feil farge · 1/);
@@ -602,7 +606,8 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
   await note.fill("");
   await page.keyboard.press("Escape");
   await memory.waitFor({ state: "detached" });
-  await manual.getByRole("button", { name: "Tell som fullført" }).click();
+  await reviewManual.click();
+  await printDialog.getByRole("button", { name: "Tell som fullført" }).click();
   assert.equal(await waste.count(), 0);
   assert.match(await stats.innerText(), /2\/10/);
   await reopened.last().locator("select").selectOption("completed");

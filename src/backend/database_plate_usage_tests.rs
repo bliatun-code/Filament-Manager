@@ -7,6 +7,8 @@ use std::path::Path;
 mod interrupted;
 #[path = "database_plate_history_tests.rs"]
 mod missing_usage;
+#[path = "database_plate_history_auto_tests.rs"]
+mod recovered_reprint;
 #[path = "database_plate_usage_rounding_tests.rs"]
 mod rounding;
 
@@ -397,6 +399,7 @@ fn late_terminal_of_prior_execution_cannot_charge_or_close_the_next_reprint() {
                 ..Default::default()
             },
             progress: None,
+            report: None,
         }),
     )
     .unwrap();
@@ -1341,3 +1344,6 @@ fn a_different_exact_rfid_is_physical_evidence_even_if_the_old_assignment_is_ret
     assert_eq!(weight(&db, "b"), 100);
     assert_eq!(settlement(&db, &id)["unallocated_g"], 11);
 }
+
+#[path = "database_plate_rfid_tests.rs"]
+mod late_rfid;

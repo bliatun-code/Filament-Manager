@@ -1,7 +1,7 @@
 import { ContentState } from "../components/feedback_content";
 import { useProjectMaterials } from "../lib/use_project_materials";
 import { control, primary } from "../components/project_controls";
-import { ProjectNavigation, type ProjectView } from "../components/project_navigation";
+import type { ProjectView } from "../components/project_navigation";
 import { TagPalette } from "../components/project_tag_style";
 import { tagColors } from "../lib/project_tag_management";
 import { readTrash } from "../lib/project_trash";
@@ -9,30 +9,36 @@ import { observeProjectEditor, repository, type ProjectRepository } from "../lib
 import { TagFilter } from "../components/project_tags";
 import { tagKey, uniqueTags } from "../lib/project_tags";
 import { matchesProjectName, projectTitle } from "../lib/project_name";
-import { recentProjects, rememberProject } from "../lib/project_recents";
+import { rememberProject } from "../lib/project_recents";
 import { galleryRuns, type GalleryRun, type AlbumLink } from "../lib/project_gallery";
-import { albumCover, albumsFor, type Albums } from "../lib/project_photos";
+import { capturedModelGroups, capturedStandardCost } from "../lib/project_model_identity";
+import { modelCount, projectModelTotals } from "../lib/project_model_totals";
+import { albumsFor, type Albums } from "../lib/project_photos";
 import type { RunReview } from "../lib/project_completion";
 import { projectSnapshot, subscribeProjects } from "../lib/project_monitor";
 import { subscribeJournal } from "../lib/project_preferences";
 import { journalKey, startRound } from "../lib/project_rounds";
 import { savePrinter } from "../lib/project_printer_choice";
 import { WasteReport } from "../components/production_report";
-import { Archive, X, ArrowUpRight, Box, History, Layers, RotateCcw, Search, Star } from "lucide-react";
+import { Archive, X, Box, RotateCcw, Search, Star } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { PaletteArtwork } from "../components/inventory_palette_preview";
+
 import { useI18n } from "../lib/i18n";
 import { readProjects, saveProjects, type Project } from "../lib/inventory_ams_projects";
 import { paletteStorageKey } from "../lib/inventory_palette_library";
 import { planKey } from "../lib/inventory_plate_plan";
 import { attachEstimates, withEstimates } from "../lib/inventory_plate_revision";
+import { withoutPrinterEstimates } from "../lib/project_printer_estimates";
 import { loadLibrarySyncPageState, type LibrarySyncPageState } from "../lib/library_sync_state";
-import { isModelFavorite, saveModelFavorite, listModels, projectSummary, saveModel, type SavedModel, type ProjectStatus } from "../lib/project_library";
+import { refreshHistory, isModelFavorite, saveModelFavorite, listModels, projectSummary, saveModel, type SavedModel, type ProjectStatus } from "../lib/project_library";
 import type { LibraryReadTarget } from "../lib/tauri_library_sync_client";
 import type { SelectedProject } from "../lib/tauri_project_client";
 
+const RecentProjects = lazy(() => import("../components/project_cards").then(m => ({ default: m.RecentProjects })));
 const ProjectCards = lazy(() => import("../components/project_cards"));
+const ProjectNavigation = lazy(() => import("../components/project_navigation"));
+const ProjectColorStudio = lazy(() => import("../components/project_color_studio"));
 const ProjectDetail = lazy(() => import("../components/project_detail"));
 const ProjectRecovery = lazy(() => import("../components/project_recovery"));
 const ProjectImport = lazy(() => import("../components/project_import").then(m => ({ default: m.ProjectImport })));
@@ -45,6 +51,7 @@ const ProjectGallery = lazy(() => import("../components/project_gallery"));
 const ColorMap = lazy(() => import("../components/inventory_color_map"));
 type Props = { albumLink?: AlbumLink; review?: RunReview; onOpenSpool: (id: string, target: LibraryReadTarget) => void };
 type Library = { source: LibrarySyncPageState; scope: string; db: ProjectRepository; models: SavedModel[] };
+type Palette = Project | { initialStudio?: import("../lib/color_studio").StudioAms };
 
 async function loadLibrary(): Promise<Library> {
   const source = await loadLibrarySyncPageState();
@@ -83,21 +90,32 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
   }, [scope]);
   useEffect(() => observeProjectEditor(scope), [scope]);
   const [entries, setEntries] = useState(models);
-  useEffect(() => {
-    function added(event: Event) {
-      const items = (event as CustomEvent<SavedModel[]>).detail.filter(row => row.scope === scope);
-      setEntries(old => [...items.filter(item => !old.some(row => row.project.digest === item.project.digest)), ...old]);
-    }
-    window.addEventListener("fm-history-added", added);
-    return () => window.removeEventListener("fm-history-added", added);
-  }, [scope]);
   const [review, setReview] = useState(initialReview);
   const [restored, setRestored] = useState<string>();
-  const [selected, setSelected] = useState<SavedModel | undefined>(() => {
+  const [selection, setSelected] = useState<SavedModel | undefined>(() => {
     if (!review || review.scope !== scope || review.generation !== source.clientTargetGeneration) return;
     const row = models.find(m => !m.archived && m.project.digest === review.digest);
     return row && { ...row, project: projectSummary(row).project };
   });
+  useEffect(() => {
+    function added(event: Event) {
+      const items = (event as CustomEvent<SavedModel[]>).detail.filter(row => row.scope === scope);
+      if (!items.length) return;
+      const incoming = new Map(items.map(item => [item.project.digest, item]));
+      function refresh(row: SavedModel) {
+        const next = incoming.get(row.project.digest);
+        return next ? refreshHistory(row, next) : row;
+      }
+      setEntries(old => {
+        const existing = new Set(old.map(row => row.project.digest));
+        const added = [...incoming.values()].filter(row => !existing.has(row.project.digest));
+        return [...added, ...old.map(refresh)];
+      });
+      setSelected(row => row && refresh(row));
+    }
+    window.addEventListener("fm-history-added", added);
+    return () => window.removeEventListener("fm-history-added", added);
+  }, [scope]);
   const initialCard = albumLink?.scope === scope && albumLink.generation === source.clientTargetGeneration
     ? albumLink.card : null;
   const [view, setView] = useState<ProjectView>(initialCard === null ? "library" : "gallery");
@@ -113,11 +131,12 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
   const [galleryTag, setGalleryTag] = useState("");
   const [galleryQuery, setGalleryQuery] = useState("");
   const [past, setPast] = useState<number>();
-  const selectedDigest = selected?.project.digest;
+  const selectedDigest = selection?.project.digest;
   useEffect(() => {
     if (selectedDigest) rememberProject(scope, { kind: "model", id: selectedDigest, round: past ?? null });
   }, [scope, selectedDigest, past]);
-  const [palette, setPalette] = useState<Project | "new">();
+  const [palette, setPalette] = useState<Palette>();
+  const [studio, setStudio] = useState<SelectedProject | "new">();
   const [filter, setFilter] = useState<ProjectStatus | "all" | "favorites">("all");
   const [options, setOptions] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -149,7 +168,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState<string>();
   const [archiving, setArchiving] = useState(false);
-  const materials = useProjectMaterials(source, !!(palette || selected) && past == null, selectedDigest);
+  const materials = useProjectMaterials(source, !!(studio || palette || selection) && past == null, selectedDigest);
   const { stock, overview, slots } = materials;
   function back() {
     setAms(readProjects(scope));
@@ -167,18 +186,31 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
   useLayoutEffect(() => db.printers.subscribe(() => setEntries(old => [...old])), [db]);
   useLayoutEffect(() => subscribeJournal(scope, () => setEntries(old => [...old])), [scope]);
   const saved = useMemo(() => galleryRuns(entries, scope), [entries, scope]);
-  const summaries = saved.map(item => {
+  // Refresh estimates on Undo without replacing an open draft or attachment.
+  const selected = useMemo(() => {
+    if (!selection) return;
+    const original = withoutPrinterEstimates(selection.project);
+    const live = saved.find(item => !item.past && item.row.project === original);
+    return live && live.project !== selection.project ? { ...live.row, project: live.project } : selection;
+  }, [saved, selection]);
+  const summaries = useMemo(() => saved.map(item => {
+    const capture = item.project.historyRun && item.round === 0;
     const live = !item.past && !item.row.archived && snapshot?.scope === scope && snapshot.generation === source.clientTargetGeneration
-      ? snapshot.activity.filter(a => a.digest === item.project.digest) : [];
-    const plan = live.length === 1 ? projectSummary(item.row, undefined, live[0].plate).plan : item.plan;
-    return { ...item, plan, live, status: live.length && item.status === "planned" ? "active" as const : item.status };
-  });
+      ? snapshot.activity.filter(a => a.digest === item.project.digest && (!capture || (item.project.historyActive &&
+        item.project.historyPrinterId === a.printerId && item.project.plates[0]?.index === a.plate))) : [];
+    const slice = live.length === 1 ? live[0].slice : undefined;
+    const estimate = slice && item.project.digest && slice.revision === db.versions.get(item.project.digest) &&
+      slice.round === item.round ? slice.estimate : undefined;
+    const plan = live.length === 1 ? projectSummary(item.row, undefined, live[0].plate, estimate).plan : item.plan;
+    return { ...item, plan, live, estimate, status: live.length && item.status === "planned" ? "active" as const : item.status };
+  }), [saved, db, scope, snapshot, source.clientTargetGeneration]);
+  const groups = useMemo(() => projectModelTotals(summaries, capturedModelGroups(summaries), capturedStandardCost), [summaries]);
   const runLabel = t("inventory.productionRun", "Production run");
   const labels = {
     all: t("common.all", "All"), favorites: t("inventory.projectFavorites", "Favorites"),
     planned: t("inventory.projectPlanned", "Planned"),
     active: t("inventory.projectActive", "In progress"), waiting: t("inventory.plateWaiting", "Waiting for filament"),
-    completed: t("inventory.projectCompleted", "Completed"), archived: t("common.archived", "Archived"),
+    completed: t("inventory.projectCompleted", "Completed"), failed: t("printers.failed", "Failed"), archived: t("common.archived", "Archived"),
   };
   const tagOptions = useMemo(() => uniqueTags([
     ...saved.filter(s => !s.past).flatMap(s => s.tags), ...ams.flatMap(p => p.tags ?? []),
@@ -206,7 +238,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     return tab === "all" || (item.stage === "ready" ? "planned" : item.stage ?? "planned") === tab;
   };
   const name = query.trim().toLowerCase();
-  const matches = summaries.filter(s => matchesProjectName(name, s.project.filename, s.displayName) ||
+  const matches = summaries.filter(s => matchesProjectName(name, s.project.filename, s.displayName, groups.get(s)?.title) ||
     s.historyPrinter?.name?.toLowerCase().includes(name) ||
     ((!s.project.historyRun || s.project.modelDigest) && s.project.printer?.toLowerCase().includes(name)) ||
     s.history.prints.some(({ run }) => run?.printer.toLowerCase().includes(name)));
@@ -261,15 +293,59 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     setPast(past ? round : undefined);
     setSelected({ ...row, project: past ? projectSummary(row).project : project });
   }
+  function openProject(row: SavedModel) {
+    setFilter(row.archived ? "archived" : "all");
+    setTag("");
+    setQuery("");
+    setPast(undefined);
+    setReview(undefined);
+    setView("library");
+    setSelected(row);
+  }
+  function closePalette() {
+    if (!selected) return back();
+    setAms(readProjects(scope));
+    setPalette(undefined);
+  }
+  function planned(row: SavedModel) {
+    setStudio(undefined);
+    setPalette(undefined);
+    setAms(readProjects(scope));
+    setNotice(undefined);
+    setRestored(undefined);
+    setEntries(old => [row, ...old.filter(other => other.project.digest !== row.project.digest)]);
+    openProject({ ...row, project: projectSummary(row).project });
+  }
+  const editor = studio ? <Suspense fallback={loading}>
+    <ProjectColorStudio scope={scope} client={source.clientReadOnly} selected={studio === "new" ? undefined : studio} stock={stock} ams={ams}
+      onClose={() => setStudio(undefined)} onOpen={planned}
+      onAms={initialStudio => { setStudio(undefined); setPalette({ initialStudio }); }} />
+  </Suspense> : palette && (!stock || !overview ? <div>
+    {stock === null ? <p role="alert">{t("errors.requestFailed", "The request could not be completed.")}</p> : loading}
+    <button type="button" className={control} onClick={closePalette}>{t("common.cancel", "Cancel")}</button>
+  </div> : <Suspense fallback={loading}>
+    <ColorMap {...("name" in palette ? { initialProject: palette } : { initialProject: null, ...palette })}
+      printers={overview.printers} printerSourceLive={overview.source === "LIVE"}
+      assigned={slots.printerSlotBySpoolId} slotLabels={slots.slotLabelById} slots={slots.printerSlotOptions}
+      loanedOut={stock.loaned} library={source.clientLibraryId} client={source.clientReadOnly} host={source.clientHostBaseUrl}
+      generation={source.clientTargetGeneration} spools={stock.spools} onClose={closePalette} onPlanned={planned}
+      onOpen={id => {
+        if (source.clientLibraryId && source.clientTargetGeneration != null) onOpenSpool(id, {
+          base_url: source.clientReadOnly ? source.clientHostBaseUrl : null,
+          expected_library_id: source.clientLibraryId, target_generation: source.clientTargetGeneration,
+        });
+      }} />
+  </Suspense>);
   if (selected) {
     const digest = selected.project.digest!;
     const current = summaries.find(s => s.row.project.digest === digest && !s.past);
     const closed = summaries.find(s => s.row.project.digest === digest && s.past && s.round === past);
     const changed = () => setEntries(old => [...old]);
     return <Suspense fallback={loading}>
+      {editor}
       <ProjectDetail key={scope + ":" + digest} source={source} db={db} selected={selected} current={current} closed={closed}
-        review={review} albums={albums} materials={materials} ams={ams} failed={failed}
-        archiving={archiving} activePrinters={current?.live ?? []} back={back}
+        review={review} albums={albums} materials={materials} ams={ams} failed={failed} colors={setStudio}
+        archiving={archiving} activePrinters={current?.live ?? []} liveEstimate={current?.estimate} back={back}
         backLabel={backLabel ?? (closed && filter === "archived" ? labels.archived : t("nav.projects", "Projects"))}
         showCurrent={() => setPast(undefined)} changed={changed}
         saveAlbum={next => setAlbums(old => new Map(old).set(digest, next))}
@@ -306,27 +382,6 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
         }} />
     </Suspense>;
   }
-  const recent = view === "library" && filter === "all" && !activeTag && !name && !palette ? recentProjects(scope).map(ref => {
-    if (ref.kind === "ams") {
-      const item = ams.find(p => p.name === ref.id);
-      return item && { key: "ams:" + ref.id, historical: false, title: item.name, subtitle: t("inventory.amsStudio", "AMS Studio"),
-        artwork: <PaletteArtwork colors={item.colors} motif={item.motif} />, plain: false, open: () => setPalette(item) };
-    }
-    const item = summaries.find(s => s.project.digest === ref.id &&
-      (ref.round === null ? !s.past : s.past && s.round === ref.round));
-    if (!item) return;
-    const image = albumCover(albums?.get(ref.id)) ?? item.project.cover ?? item.project.plates.find(p => p.image)?.image;
-    return { key: ref.id, historical: item.past, title: projectTitle(item.project.filename, item.displayName),
-      subtitle: runLabel + " " + (item.round + 1) + " · " + labels[item.status],
-      artwork: image ? <img alt="" className="size-full object-contain" src={"data:image/png;base64," + image} />
-        : <Layers size={22} aria-hidden="true" className="text-slate-500" />, plain: !image,
-      open: (trigger: HTMLButtonElement) => openRun(item, trigger) };
-  }).filter(item => item !== undefined) : [];
-  // A small library already shows the same projects in the first row. Keep
-  // shortcuts for hidden projects, especially an explicitly opened past run.
-  const showRecent = recent.length > 0 && (visible.length + visibleAms.length > 3 ||
-    recent.some(item => !visible.some(s => s.project.digest === item.key && s.past === item.historical) &&
-      !visibleAms.some(p => "ams:" + p.name === item.key)));
   const recovered = restored && summaries.find(item => !item.past && !item.row.archived && item.project.digest === restored);
   const moved = notice && summaries.find(item => !item.past && item.row.archived && item.project.digest === notice);
   return <TagPalette.Provider value={tagColors(scope)}>
@@ -361,16 +416,14 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
           }
         }} />
     </Suspense>}
-    <ProjectNavigation view={view} change={setView} studio={() => setPalette("new")} settings={() => setOptions(true)}
+    {editor}
+    <Suspense fallback={loading}>
+    <ProjectNavigation view={view} change={setView} studio={() => setPalette({})} colors={() => setStudio("new")} settings={() => setOptions(true)}
       control={control} create={
         <Suspense fallback={loading}>
           <ProjectImport key={scope} library hostVerification={db.usageSupported && !!db.target.base_url}
             project={null} scope={scope} control={primary} onOpen={async (project, file) => {
-            const row = await store(project, false, file);
-            setFilter("all");
-            setTag("");
-            setQuery("");
-            setSelected(row);
+            openProject(await store(project, false, file));
           }} />
         </Suspense>
       }>
@@ -401,7 +454,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     <div className="project-filter-row flex flex-wrap items-center gap-2">
       <div role="group" aria-label={t("inventory.filters", "Filters")} className="app-filter-row flex min-w-0 flex-wrap items-center gap-1.5">
       {(Object.keys(labels) as (keyof typeof labels)[]).map(tab => {
-        const count = matches.filter(s => matchModel(s, tab)).length + matchesAms.filter(p => matchAms(p, tab)).length;
+        const count = modelCount(matches.filter(s => matchModel(s, tab)), groups) + matchesAms.filter(p => matchAms(p, tab)).length;
         if (!count && tab !== filter && tab !== "all" && tab !== "favorites") return null;
         return <button key={tab} type="button" className="app-control-focus inline-flex items-center justify-center gap-1.5 rounded-full border px-3 py-1.5"
           aria-pressed={tab === filter} onClick={() => setFilter(tab)}>
@@ -417,22 +470,11 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     {tagOptions.length > 0 && <div className="project-tag-row flex flex-wrap items-center gap-2">
       <div className="min-w-0 flex-1 basis-52"><TagFilter options={tagOptions} active={activeTag} select={setTag} /></div>
     </div>}
-    {showRecent && <section data-testid="recent-projects" aria-labelledby="recent-projects-title" className="space-y-2">
-      <h3 id="recent-projects-title" className="flex items-center gap-2 font-semibold">
-        <History size={17} aria-hidden="true" />{t("inventory.recentProjects", "Recently used")}
-      </h3>
-      <div className="grid gap-2 md:grid-cols-3">
-        {recent.map(item => <button key={item.key} type="button" data-project-link={"recent:" + item.key} onClick={e => item.open(e.currentTarget)} title={item.title}
-          className="app-control-focus app-soft-control flex min-w-0 items-center gap-3 rounded-xl border p-2 text-left">
-          <span className={"grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg " + (item.plain ? "project-art-empty" : "bg-slate-200")}>{item.artwork}</span>
-          <span className="min-w-0 flex-1">
-            <strong className="block truncate">{item.title}</strong>
-            <span className="block text-xs">{item.subtitle}</span>
-          </span>
-          <ArrowUpRight size={16} className="mr-1 shrink-0" aria-hidden="true" />
-        </button>)}
-      </div>
-    </section>}
+    {view === "library" && filter === "all" && !activeTag && !name && !palette && <Suspense fallback={null}>
+      <RecentProjects scope={scope} visible={visible} visibleAms={visibleAms} groups={groups} albums={albums} labels={labels}
+        setPalette={setPalette} openRun={openRun} summaries={summaries} ams={ams} runLabel={runLabel}
+        visibleCount={modelCount(visible, groups)} />
+    </Suspense>}
     {starError && <p role="alert">{saveError}</p>}
     <WasteReport sources={visible.map(({ project, displayName, history, round }) => ({
       label: (displayName || project.filename) + " · " + runLabel + " " + (round + 1), prints: history.prints,
@@ -442,26 +484,13 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
       {query || activeTag || filter !== "all" ? <button type="button" className={control} onClick={() => { setFilter("all"); setTag(""); setQuery(""); }}>{labels.all}</button> : <p className="max-w-md">{t("inventory.emptyModels", "Import a saved 3MF file or open AMS Studio to plan a project.")}</p>}
     </div>}
     {(visible.length > 0 || visibleAms.length > 0) && <Suspense fallback={loading}>
-      <ProjectCards scope={scope} db={db} visible={visible} visibleAms={visibleAms} albums={albums}
+      <ProjectCards scope={scope} db={db} visible={visible} groups={groups} visibleAms={visibleAms} albums={albums}
         labels={labels} favorites={favorites} tagOptions={tagOptions} toggleModel={toggleModel}
         reviews={snapshot?.scope === scope && snapshot.generation === source.clientTargetGeneration ? snapshot.reviews : undefined}
         updateAms={updateAms} setPalette={setPalette} openRun={openRun} changed={() => setEntries(old => [...old])} />
     </Suspense>}
-    {palette && (!stock || !overview) && <div>{stock === null ? <p role="alert">{t("errors.requestFailed", "The request could not be completed.")}</p> : loading}
-      <button type="button" className={control} onClick={back}>{t("common.cancel", "Cancel")}</button></div>}
-    {palette && stock && overview && <Suspense fallback={loading}>
-      <ColorMap initialProject={palette === "new" ? null : palette} printers={overview.printers} printerSourceLive={overview.source === "LIVE"}
-        assigned={slots.printerSlotBySpoolId} slotLabels={slots.slotLabelById} slots={slots.printerSlotOptions}
-        loanedOut={stock.loaned} library={source.clientLibraryId} client={source.clientReadOnly} host={source.clientHostBaseUrl}
-        generation={source.clientTargetGeneration} spools={stock.spools} onClose={back}
-        onOpen={id => {
-          if (source.clientLibraryId && source.clientTargetGeneration != null) onOpenSpool(id, {
-            base_url: source.clientReadOnly ? source.clientHostBaseUrl : null,
-            expected_library_id: source.clientLibraryId, target_generation: source.clientTargetGeneration,
-          });
-        }} />
-    </Suspense>}
     </>}
     </ProjectNavigation>
+    </Suspense>
   </TagPalette.Provider>;
 }

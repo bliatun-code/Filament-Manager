@@ -1,6 +1,7 @@
 import { MAX_LOCAL_PREFERENCE_LENGTH, readVersionedLocalPreference, writeVersionedLocalPreference,
   type LocalPreferenceStorage } from "./local_preference_storage";
 import type { ProjectRun } from "./tauri_printer_client";
+import type { PrinterEstimate } from "./project_printer_estimates";
 import type { SelectedProject } from "./tauri_project_client";
 import { comparePlate } from "./inventory_project_match";
 
@@ -11,7 +12,7 @@ export type Change = {
   stage: Stage; at: number; copy?: boolean; reconcile?: boolean;
   defect?: Defect | null; reviewOf?: number;
   run?: Pick<ProjectRun, "id" | "finished" | "grams" | "seconds" | "estimated" | "colors" | "filaments" | "cost"> &
-    { printer: string; printerId?: string; failed?: boolean; automatic?: true };
+    { printer: string; printerId?: string; failed?: boolean; automatic?: true; printerEstimate?: PrinterEstimate };
 };
 export type Journal = Record<number, Change[]>;
 

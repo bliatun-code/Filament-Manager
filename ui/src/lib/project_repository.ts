@@ -3,6 +3,7 @@ import { paletteStorageKey } from "./inventory_palette_library";
 import { getLibrarySyncPageStatus, type LibraryReadTarget } from "./tauri_library_sync_client";
 import { bindProjectPreferences, notifyJournal, preferenceOwner } from "./project_preferences";
 import { journalEntries } from "./inventory_plate_plan";
+import { proofAddition } from "./project_model_identity";
 import type { LocalPreferenceStorage } from "./local_preference_storage";
 import { ProjectPrinters, type PrinterMetadata } from "./project_printers";
 import type { Album } from "./project_photos";
@@ -42,6 +43,77 @@ export function modelData({ project, saved, archived, originalDigest }: SavedMod
 }
 export function albumData({ digest, images, revision, cover, crops }: Album) {
   return JSON.stringify({ digest, images, revision, cover, crops });
+}
+
+// The Host can rebuild the preview in a different key order. All fields
+// outside the captured result must retain their original scalar values.
+function unchangedExcept(before: object, after: object, fields: string[]) {
+  const fixed = (value: object) => Object.entries(value).filter(([key]) => !fields.includes(key));
+  const previous = new Map(fixed(before));
+  const next = fixed(after);
+  return previous.size === next.length && next.every(([key, value]) => previous.get(key) === value);
+}
+
+// The Host sends raw PNG base64. Only fill an empty slot, never replace a preview.
+function keepsOrAddsPng(before?: string | null, after?: string | null) {
+  if (before === after) return true;
+  if (before != null || typeof after !== "string" || after.length % 4 || /\s/.test(after)) return false;
+  try {
+    const data = atob(after);
+    return data.startsWith("\x89PNG\r\n\x1a\n\0\0\0\rIHDR") && data.endsWith("\0\0\0\0IEND\xaeB\x60\x82");
+  } catch { return false; }
+}
+
+function historyReceipt(next: SavedModel, raw: string) {
+  const entries = journalEntries(raw);
+  if (entries?.length !== 1) return false;
+  const event = entries[0];
+  const run = event.run;
+  return !!run && Object.keys(event).length === 3 && Object.keys(run).every(field => [
+    "id", "printer", "printerId", "finished", "failed", "grams", "seconds", "estimated", "colors", "filaments", "cost",
+  ].includes(field)) && run.id === next.project.historyRun && run.printerId === next.project.historyPrinterId &&
+    event.at === next.saved && event.at === Date.parse(run.finished) &&
+    (run.failed === true ? event.stage === "planned" : run.failed === undefined && event.stage === "completed");
+}
+
+function historyUpdate(current: SavedModel, next: SavedModel, before: Record<string, string>,
+  after: Record<string, string>, fields: string[]) {
+  const source = current.project;
+  const result = next.project;
+  if (typeof source.historyRun !== "string" || !source.historyRun.trim() ||
+      typeof source.historyPrinterId !== "string" || !source.historyPrinterId.trim() ||
+      !source.digest || !/^[a-f0-9]{64}$/.test(source.digest) || current.originalDigest != null || source.modelDigest != null ||
+      !result || !unchangedExcept(current, next, ["project", "saved"]) ||
+      !unchangedExcept(source, result, ["historyActive", "cover", "plates"]) || !Number.isSafeInteger(current.saved) ||
+      source.plates.length !== 1 || !Array.isArray(result.plates) || result.plates.length !== 1) return false;
+  const initial = source.plates[0];
+  const plate = result.plates[0];
+  if (!initial || !plate || !Number.isSafeInteger(plate.index) || plate.index < 1 || !Array.isArray(plate.materials) ||
+      !keepsOrAddsPng(source.cover, result.cover) || !keepsOrAddsPng(initial.image, plate.image)) return false;
+
+  const key = "plates:" + source.digest + ":" + plate.index;
+  const active = source.historyActive === true;
+  if (initial.index !== plate.index && (!active || initial.index !== 1 || initial.image != null)) return false;
+  if (Object.keys(before).some(field => (active || field !== key) &&
+      /^plates:[a-f0-9]{64}:(?:\d+$|round:|rounds$)/.test(field))) return false;
+  if (active && (initial.grams !== null || initial.seconds !== null ||
+      !Array.isArray(initial.materials) || initial.materials.length)) return false;
+  if (active && result.historyActive === undefined) {
+    return next.saved >= current.saved &&
+      unchangedExcept(initial, plate, ["index", "image", "grams", "seconds", "materials"]) &&
+      fields.length === 1 && fields[0] === key && typeof after[key] === "string" && historyReceipt(next, after[key])
+      ? "finished" : false;
+  }
+
+  // A passive capture with its original single receipt can gain a cover only.
+  if (fields.length || current.archived || source.enriched || source.slicedDigest ||
+      next.saved !== current.saved || source.historyActive !== result.historyActive ||
+      (source.cover === result.cover && initial.image === plate.image) ||
+      !unchangedExcept(initial, plate, ["index", "image", "materials"]) ||
+      JSON.stringify(initial.materials) !== JSON.stringify(plate.materials)) return false;
+  if (!active && (source.historyActive !== undefined || initial.image !== plate.image ||
+      typeof before[key] !== "string" || !historyReceipt(current, before[key]))) return false;
+  return "image";
 }
 
 export class ProjectRepository {
@@ -190,17 +262,25 @@ export class ProjectRepository {
     this.versions.set(id, revision);
   }
 
-  // A Client may be looking at a plate when its Host links the finished
-  // job. Only accept a strict append to the journal. Drafts of every other
-  // field keep the usual revision conflict protection.
-  private automaticAppend(row: Raw) {
+  // An open editor can follow a pure automatic append, capture preview or
+  // completion. Other edits require a fresh revision.
+  private automaticUpdate(row: Raw) {
     const { id, model, album, preferences } = row;
-    if (this.pending || this.updatingPreferences || row.deleted || !model || !preferences ||
-        !this.models.has(id) || row.has_original !== this.files.has(id)) return false;
+    const current = this.models.get(id);
+    if (this.blocked || this.pending || this.updatingPreferences || row.deleted || row.trash || !model || !preferences ||
+        !current || row.has_original !== this.files.has(id)) return false;
+    if (!album ? this.albums.has(id) :
+        JSON.stringify({ ...JSON.parse(album), scope: this.scope }) !== JSON.stringify(this.albums.get(id))) return false;
     const before = this.preferences.get(id) ?? {};
     const after: Record<string, string> = JSON.parse(preferences);
     const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(key => before[key] !== after[key]);
-    if (!fields.length || !fields.every(field => {
+    const next: SavedModel = { ...JSON.parse(model), scope: this.scope };
+    if (current.project.historyActive || !fields.length) {
+      return this.target.base_url && !row.has_original && historyUpdate(current, next, before, after, fields);
+    }
+    if (!fields.every(field => {
+      if (current.project.historyRun && preferenceOwner(field) === id && before[field] === undefined &&
+          proofAddition(field, after[field])) return true;
       if (preferenceOwner(field) !== id || !/^plates:[a-f0-9]{64}:(?:round:\d+:)?\d+$/.test(field) ||
           typeof after[field] !== "string") return false;
       const prior = journalEntries(before[field] ?? null);
@@ -209,9 +289,7 @@ export class ProjectRepository {
         JSON.stringify(next.slice(0, prior.length)) === JSON.stringify(prior) &&
         next.slice(prior.length).every(entry => entry.run?.automatic && !entry.defect);
     })) return false;
-    return JSON.stringify({ ...JSON.parse(model), scope: this.scope }) === JSON.stringify(this.models.get(id)) &&
-      (!album ? !this.albums.has(id) :
-        JSON.stringify({ ...JSON.parse(album), scope: this.scope }) === JSON.stringify(this.albums.get(id)));
+    return JSON.stringify(next) === JSON.stringify(current) ? "append" : false;
   }
 
   refresh() {
@@ -225,10 +303,10 @@ export class ProjectRepository {
         for (const row of page.rows) {
           if (!Number.isSafeInteger(row.revision) || row.revision <= this.after) throw new Error("Invalid project revision");
           const newer = (this.versions.get(row.id) ?? 0) < row.revision;
-          const appended = newer && this.automaticAppend(row);
+          const automatic = newer && this.automaticUpdate(row);
           if (newer) {
             // Never give an open editor a newer revision for its stale draft.
-            if ((this.pending || this.editors) && !appended && !row.id.startsWith("ignore:") &&
+            if ((this.pending || this.editors) && !automatic && !row.id.startsWith("ignore:") &&
                 (this.versions.has(row.id) || row.id === "shared")) {
               this.blocked = true;
               this.event("unconfirmed");
@@ -236,9 +314,9 @@ export class ProjectRepository {
             }
             changed = true;
           }
-          const added = this.editors && !this.versions.has(row.id) && row.model;
+          const added = this.editors && (!this.versions.has(row.id) || automatic === "finished" || automatic === "image") && row.model;
           this.apply(row);
-          if (appended) notifyJournal(this.scope);
+          if (automatic === "append" || automatic === "finished") notifyJournal(this.scope);
           if (added) window.dispatchEvent(new CustomEvent("fm-history-added", { detail: [structuredClone(this.models.get(row.id))] }));
           this.after = row.revision;
         }
@@ -252,7 +330,9 @@ export class ProjectRepository {
     this.pending++;
     this.event("saving");
     return this.serial(async () => {
-      if (reviewed != null && (entries.length !== 1 || reviewed !== this.versions.get(entries[0].id)))
+      // Revision zero means a reviewed creation. Never promote it to an update
+      // if an earlier queued operation installed the same model meanwhile.
+      if (reviewed != null && (entries.length !== 1 || reviewed !== (this.versions.get(entries[0].id) ?? 0)))
         throw new Error("Project changed");
       if (entries.some(patch => patch.trash) && !this.trashSupported) throw new Error("Host update required");
       // A sliced upload is transient, independent of "keep original 3MF".

@@ -1,11 +1,17 @@
 use super::{normalized_print_state, LivePrintUsageContext};
-use crate::backend::database_plate_usage::{LiveFeederIdentity, LivePlateObservation};
+use crate::backend::database_observed_rfid::positive_rfid;
+use crate::backend::database_plate_usage::{
+    LiveFeederIdentity, LiveFeederRfid, LivePlateObservation,
+};
 use crate::backend::database_printer_models::BambuLiveJobTrayKind;
 use crate::backend::filament_database::{
     BambuLiveObservedStateRow, BambuLiveObservedTrayRow, PrinterAmsSlotRow, PrinterOverviewRow,
 };
 use crate::backend::printer_slot_live_mapping::bambu_live_active_tray_matches_slot;
-use crate::bambu_live_observation::{observed_field_is_fresh, parse_flexible_timestamp};
+use crate::bambu_live_observation::{
+    observed_field_is_fresh, parse_flexible_timestamp, physical_slot_changed_after,
+    reading_physical_rfid,
+};
 use time::OffsetDateTime;
 
 pub(super) fn progress(state: &BambuLiveObservedStateRow) -> Option<(i64, &str)> {
@@ -40,24 +46,82 @@ pub(super) fn terminal_time(state: &BambuLiveObservedStateRow) -> Option<&str> {
     }
 }
 
+fn fresh_tray_time(state: &BambuLiveObservedStateRow, at: &str) -> Option<OffsetDateTime> {
+    let now = parse_flexible_timestamp(state.last_seen_at.as_deref())?;
+    let seen = parse_flexible_timestamp(Some(at))?;
+    (time::Duration::ZERO..=time::Duration::minutes(3))
+        .contains(&(now - seen))
+        .then_some(seen)
+}
+
+// Keep physical tag evidence independent of inventory matches and the configured
+// roll. A tag read during warmup becomes usable only once feeding is confirmed.
+fn feeder_rfid(
+    state: &BambuLiveObservedStateRow,
+    session_start: Option<OffsetDateTime>,
+    duplicate_slot: bool,
+) -> Option<LiveFeederRfid<'_>> {
+    let start = session_start?;
+    let unit = state.active_ams_index.unwrap_or(0);
+    let index = state.active_tray_index?;
+    crate::backend::integrated_ams::packed_slot(unit, index)?;
+    let at_feeder = |tray: &BambuLiveObservedTrayRow| {
+        tray.ams_index.unwrap_or(0) == unit && tray.tray_index == index
+    };
+    let tray = state.trays.iter().find(|t| at_feeder(t) && t.loaded)?;
+    if tray.physical_rfids().next().is_none() {
+        // A fresh explicit untagged feed contradicts a previously observed RFID
+        // in this slot. An ordinary delta without RFID fields proves nothing.
+        let (at, explicit) = crate::bambu_live_observation::current_tray_profile(state, tray)?;
+        return (explicit && fresh_tray_time(state, at)? >= start).then_some(LiveFeederRfid {
+            tray_uuid: None,
+            tag_uid: None,
+            observed_at: at,
+            ambiguous: true,
+        });
+    }
+    let observed_at = tray.last_identity_seen_at.as_deref()?;
+    let seen = fresh_tray_time(state, observed_at)?;
+    if seen < start
+        || reading_physical_rfid(state, tray)
+        || physical_slot_changed_after(state, tray, observed_at)
+        || tray
+            .last_empty_seen_at
+            .as_deref()
+            .is_some_and(|empty| parse_flexible_timestamp(Some(empty)).is_none_or(|at| at >= seen))
+    {
+        return None;
+    }
+    let ambiguous = duplicate_slot
+        || tray.match_status.as_deref() == Some("ambiguous")
+        || state.trays.iter().any(|other| {
+            !std::ptr::eq(other, tray)
+                && (at_feeder(other)
+                    || (other.loaded
+                        && tray
+                            .physical_rfids()
+                            .any(|id| other.matching_rfid(Some(id)).is_some())))
+        });
+    Some(LiveFeederRfid {
+        tray_uuid: positive_rfid(tray.tray_uuid.as_deref()),
+        tag_uid: positive_rfid(tray.observed_rfid_tag.as_deref()),
+        observed_at,
+        ambiguous,
+    })
+}
+
 fn feeder_identity<'a>(
     state: &'a BambuLiveObservedStateRow,
     slot: &'a PrinterAmsSlotRow,
     tray: &'a BambuLiveObservedTrayRow,
 ) -> LiveFeederIdentity<'a> {
     use crate::bambu_live_matching::{configured_roll_conflicts, live_tray_identity_text};
-    use crate::bambu_live_observation::{parse_flexible_timestamp, physical_tray_metadata_seen_at};
+    use crate::bambu_live_observation::physical_tray_metadata_seen_at;
     use LiveFeederIdentity::{ConfiguredOnly, Contradicted};
     if !tray.loaded {
         return ConfiguredOnly;
     }
-    let fresh = |at: &str| {
-        parse_flexible_timestamp(state.last_seen_at.as_deref())
-            .zip(parse_flexible_timestamp(Some(at)))
-            .is_some_and(|(now, seen)| {
-                (time::Duration::ZERO..=time::Duration::minutes(3)).contains(&(now - seen))
-            })
-    };
+    let fresh = |at: &str| fresh_tray_time(state, at).is_some();
     if live_tray_identity_text(tray).is_some() {
         let Some(at) = tray.last_identity_seen_at.as_deref().filter(|t| fresh(t)) else {
             return ConfiguredOnly;
@@ -255,18 +319,20 @@ pub(super) fn observation<'a>(
     session_start: Option<OffsetDateTime>,
 ) -> LivePlateObservation<'a> {
     let details = state.job_details.as_ref();
-    let slot_for = |ams, tray| {
-        overview
-            .slots
-            .iter()
-            .find(|s| bambu_live_active_tray_matches_slot(&s.ams_id, s.slot_index, ams, tray))
+    let slots_for = |ams, tray| {
+        overview.slots.iter().filter(move |s| {
+            bambu_live_active_tray_matches_slot(&s.ams_id, s.slot_index, ams, tray)
+        })
     };
     let running = matches!(
         normalized_print_state(state.gcode_state.as_deref()).as_deref(),
         Some("RUNNING" | "PAUSE" | "PAUSED")
     );
     let feeder_at = confirmed_feeder_at(state, context, session_start);
-    let feeder = feeder_at.and_then(|_| slot_for(state.active_ams_index, state.active_tray_index));
+    let mut active_slots = slots_for(state.active_ams_index, state.active_tray_index);
+    let feeder = feeder_at.and_then(|_| active_slots.next());
+    let feeder_rfid =
+        feeder_at.and_then(|_| feeder_rfid(state, session_start, active_slots.next().is_some()));
     let identity = feeder
         .and_then(|slot| {
             let tray = state.trays.iter().find(|t| {
@@ -284,8 +350,8 @@ pub(super) fn observation<'a>(
     if let Some(mapping) = details.and_then(|d| d.tray_mapping.as_ref()) {
         for (index, entry) in mapping.slots.iter().enumerate() {
             let slot = match entry.kind {
-                BambuLiveJobTrayKind::Ams => slot_for(entry.ams_index, entry.tray_index),
-                BambuLiveJobTrayKind::External => slot_for(None, Some(254)),
+                BambuLiveJobTrayKind::Ams => slots_for(entry.ams_index, entry.tray_index).next(),
+                BambuLiveJobTrayKind::External => slots_for(None, Some(254)).next(),
                 _ => None,
             };
             if let Some(slot) = slot {
@@ -298,11 +364,14 @@ pub(super) fn observation<'a>(
         observed_from_start: observed_from_start(state, session_start),
         plate: details.and_then(|d| d.print_plate.as_ref()),
         reported_plate_index: details.and_then(|d| d.plate_index),
+        current_layer: details.and_then(|d| d.current_layer),
         total_layers: details.and_then(|d| d.total_layers),
+        mapping_reported: details.is_some_and(|d| d.tray_mapping.is_some()),
         mapped_slots,
         feeder_slot: feeder.map(|s| s.slot_id.as_str()),
         feeder_at,
         feeder_identity: identity,
+        feeder_rfid,
         progress: running.then(|| progress(state)).flatten(),
         start_time: details.and_then(|d| d.gcode_start_time),
     }
@@ -339,6 +408,151 @@ mod tests {
     fn accepts_feeder(frame: &BambuLiveObservedStateRow, start: &str) -> bool {
         let context = super::super::live_print_usage_context(frame).unwrap();
         confirmed_feeder_at(frame, &context, parse_flexible_timestamp(Some(start))).is_some()
+    }
+
+    fn tagged_feeder(at: &str, layer: i64) -> BambuLiveObservedStateRow {
+        feeder_frame(
+            at,
+            json!({"gcode_state":"RUNNING","subtask_id":"10","layer_num":layer,
+                "mc_percent":5,"mc_remaining_time":15,
+                "ams":{"tray_now":"2","tray_reading_bits":"0","ams":[{"id":"0",
+                    "tray":[{"id":"2","tray_type":"PLA","tray_color":"00EE00FF",
+                        "tray_uuid":"uuid-AA","tag_uid":"uid-BB","chip_id":"not-a-tag"}]}]}}),
+            None,
+        )
+    }
+
+    fn feeder_overview() -> PrinterOverviewRow {
+        serde_json::from_value(json!({
+            "printer":{"id":"p","model":"P1S","name":"P","created_at":"","updated_at":""},
+            "usage":{"total_jobs":0,"successful_jobs":0,"failed_jobs":0,"total_used_g":0},
+            "slots":[{"slot_id":"s","ams_id":"p_ams_1","slot_index":3}]
+        }))
+        .unwrap()
+    }
+
+    fn tagged_observation<'a>(
+        state: &'a BambuLiveObservedStateRow,
+        overview: &'a PrinterOverviewRow,
+        start: Option<&str>,
+    ) -> LivePlateObservation<'a> {
+        let context = super::super::live_print_usage_context(state).unwrap();
+        observation(state, overview, &context, parse_flexible_timestamp(start))
+    }
+
+    #[test]
+    fn feeder_rfid_records_both_physical_aliases_independently_of_slot_assignment() {
+        let at = "2026-12-04T01:00:00Z";
+        let mut frame = tagged_feeder(at, 1);
+        let mut overview = feeder_overview();
+        for known in [false, true] {
+            let tray = frame.trays.iter_mut().find(|t| t.tray_index == 2).unwrap();
+            if known {
+                overview.slots[0].spool_id = Some("manual-roll".into());
+                tray.matched_inventory_mode = Some("exact_rfid".into());
+                tray.matched_inventory_spool_id = Some("physical-roll".into());
+            }
+            let reading = tagged_observation(&frame, &overview, Some(at));
+            assert_eq!(reading.feeder_slot, Some("s"));
+            let tag = reading.feeder_rfid.unwrap();
+            assert_eq!(tag.tray_uuid, Some("uuid-AA"));
+            assert_eq!(tag.tag_uid, Some("uid-BB"));
+            assert_eq!(tag.observed_at, at);
+            assert!(!tag.ambiguous);
+        }
+        let index = frame.trays.iter().position(|t| t.tray_index == 2).unwrap();
+        frame.trays[index].tray_uuid = Some("0000".into());
+        let uid = tagged_observation(&frame, &overview, Some(at))
+            .feeder_rfid
+            .unwrap();
+        assert_eq!((uid.tray_uuid, uid.tag_uid), (None, Some("uid-BB")));
+        frame.trays[index].observed_rfid_tag = Some("unknown".into());
+        assert!(tagged_observation(&frame, &overview, Some(at))
+            .feeder_rfid
+            .is_none());
+    }
+
+    #[test]
+    fn feeder_rfid_requires_current_session_and_production_without_an_intervening_change() {
+        let start = "2026-12-04T01:00:00Z";
+        let at = "2026-12-04T01:00:40Z";
+        let overview = feeder_overview();
+        let warm = tagged_feeder(start, 0);
+        let captured = |state: &BambuLiveObservedStateRow| {
+            tagged_observation(state, &overview, Some(start))
+                .feeder_rfid
+                .is_some()
+        };
+        assert!(!captured(&warm));
+        let mut printing = feeder_frame(at, json!({"layer_num":1}), Some(&warm));
+        let confirmed = tagged_observation(&printing, &overview, Some(start));
+        assert_eq!(confirmed.feeder_rfid.unwrap().observed_at, start);
+        assert_eq!(confirmed.feeder_at, Some(at));
+        assert!(tagged_observation(&printing, &overview, None)
+            .feeder_rfid
+            .is_none());
+        let index = printing
+            .trays
+            .iter()
+            .position(|t| t.tray_index == 2)
+            .unwrap();
+        printing.trays[index].last_empty_seen_at = Some(at.into());
+        assert!(!captured(&printing));
+        printing.trays[index].last_empty_seen_at = None;
+        let changed = printing.trays[index].observation_time_key("profile_change");
+        printing.raw_payload_json.as_mut().unwrap()["_bfm_observed_fields"][changed] = json!(at);
+        assert!(!captured(&printing));
+
+        let mut current = tagged_feeder("2026-12-04T01:04:00Z", 2);
+        let index = current
+            .trays
+            .iter()
+            .position(|t| t.tray_index == 2)
+            .unwrap();
+        for clock in [None, Some(start), Some("2026-12-04T01:04:01Z")] {
+            current.trays[index].last_identity_seen_at = clock.map(str::to_owned);
+            assert!(!captured(&current));
+        }
+        current.trays[index].last_identity_seen_at = Some("2026-12-04T01:03:59Z".into());
+        assert!(
+            tagged_observation(&current, &overview, Some("2026-12-04T01:04:00Z"))
+                .feeder_rfid
+                .is_none()
+        );
+        assert!(captured(&current));
+        current.ams_reading_bits = Some("4".into());
+        assert!(!captured(&current));
+    }
+
+    #[test]
+    fn feeder_rfid_flags_inventory_and_cross_alias_collisions_and_ignores_other_racks() {
+        let at = "2026-12-04T01:00:00Z";
+        let mut frame = tagged_feeder(at, 1);
+        let mut overview = feeder_overview();
+        let index = frame.trays.iter().position(|t| t.tray_index == 2).unwrap();
+        let ambiguous = |state: &BambuLiveObservedStateRow, slots: &PrinterOverviewRow| {
+            tagged_observation(state, slots, Some(at))
+                .feeder_rfid
+                .unwrap()
+                .ambiguous
+        };
+        frame.trays[index].match_status = Some("ambiguous".into());
+        assert!(ambiguous(&frame, &overview));
+        frame.trays[index].match_status = Some("unknown_rfid".into());
+        let mut other = frame.trays[index].clone();
+        other.ams_index = Some(1);
+        other.tray_uuid = Some("uid-bb".into());
+        other.observed_rfid_tag = None;
+        frame.trays.push(other);
+        assert!(ambiguous(&frame, &overview));
+        frame.trays.last_mut().unwrap().tray_uuid = Some("other".into());
+        assert!(!ambiguous(&frame, &overview));
+        overview.slots.push(overview.slots[0].clone());
+        assert!(ambiguous(&frame, &overview));
+        frame.trays[index].loaded = false;
+        assert!(tagged_observation(&frame, &overview, Some(at))
+            .feeder_rfid
+            .is_none());
     }
 
     #[test]
@@ -518,6 +732,151 @@ mod tests {
         metadata.raw_payload_json.as_mut().unwrap()["_bfm_capture"] = json!({"file_only":true});
         assert!(!current_positive_layer_report(&metadata));
         assert!(!accepts_feeder(&metadata, start));
+    }
+
+    #[test]
+    fn feeder_rfid_mqtt_to_retroactive_spool_registration() {
+        let db = FilamentDatabase::open(":memory:").unwrap();
+        db.apply_schema().unwrap();
+        db.upsert_printer_with_ams("p", "P1S", "Test", 1, 4)
+            .unwrap();
+        let mut state = tagged_feeder("2026-12-04T01:00:00Z", 1);
+        state.job_details.as_mut().unwrap().print_plate = Some(BambuPrintPlate {
+            file_name: "Test.3mf".into(),
+            content_sha256: "digest".into(),
+            plate_index: 1,
+            prediction_seconds: None,
+            weight_g: 2.51,
+            objects: vec![],
+            filaments: vec![BambuPrintPlateFilament {
+                filament_id: 3,
+                used_g: 2.51,
+                used_m: None,
+                material: None,
+                profile_id: None,
+                profile_name: None,
+                vendor: None,
+                color: None,
+            }],
+        });
+        let running = enrich_with_match_status(&db, "p", state).unwrap();
+        let terminal = feeder_frame(
+            "2026-12-04T01:20:00Z",
+            json!({"gcode_state":"FINISH","subtask_id":"10","mc_percent":100,"ams":{"tray_now":"255"}}),
+            Some(&running),
+        );
+        enrich_with_match_status(&db, "p", terminal).unwrap();
+        let job = || db.recent_project_runs("p").unwrap().pop().unwrap();
+        assert_eq!(job().grams, Some(2.51));
+        assert!(job().cost.is_none());
+        db.connection().execute_batch(
+            "INSERT INTO filament_master_list (id,material,filament_name,color_name,vendor)
+             VALUES ('master','PLA','Test','Test','Test');
+             INSERT INTO filament_spools (id,master_id,status,initial_weight_g,current_weight_g,remaining_g,purchase_price,purchase_currency)
+             VALUES ('later','master','IN_STOCK',1000,830,830,299,'NOK');"
+        ).unwrap();
+        db.update_spool_rfid_tag("later", Some("uid-BB"), None)
+            .unwrap();
+        assert_eq!(job().grams, Some(2.51));
+        assert!((job().cost.unwrap()["NOK"] - 0.75049).abs() < 1e-9);
+        assert_eq!(
+            db.get_spool_by_id("later").unwrap().unwrap().remaining_g,
+            Some(830)
+        );
+    }
+
+    #[test]
+    fn finishing_the_resliced_mqtt_job_only_repairs_history() {
+        let db = FilamentDatabase::open(":memory:").unwrap();
+        db.apply_schema().unwrap();
+        db.upsert_printer_with_ams("p", "P1S", "Test", 1, 4)
+            .unwrap();
+        db.set_project_capture(true).unwrap();
+        db.connection().execute_batch(
+            "INSERT INTO filament_master_list(id,material,filament_name,color_name,vendor)
+             VALUES('m','PLA','Basic','Mint','Test');
+             INSERT INTO filament_spools(id,master_id,status,rfid_tag,initial_weight_g,current_weight_g,
+                 remaining_g,plate_rounding_remainder_mg,created_at,purchase_price,purchase_currency)
+             VALUES('roll','m','IN_STOCK','uuid-AA',1000,830,830,123,'2026-11-10',295,'NOK');
+             INSERT INTO printer_live_usage_sessions(id,printer_id,session_key,job_name,started_at,last_seen_at,
+                 finished_at,status,success,plate_usage_source,plate_evidence_json)
+             VALUES('previous','p','subtask:9','Toy','2026-12-03','2026-12-03','2026-12-03','FAILED',0,
+                 'plate_progress',json_object('plan',json_object('sha256',lower(hex(zeroblob(32))),
+                 'plate',1,'total_mg',2700,'filament_mg',json_object('1',2700))));"
+        ).unwrap();
+        db.assign_spool_to_ams_slot("p", "p_ams_1_slot_3", Some("roll"), None, None, false)
+            .unwrap();
+        let plate = |hash: &str, grams| BambuPrintPlate {
+            file_name: "Toy.gcode.3mf".into(),
+            content_sha256: hash.repeat(64),
+            plate_index: 1,
+            prediction_seconds: Some(60),
+            weight_g: grams,
+            objects: vec![],
+            filaments: vec![BambuPrintPlateFilament {
+                filament_id: 1,
+                used_g: grams,
+                used_m: None,
+                material: Some("PLA".into()),
+                profile_id: None,
+                profile_name: None,
+                vendor: None,
+                color: None,
+            }],
+        };
+        let start = "2026-12-04T01:00:00Z";
+        let mut warmup = feeder_frame(
+            start,
+            json!({
+                "gcode_state":"PREPARE","subtask_id":"10","subtask_name":"Toy","gcode_file":"Toy.gcode.3mf",
+                "layer_num":0,"total_layer_num":8,"plate_idx":1,"mc_percent":0,"mapping":[2]
+            }),
+            None,
+        );
+        warmup.job_details.as_mut().unwrap().print_plate = Some(plate("0", 2.70));
+        let warmup = enrich_with_match_status(&db, "p", warmup).unwrap();
+        crate::bambu_live_persistence::log_state_changes(&db, "p", None, &warmup).unwrap();
+        let file = plate("b", 2.51);
+        db.archive_project_plate("p", &file, None).unwrap();
+        db.connection()
+            .execute_batch(
+                "UPDATE printer_live_events SET created_at='2026-12-04 01:00:00';
+             UPDATE project_plate_archive SET captured_at='2026-12-04 01:00:12'",
+            )
+            .unwrap();
+        let mut running = feeder_frame(
+            "2026-12-04T01:00:15Z",
+            json!({
+                "gcode_state":"RUNNING","subtask_id":"10","layer_num":7,"mc_percent":99,
+                "mc_remaining_time":1,"nozzle_temper":215,"ams":{"tray_now":"2","tray_reading_bits":"0",
+                    "ams":[{"id":"0","tray":[{"id":"2","tray_type":"PLA","tray_color":"00EE00FF",
+                    "tray_uuid":"uuid-AA","tag_uid":"uid-BB"}]}]}
+            }),
+            Some(&warmup),
+        );
+        running.job_details.as_mut().unwrap().print_plate = Some(file.clone());
+        let running = enrich_with_match_status(&db, "p", running).unwrap();
+        let mut end = feeder_frame(
+            "2026-12-04T01:01:00Z",
+            json!({
+                "gcode_state":"FINISH","subtask_id":"10","mc_percent":100,"layer_num":8,
+                "mc_remaining_time":0,"ams":{"tray_now":"255"}
+            }),
+            Some(&running),
+        );
+        end.job_details.as_mut().unwrap().print_plate = Some(file);
+        for _ in 0..2 {
+            enrich_with_match_status(&db, "p", end.clone()).unwrap();
+        }
+        let jobs = db.recent_local_project_runs("p").unwrap();
+        let recovered = jobs.iter().find(|job| job.success).unwrap();
+        assert!(recovered.history_only);
+        assert_eq!(recovered.plate_digest, Some("b".repeat(64)));
+        assert_eq!(recovered.grams, Some(2.51));
+        let balance:(i64,i64)=db.connection().query_row(
+            "SELECT current_weight_g,plate_rounding_remainder_mg FROM filament_spools WHERE id='roll'",
+            [], |r|Ok((r.get(0)?,r.get(1)?))).unwrap();
+        assert_eq!(balance, (830, 123));
     }
 
     #[test]

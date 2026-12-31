@@ -56,6 +56,9 @@ impl MediaKind {
 
 #[derive(Deserialize, Serialize)]
 pub(crate) struct PrinterMedia {
+    // Only the local capture authority may look in its own Downloads folder.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    cover: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     video: Option<rtsps::Video>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,6 +87,7 @@ impl PrinterMedia {
 
     fn empty(status: &str) -> Self {
         Self {
+            cover: None,
             video: None,
             plate: None,
             status: status.into(),
@@ -94,6 +98,7 @@ impl PrinterMedia {
     }
     fn image(kind: MediaKind, bytes: &[u8], timestamp: String, label: Option<String>) -> Self {
         Self {
+            cover: None,
             video: None,
             plate: None,
             status: "ready".into(),
@@ -113,6 +118,20 @@ async fn fetch(
     credentials: CredentialStore,
     generation: u64,
     query: MediaQuery,
+) -> Result<PrinterMedia, String> {
+    fetch_from(db_path, credentials, generation, query, None).await
+}
+
+struct LocalCapture {
+    downloads: Option<std::path::PathBuf>,
+}
+
+async fn fetch_from(
+    db_path: String,
+    credentials: CredentialStore,
+    generation: u64,
+    query: MediaQuery,
+    local: Option<LocalCapture>,
 ) -> Result<PrinterMedia, String> {
     let MediaQuery {
         library_id,
@@ -190,13 +209,25 @@ async fn fetch(
             run_library_sync_blocking(move || {
                 let saved = review
                     .with_media_binding(|db, _| {
-                        db.archived_project_plate(&review.entry.printer_id, &id)
+                        let capture = local.is_some()
+                            && db.project_capture_enabled().map_err(|e| e.to_string())?
+                                == Some(true);
+                        db.project_artwork(&review.entry.printer_id, &id, capture)
                             .map_err(|e| e.to_string())
                     })?
                     .flatten();
                 let Some(mut saved) = saved else {
                     return Ok(PrinterMedia::empty("unavailable"));
                 };
+                // File I/O happens outside the database/credential lock. The
+                // observer's media binding is checked again before delivery.
+                let cover = local
+                    .and_then(|origin| origin.downloads)
+                    .zip(saved.makerworld.as_ref())
+                    .and_then(|(folder, design)| {
+                        crate::makerworld_cover::find_cover(&folder, design)
+                    })
+                    .map(|bytes| STANDARD.encode(bytes));
                 // Only a small set of basename hints is needed to identify a model.
                 saved.metadata.objects.truncate(16);
                 for object in &mut saved.metadata.objects {
@@ -209,6 +240,7 @@ async fn fetch(
                     });
                 }
                 Ok(PrinterMedia {
+                    cover,
                     status: "ready".into(),
                     label: Some(id),
                     captured_at: Some(saved.captured_at),
@@ -399,6 +431,7 @@ pub(crate) async fn set_project_capture(
 
 #[tauri::command]
 pub(crate) async fn get_printer_media(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     printer_id: String,
     kind: MediaKind,
@@ -472,7 +505,11 @@ pub(crate) async fn get_printer_media(
     }
     // Keep the local printer read out of the desktop dispatcher's stack frame,
     // including when the paired client only forwards the request to its Host.
-    Box::pin(fetch(
+    use tauri::Manager;
+    let local = (matches!(kind, MediaKind::History) && run_id.is_some()).then(|| LocalCapture {
+        downloads: app.path().download_dir().ok(),
+    });
+    Box::pin(fetch_from(
         state.db_path,
         state.credentials,
         target.target_generation,
@@ -483,6 +520,7 @@ pub(crate) async fn get_printer_media(
             run_id,
             camera_cursor,
         },
+        local,
     ))
     .await
 }

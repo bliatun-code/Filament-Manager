@@ -1,5 +1,6 @@
 import { isOlderThanMinutes, isRecentPrinterJobActivity } from "./printer_live_display";
 import { normalizePrinterJobDetails } from "./printer_job_details";
+import { printerColorConflict, type PrinterColorConflict } from "./printer_color_conflict";
 import {
   formatDisplayCelsius,
   formatDisplayInteger,
@@ -25,6 +26,7 @@ export type PrinterLiveTelemetry = {
   stateLabel: string;
   jobName: string | null;
   jobDetails: ReturnType<typeof normalizePrinterJobDetails>;
+  colorConflict?: PrinterColorConflict;
   progressLabel: string | null;
   remainingLabel: string | null;
   nozzleTempLabel: string | null;
@@ -227,6 +229,7 @@ export function buildPrinterLiveTelemetry(
   const showProgressDetails = state !== "idle" && state !== "unknown";
   const showJob = showProgressDetails && liveConfig.tls_trust_state === "TRUSTED" &&
     observed.online && observed.mqtt_connected;
+  const colorConflict = showJob && printerColorConflict(liveConfig);
   const percent = finiteNumber(observed.ams_humidity_percent);
   const humidityPercentLabel = percent != null && percent >= 0 && percent <= 100
     ? formatDisplayPercent(percent, locale) : null;
@@ -235,6 +238,7 @@ export function buildPrinterLiveTelemetry(
     stateLabel: stateLabel(state, t),
     jobName: showJob && typeof observed.subtask_name === "string" ? observed.subtask_name.trim() || null : null,
     jobDetails: showJob ? normalizePrinterJobDetails(observed.job_details) : null,
+    ...(colorConflict && { colorConflict }),
     progressLabel: showProgressDetails
       ? formatPercent(observed.progress_percent, locale)
       : null,

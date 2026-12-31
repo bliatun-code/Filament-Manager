@@ -3,7 +3,7 @@ import test from "node:test";
 import { compareProjectRuns, planKey, saveChanges } from "./inventory_plate_plan";
 import { attachEstimates } from "./inventory_plate_revision";
 import { journalKey, startRound } from "./project_rounds";
-import { estimateReviews, ignoredEstimates, ignoreEstimate, restoredReviews } from "./project_recovery";
+import { estimateReviews, ignoredEstimates, ignoreEstimate, restoredReviews, reviewContext } from "./project_recovery";
 import { historyModel } from "./project_capture";
 import type { ProjectRun } from "./tauri_printer_client";
 
@@ -22,6 +22,18 @@ function setup() {
   const history = (runs: ProjectRun[]) => ({ printerId: "printer", printer: "P1S", runs });
   return { storage, history };
 }
+
+test("an interrupted session already journaled under a different filename is unavailable", () => {
+  const { storage } = setup();
+  const other = { ...model, project: { ...model.project, digest: "b".repeat(64), filename: "Replaced.3mf" } };
+  const run = { ...job("interrupted", Date.now()), success: false };
+  const otherKey = planKey(other.scope, other.project.digest);
+  assert.ok(saveChanges(otherKey, 1, [{ stage: "planned", at: Date.now(),
+    run: { ...run, failed: true, printerId: "p", printer: "North" } }], storage));
+  const context = reviewContext(model, [model, other], storage)!;
+  assert.equal(context.available(run), false);
+  assert.equal(context.available({ ...run, id: "next" }), true);
+});
 
 test("restore suggests each successful execution once and leaves the journal untouched", () => {
   const { storage, history } = setup();

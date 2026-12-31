@@ -130,6 +130,23 @@ impl PrinterObserver {
         mut stop: tokio::sync::watch::Receiver<bool>,
         slots: std::sync::Arc<tokio::sync::Semaphore>,
     ) {
+        // Existing registrations predate the history repair. Check them once
+        // per active binding, independently of printer reachability/reconnects.
+        let observer = self.clone();
+        let stop_check = stop.clone();
+        if let Err(error) = database_work(move || {
+            if subscription_cancelled(&stop_check) {
+                return Ok(None);
+            }
+            observer.with_binding(|db| {
+                db.reconcile_legacy_rfid_usage(&observer.entry.printer_id, &observer.entry.config)
+                    .map_err(|e| e.to_string())
+            })
+        })
+        .await
+        {
+            eprintln!("Bambu Live historical RFID link failed: {error}");
+        }
         let mut retry_secs = 2;
         while !subscription_cancelled(&stop) {
             let started = Instant::now();

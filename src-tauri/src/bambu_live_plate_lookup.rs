@@ -55,6 +55,27 @@ impl PlateRequest {
         self.index.is_none_or(|i| i == plate.plate_index)
             && (plate.file_name == self.name || self.alternate().as_ref() == Some(&plate.file_name))
     }
+
+    fn ready_to_download(&self, state: &BambuLiveObservedStateRow) -> bool {
+        // With only plate_N.gcode the archive name comes from the task title.
+        // During upload the previous slice can still occupy that path, even
+        // with exactly the same layer count. PREPARE can already report 2%.
+        if !self.inferred {
+            return true;
+        }
+        if state.gcode_state.as_deref() != Some("RUNNING") {
+            return false;
+        }
+        match state.job_details.as_ref().and_then(|job| job.current_layer) {
+            Some(layer) => layer > 0 && observed_field_is_fresh(state, "job_details/current_layer"),
+            None => {
+                state
+                    .progress_percent
+                    .is_some_and(|p| (1..100).contains(&p))
+                    && observed_field_is_fresh(state, "progress_percent_at")
+            }
+        }
+    }
 }
 
 /// The worker belongs to one printer subscription. Never reuse an archive solely
@@ -171,6 +192,9 @@ impl PlateLookup {
                 details.planned_weight_g = None;
             }
         }
+        let ready = file
+            .as_ref()
+            .is_some_and(|request| request.ready_to_download(state));
         if let (Some(request), Some(details)) = (file, state.job_details.as_mut()) {
             if !reset && details.print_plate.is_none() {
                 details.print_plate = previous
@@ -186,6 +210,7 @@ impl PlateLookup {
                     .and_then(|old| old.print_plate.clone());
             }
             if details.print_plate.is_none()
+                && ready
                 && running
                 && !terminal
                 && self.download.is_none()
@@ -458,6 +483,38 @@ mod tests {
           "print_plate":{"file_name":"boat.3mf","content_sha256":"abc","plate_index":1,"weight_g":11.39,"objects":[],
           "filaments":[{"filament_id":4,"profile_id":"profile","profile_name":"eSUN PLA Matte","vendor":"eSUN","color":"#0EE2A0","used_g":11.39,"material":"PLA"}]}})).unwrap());
         state
+    }
+
+    #[test]
+    fn inferred_archive_waits_for_printing_even_when_warmup_reports_progress() {
+        let mut state = live();
+        let job = state.job_details.as_mut().unwrap();
+        let explicit = PlateRequest::from_job(job, None).unwrap();
+        job.gcode_file = Some("plate_1.gcode".into());
+        job.total_layers = Some(400);
+        job.current_layer = Some(0);
+        let request = PlateRequest::from_job(job, Some("Repeat")).unwrap();
+        state.progress_percent = Some(2);
+        state.gcode_state = Some("PREPARE".into());
+        assert!(!request.ready_to_download(&state));
+        assert!(explicit.ready_to_download(&state));
+        state.gcode_state = Some("RUNNING".into());
+        assert!(!request.ready_to_download(&state));
+        state.job_details.as_mut().unwrap().current_layer = Some(1);
+        state.progress_percent = Some(0);
+        assert!(request.ready_to_download(&state));
+        state.last_seen_at = Some("2026-12-01T10:06:00Z".into());
+        state.raw_payload_json = Some(json!({"_bfm_observed_fields":{
+            "job_details":{"current_layer":"2026-12-01T10:00:00Z"},
+            "progress_percent_at":"2026-12-01T10:06:00Z"
+        }}));
+        assert!(!request.ready_to_download(&state));
+        state.job_details.as_mut().unwrap().current_layer = None;
+        assert!(!request.ready_to_download(&state));
+        state.progress_percent = Some(1);
+        assert!(request.ready_to_download(&state));
+        state.gcode_state = Some("FAILED".into());
+        assert!(!request.ready_to_download(&state));
     }
 
     #[test]

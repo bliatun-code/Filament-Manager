@@ -23,9 +23,10 @@ export default function ProjectCapture({ scope }: { scope: string }) {
         if (!saved) return setFailed(true);
         setEnabled(next);
         setFailed(false);
+        window.dispatchEvent(new Event("fm-capture-changed"));
         if (next) await captureHistory().catch(() => setFailed(true));
       }} />
-      {t("inventory.autoHistory", "Add unplanned prints to Completed automatically")}
+      {t("inventory.autoHistory", "Create projects automatically when unplanned prints start")}
     </label>
     {failed && <p role="alert">{t("errors.requestFailed", "The request could not be completed.")}</p>}
   </div>;

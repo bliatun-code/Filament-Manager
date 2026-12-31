@@ -2,7 +2,7 @@ import { changeAmsTrash } from "../lib/project_trash";
 import { observeProjectEditor, repository } from "../lib/project_repository";
 import { forgetAmsProject, rememberProject } from "../lib/project_recents";
 import { ArrowRight, Check, FolderOpen, Layers, LayoutDashboard, ListOrdered, Palette, Sparkles, SwatchBook, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { formatFilamentDisplayTitle, formatSpoolReference } from "../lib/display_format";
 import { useI18n } from "../lib/i18n";
 import { readVersionedLocalPreference, writeVersionedLocalPreference } from "../lib/local_preference_storage";
@@ -34,6 +34,8 @@ import { InventoryPaletteIdeas } from "./inventory_palette_ideas";
 import { InventoryPalettePreview } from "./inventory_palette_preview";
 import { ColorMapSwatch, ShadeSummary } from "./inventory_print_surface";
 
+const ColorStudio = lazy(() => import("./color_studio").then(m => ({ default: m.ColorStudio })));
+
 function swatchSurface(value: unknown) {
   return value === "printed" || value === "flat" ? value : null;
 }
@@ -44,9 +46,11 @@ function projectDraft(project: Project): ProjectDraft {
 }
 
 export default function InventoryColorMap({
-  initialProject, spools, onClose, onOpen, library, client, host, generation, printers, printerSourceLive, slots, assigned, slotLabels, loanedOut,
+  initialProject, initialStudio, onPlanned, spools, onClose, onOpen, library, client, host, generation, printers, printerSourceLive, slots, assigned, slotLabels, loanedOut,
 }: StudioAssignments & {
   initialProject?: Project | null;
+  onPlanned?: (row: import("../lib/project_library").SavedModel) => void;
+  initialStudio?: import("../lib/color_studio").StudioAms;
   printers: PrinterOverviewRow[];
   printerSourceLive: boolean;
   slots: InventoryPrinterSlotOption[];
@@ -70,8 +74,9 @@ export default function InventoryColorMap({
   const stock = useMemo(() => stockShades(available), [available]);
   const shades = useMemo(() => search || material ? stockShades(available, search, material) : stock,
     [stock, available, search, material]);
-  const [building, setBuilding] = useState(initialProject !== undefined);
-  const [paletteKeys, setPaletteKeys] = useState<string[]>(initialProject?.colors ?? []);
+  const [modelScope, setModelScope] = useState<string | null>();
+  const [building, setBuilding] = useState(initialProject !== undefined || !!initialStudio);
+  const [paletteKeys, setPaletteKeys] = useState<string[]>(initialProject?.colors ?? initialStudio?.keys ?? []);
   const storageKey = paletteStorageKey(library, client, host, generation);
   const surfacePreference = { key: storageKey + ":surface", version: 1, normalize: swatchSurface };
   const [printed, setPrinted] = useState(() => !!storageKey &&
@@ -96,9 +101,10 @@ export default function InventoryColorMap({
   }, [storageKey]);
   const [draft, setDraft] = useState<ProjectDraft>(() => initialProject ? projectDraft(initialProject) : blankProject);
   const projectsButton = useRef<HTMLButtonElement>(null);
-  const [view, setView] = useState<"stock" | "gallery" | "ideas" | "ams" | "projects" | "queue" | "production">(initialProject ? "ams" : "stock");
+  const [view, setView] = useState<"stock" | "gallery" | "ideas" | "ams" | "projects" | "queue" | "production">(initialProject || initialStudio ? "ams" : "stock");
   // Slot order belongs to the set of colors, independent of the artwork order.
-  const [plans, setPlans] = useState<Record<string, AmsPlan>>(() => initialProject ? { [JSON.stringify([...initialProject.colors].sort())]: initialProject.plan } : {});
+  const [plans, setPlans] = useState<Record<string, AmsPlan>>(() => initialProject ? { [JSON.stringify([...initialProject.colors].sort())]: initialProject.plan }
+    : initialStudio ? { [JSON.stringify([...initialStudio.keys].sort())]: initialStudio.plan } : {});
   const planId = JSON.stringify([...paletteKeys].sort());
   const plan = plans[planId] ?? initialPlan(paletteKeys);
   const production = building && view === "production";
@@ -241,6 +247,26 @@ export default function InventoryColorMap({
     );
   };
 
+  if (modelScope === storageKey) return <Suspense fallback={<AppModal ariaLabel={title}>{t("common.loading", "Loading...")}</AppModal>}>
+    <ColorStudio scope={storageKey} client={client} rolls={available} palette={paletteKeys}
+      reservations={readyScope === storageKey ? projectDemand(projects, allColors).reservations : undefined}
+      onClose={() => setModelScope(undefined)}
+      onPlan={storageKey && readyScope === storageKey ? async (model, file) => {
+        const { planStudioProject } = await import("../lib/project_studio");
+        const row = await planStudioProject(storageKey, model, file);
+        onPlanned?.(row);
+      } : undefined}
+      onAms={({ keys, plan }) => {
+        setPaletteKeys(keys);
+        setPlans(old => ({ ...old, [JSON.stringify([...keys].sort())]: plan }));
+        setMaterial("");
+        setSearch("");
+        setDraft(blankProject);
+        setView("ams");
+        setModelScope(undefined);
+      }} />
+  </Suspense>;
+
   return (
     <AppModal ariaLabel={title} closeOnBackdrop onBackdropClose={onClose}
       panelClassName="app-modal-panel w-full max-w-5xl max-h-[calc(100dvh-3rem)] overflow-y-auto overscroll-contain rounded-2xl border p-3 sm:p-6">
@@ -248,7 +274,7 @@ export default function InventoryColorMap({
         <h2 className="flex min-w-0 items-center gap-2 text-base font-semibold [overflow-wrap:anywhere] sm:text-xl"><Palette className="hidden sm:block" aria-hidden="true" />{title}</h2>
         <div className="ml-auto flex min-w-0 items-center gap-2">
           {!building && projects.length > 0 && <button type="button"
-            aria-label={t("inventory.amsProjects", "Projects")}
+            aria-label={t("inventory.amsProjects", "AMS plans")}
             onClick={() => {
               setBuilding(true);
               setView("projects");
@@ -256,7 +282,7 @@ export default function InventoryColorMap({
             }}
             className="app-control-focus app-soft-control inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl border px-2 text-sm font-semibold sm:px-3">
             <FolderOpen size={17} aria-hidden="true" />
-            <span className="hidden sm:inline">{t("inventory.amsProjects", "Projects")} · {projects.length}</span>
+            <span className="hidden sm:inline">{t("inventory.amsProjects", "AMS plans")} · {projects.length}</span>
           </button>}
           <button type="button" data-testid="open-production" aria-label={t("inventory.production", "Production")}
             aria-current={production ? "page" : undefined} onClick={() => {
@@ -310,7 +336,7 @@ export default function InventoryColorMap({
             <button type="button" ref={projectsButton} disabled={!projects.length} aria-expanded={showingProjects}
               onClick={() => setView(showingProjects ? "ams" : "projects")}
               className="app-control-focus app-soft-control inline-flex min-h-10 grow justify-center items-center gap-1.5 rounded-xl border px-2 text-xs font-semibold disabled:opacity-60 aria-expanded:!bg-[var(--app-theme-primary-action-background)] aria-expanded:!text-[var(--app-theme-primary-action-text)]">
-              <FolderOpen size={17} aria-hidden="true" />{t("inventory.amsProjects", "Projects")} · {projects.length}
+              <FolderOpen size={17} aria-hidden="true" />{t("inventory.amsProjects", "AMS plans")} · {projects.length}
             </button>
             {canPlan && (
               <button type="button" aria-expanded={queue} onClick={() => setView(queue ? "projects" : "queue")}
@@ -390,7 +416,7 @@ export default function InventoryColorMap({
                   onToggle={() => setAccepted(active ? undefined : proposal)} />}
               </InventoryPrintCalendar>
             ) : showingProjects || queue ? <ProjectDemandPanel demand={demand} /> : <>
-              <InventoryPalettePreview palette={palette} shades={shades} onChange={setPaletteKeys} motif={motif} onMotif={setMotif} printed={printed} />
+              <InventoryPalettePreview onModel={() => setModelScope(storageKey)} palette={palette} shades={shades} onChange={setPaletteKeys} motif={motif} onMotif={setMotif} printed={printed} />
               {project && <ProjectEditor draft={draft} onDraft={setDraft} projects={projects} project={project}
                 disabled={!palette.length || !storageKey}
                 onSave={entry => updateProjects([entry, ...projects.filter(item => item.name !== entry.name)], { saved: entry.name })} />}

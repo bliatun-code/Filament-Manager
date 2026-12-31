@@ -430,16 +430,31 @@ pub(crate) fn cache_recovered_plate(
     Ok(())
 }
 
+#[cfg(test)]
 pub(super) async fn cache_active_plate(
     observer: PrinterObserver,
     plate: BambuPrintPlate,
     png: Option<Vec<u8>>,
 ) -> Result<(), String> {
+    cache_active_design(observer, plate, png, None).await
+}
+
+pub(super) async fn cache_active_design(
+    observer: PrinterObserver,
+    plate: BambuPrintPlate,
+    png: Option<Vec<u8>>,
+    design: Option<crate::backend::bambu_print_plate::MakerWorldIdentity>,
+) -> Result<(), String> {
     database_work(move || {
         observer.with_media_binding(|db, _| {
             // Independent of cache eviction and of any connected desktop clients.
             if db
-                .archive_project_plate(&observer.entry.printer_id, &plate, png.as_deref())
+                .archive_project_design(
+                    &observer.entry.printer_id,
+                    &plate,
+                    png.as_deref(),
+                    design.as_ref(),
+                )
                 .is_err()
             {
                 eprintln!("Could not archive printer plate in the project library");

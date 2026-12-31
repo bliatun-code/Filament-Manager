@@ -11,6 +11,9 @@ use crate::backend::{
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::BTreeSet;
 
+#[path = "database_plate_history_auto.rs"]
+mod automatic;
+pub(crate) use automatic::recover_finished_plate;
 #[path = "database_plate_history_rfid.rs"]
 mod rfid;
 #[path = "database_plate_history_sources.rs"]
@@ -90,7 +93,7 @@ fn resolve_feeders(
     {
         return Ok(false);
     }
-    rfid::resolve(conn, session, data)
+    rfid::resolve(conn, session, data, false)
 }
 
 /// Offer only recoverable jobs, without exposing evidence or roll IDs to the client.
@@ -176,9 +179,18 @@ fn checked_allocation(
     {
         return Err(invalid());
     }
+    let allocation = complete_allocation(conn, &data, plan)?.ok_or_else(invalid)?;
+    Ok(Some(allocation))
+}
+
+fn complete_allocation(
+    conn: &Connection,
+    data: &Evidence,
+    plan: Plan,
+) -> InventoryResult<Option<Allocation>> {
     // Use the unique feeders witnessed at the time, even if the user
     // has moved them since. Never distribute an unknown remainder.
-    let parts = allocations(&data, &plan, plan.total_mg, true);
+    let parts = allocations(data, &plan, plan.total_mg, true);
     let count = plan.filament_mg.values().filter(|mg| **mg > 0).count();
     if count == 0
         || parts.len() != count
@@ -186,7 +198,7 @@ fn checked_allocation(
         || (plan.filament_mg.values().sum::<i64>() - plan.total_mg).abs() > 10 * count as i64
         || parts.values().sum::<i64>() != plan.total_mg
     {
-        return Err(invalid());
+        return Ok(None);
     }
 
     for id in parts.keys() {
@@ -195,7 +207,7 @@ fn checked_allocation(
             [id],
             |r| r.get::<_, bool>(0),
         )? {
-            return Err(invalid());
+            return Ok(None);
         }
     }
     Ok(Some(Allocation { plan, parts }))
@@ -226,42 +238,73 @@ impl FilamentDatabase {
     ) -> InventoryResult<bool> {
         self.with_write_transaction(|db| {
             let conn = db.connection();
-            let Some(Allocation { plan, parts }) = checked_allocation(conn, printer, session, plate, layers)? else { return Ok(false); };
+            let Some(allocation) = checked_allocation(conn, printer, session, plate, layers)?
+            else {
+                return Ok(false);
+            };
             check(db)?;
-            let mut cumulative = 0;
-            for (spool, mg) in &parts {
-                let before = whole_grams(cumulative);
-                cumulative += *mg;
-                let changed = conn.execute(
-                    "INSERT INTO printer_live_usage_session_spools(id,session_id,spool_id,used_g,plate_added_mg)
-                     SELECT ?1,?2,?3,?4,?5 FROM filament_spools WHERE id=?3 AND deleted_at IS NULL",
-                    params![new_id(),session,spool,whole_grams(cumulative)-before,mg],
-                )?;
-                if changed != 1 {
-                    return Err(invalid());
-                }
+            record_allocation(conn, printer, session, allocation, None)?;
+            if db
+                .get_bambu_live_integration(printer)?
+                .is_some_and(|cfg| cfg.enabled && cfg.media_enabled)
+            {
+                db.archive_project_plate(printer, plate, picture)?;
             }
-            let encoded = serde_json::to_string(&plan).map_err(|e| InventoryError::Db(e.to_string()))?;
-            let changed = conn.execute(
-                "UPDATE printer_live_usage_sessions SET plate_usage_source='plate', plate_estimated_mg=?2,
-                    total_used_g=?3, plate_evidence_json=json_set(plate_evidence_json,
-                        '$.plan',json(?4),'$.file_usage_settled',json('true'),'$.history_only',json('true'))
-                 WHERE id=?1 AND plate_usage_source IS NULL AND total_used_g=0",
-                params![session,plan.total_mg,whole_grams(plan.total_mg),encoded],
-            )?;
-            if changed != 1 {
-                return Err(invalid());
-            }
-            if db.get_bambu_live_integration(printer)?.is_some_and(|cfg| cfg.enabled && cfg.media_enabled) {
-                db.archive_project_plate(printer,plate,picture)?;
-            }
-            insert_printer_live_event(conn, printer, "LIVE_PLATE_USAGE_SETTLED", &serde_json::json!({
-                "session_id":session,"source":"plate","accounting":"history_only",
-                "plate_index":plan.plate,"plan_mg":plan.total_mg,"estimated_mg":plan.total_mg,
-                "attributed_job_g":whole_grams(plan.total_mg),"inventory_debited_g":0,
-                "extra_attributed_g":0,"unallocated_mg":0,"unallocated_g":0
-            }))?;
             Ok(true)
         })
     }
+}
+
+// Both manual and automatic recovery use this history-only ledger. Never call
+// the live balance settlement for an already observed historical allocation.
+fn record_allocation(
+    conn: &Connection,
+    printer: &str,
+    session: &str,
+    Allocation { plan, parts }: Allocation,
+    resolution: Option<serde_json::Value>,
+) -> InventoryResult<()> {
+    let mut cumulative = 0;
+    for (spool, mg) in &parts {
+        let before = whole_grams(cumulative);
+        cumulative += *mg;
+        let changed = conn.execute(
+            "INSERT INTO printer_live_usage_session_spools(id,session_id,spool_id,used_g,plate_added_mg)
+             SELECT ?1,?2,?3,?4,?5 FROM filament_spools WHERE id=?3 AND deleted_at IS NULL",
+            params![new_id(),session,spool,whole_grams(cumulative)-before,mg],
+        )?;
+        if changed != 1 {
+            return Err(invalid());
+        }
+    }
+    let encoded = serde_json::to_string(&plan).map_err(|e| InventoryError::Db(e.to_string()))?;
+    let changed = conn.execute(
+        "UPDATE printer_live_usage_sessions SET plate_usage_source='plate', plate_estimated_mg=?2,
+            total_used_g=?3, plate_evidence_json=json_set(plate_evidence_json,
+                '$.plan',json(?4),'$.file_usage_settled',json('true'),'$.history_only',json('true'))
+         WHERE id=?1 AND plate_usage_source IS NULL AND total_used_g=0",
+        params![session, plan.total_mg, whole_grams(plan.total_mg), encoded],
+    )?;
+    if changed != 1 {
+        return Err(invalid());
+    }
+    let mut receipt = serde_json::json!({
+        "session_id":session,"source":"plate","accounting":"history_only",
+        "plate_index":plan.plate,"plan_mg":plan.total_mg,"estimated_mg":plan.total_mg,
+        "attributed_job_g":whole_grams(plan.total_mg),"inventory_debited_g":0,
+        "extra_attributed_g":0,"unallocated_mg":0,"unallocated_g":0
+    });
+    if let Some(proof) = resolution {
+        let changed = conn.execute(
+            "UPDATE printer_live_usage_sessions SET plate_evidence_json=json_set(plate_evidence_json,
+             '$.conflict',json('false'),'$.conflict_resolution',json(?2))
+             WHERE id=?1 AND json_extract(plate_evidence_json,'$.conflict')=1",
+            params![session, proof.to_string()],
+        )?;
+        if changed != 1 {
+            return Err(invalid());
+        }
+        receipt["conflict_resolution"] = proof;
+    }
+    insert_printer_live_event(conn, printer, "LIVE_PLATE_USAGE_SETTLED", &receipt)
 }

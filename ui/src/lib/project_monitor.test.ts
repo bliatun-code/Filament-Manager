@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { matchProject, projectUpdate } from "./project_monitor";
+import { matchLiveProject, matchProject, projectUpdate } from "./project_monitor";
 import { attachEstimates } from "./inventory_plate_revision";
 import { paletteStorageKey } from "./inventory_palette_library";
 import { bindProjectPreferences } from "./project_preferences";
@@ -23,6 +23,58 @@ test("only a unique, non-archived model can appear on the dashboard", () => {
   assert.equal(matchProject([model, { ...model, archived: true }], job), model);
   assert.equal(matchProject([model, { ...model }], job), null);
   assert.equal(matchProject([model], { ...job, state: "idle" }), null);
+});
+
+test("a live repeat uses four mapped materials for planning without suppressing real stock warnings", () => {
+  const scope = paletteStorageKey("live-repeat", false, null, 1)!;
+  const digest = "b".repeat(64);
+  bindProjectPreferences(scope, {
+    getItem: key => key.endsWith(":targets") ? JSON.stringify({ version: 1, value: { sets: 2, perSet: {} } }) : null,
+    setItem: () => assert.fail("live planning must be read-only"),
+  });
+  const name = "Gingerbread - CS-" + digest.slice(0, 12);
+  const now = new Date().toISOString();
+  const stale = new Date(Date.now() - 120000).toISOString();
+  const profile = "Bambu Lab P3C";
+  const colors = ["#9D432C", "#FFFFFF", "#C12E1F", "#FFFFFF"];
+  const filaments = colors.map((color, i) => ({ filament_id: i + 1, color, material: i === 3 ? "PLA-S" : "PLA",
+    profile_id: i === 3 ? "GFS02" : "GFA00", used_g: [72.26, 28.47, 9.48, 1.45][i] }));
+  const base = { ...model.project.plates[0], grams: null, seconds: null, parts: 1, exportKey: "d".repeat(64),
+    materials: colors.slice(0, 3).map((color, i) => ({ id: i + 1, material: "PLA", color, grams: null })) };
+  const saved = { ...model, scope, project: { digest, filename: name + ".3mf", printer: "P1S", plates: [base] } };
+  const slots = [2, 0, 1, 3].map(tray_index => ({ kind: "ams" as const, ams_index: 33, tray_index }));
+  const trays = slots.map((slot, i) => ({ ...slot, loaded: true, color_hex: colors[i],
+    filament_type: filaments[i].material, tray_info_idx: filaments[i].profile_id, last_metadata_seen_at: now }));
+  const gcode_file = name + ".gcode.3mf";
+  const details = { plate_index: 1, total_layers: 400, current_layer: 32, gcode_file, planned_weight_g: 111.67 };
+  const active = { state: "printing" as const, jobName: name, jobDetails: details };
+  const observed = { online: true, mqtt_connected: true, last_seen_at: now, job_activity_at: now, trays,
+    subtask_name: name, gcode_state: "RUNNING", job_details: { ...details, tray_mapping: { source: "mapping" as const, slots },
+      print_plate: { plate_index: 1, filaments, weight_g: 111.67, prediction_seconds: 11511, file_name: gcode_file,
+        content_sha256: "c".repeat(64), objects: [{ name: "figure" }] } } };
+  const rolls = filaments.map((f, i) => ({ id: String(i), material: i === 3 ? "Support for PLA" : f.material,
+    remainingGrams: [925, 98, 587, 229][i] }));
+  const stock = {
+    printerId: "p", printerModel: profile, reservations: new Map<string, number>(),
+    colors: new Map(colors.map(color => [color, { rolls: rolls.filter((_, i) => colors[i] === color) }])),
+    assigned: new Map(rolls.map(({ id }) => [id, { printerId: "p", slotId: id, liveExactMatch: true, liveLoaded: true,
+      liveMqttConnected: true, livePrinterLastSeenAt: now, liveMatchedInventorySpoolId: id }])),
+  };
+  const match = matchLiveProject([saved], active, profile, observed)!;
+  const status = () => projectUpdate(saved, "p", active, null, stock, match.project)!.status;
+  assert.equal(status().hold, "current_print");
+  assert.equal(status().required, 2);
+  assert.equal(status().covered, 0);
+  assert.doesNotMatch(JSON.stringify(status()), /digest|estimate|tray|filaments/);
+  assert.equal(base.grams, null);
+  assert.equal(base.materials.length, 3);
+  rolls[3].remainingGrams = 2;
+  assert.equal(status().hold, "review", "white PLA cannot cover a support shortage");
+  assert.equal(matchLiveProject([saved, saved], active, profile, observed), null);
+  for (const change of [{ job_activity_at: stale }, { last_seen_at: stale }, { mqtt_connected: false }, { trays: trays.slice(0, 3) }]) {
+    assert.equal(matchLiveProject([saved], active, profile, { ...observed, ...change })?.project, saved.project);
+  }
+  assert.equal(matchLiveProject([saved], { ...active, colorConflict: { colors, ams: 34, slot: 1 } }, profile, observed)?.proof, undefined);
 });
 
 test("the active plate is not queued for a black roll on a second printer when the verified job is projected", () => {

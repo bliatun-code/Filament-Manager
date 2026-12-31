@@ -153,7 +153,7 @@ function ControlRoom({
                   <div className="h-full rounded-full motion-safe:transition-[width]" style={{ width: `${presentation.progressPercent}%`, backgroundColor: accent }} />
                 </div>
               </div>}
-              {telemetry?.jobDetails && <PrinterJobDetails details={telemetry.jobDetails} />}
+              {telemetry?.jobDetails && <PrinterJobDetails details={telemetry.jobDetails} conflict={telemetry.colorConflict} />}
               {trusted && telemetry?.jobDetails?.plate_index != null && libraryTarget && <Suspense fallback={null}>
                 <DashboardProject target={libraryTarget} printer={id} job={telemetry} />
               </Suspense>}

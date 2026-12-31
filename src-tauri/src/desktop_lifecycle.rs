@@ -366,6 +366,22 @@ pub fn start_background_tasks(app: &App) -> Result<(), String> {
         return Ok(());
     }
     let live_state = app.state::<AppState>().inner().clone();
+    let handle = app.handle().clone();
+    let mut print_shutdown = subscribe_to_shutdown(app);
+    register_background_task(
+        app,
+        tauri::async_runtime::spawn(async move {
+            use tauri::Emitter;
+            while !*print_shutdown.borrow() {
+                tokio::select! {
+                    _ = print_shutdown.changed() => break,
+                    _ = crate::bambu_live_persistence::PRINT_CHANGED.notified() => {
+                        let _ = handle.emit("fm-print-changed", ());
+                    }
+                }
+            }
+        }),
+    )?;
     let live_shutdown = subscribe_to_shutdown(app);
     register_background_task(
         app,

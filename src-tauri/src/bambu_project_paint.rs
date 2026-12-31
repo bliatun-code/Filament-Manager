@@ -2,11 +2,13 @@
 // hexadecimal order. Count pending faces rather than recursing on file input.
 // See TriangleSelector::deserialize in BambuStudio/src/libslic3r.
 use super::*;
+use std::io::BufReader;
 
-fn decode(encoded: &str, colors: &mut BTreeSet<i64>) -> Option<()> {
+pub(super) type Paint = BTreeMap<i64, BTreeSet<i64>>;
+
+fn visit(encoded: &str, mut leaf: impl FnMut(u32)) -> Option<()> {
     let mut digits = encoded.chars().rev().map(|c| c.to_digit(16));
     let mut pending = 1usize;
-    let mut found = [0u64; 4];
     while pending != 0 {
         let code = digits.next()??;
         let split = code & 3;
@@ -29,14 +31,41 @@ fn decode(encoded: &str, colors: &mut BTreeSet<i64>) -> Option<()> {
                 }
             }
         }
-        // Zero inherits the object's ordinary extruder.
-        if id > 0 {
-            found[((id - 1) / 64) as usize] |= 1 << ((id - 1) % 64);
-        }
+        leaf(id);
     }
     if digits.next().is_some() {
         return None;
     }
+    Some(())
+}
+
+// The preview has one swatch per source triangle. Approximate boundaries
+// within a triangle by the most frequent leaf, leaving the source untouched.
+pub(super) fn face(encoded: &str) -> Option<u32> {
+    if encoded.len() <= 2 {
+        let mut id = 0;
+        visit(encoded, |color| id = color)?;
+        return Some(id);
+    }
+    let mut counts = [0u32; 257];
+    let mut best = 0;
+    visit(encoded, |id| {
+        counts[id as usize] += 1;
+        if counts[id as usize] > counts[best as usize] {
+            best = id;
+        }
+    })?;
+    Some(best)
+}
+
+fn decode(encoded: &str, colors: &mut BTreeSet<i64>) -> Option<()> {
+    let mut found = [0u64; 4];
+    visit(encoded, |id| {
+        // Zero inherits the object's ordinary extruder.
+        if id > 0 {
+            found[((id - 1) / 64) as usize] |= 1 << ((id - 1) % 64);
+        }
+    })?;
     for (i, mut word) in found.into_iter().enumerate() {
         while word != 0 {
             colors.insert((64 * i + word.trailing_zeros() as usize + 1) as i64);
@@ -46,18 +75,35 @@ fn decode(encoded: &str, colors: &mut BTreeSet<i64>) -> Option<()> {
     Some(())
 }
 
+// Older Bambu projects put meshes and components in the root member. Paint
+// can still be previewed even when a revision transfer isn't supported.
+pub(super) fn inline(archive: &mut ZipArchive<Cursor<&[u8]>>) -> Option<Paint> {
+    let file = archive.by_name("3D/3dmodel.model").ok()?;
+    let size = file.size();
+    if size > MAX_GEOMETRY_BYTES {
+        return None;
+    }
+    let mut source = file.take(size + 1);
+    let result = read(BufReader::new(&mut source))?;
+    (source.limit() == 1).then_some(result)
+}
+
 // Component IDs are local to a mesh file. A single file can serve objects
 // on different plates, so never combine all of its painted colors.
-pub(super) fn read(data: &[u8]) -> Option<BTreeMap<i64, BTreeSet<i64>>> {
+pub(super) fn read(data: impl std::io::BufRead) -> Option<Paint> {
     let mut objects = BTreeMap::new();
-    if !std::str::from_utf8(data).ok()?.contains("paint_color") {
-        return Some(objects);
-    }
+    let mut components = Vec::new();
     let mut reader = Reader::from_reader(data);
+    reader.config_mut().trim_text(true);
+    let mut buf = Vec::new();
     let mut path = Vec::new();
     let mut active = None;
     loop {
-        let event = reader.read_event().ok()?;
+        buf.clear();
+        let event = reader.read_event_into(&mut buf).ok()?;
+        if event.len() > MAX_XML {
+            return None;
+        }
         match &event {
             Event::Start(e) | Event::Empty(e) => {
                 let name = e.name();
@@ -68,6 +114,15 @@ pub(super) fn read(data: &[u8]) -> Option<BTreeMap<i64, BTreeSet<i64>>> {
                         return None;
                     }
                     active = Some(id);
+                }
+                if tag == "component"
+                    && path.as_slice() == ["model", "resources", "object", "components"]
+                    && e.try_get_attribute("p:path").ok()?.is_none()
+                {
+                    if components.len() >= 16384 {
+                        return None;
+                    }
+                    components.push((active?, positive(&attribute(e, "objectid")?).ok()?));
                 }
                 if tag == "triangle"
                     && path.as_slice() == ["model", "resources", "object", "mesh", "triangles"]
@@ -80,6 +135,7 @@ pub(super) fn read(data: &[u8]) -> Option<BTreeMap<i64, BTreeSet<i64>>> {
                         "model" => "model",
                         "resources" => "resources",
                         "object" => "object",
+                        "components" => "components",
                         "mesh" => "mesh",
                         "triangles" => "triangles",
                         _ => "other",
@@ -93,10 +149,15 @@ pub(super) fn read(data: &[u8]) -> Option<BTreeMap<i64, BTreeSet<i64>>> {
                 path.pop()?;
             }
             Event::DocType(_) => return None,
-            Event::Eof => return path.is_empty().then_some(objects),
+            Event::Eof => break,
             _ => (),
         }
     }
+    for (parent, child) in components {
+        let colors = objects.get(&child)?.clone();
+        objects.get_mut(&parent)?.extend(colors);
+    }
+    path.is_empty().then_some(objects)
 }
 
 #[cfg(test)]

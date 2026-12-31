@@ -1,5 +1,14 @@
 use serde::{Deserialize, Serialize};
 
+/// Original design and print profile identifiers used only for project artwork.
+/// They never identify an execution, a particular G-code revision or a spool.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MakerWorldIdentity {
+    pub model: String,
+    pub profile: String,
+    pub region: Option<String>,
+}
+
 /// Some printers report the sliced member inside the archive as the job file.
 /// It identifies one plate, never the archive or the design.
 pub fn member_index(file: &str) -> Option<i64> {
