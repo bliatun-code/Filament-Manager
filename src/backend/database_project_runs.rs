@@ -213,7 +213,7 @@ impl FilamentDatabase {
     ) -> InventoryResult<Vec<ProjectRun>> {
         // Only use rolls with recorded consumption in this session. The
         // current AMS slot and the slicer palette can both differ on a reprint.
-        let mut materials = self.connection().prepare(
+        let mut materials = self.connection().prepare_cached(
             "SELECT DISTINCT CASE WHEN length(m.hex_color) = 7 AND substr(m.hex_color,1,1) = '#'
                     AND substr(m.hex_color,2) NOT GLOB '*[^A-Fa-f0-9]*' THEN upper(m.hex_color) END AS color,
                     trim(coalesce(m.vendor,'') || ' ' || coalesce(m.material,'') || ' ' ||
@@ -224,13 +224,20 @@ impl FilamentDatabase {
              WHERE us.session_id = ?1 AND (us.used_g > 0 OR us.plate_added_mg > 0)
              ORDER BY color, label",
         )?;
-        let mut parts = self.connection().prepare(
+        let mut parts = self.connection().prepare_cached(
             "SELECT us.used_g, CASE WHEN ?2 THEN us.plate_added_mg END,
                     s.id, s.initial_weight_g, s.purchase_price, s.purchase_currency
              FROM printer_live_usage_session_spools us
              LEFT JOIN filament_spools s ON s.id=us.spool_id WHERE us.session_id=?1",
         )?;
-        let mut statement = self.connection().prepare(
+        // Keep exact journal lookups on the session primary key, even for
+        // printers with years of history. The recent list uses the same fields.
+        let selection = if session.is_some() {
+            "id=?2"
+        } else {
+            "?2 IS NULL"
+        };
+        let mut statement = self.connection().prepare_cached(
             &format!("WITH {} SELECT id, job_name, json_extract(plate_evidence_json,'$.execution.file'),
                     coalesce(json_extract(plate_evidence_json,'$.execution.plate'),
                              json_extract(plate_evidence_json,'$.plan.plate')),
@@ -261,7 +268,7 @@ impl FilamentDatabase {
                          THEN json_extract(plate_evidence_json,'$.plan.sha256') END,
                     ?3 AND coalesce(json_extract(plate_evidence_json,'$.history_only'),0)=1
              FROM live_jobs
-             WHERE printer_id = ?1 AND (?2 IS NULL OR id=?2) AND ((status='COMPLETED' AND success=1) OR (status='FAILED' AND success=0))
+             WHERE printer_id = ?1 AND {selection} AND ((status='COMPLETED' AND success=1) OR (status='FAILED' AND success=0))
                AND julianday(finished_at) IS NOT NULL
                AND CASE WHEN plate_evidence_json IS NULL THEN 1 WHEN json_valid(plate_evidence_json)
                    THEN NOT coalesce(json_extract(plate_evidence_json,'$.conflict'),0)

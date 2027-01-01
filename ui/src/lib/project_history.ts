@@ -17,7 +17,7 @@ export function projectHistory(plan: ReturnType<typeof productionTargets>, attem
       const source = saved && attempts?.get(index)?.find(r => r.id === saved.id && r.finished === saved.finished && r.success === !saved.failed);
       const enriched = source && saved ? { ...saved, colors: saved.colors?.length ? saved.colors : source.colors, filaments: saved.filaments ?? source.filaments,
         ...((saved.estimated == null || (!saved.grams && Number(source.grams) > 0)) && source.estimated != null && {
-          grams: source.grams, seconds: source.seconds, estimated: source.estimated, cost: source.cost,
+          grams: source.grams, seconds: source.seconds, estimated: source.estimated, cost: saved.cost ?? source.cost,
         }),
       } : saved;
       // A successful print with no estimate used to be logged as zero.

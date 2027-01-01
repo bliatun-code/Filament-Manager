@@ -115,7 +115,7 @@ export async function listModels(scope: string): Promise<SavedModel[]> {
   return structuredClone([...db.models.values()].filter(row => visibleModel(scope, row)));
 }
 
-function visibleModel(scope: string, row: SavedModel) {
+export function visibleModel(scope: string, row: SavedModel) {
   const key = planKey(scope, row.project?.digest);
   if (row.scope !== scope || !key || !Array.isArray(row.project.plates)) return false;
   // Hide old calibration entries without deleting them. Keep named or promoted models.

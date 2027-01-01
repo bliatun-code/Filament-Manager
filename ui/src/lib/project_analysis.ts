@@ -3,7 +3,8 @@ import { readModelTags, tagKey } from "./project_tags";
 import type { PlateTargets } from "./inventory_plate_targets";
 import { planKey } from "./inventory_plate_plan";
 import { projectHistory, projectUsage, type WasteSource } from "./project_history";
-import { listModels, projectSummary } from "./project_library";
+import { projectSummary, visibleModel, type SavedModel } from "./project_library";
+import { repository } from "./project_repository";
 import { roundPlan } from "./project_rounds";
 import type { StatisticsPeriod } from "./tauri_client";
 
@@ -12,8 +13,19 @@ type Batch = { model?: { digest: string; name: string }; tags: string[]; perSet:
 type Print = WasteSource["prints"][number] & { batch?: Batch };
 
 export async function projectPrints(scope: string) {
-  const models = await listModels(scope);
-  return models.flatMap(model => {
+  return scope ? (await projectPrintSource(scope)).read() : [];
+}
+
+// A new price can arrive with no new project revision. Read the scoped
+// repository again without polling or keeping a copy of the project artwork.
+export async function projectPrintSource(scope: string) {
+  const db = await repository(scope);
+  await db.refresh();
+  return { read: () => collectPrints(scope, db.models.values()), subscribe: db.printers.subscribe };
+}
+
+function collectPrints(scope: string, models: Iterable<SavedModel>) {
+  return [...models].filter(model => visibleModel(scope, model)).flatMap(model => {
     const { project, displayName, rounds, plan, goal } = projectSummary(model);
     const key = planKey(scope, project.digest)!;
     const tags = readModelTags(key);

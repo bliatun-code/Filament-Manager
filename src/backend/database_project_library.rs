@@ -66,6 +66,9 @@ pub struct ProjectResponse {
     pub saved_usage: Option<SavedUsage>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub run_usage: BTreeMap<String, (String, super::database_project_runs::ProjectRun)>,
+    /// Only explicitly checked links can invalidate a previously derived price.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub run_cost_missing: Vec<String>,
     #[serde(default)]
     pub trash_supported: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -371,7 +374,7 @@ impl FilamentDatabase {
                         .sum::<usize>();
                     reply.rows.push(item);
                 }
-                super::database_project_printers::include_printers(self, &mut reply)?;
+                super::database_project_printers::include_printers(self, &mut reply, *after)?;
             }
             ProjectRequest::Original { id, revision } => {
                 let stored: Option<String> = conn.query_row(
@@ -428,7 +431,7 @@ impl FilamentDatabase {
                         if let Some(action)=action {
                             reply.rows.push(change_trash(conn,id,rev,action)?);
                             if action == TrashAction::Restore {
-                                super::database_project_printers::include_printers(self, &mut reply)?;
+                                super::database_project_printers::include_printers(self, &mut reply, 0)?;
                             }
                         } else {
                             let preferences = patch.preferences.as_ref()

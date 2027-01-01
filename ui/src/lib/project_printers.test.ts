@@ -136,6 +136,7 @@ test("a history-only receipt follows the job across renames and cannot replace r
   assert.equal(printers.update({ run_usage: { boat: ["p1", fresh] } }), false);
   assert.ok(printers.update({ printer_names: { p1: "Aurora" } }));
   assert.equal(printers.run(saved).grams, 144.34);
+  assert.deepEqual(printers.run({ ...saved, cost: { NOK: 0 } }).cost, { NOK: 0 });
   assert.equal(printers.run(saved).printer, "Aurora");
   for (const change of [{ id: "other" }, { printerId: "other" }, { finished: "other" }, { failed: true }, { grams: 12 }]) {
     const different = { ...saved, ...change };
@@ -199,6 +200,30 @@ test("an RFID price only fills the exact settled plate and never replaces saved 
   }
 });
 
+test("only an explicit missing price withdraws the dynamic cost and keeps the job metadata", () => {
+  const { printers } = new ProjectRepository(scope, target);
+  const saved = { id: "print", printerId: "p", printer: "Meadow", finished: "2025-04-12T12:00:00Z", grams: 5.13, estimated: true, failed: true };
+  const job = { ...saved, name: "Windmill", plate: 1, file: null, success: false, cost: { NOK: 1.37 },
+    colors: ["#118AC7"], filaments: ["Azure PLA"] };
+  const receipt = () => printers.update({ run_usage: { print: ["p", job] } });
+  receipt();
+  let notifications = 0;
+  const stop = printers.subscribe(() => notifications++);
+  assert.equal(printers.update({}), false);
+  assert.equal(printers.update({ run_usage: {}, run_cost_missing: ["other"] }), false);
+  assert.deepEqual(printers.run(saved, 1).cost, job.cost);
+  const missing = { run_cost_missing: ["print", "print"] };
+  assert.ok(printers.update(missing));
+  assert.equal(printers.update(missing), false);
+  assert.equal(notifications, 1);
+  assert.deepEqual(printers.run(saved, 1), { ...saved, colors: job.colors, filaments: job.filaments });
+  assert.deepEqual(printers.run({ ...saved, cost: { NOK: 0 } }, 1).cost, { NOK: 0 });
+  assert.ok(receipt());
+  assert.equal(notifications, 2);
+  assert.deepEqual(printers.run(saved, 1).cost, { NOK: 1.37 });
+  stop();
+});
+
 test("an old measured AMS job gains the verified price through its Host session, without changing the journal", async () => {
   const saved = { id: "measured", printer: "Desk", finished: "2026-06-01T00:00:00.000Z", grams: 110, estimated: false, cost: null };
   const row = await capture(saved.id, 1, saved.printer);
@@ -227,6 +252,25 @@ test("an old measured AMS job gains the verified price through its Host session,
   assert.deepEqual(readJournal(planKey(scope, row.id), [1])[1][0].run, saved);
   assert.equal(db.versions.get(row.id), 1);
   close();
+});
+
+test("measured plate jobs need a saved printer and exact plate, including interrupted jobs", () => {
+  const { printers } = new ProjectRepository(scope, target);
+  const saved = { id: "print", printerId: "p", printer: "Meadow", finished: "2025-04-15T12:00:00.000Z", grams: 57, estimated: false };
+  const job = { ...saved, name: "Windmill", file: null, plate: 2, planned_grams: 61.25, success: true, cost: { NOK: 16.88 } };
+  printers.update({ run_printers: { print: "p" }, run_usage: { print: ["p", job] } });
+  assert.deepEqual(printers.run(saved, 2).cost, job.cost);
+  assert.equal(printers.run(saved, 1).cost, undefined);
+  assert.equal(printers.run(saved).cost, undefined);
+  for (const patch of [{ printerId: undefined }, { printerId: "other" }, { grams: 58 }, { estimated: true },
+    { finished: "2025-04-15T12:00:01.000Z" }, { failed: true }]) {
+    assert.equal(printers.run({ ...saved, ...patch }, 2).cost, undefined);
+  }
+  printers.update({ run_usage: { print: ["p", { ...job, success: false }] } });
+  assert.deepEqual(printers.run({ ...saved, failed: true }, 2).cost, job.cost);
+  assert.equal(printers.run(saved, 2).cost, undefined);
+  printers.update({ run_usage: { print: ["p", { ...job, grams: 56.99 }] } });
+  assert.equal(printers.run({ ...saved, grams: 56.99 }, 2).cost, undefined);
 });
 
 test("a measured price requires the same owner, result, finished time and whole grams", () => {

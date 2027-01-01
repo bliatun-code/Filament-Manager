@@ -416,7 +416,9 @@ Choose **Review print** and check the part count before linking the job. **Ignor
 
 Open **Production** to compare the planned time and material for successful copies with all recorded attempts. If a set needs one copy of each plate, printing plate 1 twice and plate 2 once gives you one complete set. Elapsed time runs from the recorded start to finish and may include pauses. Durations are added across jobs.
 
-Material cost uses the purchase price, initial weight and recorded use of each spool at linking time. ≈ marks estimates. A fraction such as 2/3 means that two of three attempts have data for that field. Cost per complete set requires full price coverage and divides the total material cost, including failures and extra copies, by the number of complete sets. Currencies stay separate. **Estimated price per kg** applies to the remaining prints.
+Material cost uses the purchase price, initial weight and recorded use of each spool. If a price is missing, you can add it to the spool later. On the next refresh, FM fills in the missing cost for both manually and automatically linked prints, including failed attempts. All recorded usage must be assigned to spools with a price, currency and initial weight. You do not need to link the print again. Spool balances and costs already saved in the project stay unchanged.
+
+≈ marks estimates. A fraction such as 2/3 means that two of three attempts have data for that field. Cost per complete set requires full price coverage and divides the total material cost, including failures and extra copies, by the number of complete sets. Currencies stay separate. **Estimated price per kg** applies to the remaining prints.
 
 ### When the printer finishes but the part is wrong
 
