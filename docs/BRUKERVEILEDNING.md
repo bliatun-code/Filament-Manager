@@ -412,7 +412,9 @@ Velg **Vurder utskrift** og sjekk antall deler før du kobler jobben til prosjek
 
 Åpne **Produksjon** for å sammenligne planlagt tid og forbruk for de vellykkede eksemplarene med alle registrerte forsøk. To utskrifter av brett 1 gir fortsatt bare ett komplett sett hvis du har skrevet ut brett 2 én gang og trenger ett av hvert. Forløpt tid regnes fra registrert start til slutt og kan inkludere pauser. Tid fra flere jobber legges sammen.
 
-Materialkostnaden bygger på spolenes innkjøpspris, startvekt og registrert forbruk ved kobling. ≈ markerer anslag. En brøk som 2/3 betyr at to av tre forsøk har data for feltet. Kostnad per ferdig sett krever prisdekning for alle forsøk og deler samlet materialkostnad, inkludert mislykkede forsøk og ekstra eksemplarer, på antall komplette sett. Hver valuta vises separat. **Anslått pris per kg** brukes til å planlegge gjenstående utskrifter.
+Materialkostnaden bygger på rullenes innkjøpspris, startvekt og registrert forbruk. Mangler en pris, kan du legge den inn på rullen senere. Ved neste oppdatering viser FM den manglende kostnaden for både manuelt og automatisk koblede utskrifter, også mislykkede forsøk. Hele forbruket må være fordelt på ruller med pris, valuta og startvekt. Du trenger ikke koble utskriften på nytt. Rullvekter og kostnader som allerede er lagret i prosjektet, forblir uendret.
+
+≈ markerer anslag. En brøk som 2/3 betyr at to av tre forsøk har data for feltet. Kostnad per ferdig sett krever prisdekning for alle forsøk og deler samlet materialkostnad, inkludert mislykkede forsøk og ekstra eksemplarer, på antall komplette sett. Hver valuta vises separat. **Anslått pris per kg** brukes til å planlegge gjenstående utskrifter.
 
 ### Når utskriften er ferdig, men delen er feil
 

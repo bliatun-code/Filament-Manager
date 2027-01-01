@@ -74,17 +74,18 @@ async function buildPageHarness() {
     import StatisticsPage from ${file("./statistics.tsx")};
     import { I18nContext } from ${file("../lib/i18n.ts")};
     import { formatMessage } from ${file("../../../src-tauri/companion_browser/message_format.js")};
-    let projectRevision = 0;
+    let projectRevision = 0, run_usage = {};
     window.__TAURI__={invoke:(command,payload)=> {
       if (command === "project_library_exchange") {
         const revisions = {};
         for (const entry of payload.request.entries || []) revisions[entry.id] = ++projectRevision;
-        return Promise.resolve({ rows: [], more: false, revisions });
+        return Promise.resolve({ rows: [], more: false, revisions, run_usage });
       }
       return window.statisticsInvoke(command,payload);
     }};
     import { saveModelTags } from ${file("../lib/project_tags.ts")};
     import { saveModel } from ${file("../lib/project_library.ts")};
+    import { repository } from ${file("../lib/project_repository.ts")};
     import { planKey, saveChanges } from ${file("../lib/inventory_plate_plan.ts")};
     import { startRound } from ${file("../lib/project_rounds.ts")};
     window.seedProduction = async () => {
@@ -102,7 +103,14 @@ async function buildPageHarness() {
       summer.at=Date.parse(summer.run.finished);
       saveChanges(key,3,[summer,attempt("red","color")]);
       startRound(key,0);
-      saveChanges(key+":round:1",3,[attempt("black")]);
+      const black=attempt("black");
+      black.run.printerId="atlas";
+      black.run.cost=null;
+      saveChanges(key+":round:1",3,[black]);
+      window.priceProduction=async()=>{
+        run_usage={black:["atlas",{...black.run,plate:3,success:true,cost:{NOK:2.20}}]};
+        await (await repository(scope)).refresh();
+      };
     };
     const targets=[];
     window.statisticsLifecycle={targets:()=>targets};
@@ -319,6 +327,10 @@ test("actual StatisticsPage keeps its range, keyboard navigation, filters and de
     await production.getByText("PLA Red", { exact: true }).waitFor();
     assert.doesNotMatch(await production.innerText(), /PLA Black/);
     assert.match(await production.innerText(), /50%/);
+    assert.match(await production.innerText(), /9\.92/);
+    assert.match(await production.innerText(), /1\.24.*\(1\/2\)/);
+    await page.evaluate("window.priceProduction()");
+    await production.getByText(/3\.44/).first().waitFor();
     assert.match(await production.innerText(), /9\.92/);
     const wheel = production.getByTestId("project-wheel");
     assert.match(await wheel.locator("li").innerText(), /Shoes\s*2/);

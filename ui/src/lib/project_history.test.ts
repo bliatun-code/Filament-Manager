@@ -74,6 +74,8 @@ test("older links only pick up duration and price from the same finished job", (
   const live = { ...run.run!, name: "Test", file: null, plate: 1, success: true, estimated: true, cost: { NOK: 5 }, seconds: 300 };
   assert.equal(projectHistory(plan, new Map([[1,[live]]])).prints[0].run?.seconds, 300);
   assert.equal(projectHistory(plan, new Map([[1,[{ ...live, finished: "2026-12-01T00:00:00Z" }]]])).prints[0].run?.cost, undefined);
+  const saved = productionTargets(plates, { 1: [{ ...run, run: { ...run.run!, cost: { NOK: 0 } } }] }, null, singleSet);
+  assert.deepEqual(projectHistory(saved, new Map([[1, [live]]])).prints[0].run?.cost, { NOK: 0 });
 });
 
 test("red shoes stay in costs but only the black reprint completes the set", () => {

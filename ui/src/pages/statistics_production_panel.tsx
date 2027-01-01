@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Layers, Recycle, Tags } from "lucide-react";
 import { useReportFormats } from "../lib/use_report_formats";
 import { useI18n } from "../lib/i18n";
-import { productionAnalysis, projectPrints, tagAnalysis } from "../lib/project_analysis";
+import { productionAnalysis, projectPrintSource, tagAnalysis, type projectPrints } from "../lib/project_analysis";
 import type { StatisticsPeriod } from "../lib/tauri_client";
 
 export default function StatisticsProductionPanel({ scope, period, onYear }: { scope: string; period: StatisticsPeriod; onYear: (year: number) => void }) {
@@ -16,8 +16,17 @@ export default function StatisticsProductionPanel({ scope, period, onYear }: { s
   const [prints, setPrints] = useState<Awaited<ReturnType<typeof projectPrints>> | null>();
   useEffect(() => {
     let active = true;
-    void projectPrints(scope).then(rows => { if (active) setPrints(rows); }, () => { if (active) setPrints(null); });
-    return () => { active = false; };
+    let unsubscribe: (() => void) | undefined;
+    void projectPrintSource(scope).then(source => {
+      if (!active) return;
+      const refresh = () => {
+        try { setPrints(source.read()); }
+        catch { setPrints(null); }
+      };
+      unsubscribe = source.subscribe(refresh);
+      refresh();
+    }, () => { if (active) setPrints(null); });
+    return () => { active = false; unsubscribe?.(); };
   }, [scope]);
   const [tag, setTag] = useState("");
   const all = useMemo(() => prints && productionAnalysis(prints, period), [prints, period]);

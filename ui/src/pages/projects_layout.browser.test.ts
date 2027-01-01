@@ -181,6 +181,102 @@ for (const success of [true, false]) test("unplanned live history in an empty li
   assert.deepEqual(errors, []);
 });
 
+test("a paired client values a planned multi-color project from the Host without relinking its attempts", async t => {
+  const { page, errors, address, fixture } = await projectsPage(t);
+  page.setDefaultTimeout(7000);
+  const host = "http://workshop.local:4278";
+  const printerId = fixture.printerRows[0].printer.id;
+  const snapshot = { library_id: fixture.librarySyncSettings.library_id, device_name: "Workshop", inventory: fixture.overview,
+    captured_at: new Date().toISOString(), sync_mode: "HOST", printers: 1 };
+  Object.assign(fixture.librarySyncSettings, { mode: "CLIENT", host_base_url: host, host_device_name: "Workshop",
+    client_auth_paired: true, target_generation: 5, cached_snapshot: snapshot });
+  const id = "a".repeat(64);
+  const saved = Date.UTC(2025, 3, 12, 10);
+  const colors = ["#118AC7", "#EDAF38", "#6933AA"];
+  const project = { digest: id, filename: "Windmill.3mf", printer: "Test Printer Mk II",
+    plates: [{ index: 1, grams: 52.83, seconds: 6200, parts: 1,
+      materials: colors.map((color, i) => ({ id: i + 1, material: "PLA", color })) }] };
+  const attempts = [5.13, 41.22, 52.83].map((grams, i) => {
+    const at = saved + (i + 1) * 7200000;
+    return { at, stage: i ? "completed" : "planned", run: { id: "print-" + i, printerId, printer: "Meadow",
+      finished: new Date(at).toISOString(), grams, colors: i ? colors : colors.slice(0, 1), estimated: true,
+      failed: i ? undefined : true, automatic: i === 2 ? true : undefined, cost: i === 1 ? { NOK: 10.83 } : null } };
+  });
+  const key = "plates:" + id;
+  const row = { id, revision: 1, model: JSON.stringify({ project, saved, archived: false }),
+    preferences: JSON.stringify({ [key + ":1"]: JSON.stringify({ version: 1, value: attempts }),
+      [key + ":targets"]: JSON.stringify({ version: 1, value: { sets: 2, perSet: {} } }) }),
+    album: null, has_original: true, deleted: false };
+  const writes: unknown[] = [];
+  let price: number | null | undefined;
+  await installTauriFixtureBridge(page, fixture, [], (data, command, payload) => {
+    switch (command) {
+      case "fetch_library_sync_snapshot": return snapshot;
+      case "fetch_library_sync_printer_overview": return data.printerRows;
+      case "fetch_library_sync_printer_settings": return data.printerSettings;
+      case "fetch_library_sync_domain_revisions": return data.revisions;
+      case "fetch_library_sync_catalog_masters": return data.catalogRows;
+      case "fetch_library_sync_spool_snapshot": return { rows: data.spoolRows, captured_at: snapshot.captured_at };
+      case "fetch_library_sync_active_loans": return { rows: [], captured_at: snapshot.captured_at };
+      case "fetch_library_sync_wishlist_items": return [];
+      case "project_library_exchange": {
+        const { request, target } = payload;
+        assert.equal(target.base_url, host);
+        if (request.op !== "changes") writes.push(request);
+        const run_usage = Object.fromEntries(attempts.map(({ run }, i) => [run.id, [printerId, {
+          id: run.id, finished: run.finished, grams: run.grams, estimated: true, success: !run.failed,
+          plate: 1, name: "Windmill", file: null, cost: { NOK: [1.37, 77, price][i] },
+        }]]));
+        return { rows: request.after ? [] : [row], revisions: {}, more: false,
+          run_usage: price == null ? {} : run_usage, run_cost_missing: price === null ? ["print-2"] : undefined };
+      }
+      default: return resolveUiBrowserPerformanceInvoke(data, command, payload);
+    }
+  });
+  const open = async () => {
+    await page.getByRole("navigation").first().getByRole("button", { name: "Projects", exact: true }).click();
+    await page.getByRole("button", { name: "Completed · 1", exact: true }).click();
+  };
+  const card = page.getByTestId("project-card");
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event("fm-capture-changed")));
+  await page.goto(`http://127.0.0.1:${address.port}/?bfm_locale=en`);
+  await open();
+  await card.getByText(/Not valued/).waitFor();
+  price = 14.56;
+  await refresh();
+  await card.getByText(/NOK\s*26\.76/).waitFor();
+  assert.match(await card.innerText(), /99\.18 g/);
+  await card.click();
+  const timeline = page.getByTestId("project-timeline");
+  await timeline.getByText(/NOK\s*14\.56/).waitFor();
+  assert.equal(await timeline.locator("li").count(), 3);
+  assert.match(await timeline.innerText(), /NOK\s*10\.83/);
+  assert.match(await timeline.innerText(), /NOK\s*1\.37/);
+  await page.getByTestId("open-memory").click();
+  const memory = page.getByTestId("project-memory");
+  await memory.getByText(/NOK\s*26\.76/).waitFor();
+  price = 15.23;
+  await refresh();
+  await memory.getByText(/NOK\s*27\.43/).waitFor();
+  await page.keyboard.press("Escape");
+  await memory.waitFor({ state: "detached" });
+  await timeline.getByText(/NOK\s*15\.23/).waitFor();
+  assert.match(await page.getByTestId("project-stats").innerText(), /2\/2/);
+  await page.reload();
+  await open();
+  await card.getByText(/NOK\s*27\.43/).waitFor();
+  price = null;
+  await refresh();
+  await card.getByText(/Not valued/).waitFor();
+  assert.match(await card.innerText(), /99\.18 g/);
+  await card.click();
+  await timeline.getByText(/NOK\s*10\.83/).waitFor();
+  assert.match(await timeline.innerText(), /NOK\s*1\.37/);
+  assert.doesNotMatch(await timeline.innerText(), /15\.23/);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
+
 test("project stock separates three black TPU products and shows RFID only on tagged slots", async t => {
   const { page, errors, address, fixture } = await projectsPage(t);
   const now = new Date().toISOString();

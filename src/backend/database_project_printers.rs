@@ -1,4 +1,4 @@
-//! Printer names and late RFID costs can change without a project revision.
+//! Printer names and spool prices can change without a project revision.
 //! Resolve only journal-linked jobs. Never send the rest of the usage ledger.
 use super::database_core::FilamentDatabase;
 use super::database_project_runs::ProjectRun;
@@ -34,12 +34,71 @@ fn journal_plate(key: &str, digest: &str) -> Option<u32> {
     plate.parse().ok()
 }
 
-fn legacy_runs(
+#[derive(Default)]
+struct JournalLinks {
+    owners: BTreeSet<String>,
+    missing: BTreeSet<String>,
+    unpriced: BTreeMap<String, Vec<(u32, Value)>>,
+}
+
+#[derive(Deserialize)]
+struct Journal {
+    version: u32,
+    value: Vec<Value>,
+}
+
+impl JournalLinks {
+    fn collect(&mut self, project: &str, raw: &str, on_page: bool) {
+        let Ok(prefs) = serde_json::from_str::<BTreeMap<String, String>>(raw) else {
+            return;
+        };
+        for (key, entry) in prefs {
+            let Some(plate) = journal_plate(&key, project) else {
+                continue;
+            };
+            let Ok(journal) = serde_json::from_str::<Journal>(&entry) else {
+                continue;
+            };
+            if journal.version != 1 {
+                continue;
+            }
+            for event in journal.value {
+                let run = &event["run"];
+                let Some(id) = run["id"].as_str() else {
+                    continue;
+                };
+                if on_page
+                    && run["printerId"]
+                        .as_str()
+                        .is_none_or(|id| id.trim().is_empty())
+                {
+                    self.owners.insert(id.to_owned());
+                }
+                if event["stage"] == "completed"
+                    && run["failed"] != true
+                    && (run["grams"].is_null() || run["grams"].as_f64() == Some(0.0))
+                {
+                    self.missing.insert(id.to_owned());
+                } else if run["estimated"].is_boolean()
+                    && run["cost"].is_null()
+                    && run["grams"].as_f64().is_some_and(|g| g > 0.0)
+                {
+                    self.unpriced
+                        .entry(id.to_owned())
+                        .or_default()
+                        .push((plate, event));
+                }
+            }
+        }
+    }
+}
+
+fn journal_links(
+    db: &FilamentDatabase,
     reply: &ProjectResponse,
-    missing: &mut BTreeSet<String>,
-    unpriced: &mut BTreeSet<String>,
-) -> BTreeSet<String> {
-    let mut runs = BTreeSet::new();
+    after: i64,
+) -> InventoryResult<JournalLinks> {
+    let mut links = JournalLinks::default();
     for row in &reply.rows {
         if row.deleted || row.id == "shared" {
             continue;
@@ -56,54 +115,28 @@ fn legacy_runs(
                 .is_none_or(|id| id.trim().is_empty())
             && let Some(id) = model.project.history_run
         {
-            runs.insert(id);
+            links.owners.insert(id);
         }
-        let Some(prefs) = row
-            .preferences
-            .as_deref()
-            .and_then(|s| serde_json::from_str::<BTreeMap<String, String>>(s).ok())
-        else {
-            continue;
-        };
-        for (key, raw) in prefs {
-            if journal_plate(&key, &row.id).is_none() {
-                continue;
-            }
-            let Ok(data) = serde_json::from_str::<Value>(&raw) else {
-                continue;
-            };
-            if data["version"] != 1 {
-                continue;
-            }
-            for event in data["value"].as_array().into_iter().flatten() {
-                let run = &event["run"];
-                if let Some(id) = run["id"].as_str() {
-                    if event["stage"] == "completed"
-                        && run["failed"] != true
-                        && (run["grams"].is_null() || run["grams"].as_f64() == Some(0.0))
-                    {
-                        missing.insert(id.to_owned());
-                    } else if run["estimated"].is_boolean()
-                        && run["cost"].is_null()
-                        && run["grams"].as_f64().is_some_and(|g| g > 0.0)
-                    {
-                        unpriced.insert(id.to_owned());
-                    }
-                }
-                if run["printerId"]
-                    .as_str()
-                    .is_none_or(|id| id.trim().is_empty())
-                    && let Some(id) = run["id"].as_str()
-                {
-                    runs.insert(id.to_owned());
-                }
-            }
+        if let Some(raw) = row.preferences.as_deref() {
+            links.collect(&row.id, raw, true);
         }
     }
-    runs
+    if after > 0 && !reply.more {
+        // A price edit doesn't advance the project revision. On the last
+        // page, also check older journals, even if another project changed.
+        let mut journals = db.connection().prepare(
+            "SELECT id, preferences FROM project_library WHERE deleted=0 AND id<>'shared'
+             AND revision<=?1 AND preferences IS NOT NULL",
+        )?;
+        let mut rows = journals.query([after])?;
+        while let Some(row) = rows.next()? {
+            links.collect(&row.get::<_, String>(0)?, &row.get::<_, String>(1)?, false);
+        }
+    }
+    Ok(links)
 }
 
-fn needs_cost(plate: u32, event: &Value, printer: &str, job: &ProjectRun) -> bool {
+fn needs_cost(plate: u32, event: &Value, printer: &str, job: &ProjectRun, repaired: bool) -> bool {
     let run = &event["run"];
     let same_result = if job.success {
         event["stage"] == "completed" && (run["failed"].is_null() || run["failed"] == false)
@@ -113,14 +146,13 @@ fn needs_cost(plate: u32, event: &Value, printer: &str, job: &ProjectRun) -> boo
     // Only measured legacy jobs can lack both a plate and a saved printer ID.
     // In that case the Host resolves the printer by the permanent session ID.
     let same_source = match job.estimated {
-        Some(false) => {
-            job.plate.is_none()
-                && run["estimated"] == false
-                && (run["printerId"].is_null() || run["printerId"] == printer)
+        Some(false) if job.plate.is_none() => {
+            run["estimated"] == false
+                && (run["printerId"] == printer || (repaired && run["printerId"].is_null()))
         }
-        Some(true) => {
+        Some(estimated) => {
             Some(i64::from(plate)) == job.plate
-                && run["estimated"] == true
+                && run["estimated"] == estimated
                 && run["printerId"] == printer
         }
         None => false,
@@ -134,119 +166,56 @@ fn needs_cost(plate: u32, event: &Value, printer: &str, job: &ProjectRun) -> boo
         && run["cost"].is_null()
 }
 
-fn include_rfid_costs(
+fn include_missing_costs(
     db: &FilamentDatabase,
     reply: &mut ProjectResponse,
-    unpriced: BTreeSet<String>,
+    unpriced: BTreeMap<String, Vec<(u32, Value)>>,
 ) -> InventoryResult<()> {
-    // A delta without project edits still needs to refresh open cards. Bound
-    // this case separately. A full load checks every linked ID on each page.
-    let refresh = reply.rows.is_empty();
-    if !refresh && unpriced.is_empty() {
+    if unpriced.is_empty() {
         return Ok(());
     }
-    let conn = db.connection();
-    let mut sessions = conn.prepare(
-        "SELECT id, printer_id FROM printer_live_usage_sessions
-         WHERE (?1 OR id IN (SELECT value FROM json_each(?2)))
-           AND source='BAMBU_LIVE' AND ((status='COMPLETED' AND success=1) OR (status='FAILED' AND success=0))
-           AND plate_estimated_mg>0 AND instr(plate_evidence_json,'\"rfid_linked\"')>0
-           AND CASE WHEN json_valid(plate_evidence_json) THEN
-             json_extract(plate_evidence_json,'$.rfid_linked')=1
-             AND json_extract(plate_evidence_json,'$.file_usage_settled')=1 END
-         ORDER BY (SELECT max(part.rowid) FROM printer_live_usage_session_spools part
-                   WHERE part.session_id=printer_live_usage_sessions.id) DESC
-         LIMIT CASE WHEN ?1 THEN 64 ELSE -1 END",
-    )?;
-    let unpriced = Value::from_iter(unpriced).to_string();
-    let mut candidates = sessions
-        .query_map(rusqlite::params![refresh, unpriced], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })?
-        .collect::<rusqlite::Result<BTreeMap<_, _>>>()?;
-    // The primary key prefix identifies verified repairs independently of
-    // event retention. Never consider an ordinary weight sample a repair.
-    let mut measured = conn.prepare(
-        "SELECT u.id, u.printer_id FROM printer_live_usage_session_spools part
-         CROSS JOIN printer_live_usage_sessions u ON u.id=part.session_id
-         WHERE part.id GLOB 'legacy_rfid:*' AND part.id='legacy_rfid:' || part.session_id
-           AND (?1 OR u.id IN (SELECT value FROM json_each(?2)))
-           AND u.source='BAMBU_LIVE' AND ((u.status='COMPLETED' AND u.success=1) OR (u.status='FAILED' AND u.success=0))
-           AND u.plate_evidence_json IS NULL AND u.plate_estimated_mg IS NULL AND u.plate_usage_source IS NULL
-           AND part.plate_added_mg IS NULL AND part.used_g>0 AND part.used_g=u.total_used_g
-           AND NOT EXISTS (SELECT 1 FROM printer_live_usage_session_spools other
-                           WHERE other.session_id=part.session_id AND other.id<>part.id)
-         ORDER BY part.rowid DESC LIMIT CASE WHEN ?1 THEN 64 ELSE -1 END",
-    )?;
-    for row in measured.query_map(rusqlite::params![refresh, unpriced], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-    })? {
-        let (id, printer) = row?;
-        candidates.insert(id, printer);
-    }
-    if candidates.is_empty() {
-        return Ok(());
-    }
-    let linked = Value::from_iter(candidates.keys().cloned()).to_string();
-    let mut visit = |project: &str, raw: &str| -> InventoryResult<bool> {
-        let Ok(prefs) = serde_json::from_str::<BTreeMap<String, String>>(raw) else {
-            return Ok(false);
-        };
-        for (key, entry) in prefs {
-            let Some(plate) = journal_plate(&key, project) else {
-                continue;
-            };
-            let Ok(data) = serde_json::from_str::<Value>(&entry) else {
-                continue;
-            };
-            if data["version"] != 1 {
+    // The session identifies the print, regardless of how it was linked.
+    // Use the same mass basis as statistics. Only a verified legacy repair
+    // can supply a missing printer ID on a measured receipt.
+    let mut sessions = db.connection().prepare(&format!(
+        "WITH {} SELECT u.id, u.printer_id,
+            u.plate_evidence_json IS NULL AND u.plate_usage_source IS NULL
+            AND u.plate_estimated_mg IS NULL AND EXISTS (
+                SELECT 1 FROM printer_live_usage_session_spools part
+                WHERE part.session_id=u.id AND part.id='legacy_rfid:' || u.id
+                  AND part.used_g=u.total_used_g AND part.plate_added_mg IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM printer_live_usage_session_spools other
+                                  WHERE other.session_id=u.id AND other.id<>part.id))
+         FROM live_jobs u
+         WHERE u.id IN (SELECT value FROM json_each(?1)) AND u.source='BAMBU_LIVE'
+           AND EXISTS (SELECT 1 FROM printer_live_usage_session_spools part WHERE part.session_id=u.id)
+           AND (u.file_mg>0 OR (u.total_used_g>0 AND (
+                u.plate_usage_source IN ('observed_weight','plate_with_observed_weight')
+                OR (u.plate_estimated_mg IS NULL AND u.plate_usage_source IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM printer_live_usage_session_spools part
+                                    WHERE part.session_id=u.id AND part.plate_added_mg IS NOT NULL)))))",
+        super::statistics::LIVE_JOB_MASS
+    ))?;
+    let mut rows = sessions.query([Value::from_iter(unpriced.keys().cloned()).to_string()])?;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        let printer: String = row.get(1)?;
+        let repaired: bool = row.get(2)?;
+        // A cost exists only when priced allocations account for the entire
+        // recorded mass. Absence from a page alone cannot invalidate a cost.
+        if let Some(job) = db.project_run(&printer, &id)?
+            && unpriced[&id]
+                .iter()
+                .any(|(plate, event)| needs_cost(*plate, event, &printer, &job, repaired))
+        {
+            if job.cost.is_none() {
+                reply.run_cost_missing.push(id);
                 continue;
             }
-            for event in data["value"].as_array().into_iter().flatten() {
-                if let Some(id) = event["run"]["id"].as_str()
-                    && let Some(printer) = candidates.get(id)
-                    && let Some(job) = db.project_run(printer, id)?
-                    && job.cost.is_some()
-                    && needs_cost(plate, event, printer, &job)
-                {
-                    if event["run"]["printerId"].is_null() {
-                        reply.run_printers.insert(id.to_owned(), printer.clone());
-                    }
-                    reply
-                        .run_usage
-                        .insert(id.to_owned(), (printer.clone(), job));
-                    candidates.remove(id);
-                    if candidates.is_empty() {
-                        return Ok(true);
-                    }
-                }
+            if repaired {
+                reply.run_printers.insert(id.clone(), printer.clone());
             }
-        }
-        Ok(false)
-    };
-    if refresh {
-        // One pass over journal text, and never load model data or images.
-        let mut journals = conn.prepare(
-            "SELECT id, preferences FROM project_library WHERE deleted=0 AND id<>'shared'
-             AND preferences IS NOT NULL AND EXISTS (
-                 SELECT 1 FROM json_each(?1) WHERE instr(project_library.preferences,value)>0
-             )",
-        )?;
-        let mut rows = journals.query([linked])?;
-        while let Some(row) = rows.next()? {
-            if visit(&row.get::<_, String>(0)?, &row.get::<_, String>(1)?)? {
-                break;
-            }
-        }
-    } else {
-        for row in &reply.rows {
-            if !row.deleted
-                && row.id != "shared"
-                && let Some(raw) = row.preferences.as_deref()
-                && visit(&row.id, raw)?
-            {
-                break;
-            }
+            reply.run_usage.insert(id, (printer, job));
         }
     }
     Ok(())
@@ -255,6 +224,7 @@ fn include_rfid_costs(
 pub(super) fn include_printers(
     db: &FilamentDatabase,
     reply: &mut ProjectResponse,
+    after: i64,
 ) -> InventoryResult<()> {
     let conn = db.connection();
     // Send the current names even on an empty changes page. No project edits,
@@ -265,10 +235,12 @@ pub(super) fn include_printers(
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?,
     );
-    let mut missing = BTreeSet::new();
-    let mut unpriced = BTreeSet::new();
-    let runs = legacy_runs(reply, &mut missing, &mut unpriced);
-    include_rfid_costs(db, reply, unpriced)?;
+    let JournalLinks {
+        owners,
+        missing,
+        unpriced,
+    } = journal_links(db, reply, after)?;
+    include_missing_costs(db, reply, unpriced)?;
     if !missing.is_empty() {
         let mut sessions = conn.prepare(
             "SELECT id, printer_id FROM printer_live_usage_sessions
@@ -284,18 +256,17 @@ pub(super) fn include_printers(
             }
         }
     }
-    if !runs.is_empty() {
+    if !owners.is_empty() {
         // The session primary key is permanent. The recent-jobs window, display
         // names, filenames and dates cannot identify an old printer reliably.
         let mut sessions = conn.prepare(
             "SELECT id, printer_id FROM printer_live_usage_sessions
              WHERE id IN (SELECT value FROM json_each(?1))",
         )?;
-        reply.run_printers = sessions
-            .query_map([Value::from_iter(runs).to_string()], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })?
-            .collect::<rusqlite::Result<_>>()?;
+        let mut rows = sessions.query([Value::from_iter(owners).to_string()])?;
+        while let Some(row) = rows.next()? {
+            reply.run_printers.insert(row.get(0)?, row.get(1)?);
+        }
     }
     Ok(())
 }
@@ -306,8 +277,119 @@ mod tests {
     use crate::backend::{
         database_core::FilamentDatabase,
         database_project_library::{ProjectPatch, ProjectRequest, TrashAction},
+        purchase_receipt_metadata::PurchaseReceiptMetadata,
     };
     use serde_json::json;
+
+    #[test]
+    fn pricing_the_last_roll_completes_old_sliced_and_measured_costs_on_read_only_refresh() {
+        let db = FilamentDatabase::open(":memory:").unwrap();
+        db.apply_schema().unwrap();
+        db.upsert_printer_with_ams("p", "P1S", "Desk", 1, 4)
+            .unwrap();
+        let conn = db.connection();
+        conn.execute_batch(r#"
+            INSERT INTO filament_master_list(id,material,filament_name,color_name,vendor,hex_color)
+            VALUES ('pla','PLA','Basic','White','Generic','#FFFFFF');
+            INSERT INTO filament_spools(id,master_id,status,ownership_type,initial_weight_g,remaining_g,purchase_price,purchase_currency)
+            VALUES ('a','pla','IN_STOCK','OWNED',1000,100,300,'NOK'),
+                   ('b','pla','IN_STOCK','OWNED',1000,200,300,'NOK'),
+                   ('c','pla','IN_STOCK','OWNED',1000,300,300,'NOK'),
+                   ('support','pla','IN_STOCK','OWNED',250,125,NULL,NULL);
+            INSERT INTO printer_live_usage_sessions
+              (id,printer_id,session_key,started_at,last_seen_at,finished_at,status,success,
+               plate_usage_source,plate_estimated_mg,total_used_g,plate_evidence_json)
+            VALUES ('file','p','one','2026-01-01','2026-01-02','2026-01-02','COMPLETED',1,
+                    'plate',82040,82,'{"execution":{"plate":1},"plan":{"plate":1,"total_mg":82040},"file_usage_settled":true}'),
+                   ('scale','p','two','2026-01-01','2026-01-02','2026-01-02','FAILED',0,
+                    NULL,NULL,3,NULL);
+            INSERT INTO printer_live_usage_session_spools(id,session_id,spool_id,used_g,plate_added_mg)
+            VALUES ('1','file','a',51,51510),('2','file','b',19,19250),('3','file','c',10,9610),
+                   ('4','file','support',2,1670),('5','scale','support',3,NULL);
+            WITH RECURSIVE later(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM later WHERE n<160)
+            INSERT INTO printer_live_usage_sessions
+              (id,printer_id,session_key,started_at,last_seen_at,finished_at,status,success,
+               plate_usage_source,plate_estimated_mg,total_used_g,plate_evidence_json)
+            SELECT 'later'||n,'p',n,'2026-02-01','2026-02-02','2026-02-02','COMPLETED',1,
+                   'plate',1000,1,'{"execution":{"plate":1},"file_usage_settled":true,"rfid_linked":true}' FROM later;
+            INSERT INTO printer_live_usage_session_spools(id,session_id,spool_id,used_g,plate_added_mg)
+            SELECT id,id,'support',1,1000 FROM printer_live_usage_sessions WHERE id LIKE 'later%';
+            "#).unwrap();
+        let id = "d".repeat(64);
+        let finished = "2026-01-02T00:00:00.000Z";
+        let journal = json!({"version":1,"value":[
+            {"stage":"planned","run":{"id":"scale","printerId":"p","failed":true,
+                "estimated":false,"finished":finished,"grams":3}},
+            {"stage":"completed","run":{"id":"file","printerId":"p","automatic":true,
+                "estimated":true,"finished":finished,"grams":82.04,"cost":null}}
+        ]});
+        db.project_library(&ProjectRequest::Save {
+            entries: vec![ProjectPatch {
+                id: id.clone(),
+                preferences: Some(BTreeMap::from([(
+                    format!("plates:{id}:1"),
+                    journal.to_string(),
+                )])),
+                model: Some(
+                    json!({"project":{"digest":id,"filename":"One.3mf","plates":[]},
+                    "saved":1,"archived":false})
+                    .to_string(),
+                ),
+                ..Default::default()
+            }],
+        })
+        .unwrap();
+        let changes = |after| {
+            db.project_library(&ProjectRequest::Changes { after })
+                .unwrap()
+        };
+        let before = changes(0);
+        assert!(before.run_usage.is_empty() && changes(1).run_usage.is_empty());
+        conn.execute_batch("INSERT INTO project_library(id,revision) VALUES('shared',2)")
+            .unwrap();
+        db.update_spool_purchase_metadata(
+            "support",
+            &PurchaseReceiptMetadata {
+                purchase_price: Some(100.0),
+                purchase_currency: Some("NOK".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        conn.execute_batch("PRAGMA query_only=ON").unwrap();
+        for after in [1, 2, 2, 0] {
+            let result = changes(after);
+            assert_eq!(result.rows.is_empty(), after == 2);
+            assert!(result.run_cost_missing.is_empty());
+            assert_eq!(result.run_usage.len(), 2);
+            for (job, expected) in [("file", 80.37 * 0.3 + 1.67 * 0.4), ("scale", 3.0 * 0.4)] {
+                let actual = result.run_usage[job].1.cost.as_ref().unwrap()["NOK"];
+                assert!((actual - expected).abs() < 1e-9);
+            }
+        }
+        assert_eq!(changes(0).rows[0].preferences, before.rows[0].preferences);
+        conn.execute_batch("PRAGMA query_only=OFF").unwrap();
+        db.update_spool_purchase_metadata("support", &PurchaseReceiptMetadata::default())
+            .unwrap();
+        let cleared = changes(2);
+        assert!(cleared.run_usage.is_empty());
+        assert_eq!(
+            cleared
+                .run_cost_missing
+                .into_iter()
+                .collect::<BTreeSet<_>>(),
+            BTreeSet::from(["file".to_owned(), "scale".to_owned()])
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT remaining_g FROM filament_spools WHERE id='support'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            125
+        );
+    }
 
     #[test]
     fn repaired_ams_price_follows_the_exact_legacy_session_without_a_plate_or_journal_edit() {
@@ -385,7 +467,13 @@ mod tests {
             let mut other = receipt.clone();
             other[field] = value;
             assert!(
-                !needs_cost(1, &json!({"stage":"completed","run":other}), printer, job),
+                !needs_cost(
+                    1,
+                    &json!({"stage":"completed","run":other}),
+                    printer,
+                    job,
+                    true
+                ),
                 "{field}"
             );
         }
@@ -415,7 +503,7 @@ mod tests {
     }
 
     #[test]
-    fn late_rfid_cost_requires_an_exact_unpriced_link_and_refreshes_without_a_revision() {
+    fn late_cost_requires_an_exact_unpriced_link_and_refreshes_with_or_without_rfid() {
         let db = FilamentDatabase::open(":memory:").unwrap();
         db.apply_schema().unwrap();
         db.upsert_printer_with_ams("a", "P1S", "Desk", 1, 4)
@@ -462,7 +550,51 @@ mod tests {
             "INSERT INTO printer_live_usage_session_spools(id,session_id,spool_id,used_g,plate_added_mg)
              VALUES('use','job','roll',3,2510);"
         ).unwrap();
-        assert!(changes(0).run_usage.is_empty());
+        assert_eq!(changes(0).run_usage.len(), 1);
+        assert_eq!(changes(1).run_usage.len(), 1);
+        let conn = db.connection();
+        for mutation in [
+            "UPDATE printer_live_usage_session_spools SET plate_added_mg=2509",
+            "UPDATE printer_live_usage_sessions SET plate_evidence_json=json_set(plate_evidence_json,'$.file_usage_settled',0)",
+            "UPDATE printer_live_usage_sessions SET plate_evidence_json=json_set(plate_evidence_json,'$.conflict',1)",
+            "UPDATE printer_live_usage_sessions SET plate_evidence_json=json_set(plate_evidence_json,'$.plan.plate',1)",
+        ] {
+            conn.execute_batch("SAVEPOINT incomplete").unwrap();
+            conn.execute_batch(mutation).unwrap();
+            assert!(changes(1).run_usage.is_empty(), "{mutation}");
+            conn.execute_batch("ROLLBACK TO incomplete; RELEASE incomplete").unwrap();
+        }
+        // Older settlements can have a plan, yet use whole recorded grams.
+        conn.execute_batch(
+            "SAVEPOINT observed;
+             UPDATE printer_live_usage_sessions SET plate_usage_source='plate_with_observed_weight',
+                plate_evidence_json=json_set(plate_evidence_json,'$.file_usage_settled',0);",
+        )
+        .unwrap();
+        assert!(changes(1).run_usage.is_empty());
+        let mut whole = receipt.clone();
+        whole["grams"] = json!(3);
+        for measured in [false, true] {
+            if measured {
+                conn.execute_batch("UPDATE printer_live_usage_sessions SET plate_usage_source='observed_weight',
+                    plate_estimated_mg=NULL; UPDATE printer_live_usage_session_spools SET plate_added_mg=NULL;").unwrap();
+                whole["estimated"] = json!(false);
+            }
+            for plate in [1, 2] {
+                conn.execute(
+                    "UPDATE project_library SET preferences=?1",
+                    [serde_json::to_string(&prefs(plate, &whole)).unwrap()],
+                )
+                .unwrap();
+                let priced = changes(1).run_usage;
+                assert_eq!(priced.contains_key("job"), plate == 2);
+                if plate == 2 {
+                    assert!((priced["job"].1.cost.as_ref().unwrap()["NOK"] - 0.6).abs() < 1e-9);
+                }
+            }
+        }
+        conn.execute_batch("ROLLBACK TO observed; RELEASE observed")
+            .unwrap();
         db.connection().execute_batch(
             "UPDATE printer_live_usage_sessions SET plate_evidence_json=json_set(plate_evidence_json,'$.rfid_linked',json('true'));"
         ).unwrap();
@@ -485,6 +617,7 @@ mod tests {
                 &json!({"stage":"completed", "run":event}),
                 printer,
                 run,
+                false,
             )
         };
         assert!(!matches(1, &receipt));

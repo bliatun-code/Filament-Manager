@@ -6,6 +6,7 @@ export type PrinterMetadata = {
   printer_names?: Record<string, string>;
   run_printers?: Record<string, string>;
   run_usage?: Record<string, [string, ProjectRun]>;
+  run_cost_missing?: string[];
 };
 
 type Run = NonNullable<Change["run"]>;
@@ -16,8 +17,9 @@ function valid(value: unknown): value is string {
 }
 
 function measuredUsage(job: ProjectRun) {
-  return job.estimated === false && job.plate === null && !job.archived_plate && !job.plate_digest &&
-    job.planned_grams == null && Number.isSafeInteger(job.grams);
+  return job.estimated === false && Number.isSafeInteger(job.grams) &&
+    (job.plate === null ? !job.archived_plate && !job.plate_digest && job.planned_grams == null
+      : Number.isSafeInteger(job.plate) && job.plate > 0);
 }
 
 // One directory per repository. The Host sends all current names and only
@@ -33,7 +35,7 @@ export class ProjectPrinters {
     return () => { this.listeners.delete(listener); };
   };
 
-  update({ printer_names, run_printers, run_usage }: PrinterMetadata) {
+  update({ printer_names, run_printers, run_usage, run_cost_missing }: PrinterMetadata) {
     let changed = false;
     if (printer_names) {
       const names = new Map(Object.entries(printer_names).filter(([id, name]) => valid(id) && valid(name)));
@@ -46,9 +48,19 @@ export class ProjectPrinters {
         changed = true;
       }
     }
+    // Partial pages and older Hosts can omit jobs. Only an explicit receipt
+    // withdraws a cached price, leaving the job and saved journal intact.
+    const missing = new Set(Array.isArray(run_cost_missing) ? run_cost_missing : []);
+    for (const id of missing) {
+      const cached = this.usage.get(id);
+      if (cached?.[1].cost == null) continue;
+      this.usage.set(id, [cached[0], { ...cached[1], cost: null }]);
+      changed = true;
+    }
     for (const [id, pair] of Object.entries(run_usage ?? {})) {
       if (!Array.isArray(pair)) continue;
       const [printer, job] = pair;
+      if (missing.has(id) && job?.cost != null) continue;
       const pricedFailure = job?.success === false && job.cost != null && (job.estimated === true || measuredUsage(job));
       if (valid(printer) && valid(id) && job?.id === id && (job.success === true || pricedFailure) && job.grams != null && job.grams > 0 &&
           validRunDetails(job) && JSON.stringify(pair) !== JSON.stringify(this.usage.get(id))) {
@@ -69,18 +81,19 @@ export class ProjectPrinters {
     if (!printerId) return run;
     const pair = this.usage.get(run.id);
     const job = pair && pair[0] === printerId && pair[1].success === !run.failed && pair[1].finished === run.finished ? pair[1] : undefined;
-    // Only older measured AMS entries can use a Host-resolved session owner
-    // instead of a stored ID. Sliced estimates still require the exact plate.
-    const measured = job && run.estimated === false && measuredUsage(job) &&
+    // Only a legacy measurement without a plate can use a Host-resolved owner.
+    // All plate jobs require the printer ID saved in this journal.
+    const measured = job && run.estimated === false && measuredUsage(job);
+    const legacy = measured && job.plate === null &&
       (run.printerId === printerId || (run.printerId == null && this.runs.get(run.id) === printerId));
-    const sliced = job && run.printerId === printerId && run.estimated === true && job.estimated === true &&
+    const samePlate = job && run.printerId === printerId && (measured || (run.estimated === true && job.estimated === true)) &&
       plate != null && plate > 0 && Number.isSafeInteger(plate) && plate === job.plate;
-    const price = job && (measured || sliced) && run.grams === job.grams && run.cost == null &&
-      job.cost && Object.keys(job.cost).length > 0;
+    const matched = job && (legacy || samePlate) && run.grams === job.grams && run.cost == null;
     return { ...run, printerId, printer: this.names.get(printerId) ?? run.printer,
       ...(job?.success && job.estimated !== false && !run.grams && { grams: job.grams, estimated: job.estimated, seconds: job.seconds ?? run.seconds,
-        colors: job.colors ?? run.colors, filaments: job.filaments ?? run.filaments, cost: job.cost }),
-      ...(price && { cost: job.cost, colors: run.colors?.length ? run.colors : job.colors,
+        colors: job.colors ?? run.colors, filaments: job.filaments ?? run.filaments, cost: run.cost ?? job.cost }),
+      ...(matched && { ...(job.cost && Object.keys(job.cost).length > 0 && { cost: job.cost }),
+        colors: run.colors?.length ? run.colors : job.colors,
         filaments: run.filaments?.length ? run.filaments : job.filaments }),
     };
   }
