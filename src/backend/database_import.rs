@@ -1207,7 +1207,7 @@ fn csv_has_header(headers: &[String], candidates: &[&str]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::filament_database::FilamentDatabase;
+    use super::super::database_core::FilamentDatabase;
     use super::{parse_csv_records, parse_inventory_spools_csv, parse_inventory_spools_json};
 
     #[test]
