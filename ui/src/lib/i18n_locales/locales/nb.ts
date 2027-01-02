@@ -2116,6 +2116,7 @@ export const nbDictionary: DictionaryNode = {
       "hostVersionUnverified": "Appversjonen på verten er ikke tilgjengelig før den konfigurerte verten er bekreftet.",
       "hostVersionCachedHint": "Denne lagrede versjonen kan ha endret seg. Oppdater vertsstatusen for å kontrollere den.",
     importFileEmpty: "Filen er tom. Velg en eksport som inneholder data.",
+    importFileEncoding: "Filen er ikke lagret som UTF-8, så noen bokstaver ville gått tapt. Lagre den som UTF-8 (i Excel: CSV UTF-8), og prøv igjen.",
     importJsonInvalid: "JSON-filen er skadet eller ufullstendig. Eksporter eller last den ned på nytt, og prøv igjen.",
     importLegacyProjectConflict: "Denne v1-kopien inneholder ingen prosjektdata. Gjenopprett den i et nytt, tomt bibliotek før du slår på automatisk utskriftshistorikk.",
     importBackupUnsupported: "Denne backupversjonen støttes ikke. Oppdater Filament Manager eller velg en backup eksportert med denne versjonen.",

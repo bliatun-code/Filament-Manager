@@ -140,9 +140,10 @@ async function buildHarness() {
     const root=createRoot(document.getElementById("root"));
     function render(){root.render(<Harness/>);}
     function choose(content,{deferRead=false,validateOnly=false}={}) {
-      const event={target:{value:"synthetic-selection",files:[{name:"captured-backup.json",text:()=>{
+      const bytes=new TextEncoder().encode(content).buffer;
+      const event={target:{value:"synthetic-selection",files:[{name:"captured-backup.json",arrayBuffer:()=>{
         calls.reads++;
-        return deferRead?new Promise(resolve=>pendingReads.push(()=>resolve(content))):Promise.resolve(content);
+        return deferRead?new Promise(resolve=>pendingReads.push(()=>resolve(bytes))):Promise.resolve(bytes);
       }}]}};
       return (validateOnly?actions.handleValidateBackupFile:actions.handleImportDataFile)(event);
     }
@@ -406,6 +407,19 @@ test("backup file import uses explicit app confirmation in a real browser", asyn
       assert.deepEqual(await importCalls(page),[{command:"import_data_file",payload:{content:"CSV,synthetic,inventory",review:{library_id:"library-a",target_generation:1},intent:"MERGE"}}]);
       assert.equal((await inspect(page)).calls.recorded,0);
       assert.match((await inspect(page)).state.info,/Inventory imported Source: CSV/);
+    });
+
+    await scenario("a file in another encoding is refused before its letters are lost",async page=>{
+      const choose=(buffer:Buffer)=>page.getByTestId("file").setInputFiles({name:"inventory.csv",mimeType:"text/csv",buffer});
+      await choose(Buffer.from("CSV;Blå","latin1"));
+      await idle(page);
+      const refused=await inspect(page);
+      assert.match(refused.state.error,/^inventory\.csv: This file is not saved as UTF-8/);
+      assert.deepEqual(refused.calls.commands,[],"unreadable text must not reach the preview or the importer");
+      await choose(Buffer.from("\uFEFFCSV;Blå \uFFFD"));
+      await idle(page);
+      assert.equal((await importCalls(page))[0].payload.content,"CSV;Blå \uFFFD");
+      assert.equal((await inspect(page)).state.error,null);
     });
 
     for(const content of [

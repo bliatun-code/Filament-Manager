@@ -1,3 +1,4 @@
+import { filterBySearchTerms } from "../../../src-tauri/companion_browser/search_terms.js";
 import {
   isValidSwatchColor,
   normalizeSwatchValue,
@@ -37,10 +38,11 @@ export function buildSettingsCatalogState({
   const missingSwatchMasters = catalogMasters.filter(
     (master) => !isValidSwatchColor(master.hex_color),
   );
-  const search = swatchSearch.trim().toLowerCase();
-  const visibleMissingSwatchMasters = missingSwatchMasters.filter((master) =>
-    (swatchVendorFilter === "ALL" || master.vendor.toLowerCase() === swatchVendorFilter.toLowerCase()) &&
-    (!search || [master.vendor, master.material, master.filament_name, master.color_name, master.id].join(" ").toLowerCase().includes(search)),
+  const visibleMissingSwatchMasters = filterBySearchTerms(
+    missingSwatchMasters.filter((master) =>
+      swatchVendorFilter === "ALL" || master.vendor.toLowerCase() === swatchVendorFilter.toLowerCase()),
+    swatchSearch,
+    (master) => [master.vendor, master.material, master.filament_name, master.color_name, master.id],
   );
   const swatchVendorOptions = [
     "ALL",

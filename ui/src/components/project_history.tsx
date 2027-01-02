@@ -4,6 +4,7 @@ import { CheckCheck, History, PenLine, Printer } from "lucide-react";
 import { formatStatisticsMoney } from "../lib/statistics_value_cost_model";
 import { useState, type ReactNode } from "react";
 import { useI18n } from "../lib/i18n";
+import { formatPrintDuration } from "../lib/print_duration";
 import { formatDisplayGrams, formatDisplayInteger } from "../lib/number_display";
 import type { projectHistory } from "../lib/project_history";
 import type { productionTargets } from "../lib/inventory_plate_targets";
@@ -110,7 +111,7 @@ export function ProjectTimeline({ history, onReview, onUndo }: {
         <div className="my-1 flex items-center gap-1.5">{run ? <><Printer size={14} aria-hidden="true" />{run.printer}</>
           : <><PenLine size={14} aria-hidden="true" />{t("statistics.valueCostSourceManual", "Manual job")}</>}</div>
         <PrintColors colors={run?.colors} />
-        {run?.seconds != null && <div>{t("wishlist.elapsed", "Elapsed")} · {Math.ceil(run.seconds / 60)} {t("common.minutes", "min")}</div>}
+        {run?.seconds != null && <div>{t("wishlist.elapsed", "Elapsed")} · {formatPrintDuration(run.seconds, t)}</div>}
         {run?.cost && <div>{run.estimated !== false && "≈ "}{Object.entries(run.cost).map(([currency, value]) =>
           formatStatisticsMoney(value, currency, locale)).join(" · ")}</div>}
         {defect && <div className="my-1 font-semibold text-amber-800 dark:text-amber-300">

@@ -1616,6 +1616,7 @@ export const plPLDictionary: DictionaryNode = {
     "hostVersionUnverified": "Wersja aplikacji hosta jest niedostępna, dopóki skonfigurowany host nie zostanie zweryfikowany.",
     "hostVersionCachedHint": "Ta zapisana wersja mogła się zmienić. Odśwież stan hosta, aby ją sprawdzić.",
     "importFileEmpty": "Ten plik jest pusty. Wybierz eksport zawierający dane.",
+    "importFileEncoding": "Ten plik nie jest zapisany jako UTF-8, więc część liter zostałaby utracona. Zapisz go jako UTF-8 (w Excelu: CSV UTF-8) i spróbuj ponownie.",
     "importJsonInvalid": "Plik JSON jest uszkodzony lub niekompletny. Wyeksportuj lub pobierz go ponownie i spróbuj jeszcze raz.",
     "importLegacyProjectConflict": "Ta kopia zapasowa w formacie v1 nie zawiera danych projektów. Przywróć ją w nowej, pustej bibliotece przed włączeniem automatycznej historii wydruków.",
     "importBackupUnsupported": "Ta wersja kopii zapasowej nie jest obsługiwana. Zaktualizuj Filament Manager lub wybierz kopię wyeksportowaną przez tę wersję.",

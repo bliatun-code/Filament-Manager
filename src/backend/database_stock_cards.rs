@@ -103,7 +103,7 @@ const FILTERED_STOCK: &str = "
         WHERE (?5=0 OR stock_matches(concat_ws(' ',s.id,
             '#' || substr(CASE WHEN substr(s.id,1,6)='spool_' THEN substr(s.id,7) ELSE s.id END,-6),
             m.vendor,m.material,m.filament_name,m.color_name,l.name,h.name,s.location_id,s.home_location_id,
-            s.qr_code,s.rfid_tag,s.owner_name,s.owner_contact,
+            s.qr_code,s.rfid_tag,s.owner_name,s.owner_contact,s.batch_code,s.supplier_reference,
             CASE WHEN replace(replace(upper(trim(s.ownership_type)), '-', '_'), ' ', '_')='BORROWED_IN'
                  THEN 'borrowed in' ELSE 'owned' END)))
           AND s.deleted_at IS NULL
@@ -647,6 +647,20 @@ mod tests {
         let one = search("#m098-b");
         assert_eq!((one.visible, one.cards[0].remaining), (1, 50.0));
         assert_eq!(search("%").groups, 0);
+        db.connection()
+            .execute(
+                "UPDATE filament_spools SET batch_code='B7781',supplier_reference='Order 5512' WHERE id='m042-a'",
+                [],
+            )
+            .unwrap();
+        for terms in ["b7781", "ORDER 5512", "5512 pla b7781"] {
+            let receipt = search(terms);
+            assert_eq!(
+                (receipt.visible, receipt.cards[0].remaining),
+                (1, 100.0),
+                "{terms}"
+            );
+        }
         let past_end = read(200);
         assert!(past_end.cards.is_empty());
         assert_eq!((past_end.groups, past_end.visible), (98, 196));

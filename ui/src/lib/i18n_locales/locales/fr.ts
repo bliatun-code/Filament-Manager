@@ -2131,6 +2131,7 @@ export const frDictionary: DictionaryNode = {
     "hostVersionUnverified": "La version de l’application sur l’hôte est indisponible tant que l’hôte configuré n’a pas été vérifié.",
     "hostVersionCachedHint": "Cette version enregistrée peut avoir changé. Actualisez l’état de l’hôte pour la vérifier.",
     importFileEmpty: "Ce fichier est vide. Choisissez un export contenant des données.",
+    importFileEncoding: "Ce fichier n’est pas enregistré en UTF-8 : certaines lettres seraient perdues. Enregistrez-le en UTF-8 (dans Excel : CSV UTF-8), puis réessayez.",
     importJsonInvalid: "Le fichier JSON est endommagé ou incomplet. Exportez-le ou téléchargez-le à nouveau, puis réessayez.",
     importLegacyProjectConflict: "Cette sauvegarde v1 ne contient aucune donnée de projet. Restaurez-la dans une nouvelle bibliothèque vide avant d’activer l’historique automatique des impressions.",
     importBackupUnsupported: "Cette version de sauvegarde n’est pas prise en charge. Mettez Filament Manager à jour ou choisissez une sauvegarde exportée par cette version.",

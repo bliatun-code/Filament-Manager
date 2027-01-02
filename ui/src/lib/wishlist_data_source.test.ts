@@ -114,6 +114,10 @@ test("filterWishlistQueueItems searches names, colors, materials, and vendors in
   assert.deepEqual(filterWishlistQueueItems(rows, "ALL", "esun").map((item) => item.id), [
     "ocean",
   ]);
+  assert.deepEqual(filterWishlistQueueItems(rows, "ALL", "pink  bambu pla").map((item) => item.id), [
+    "peach",
+  ]);
+  assert.deepEqual(filterWishlistQueueItems(rows, "ALL", "pink esun"), []);
   assert.deepEqual(filterWishlistQueueItems(rows, "WISHLIST", "petg"), []);
   assert.deepEqual(filterWishlistQueueItems(rows, "ON_ORDER", "petg").map((item) => item.id), [
     "ocean",

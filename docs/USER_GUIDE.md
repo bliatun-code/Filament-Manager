@@ -121,7 +121,7 @@ If the Host asks the Client to wait, the Dashboard can keep the last verified co
 
 Search or filter by material and colour, then open a spool for its location and remaining weight. **Sort by** orders the stock by name, last change, remaining weight or location, and the app remembers the choice on this computer. Loans, storage locations and orders have their own Inventory tabs. Use **More → Color map** to [compare filament swatches and save a palette](#from-filament-swatches-to-a-palette).
 
-In the desktop app and Companion, you can enter search terms in any order. For example, `blue PETG shelf` finds a Deep Blue PETG roll on Shelf 2. To distinguish similar rolls, add the roll reference, such as `#100003`. This also works when choosing a roll for a printer or a loan. In loan history, you can combine the reference with the borrower's name.
+In the desktop app and Companion, you can enter search terms in any order. For example, `blue PETG shelf` finds a Deep Blue PETG roll on Shelf 2. To distinguish similar rolls, add the roll reference, such as `#100003`. This also works when choosing a roll for a printer or a loan. In loan history, you can combine the reference with the borrower's name. Inventory search also finds the batch code and supplier reference saved with a roll. Purchases, statistics and **Color map** also accept the words in any order. Projects looks for the text as you typed it first. If it finds nothing, the words can be in any order there too.
 
 Select the roll count beside a location to see which rolls are there or have it as their home location. Search includes all rolls linked to that location, including those on later pages.
 
@@ -348,7 +348,7 @@ Open **Projects → Library → Color Studio → Open 3MF**. You can try an edit
 
 1. Drag to rotate, hold Shift and drag to pan, or scroll to zoom. Click the zoom percentage to reset the view. **Print texture** approximates the surface and sheen.
 2. Click a colour on the model and choose a swatch. The change applies to every plate using that filament. **Lock color** keeps it in place while **Inspire me** or **Rotate colors** changes the others.
-3. Name a variant and choose **Save**. **Saved variants** belong to this file and library on this device. **Compare** shows the original or a saved variant on the left. Both views move together.
+3. Name a variant and choose **Save**. **Saved variants** belong to this file and library on this device, with room for 24 per file. **Compare** shows the original or a saved variant on the left. Both views move together.
 
 For a stock check, choose **Add G-code estimates** and open a matching `.gcode.3mf` with all plates sliced. Color Studio uses the original estimates for preview only. **Only colors with enough on one roll** checks each spool after AMS reservations. It adds up uses of the same material and colour on the selected plate.
 
@@ -624,7 +624,7 @@ Use the tablet layout to check printer slots and select filament beside the prin
 
 [![Spool inventory on a phone](images/v0.60.0/companion-mobile.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/companion-mobile.png)
 
-Find a spool, update its weight or handle a loan from your phone. The list beside the search field can show only spools that are low, loaned out or loaded in a printer. To look up a Bambu roll, type the five-digit Filament Code in the catalog search. Use the [desktop scanner](CAMERA_AND_BATCH_SCANNING.md) for box barcodes. You can also [take project photos](#add-your-own-project-photos) on your phone.
+Find a spool, update its weight or handle a loan from your phone. The list beside the search field can show only spools that are low, loaned out or loaded in a printer. To look up a Bambu roll, type the five-digit Filament Code in the catalog search. Use the [desktop scanner](CAMERA_AND_BATCH_SCANNING.md) for box barcodes. You can also [take project photos](#add-your-own-project-photos) on your phone. **History** in the roll details starts with the latest weight check. Tap the button with a plus sign to see the older ones.
 
 If access is lost, request it again and enter the six-digit code after approval in the Host app.
 
@@ -657,6 +657,14 @@ While running, Filament Manager creates an **unencrypted** copy once per UTC day
 Under **Saved backups**, choose **Validate backup file** to check a copy on the Host or **Download copy** to save it on this desktop. Store downloads privately. Switching folders leaves existing files in place. Only the Host or standalone computer can add or remove folders. Removing a folder from the list leaves its files on disk.
 
 While offline, a paired Client may show a labelled summary from the current session. Reconnect to manage backups. If the Host does not confirm a change, use **Refresh status** and check the result before retrying.
+
+### Edit inventory in a spreadsheet
+
+Open **Settings → Program maintenance** and choose **Export inventory CSV** to save one row per roll. Edit the file and bring it back with **Import backup/data file**. A row with a known `spool_id` updates that roll, and a new ID creates one. Rolls missing from the file stay as they are. Export a full backup first.
+
+Files saved with semicolons work as well. In those files, the app reads prices such as `249,50`, dates such as `30.09.2026` and the translated TRUE and FALSE from Excel. A price such as `1.250` stops the import because it could mean two different amounts.
+
+Save the file as **CSV UTF-8**. The app refuses other encodings, because letters such as å and é would be lost.
 
 ### Recovery
 

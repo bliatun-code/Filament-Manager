@@ -23,6 +23,7 @@ import { PlateGoals } from "./inventory_plate_targets";
 import { previousPlates, rememberPlate } from "../lib/inventory_plate_revision";
 import { useLayoutEffect, useMemo, useState } from "react";
 import { useI18n } from "../lib/i18n";
+import { formatPrintDuration } from "../lib/print_duration";
 import { formatDisplayGrams } from "../lib/number_display";
 import { linkedRun, printCount, recordPrint, reviewPrint, undoAutomaticPrint, type Defect, planKey, compareProjectRuns, type EstimateDifference,
   readJournal, saveChanges, stages, type Change, type Stage } from "../lib/inventory_plate_plan";
@@ -249,7 +250,7 @@ export function ProjectPlates({ project, onRemove, detail, scope, active, liveGr
           })}
           <p>{active === i && liveGrams != null ? t("printers.plannedFilament", "Planned filament") + " · " + grams(liveGrams)
             : detail?.mismatch ? t("inventory.updateProfile", "Update the print profile") : plate.grams == null ? t("inventory.threeUnsliced", "No sliced estimates") : grams(plate.grams)}
-            {plate.seconds != null && <> · {Math.ceil(plate.seconds / 60)} {t("common.minutes", "min")}</>}
+            {plate.seconds != null && <> · {formatPrintDuration(plate.seconds, t)}</>}
           </p>
           {target > 1 && plate.grams != null && <p>
             {active === i ? t("inventory.afterCurrent", "After the current print") : t("inventory.remaining", "Remaining")} · {grams(pending * plate.grams)}

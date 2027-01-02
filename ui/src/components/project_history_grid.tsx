@@ -1,6 +1,7 @@
 import { Archive, ChevronDown, Layers, Printer } from "lucide-react";
 import type { ReactNode } from "react";
 import { useI18n } from "../lib/i18n";
+import { formatPrintDuration } from "../lib/print_duration";
 import { formatDisplayGrams } from "../lib/number_display";
 import type { galleryRuns } from "../lib/project_gallery";
 import { projectUsage } from "../lib/project_history";
@@ -39,7 +40,6 @@ export default function ProjectHistoryGrid({ items, children }: { items: Item[];
           const last = date.format(Math.max(...times));
           const usage = projectUsage(prints);
           const colors = [...new Set(prints.flatMap(print => print.run?.colors ?? []))].slice(0, 6);
-          const minutes = Math.round(usage.seconds / 60);
           return <details key={key} data-testid="history-group" className="group rounded-2xl border border-[var(--app-theme-subtle-border)] bg-[var(--app-theme-subtle-background)] open:col-span-full">
             <summary className="app-control-focus grid min-h-16 cursor-pointer list-none grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 rounded-2xl p-3">
               <span className="row-span-2 inline-flex min-h-10 items-center gap-2 rounded-xl bg-sky-500/10 px-3 font-bold tabular-nums">
@@ -53,7 +53,7 @@ export default function ProjectHistoryGrid({ items, children }: { items: Item[];
                 {colors.length > 0 && <span className="flex gap-1">{colors.map(color =>
                   <InventorySwatchChip key={color} className="size-4 rounded-full border" swatchColor={color} />)}</span>}
                 {usage.weighed === usage.count && usage.count > 0 && <span>{usage.estimated && "≈ "}{formatDisplayGrams(usage.grams, locale, { maximumFractionDigits: 2 })}</span>}
-                {minutes > 0 && usage.timed === usage.count && <span>{minutes >= 60 && Math.floor(minutes / 60) + " " + t("common.hoursShort", "h") + " "}{minutes % 60} {t("common.minutes", "min")}</span>}
+                {usage.seconds > 0 && usage.timed === usage.count && <span>{formatPrintDuration(usage.seconds, t)}</span>}
               </span>
               <ChevronDown size={18} aria-hidden="true" className="col-start-3 row-span-2 row-start-1 group-open:rotate-180" />
             </summary>

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ChevronDown, PackageCheck } from "lucide-react";
 import { useI18n } from "../lib/i18n";
+import { formatPrintDuration } from "../lib/print_duration";
 import type { PlateTargets, productionTargets } from "../lib/inventory_plate_targets";
 import { formatDisplayGrams } from "../lib/number_display";
 
@@ -20,9 +21,6 @@ export function PlateGoals({ goal, plan, active, disabled, onSave, stats }: {
   const sets = t("inventory.completeSets", "Complete sets");
   const unknown = t("common.unknown", "Unknown");
   const jobs = t("printers.jobs", "Jobs");
-  const minutes = Math.ceil((plan.seconds ?? 0) / 60);
-  const hours = Math.floor(minutes / 60);
-  const duration = (hours ? hours + " " + t("common.hoursShort", "h") + " " : "") + minutes % 60 + " " + t("common.minutes", "min");
   const indices = [...plan.rows.keys()].sort((a,b) => a-b);
   const activePending = active != null && !!plan.rows.get(active)?.missing;
   const multiple = goal.sets > 1 || [...plan.rows.values()].some(row => row.target > goal.sets);
@@ -42,7 +40,7 @@ export function PlateGoals({ goal, plan, active, disabled, onSave, stats }: {
         <strong data-testid="target-estimates">{jobs} · {plan.future}
           {plan.future > 0 && <> · {plan.grams == null && plan.seconds == null
             ? t("inventory.threeUnsliced", "No sliced estimates")
-            : <>{plan.grams == null ? unknown : formatDisplayGrams(plan.grams, locale, { maximumFractionDigits: 2 })} · {plan.seconds == null ? unknown : duration}</>}</>}
+            : <>{plan.grams == null ? unknown : formatDisplayGrams(plan.grams, locale, { maximumFractionDigits: 2 })} · {plan.seconds == null ? unknown : formatPrintDuration(plan.seconds, t)}</>}</>}
         </strong>
       </div>}
       <button type="button" className={control + " inline-flex items-center gap-2"} disabled={disabled} aria-expanded={editing}

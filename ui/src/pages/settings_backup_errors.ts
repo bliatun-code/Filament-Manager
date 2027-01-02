@@ -8,6 +8,9 @@ export function settingsBackupFileError(error: unknown, fileName: string, fallba
     case "document.file_empty":
       message = t("settings.importFileEmpty", "This file is empty. Choose an export containing data.");
       break;
+    case "document.encoding_unsupported":
+      message = t("settings.importFileEncoding", "This file is not saved as UTF-8, so some letters would be lost. Save it as UTF-8 (in Excel: CSV UTF-8), then retry.");
+      break;
     case "document.json_invalid":
       message = t("settings.importJsonInvalid", "The JSON file is damaged or incomplete. Export or download it again, then retry.");
       break;

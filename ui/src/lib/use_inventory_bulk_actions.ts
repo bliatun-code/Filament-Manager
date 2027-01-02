@@ -36,7 +36,7 @@ import {
   InventoryBulkMutationRoutingError,
   executeInventoryBulkMutationForInventory,
 } from "./inventory_bulk_actions_data_source";
-import { downloadTextFile } from "./download_file";
+import { datedFileName, downloadTextFile } from "./download_file";
 import { appErrorCode, clientPairingActionHint, toErrorMessage } from "./error_text";
 import type { useI18n } from "./i18n";
 import {
@@ -655,17 +655,16 @@ export function useInventoryBulkActions({
           buildInventorySpoolExportJson,
         } = await import("./inventory_export");
         if (current.current !== scope || latest.current.draft !== draft) return;
-        const timestamp = Date.now();
         if (format === "CSV") {
           downloadTextFile(
             buildInventorySpoolExportCsv(rows),
-            `filament-manager-selected-inventory-${timestamp}.csv`,
+            datedFileName("filament-manager-selected-inventory", "csv"),
             "text/csv;charset=utf-8",
           );
         } else {
           downloadTextFile(
             buildInventorySpoolExportJson(rows),
-            `filament-manager-selected-inventory-${timestamp}.json`,
+            datedFileName("filament-manager-selected-inventory", "json"),
             "application/json;charset=utf-8",
           );
         }

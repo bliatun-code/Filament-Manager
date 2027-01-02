@@ -931,3 +931,35 @@ test("a changed G-code estimate requires an explicit decision and survives a pro
   assert.equal(events[0].run.printerId, printer.printer.id);
   assert.deepEqual(errors, []);
 });
+
+test("a failed project library keeps its message while it retries and then opens", async t => {
+  const { page, errors, address, fixture } = await projectsPage(t);
+  page.setDefaultTimeout(8000);
+  let available = false;
+  const answer = Promise.withResolvers<void>();
+  await installTauriFixtureBridge(page, fixture, [], async (data, command, payload) => {
+    if (command === "get_project_capture") return false;
+    if (command === "project_library_exchange") {
+      if (!available) throw new Error("[test] library unavailable");
+      await answer.promise;
+      return { rows: [], more: false, revisions: {}, original: null, trash_supported: true };
+    }
+    return resolveUiBrowserPerformanceInvoke(data, command, payload);
+  });
+  await page.goto(`http://127.0.0.1:${address.port}/?bfm_locale=en`);
+  await page.getByRole("navigation").first().getByRole("button", { name: "Projects", exact: true }).click();
+  const failure = page.locator(".projects-page").getByRole("alert").filter({ hasText: "Could not open the project library." });
+  const retry = failure.getByRole("button", { name: "Refresh", exact: true });
+  await retry.waitFor();
+  await retry.click();
+  await page.waitForFunction(() => !document.querySelector('.projects-page [aria-busy="true"]'));
+  assert.equal(await retry.isEnabled(), true, "a second failure can be retried again");
+  available = true;
+  await retry.click();
+  await failure.locator('[aria-busy="true"]').waitFor();
+  assert.equal(await retry.isDisabled(), true);
+  answer.resolve();
+  await page.getByRole("button", { name: "All · 0", exact: true }).waitFor();
+  assert.equal(await failure.count(), 0);
+  assert.deepEqual(errors, []);
+});

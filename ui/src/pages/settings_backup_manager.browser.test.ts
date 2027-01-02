@@ -7,6 +7,7 @@ import { createVisualQaFixture } from "../../../scripts/create-visual-qa-fixture
 import { buildUiBrowserPerformanceFixture, resolveUiBrowserPerformanceInvoke } from "../../../scripts/ui-browser-performance-probe.mjs";
 import { createUiViteServer, installTauriFixtureBridge } from "../../../scripts/run-data-backed-accessibility.mjs";
 import { cleanupVisualQaDatabase } from "../../../scripts/visual-qa-db.mjs";
+import { datedFileName } from "../lib/download_file";
 import type { BackupManagement, BackupOperation } from "../lib/tauri_automatic_backup_client";
 
 test("Dashboard and library status manage only the selected authority's automatic backups", async t => {
@@ -134,6 +135,7 @@ test("Dashboard and library status manage only the selected authority's automati
   const pending = page.waitForEvent("download");
   await click("Last ned kopi");
   const download = await pending;
+  assert.equal(download.suggestedFilename(), datedFileName("filament-manager-backup", "json", new Date(last * 1000)));
   assert.equal(await readFile(await download.path(), "utf8"), '{"test":true}');
   await click("Ta sikkerhetskopi nå");
   await panel.getByText("Sikkerhetskopien er opprettet og kontrollert.").waitFor();

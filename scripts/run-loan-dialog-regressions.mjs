@@ -215,9 +215,9 @@ async function checkPairedLoanExport({ page, state, fixture, fallback, openWorks
   const [full, snapshot] = await page.evaluate(() => Promise.all(window.csvDownloads.map(async (file) => ({
     name: file.name, text: await file.text,
   }))));
-  assert.match(full.name, /^bambu-loans-\d+\.csv$/);
+  assert.match(full.name, /^bambu-loans-\d{4}-\d\d-\d\d-\d{6}\.csv$/);
   assert.equal(full.text, "loan_id\nrow-outside-visible-history\n");
-  assert.match(snapshot.name, /-snapshot-/);
+  assert.match(snapshot.name, /^bambu-loans-snapshot-\d{4}-/);
   assert.match(snapshot.text, /dialog-loan-OUTBOUND/);
   assert.match(snapshot.text, /dialog-loan-INBOUND/);
 }
@@ -1122,6 +1122,19 @@ async function checkReturn({ page, calls, state, fallback }, inbound) {
     loan_id: `dialog-loan-${inbound ? "INBOUND" : "OUTBOUND"}`,
     returned_grams: 250, note: "Keep my return note",
   });
+  // A reason the app knows replaces the general text and keeps the draft.
+  state.invoke = (name, payload) => {
+    if (name === command) {
+      throw new Error(JSON.stringify({
+        code: "loans.already_returned", safe_detail: "[loan-regression]", diagnostic_id: null,
+      }));
+    }
+    return fallback(name, payload);
+  };
+  await submit.click();
+  await dialog.getByText("This loan was already returned with different return details.", { exact: true }).waitFor();
+  assert.equal(await note.inputValue(), "Keep my return note");
+  assert.equal(calls.filter((call) => call.command === command).length, 2);
   const pending = deferred();
   const started = deferred();
   state.invoke = (name, payload) => {
@@ -1139,11 +1152,11 @@ async function checkReturn({ page, calls, state, fallback }, inbound) {
   await dialog.press("Escape");
   await page.locator(".app-modal-overlay").click({ position: { x: 2, y: 2 } });
   assert.equal(await dialog.count(), 1);
-  assert.equal(calls.filter((call) => call.command === command).length, 2);
+  assert.equal(calls.filter((call) => call.command === command).length, 3);
   pending.resolve({ id: "saved-return" });
   await dialog.waitFor({ state: "hidden" });
   await page.getByText("Failed to load loan data.", { exact: true }).waitFor();
-  assert.equal(calls.filter((call) => call.command === command).length, 2);
+  assert.equal(calls.filter((call) => call.command === command).length, 3);
 }
 
 async function checkPairedDialogTargets({ page, fixture, calls, state, fallback }) {

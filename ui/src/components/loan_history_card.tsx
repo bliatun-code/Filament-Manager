@@ -2,10 +2,10 @@ import { VendorBadge } from "./vendor_badge";
 import { inlineStatusSignalClass } from "../lib/chip_styles";
 import { useI18n } from "../lib/i18n";
 import {
-  compactLoanTimestamp,
   compactLoanTitle,
   formatGrams,
   formatLoanReference,
+  formatLoanTimestamp,
 } from "../lib/loan_display";
 import { isInboundLoan, isLoanCurrentlyActive } from "../lib/loan_state";
 import { ModalDetailItem } from "./modal_chrome";
@@ -140,7 +140,7 @@ export function LoanHistoryCard({
                 : t("loans.lent", "Lent")
             }
           >
-            {compactLoanTimestamp(loan.loan.lent_at)}
+            {formatLoanTimestamp(loan.loan.lent_at, locale)}
           </ModalDetailItem>
           {loan.loan.counterparty_contact?.trim() ? (
             <ModalDetailItem label={t("loans.contact", "Contact")}>
@@ -161,7 +161,7 @@ export function LoanHistoryCard({
                     : t("loans.returned", "Returned")
                 }
               >
-                {compactLoanTimestamp(loan.loan.returned_at)}
+                {formatLoanTimestamp(loan.loan.returned_at, locale)}
               </ModalDetailItem>
               <ModalDetailItem
                 label={isInbound ? t("loans.back", "Back") : t("loans.in", "In")}

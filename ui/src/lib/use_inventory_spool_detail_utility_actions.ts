@@ -222,7 +222,7 @@ export function useInventorySpoolDetailUtilityActions({
     } catch (saveError) {
       if (!isCurrent() || latest.current.capture !== capture) return;
       setRfidCaptureError(
-        commandErrorText(saveError, t("inventory.error.saveRfid", "Failed to save RFID tag.")),
+        commandErrorText(saveError, t("inventory.error.saveRfid", "Failed to save RFID tag."), t),
       );
     } finally {
       if (isCurrent()) { operation.busy = false; setManageBusy(false); }

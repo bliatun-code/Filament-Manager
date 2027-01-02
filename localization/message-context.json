@@ -3,6 +3,12 @@
   "messages": [
     {
       "surface": "desktop",
+      "key": "settings.importFileEncoding",
+      "meaning": "Error after choosing an inventory CSV or JSON file whose text encoding is not UTF-8. Nothing was imported. CSV UTF-8 is the name of the file type in the save dialog in Excel and stays unchanged.",
+      "screenshot": "docs/images/v0.60.0/settings.png"
+    },
+    {
+      "surface": "desktop",
       "key": "settings.trustedLanReadOnly",
       "meaning": "Checkbox for one paired phone, tablet, browser or computer. When it is on, that client can look at the library but not change anything. It is a level of access, not the state of the library.",
       "screenshot": "docs/images/v0.60.0/settings.png"

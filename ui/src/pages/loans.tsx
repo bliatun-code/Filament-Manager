@@ -13,7 +13,8 @@ import { PageDataFallbackBanner } from "../components/page_data_fallback_banner"
 import { PageHeaderButton } from "../components/page_header_button";
 import { PageLoadErrorBanner } from "../components/page_load_error_banner";
 import { neutralChipClass } from "../lib/chip_styles";
-import { downloadTextFile } from "../lib/download_file";
+import { datedFileName, downloadTextFile } from "../lib/download_file";
+import { toErrorMessage } from "../lib/error_text";
 import { useI18n } from "../lib/i18n";
 import {
   filterLoans,
@@ -265,7 +266,7 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
       if (!mounted.current) return;
       downloadTextFile(
         content,
-        `bambu-loans-${snapshot ? "snapshot-" : ""}${Date.now()}.csv`,
+        datedFileName(snapshot ? "bambu-loans-snapshot" : "bambu-loans", "csv"),
         "text/csv;charset=utf-8",
       );
       const success = t("loans.csvExported", "Loan CSV exported.");
@@ -280,7 +281,7 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
     } catch (exportError) {
       if (!mounted.current) return;
       console.error(exportError);
-      setError(t("loans.error.export", "Failed to export loans CSV."));
+      setError(toErrorMessage(exportError, t("loans.error.export", "Failed to export loans CSV."), t));
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -417,11 +418,13 @@ function LoanWorkspace({ embedded = false, onCountsChange, onOpenSpool, library 
       console.error(returnError);
       if (!mounted.current) return;
       retryRoleOnClose.current = clientReadOnly;
-      setReturnModalError(
+      setReturnModalError(toErrorMessage(
+        returnError,
         isInboundLoan(returnModalLoan)
           ? t("loans.error.handBack", "Failed to hand back borrowed-in spool.")
           : t("loans.error.return", "Failed to return loan."),
-      );
+        t,
+      ));
     } finally {
       returnSubmittingRef.current = false;
       setBusy(false);

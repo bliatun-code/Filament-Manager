@@ -159,7 +159,7 @@ fn normalize_limited_text(
     Ok(value)
 }
 
-fn is_valid_purchase_date(value: &str) -> bool {
+pub(super) fn is_valid_purchase_date(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.len() != 10
         || bytes[4] != b'-'

@@ -116,9 +116,22 @@ test("Color Studio keeps exploration local, saves a new unsliced project and reo
   await studio.getByRole("button", { name: "Original", exact: true }).click();
   await studio.locator('.studio-swatches button[title^="#CC3344"]').click();
   await studio.getByRole("button", { name: "Compare" }).click();
-  await studio.getByPlaceholder("Palette name").fill("Berry");
-  await studio.getByRole("button", { name: "Save", exact: true }).click();
+  const variantName = studio.getByPlaceholder("Palette name");
+  const saveVariant = studio.getByRole("button", { name: "Save", exact: true });
+  await variantName.fill("Berry");
+  await saveVariant.click();
   await studio.getByRole("button", { name: "Berry", exact: true }).waitFor();
+  await variantName.fill("Draft");
+  await studio.getByRole("button", { name: "Remove · Berry", exact: true }).click();
+  await studio.getByText("Saved variants · 0/24", { exact: true }).waitFor();
+  assert.equal(await variantName.inputValue(), "Draft", "removing a variant keeps the name being typed");
+  for (let i = 1; i <= 24; i++) {
+    await variantName.fill("Shade " + i);
+    await variantName.press("Enter");
+  }
+  await studio.getByText("Saved variants · 24/24", { exact: true }).waitFor();
+  await variantName.fill("One more");
+  assert.equal(await saveVariant.isDisabled(), true, "a full list stops the save before it fails");
   for (const [width, height] of [[390,760], [1024,650], [1280,820]]) {
     await page.setViewportSize({ width, height });
     assert.ok(await studio.evaluate(el => el.scrollWidth <= el.clientWidth + 1));

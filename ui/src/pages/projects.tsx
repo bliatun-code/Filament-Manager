@@ -1,4 +1,6 @@
+import { FeedbackBanner } from "../components/feedback_banner";
 import { ContentState } from "../components/feedback_content";
+import { PageLoadErrorBanner } from "../components/page_load_error_banner";
 import { useProjectMaterials } from "../lib/use_project_materials";
 import { control, primary } from "../components/project_controls";
 import type { ProjectView } from "../components/project_navigation";
@@ -8,7 +10,8 @@ import { readTrash } from "../lib/project_trash";
 import { observeProjectEditor, repository, type ProjectRepository } from "../lib/project_repository";
 import { TagFilter } from "../components/project_tags";
 import { tagKey, uniqueTags } from "../lib/project_tags";
-import { matchesProjectName, projectTitle } from "../lib/project_name";
+import { nameSearch } from "../lib/name_search";
+import { projectTitle } from "../lib/project_name";
 import { rememberProject } from "../lib/project_recents";
 import { galleryRuns, type GalleryRun, type AlbumLink } from "../lib/project_gallery";
 import { capturedModelGroups, capturedStandardCost } from "../lib/project_model_identity";
@@ -63,18 +66,22 @@ async function loadLibrary(): Promise<Library> {
 export default function ProjectsPage(props: Props) {
   const { t } = useI18n();
   const [library, setLibrary] = useState<Library | null>();
-  const [retry, setRetry] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
   useEffect(() => {
     let current = true;
-    void loadLibrary().then(value => { if (current) setLibrary(value); }, () => { if (current) setLibrary(null); });
+    void loadLibrary().catch(() => null).then(value => {
+      if (!current) return;
+      setLibrary(value);
+      setRetrying(false);
+    });
     return () => { current = false; };
-  }, [retry]);
+  }, [attempt]);
   return <div className="page-shell projects-page space-y-4 text-sm [overflow-wrap:anywhere]">
     <h1 className="sr-only">{t("nav.projects", "Projects")}</h1>
     {library ? <Workspace key={library.scope} {...props} {...library} /> : library === null ?
-      <div role="alert">{t("inventory.projectReadError", "Could not open the project library.")}
-        <button type="button" className={control} onClick={() => { setLibrary(undefined); setRetry(retry + 1); }}>{t("common.refresh", "Refresh")}</button>
-      </div> : <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}
+      <PageLoadErrorBanner message={t("inventory.projectReadError", "Could not open the project library.")} retrying={retrying}
+        retryLabel={t("common.refresh", "Refresh")} onRetry={() => { setRetrying(true); setAttempt(attempt + 1); }} /> : <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>}
   </div>;
 }
 
@@ -240,12 +247,14 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     if (tab === "favorites") return item.favorite === true;
     return tab === "all" || (item.stage === "ready" ? "planned" : item.stage ?? "planned") === tab;
   };
-  const name = query.trim().toLowerCase();
-  const matches = summaries.filter(s => matchesProjectName(name, s.project.filename, s.displayName, groups.get(s)?.title) ||
-    s.historyPrinter?.name?.toLowerCase().includes(name) ||
-    ((!s.project.historyRun || s.project.modelDigest) && s.project.printer?.toLowerCase().includes(name)) ||
-    s.history.prints.some(({ run }) => run?.printer.toLowerCase().includes(name)));
-  const matchesAms = ams.filter(item => item.name.toLowerCase().includes(name));
+  const namesOf = (s: typeof summaries[number]) => [
+    s.project.filename, s.displayName, groups.get(s)?.title, s.historyPrinter?.name,
+    !s.project.historyRun || s.project.modelDigest ? s.project.printer : null,
+    ...s.history.prints.map(({ run }) => run?.printer),
+  ].join(" ");
+  const found = nameSearch(query, [...summaries.map(namesOf), ...ams.map(item => item.name)]);
+  const matches = summaries.filter(s => found(namesOf(s)));
+  const matchesAms = ams.filter(item => found(item.name));
   const visible = matches.filter(s => matchModel(s));
   const visibleAms = matchesAms.filter(item => matchAms(item));
   const loading = <ContentState kind="loading">{t("common.loading", "Loading...")}</ContentState>;
@@ -323,8 +332,8 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     <ProjectColorStudio scope={scope} client={source.clientReadOnly} selected={studio === "new" ? undefined : studio} stock={stock} ams={ams}
       onClose={() => setStudio(undefined)} onOpen={planned}
       onAms={initialStudio => { setStudio(undefined); setPalette({ initialStudio }); }} />
-  </Suspense> : palette && (!stock || !overview ? <div>
-    {stock === null ? <p role="alert">{t("errors.requestFailed", "The request could not be completed.")}</p> : loading}
+  </Suspense> : palette && (!stock || !overview ? <div className="space-y-4">
+    {stock === null ? <FeedbackBanner tone="danger">{t("errors.requestFailed", "The request could not be completed.")}</FeedbackBanner> : loading}
     <button type="button" className={control} onClick={closePalette}>{t("common.cancel", "Cancel")}</button>
   </div> : <Suspense fallback={loading}>
     <ColorMap {...("name" in palette ? { initialProject: palette } : { initialProject: null, ...palette })}
@@ -453,7 +462,7 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
       <button type="button" className="app-control-focus rounded-lg p-2" aria-label={t("common.close", "Close")}
         disabled={archiving} onClick={() => setNotice(undefined)}><X size={18} aria-hidden="true" /></button>
     </div>}
-    {failed && <p role="alert">{saveError}</p>}
+    {failed && <FeedbackBanner tone="danger" compact>{saveError}</FeedbackBanner>}
     <div className="project-filter-row flex flex-wrap items-center gap-2">
       <div role="group" aria-label={t("inventory.filters", "Filters")} className="app-filter-row flex min-w-0 flex-wrap items-center gap-1.5">
       {(Object.keys(labels) as (keyof typeof labels)[]).map(tab => {
@@ -473,12 +482,12 @@ function Workspace({ source, scope, models, db, review: initialReview, albumLink
     {tagOptions.length > 0 && <div className="project-tag-row flex flex-wrap items-center gap-2">
       <div className="min-w-0 flex-1 basis-52"><TagFilter options={tagOptions} active={activeTag} select={setTag} /></div>
     </div>}
-    {view === "library" && filter === "all" && !activeTag && !name && !palette && <Suspense fallback={null}>
+    {view === "library" && filter === "all" && !activeTag && !query.trim() && !palette && <Suspense fallback={null}>
       <RecentProjects scope={scope} visible={visible} visibleAms={visibleAms} groups={groups} albums={albums} labels={labels}
         setPalette={setPalette} openRun={openRun} summaries={summaries} ams={ams} runLabel={runLabel}
         visibleCount={modelCount(visible, groups)} />
     </Suspense>}
-    {starError && <p role="alert">{saveError}</p>}
+    {starError && <FeedbackBanner tone="danger" compact>{saveError}</FeedbackBanner>}
     <WasteReport sources={visible.map(({ project, displayName, history, round }) => ({
       label: (displayName || project.filename) + " · " + runLabel + " " + (round + 1), prints: history.prints,
     }))} />

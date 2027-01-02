@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::database_result::{InventoryError, InventoryResult};
-use super::purchase_receipt_metadata::PurchaseReceiptMetadata;
+use super::purchase_receipt_metadata::{is_valid_purchase_date, PurchaseReceiptMetadata};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ImportDataStats {
@@ -464,7 +464,9 @@ pub(crate) fn parse_inventory_spools_csv(
 }
 
 fn parse_inventory_spools_csv_inner(content: &str) -> InventoryResult<Vec<InventoryImportRow>> {
-    let mut records = parse_csv_records(content)?
+    let delimiter = csv_delimiter(content);
+    let regional = delimiter == ';';
+    let mut records = parse_csv_records(content, delimiter)?
         .into_iter()
         .filter(|record| !record.iter().all(|field| field.trim().is_empty()));
     let header_record = records
@@ -723,11 +725,10 @@ fn parse_inventory_spools_csv_inner(content: &str) -> InventoryResult<Vec<Invent
             },
             purchase_metadata: if purchase_metadata_field_presence.any() {
                 Some(PurchaseReceiptMetadata {
-                    purchase_price: parse_f64_text(csv_field(
-                        &headers,
-                        &values,
-                        &["purchase_price", "purchaseprice"],
-                    )),
+                    purchase_price: parse_csv_price(
+                        csv_field(&headers, &values, &["purchase_price", "purchaseprice"]),
+                        regional,
+                    ),
                     purchase_currency: preserve_optional_csv_text(csv_field(
                         &headers,
                         &values,
@@ -737,7 +738,14 @@ fn parse_inventory_spools_csv_inner(content: &str) -> InventoryResult<Vec<Invent
                         &headers,
                         &values,
                         &["purchase_date", "purchasedate"],
-                    )),
+                    ))
+                    .map(|date| {
+                        if regional {
+                            parse_regional_csv_date(&date).unwrap_or(date)
+                        } else {
+                            date
+                        }
+                    }),
                     batch_code: preserve_optional_csv_text(csv_field(
                         &headers,
                         &values,
@@ -797,9 +805,39 @@ fn preserve_optional_csv_text(value: Option<&str>) -> Option<String> {
         .map(str::to_string)
 }
 
-fn parse_f64_text(raw: Option<&str>) -> Option<f64> {
+/// NaN marks a price that could not be read, so the import is refused instead of guessed.
+fn parse_csv_price(raw: Option<&str>, regional: bool) -> Option<f64> {
     let value = raw.map(str::trim).filter(|value| !value.is_empty())?;
-    Some(value.parse::<f64>().unwrap_or(f64::NAN))
+    if !regional {
+        return Some(value.parse::<f64>().unwrap_or(f64::NAN));
+    }
+    // 249,50 is a decimal here, while 1.250 usually means one thousand two hundred and fifty.
+    let ambiguous = value
+        .rsplit_once('.')
+        .is_some_and(|(_, tail)| tail.len() == 3);
+    let price = value.replace(',', ".").parse::<f64>();
+    Some(price.ok().filter(|_| !ambiguous).unwrap_or(f64::NAN))
+}
+
+/// Spreadsheets rewrite 2026-09-30 in the order of the region, such as 30.09.2026 or 2026. 09. 30.
+fn parse_regional_csv_date(value: &str) -> Option<String> {
+    if !value
+        .chars()
+        .all(|ch| ch.is_ascii_digit() || " ./-".contains(ch))
+    {
+        return None;
+    }
+    let parts = value
+        .split(|ch: char| !ch.is_ascii_digit())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>();
+    let (year, month, day) = match parts[..] {
+        [year, month, day] if year.len() == 4 => (year, month, day),
+        [day, month, year] if year.len() == 4 => (year, month, day),
+        _ => return None,
+    };
+    let date = format!("{year}-{month:0>2}-{day:0>2}");
+    is_valid_purchase_date(&date).then_some(date)
 }
 
 fn value_to_optional_string(value: Option<&Value>) -> Option<String> {
@@ -991,9 +1029,17 @@ fn optional_json_price_source_field(
 }
 
 fn parse_required_csv_bool(raw: Option<&str>, row_index: usize) -> InventoryResult<bool> {
-    match raw.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
-        Some("true" | "1") => Ok(true),
-        Some("false" | "0") => Ok(false),
+    // Excel saves TRUE and FALSE in its own display language.
+    match raw.map(str::trim).map(str::to_uppercase).as_deref() {
+        Some(
+            "TRUE" | "1" | "SANN" | "SAND" | "SANT" | "TOSI" | "WAHR" | "WAAR" | "VRAI" | "VERO"
+            | "VERDADERO" | "VERDADEIRO" | "PRAWDA" | "PRAVDA" | "IGAZ" | "DOĞRU" | "ИСТИНА"
+            | "ІСТИНА",
+        ) => Ok(true),
+        Some(
+            "FALSE" | "0" | "USANN" | "FALSK" | "FALSKT" | "EPÄTOSI" | "FALSCH" | "ONWAAR" | "FAUX"
+            | "FALSO" | "FAŁSZ" | "NEPRAVDA" | "HAMIS" | "YANLIŞ" | "ЛОЖЬ" | "ХИБНІСТЬ",
+        ) => Ok(false),
         _ => Err(InventoryError::InvalidOperation {
             code: "purchase_price_protection.lock_invalid",
             message: format!(
@@ -1037,7 +1083,21 @@ fn normalize_csv_header(raw: &str) -> String {
         .replace([' ', '-'], "_")
 }
 
-fn parse_csv_records(content: &str) -> InventoryResult<Vec<Vec<String>>> {
+/// Regions that write 249,50 save CSV files with semicolons. The header settles it,
+/// so notes may contain either character.
+fn csv_delimiter(content: &str) -> char {
+    let header = content
+        .split(['\r', '\n'])
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or_default();
+    if header.matches(';').count() > header.matches(',').count() {
+        ';'
+    } else {
+        ','
+    }
+}
+
+fn parse_csv_records(content: &str, delimiter: char) -> InventoryResult<Vec<Vec<String>>> {
     let mut records = Vec::new();
     let mut fields = Vec::new();
     let mut current = String::new();
@@ -1048,7 +1108,7 @@ fn parse_csv_records(content: &str) -> InventoryResult<Vec<Vec<String>>> {
     while let Some(ch) = chars.next() {
         if closed_quote {
             match ch {
-                ',' => {
+                _ if ch == delimiter => {
                     fields.push(std::mem::take(&mut current));
                     closed_quote = false;
                 }
@@ -1094,7 +1154,7 @@ fn parse_csv_records(content: &str) -> InventoryResult<Vec<Vec<String>>> {
                     ));
                 }
             }
-            ',' if !in_quotes => {
+            _ if ch == delimiter && !in_quotes => {
                 fields.push(current.trim().to_string());
                 current.clear();
             }
@@ -1147,6 +1207,7 @@ fn csv_has_header(headers: &[String], candidates: &[&str]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::database_core::FilamentDatabase;
     use super::{parse_csv_records, parse_inventory_spools_csv, parse_inventory_spools_json};
 
     #[test]
@@ -1204,9 +1265,11 @@ mod tests {
 
     #[test]
     fn csv_records_preserve_cr_and_lf_inside_quoted_fields() {
-        let records =
-            parse_csv_records("first,second\r\n\"line 1\rline 2\",\"line 1\nline 2\"\r\n")
-                .expect("parse multiline CSV records");
+        let records = parse_csv_records(
+            "first,second\r\n\"line 1\rline 2\",\"line 1\nline 2\"\r\n",
+            ',',
+        )
+        .expect("parse multiline CSV records");
         assert_eq!(
             records,
             vec![
@@ -1218,17 +1281,148 @@ mod tests {
 
     #[test]
     fn csv_records_reject_characters_after_a_closed_quote() {
-        let error = parse_csv_records("field\n\"batch\"junk\n")
+        let error = parse_csv_records("field\n\"batch\"junk\n", ',')
             .expect_err("malformed quoted field must fail closed");
         assert!(error
             .to_string()
             .contains("unexpected characters after a quoted field"));
 
-        let error = parse_csv_records("field\nbat\"ch\n")
+        let error = parse_csv_records("field\nbat\"ch\n", ',')
             .expect_err("a quote inside an unquoted field must fail closed");
         assert!(error
             .to_string()
             .contains("unexpected quote in an unquoted field"));
+    }
+
+    #[test]
+    fn regional_spreadsheet_csv_keeps_prices_dates_notes_and_locks() {
+        let rows = parse_inventory_spools_csv(concat!(
+            "spool_id;material;filament_name;color_name;remaining_g;ownership_note;purchase_price;",
+            "purchase_currency;purchase_date;purchase_price_batch_locked\r\n",
+            "a;PLA;Basic;Blå;750;\"Hylle 2; øverst, til venstre\";249,50;NOK;30.09.2026;USANN\r\n",
+            "b;PLA;Basic;Rød;;;249.5;NOK;2026-09-30;SANN\r\n",
+        ))
+        .expect("parse a CSV saved by a spreadsheet with a decimal comma");
+        assert_eq!(rows[0].color_name, "Blå");
+        assert_eq!(rows[0].remaining_g, Some(750));
+        assert_eq!(
+            rows[0].ownership_note,
+            Some(Some("Hylle 2; øverst, til venstre".to_string()))
+        );
+        for (row, locked) in rows.iter().zip([false, true]) {
+            let receipt = row.purchase_metadata.as_ref().expect("purchase details");
+            assert_eq!(receipt.purchase_price, Some(249.5));
+            assert_eq!(receipt.purchase_date.as_deref(), Some("2026-09-30"));
+            assert_eq!(row.purchase_price_batch_locked, Some(locked));
+        }
+    }
+
+    #[test]
+    fn an_export_saved_again_by_a_regional_spreadsheet_changes_nothing() {
+        let db = FilamentDatabase::open(":memory:").unwrap();
+        db.apply_schema().unwrap();
+        db.connection()
+            .execute_batch(
+                "INSERT INTO inventory_locations(id,name,type) VALUES('shelf','Hylle; øverst','GENERIC');
+                 INSERT INTO filament_master_list(id,vendor,material,filament_name,color_name)
+                 VALUES('m','V','PLA','Basic','Blå, matt');
+                 INSERT INTO filament_spools(id,master_id,status,initial_weight_g,current_weight_g,
+                    remaining_g,location_id,home_location_id,purchase_price,purchase_currency,
+                    purchase_date,supplier_reference,purchase_price_batch_locked,purchase_price_source)
+                 VALUES('priced','m','IN_STOCK',1000,750,750,'shelf','shelf',249.5,'NOK','2026-08-20',
+                    'Ordre \"A-7\"',1,'STANDARD_BATCH');
+                 INSERT INTO filament_spools(id,master_id,status,initial_weight_g,current_weight_g,remaining_g)
+                 VALUES('plain','m','IN_STOCK',1000,1000,1000);",
+            )
+            .unwrap();
+        let exported = db.export_spools_csv().unwrap();
+        let saved = parse_csv_records(&exported, ',')
+            .unwrap()
+            .into_iter()
+            .map(|record| {
+                let fields = record.into_iter().map(|field| match field.as_str() {
+                    "true" => "SANN".to_string(),
+                    "false" => "USANN".to_string(),
+                    "249.5" => "249,5".to_string(),
+                    "2026-08-20" => "20.08.2026".to_string(),
+                    _ if field.contains([';', '"']) => {
+                        format!("\"{}\"", field.replace('"', "\"\""))
+                    }
+                    _ => field,
+                });
+                fields.collect::<Vec<_>>().join(";")
+            })
+            .collect::<Vec<_>>()
+            .join("\r\n");
+        for cell in [
+            ";249,5;",
+            ";20.08.2026;",
+            ";SANN;",
+            ";USANN;",
+            "\"Hylle; øverst\"",
+        ] {
+            assert!(saved.contains(cell), "{cell}");
+        }
+        let stats = db.import_data_content(&saved).unwrap();
+        assert_eq!((stats.created_count, stats.updated_count), (0, 2));
+        assert_eq!(db.export_spools_csv().unwrap(), exported);
+    }
+
+    fn csv_receipt(delimiter: &str, price: &str, date: &str) -> super::PurchaseReceiptMetadata {
+        let header = [
+            "spool_id",
+            "material",
+            "filament_name",
+            "color_name",
+            "purchase_price",
+            "purchase_date",
+        ];
+        let row = ["a", "PLA", "Basic", "Blue", price, date];
+        let content = format!("{}\n{}\n", header.join(delimiter), row.join(delimiter));
+        let rows = parse_inventory_spools_csv(&content).expect("parse purchase fields");
+        rows[0].purchase_metadata.clone().expect("purchase details")
+    }
+
+    #[test]
+    fn regional_csv_refuses_ambiguous_prices_and_leaves_unknown_dates_alone() {
+        for price in ["1.250", "1.249,50", "1 249,50", "249,50 kr"] {
+            let receipt = csv_receipt(";", price, "");
+            assert!(receipt.purchase_price.is_some_and(f64::is_nan), "{price}");
+            assert!(receipt.normalize_for_import().is_err(), "{price}");
+        }
+        for date in [
+            "30.9.2026",
+            "30/09/2026",
+            "30-09-2026",
+            "2026. 09. 30.",
+            "2026-09-30",
+        ] {
+            let receipt = csv_receipt(";", "", date);
+            assert_eq!(
+                receipt.purchase_date.as_deref(),
+                Some("2026-09-30"),
+                "{date}"
+            );
+        }
+        for date in ["09/30/2026", "31.02.2026", "30.09.26", "September"] {
+            let receipt = csv_receipt(";", "", date);
+            assert_eq!(receipt.purchase_date.as_deref(), Some(date));
+        }
+    }
+
+    #[test]
+    fn comma_csv_keeps_its_values_exactly_even_with_semicolons_in_notes() {
+        let receipt = csv_receipt(",", "1.250", "30.09.2026");
+        assert_eq!(receipt.purchase_price, Some(1.25));
+        assert_eq!(receipt.purchase_date.as_deref(), Some("30.09.2026"));
+        let rows = parse_inventory_spools_csv(
+            "spool_id,material,filament_name,color_name,ownership_note\na,PLA,Basic,Red,x;y;z;1;2;3;4\n",
+        )
+        .expect("semicolons in a note do not change the separator");
+        assert_eq!(
+            rows[0].ownership_note,
+            Some(Some("x;y;z;1;2;3;4".to_string()))
+        );
     }
 
     #[test]

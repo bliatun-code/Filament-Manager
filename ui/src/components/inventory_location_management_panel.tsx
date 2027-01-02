@@ -10,6 +10,7 @@ import {
 import type { InventoryLocationFilter } from "../lib/inventory_list_model";
 import type { InventoryLocationRow } from "../lib/tauri_location_client";
 import { useI18n } from "../lib/i18n";
+import { nameSearch } from "../lib/name_search";
 import { FeedbackBanner } from "./feedback_banner";
 import { formInputChromeClassName } from "./form_control_class";
 import { PageHeaderButton } from "./page_header_button";
@@ -245,10 +246,9 @@ function InventoryLocationManagementContents({
   const activeGeneric = actionRows.filter((row) => row.activeGeneric);
   const archivedGeneric = actionRows.filter((row) => !row.activeGeneric);
   const [locationSearch, setLocationSearch] = useState("");
-  const query = normalizeInventoryLocationName(locationSearch).toLowerCase();
-  const matchingLocations = query
-    ? activeGeneric.filter(row => normalizeInventoryLocationName(row.name).toLowerCase().includes(query))
-    : activeGeneric;
+  const query = locationSearch.trim();
+  const found = nameSearch(query, activeGeneric.map((row) => row.name));
+  const matchingLocations = activeGeneric.filter((row) => found(row.name));
   const [newName, setNewName] = useState("");
   const [renameId, setRenameId] = useState("");
   const [renameName, setRenameName] = useState("");

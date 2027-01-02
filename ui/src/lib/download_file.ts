@@ -25,6 +25,13 @@ export type DownloadFileEnvironment = {
   document?: DownloadDocument;
 };
 
+/** "loans-2027-01-02-145530.csv" in local time: readable, sorted by age and valid on every platform. */
+export function datedFileName(name: string, extension: string, at = new Date()): string {
+  const two = (value: number) => String(value).padStart(2, "0");
+  const date = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  return `${name}-${date}-${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}.${extension}`;
+}
+
 export function downloadTextFile(
   content: string,
   fileName: string,

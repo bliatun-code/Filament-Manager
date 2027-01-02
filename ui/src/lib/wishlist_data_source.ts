@@ -1,3 +1,4 @@
+import { filterBySearchTerms } from "../../../src-tauri/companion_browser/search_terms.js";
 import { createAppError } from "./error_text";
 import {
   createLibrarySyncHostWishlistItem,
@@ -125,16 +126,9 @@ export function filterWishlistQueueItems(
   statusFilter: WishlistStatusFilter,
   query: string,
 ): WishlistItemRow[] {
-  const statusItems = filterWishlistItems(items, statusFilter);
-  const normalizedQuery = query.trim().toLowerCase();
-  if (!normalizedQuery) {
-    return statusItems;
-  }
-  return statusItems.filter((item) =>
-    `${item.vendor} ${item.material} ${item.filament_name} ${item.color_name}`
-      .toLowerCase()
-      .includes(normalizedQuery),
-  );
+  return filterBySearchTerms(filterWishlistItems(items, statusFilter), query, (item) => [
+    item.vendor, item.material, item.filament_name, item.color_name,
+  ]);
 }
 
 export function summarizeWishlistQueue(items: WishlistItemRow[]): WishlistQueueSummary {

@@ -1,6 +1,6 @@
 import { Bookmark, Check, CircleAlert, Columns2, FilePlus2, Lock, LockOpen, RotateCcw, RotateCw, Sparkles, Blend, Trash2 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { changedColors, originalColors, studioAms, studioIdeas, studioLines, studioStock, studioVariants, type Colors, type Variant } from "../lib/color_studio";
+import { changedColors, originalColors, STUDIO_VARIANT_LIMIT, studioAms, studioIdeas, studioLines, studioStock, studioVariants, type Colors, type Variant } from "../lib/color_studio";
 import { formatSpoolReference } from "../lib/display_format";
 import { useI18n } from "../lib/i18n";
 import { printFinish, printFinishLabels } from "../lib/inventory_color_map";
@@ -72,10 +72,13 @@ export function StudioWorkspace({ model, scope, client, rolls, reservations, bus
     onChange(next);
   }
   function store(next: Variant[]) {
-    if (!variants.save(next)) { onError(t("inventory.paletteSaveError", "Could not save changes.")); return; }
+    if (!variants.save(next)) {
+      onError(t("inventory.paletteSaveError", "Could not save changes."));
+      return false;
+    }
     setSaved(next);
-    setName("");
     onError("");
+    return true;
   }
   return <>
     <fieldset className="studio-layout" disabled={busy}>
@@ -190,17 +193,17 @@ export function StudioWorkspace({ model, scope, client, rolls, reservations, bus
           </div>
         </>}
         <hr />
-        <div className="studio-line"><h3 className="font-semibold">{t("studio.variants", "Saved variants")} · {saved.length}</h3>
+        <div className="studio-line"><h3 className="font-semibold">{t("studio.variants", "Saved variants")} · {saved.length}/{STUDIO_VARIANT_LIMIT}</h3>
           <span>{t("settings.thisDevice", "This device")}</span></div>
         <form className="studio-line" onSubmit={e => {
           e.preventDefault();
           if (!name.trim()) return;
           if (saved.some(v => v.name.toLowerCase() === name.trim().toLowerCase())) return onError(t("inventory.paletteConflict", "Choose another name."));
-          store([{ name: name.trim(), colors }, ...saved]);
+          if (store([{ name: name.trim(), colors }, ...saved])) setName("");
         }}>
           <input className="app-soft-control app-control-focus min-h-9 min-w-0 flex-1 rounded-lg border px-2" value={name} maxLength={60}
             aria-label={t("inventory.paletteName", "Palette name")} placeholder={t("inventory.paletteName", "Palette name")} onChange={e => setName(e.target.value)} />
-          <button type="submit" className={button} disabled={!name.trim() || !scope}><Bookmark size={15} aria-hidden="true" />{t("common.save", "Save")}</button>
+          <button type="submit" className={button} disabled={!name.trim() || !scope || saved.length >= STUDIO_VARIANT_LIMIT}><Bookmark size={15} aria-hidden="true" />{t("common.save", "Save")}</button>
         </form>
         {saved.map(item => <div className="studio-line" key={item.name}>
           <button type="button" className={button + " min-w-0 flex-1"} onClick={() => apply(item.colors, item.name)}>
@@ -208,7 +211,7 @@ export function StudioWorkspace({ model, scope, client, rolls, reservations, bus
             <span className="truncate">{item.name}</span>
           </button>
           <button type="button" className={button} aria-label={t("common.remove", "Remove") + " · " + item.name}
-            onClick={() => { store(saved.filter(v => v !== item)); if (other === item) setAgainst(""); }}><Trash2 size={15} /></button>
+            onClick={() => { if (store(saved.filter(v => v !== item)) && other === item) setAgainst(""); }}><Trash2 size={15} /></button>
         </div>)}
       </aside>
     </fieldset>

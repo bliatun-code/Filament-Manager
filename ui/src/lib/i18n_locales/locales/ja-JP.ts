@@ -1867,6 +1867,7 @@ export const jaJPDictionary: DictionaryNode = {
     "hostVersionUnverified": "設定済みのホストを確認するまで、ホストのアプリバージョンは利用できません。",
     "hostVersionCachedHint": "保存されたこのバージョンは変わっている可能性があります。ホストの状態を更新して確認してください。",
     "importFileEmpty": "このファイルは空です。データを含むエクスポートを選択してください。",
+    "importFileEncoding": "このファイルは UTF-8 で保存されていないため、一部の文字が失われます。UTF-8 で保存し直してから（Excel では「CSV UTF-8」）、やり直してください。",
     "importJsonInvalid": "JSON ファイルが破損しているか不完全です。再度エクスポートまたはダウンロードしてからやり直してください。",
     "importLegacyProjectConflict": "この v1 バックアップにはプロジェクトデータが含まれていません。自動印刷履歴を有効にする前に、新しい空のライブラリに復元してください。",
     "importBackupUnsupported": "このバックアップのバージョンはサポートされていません。Filament Manager を更新するか、現在のバージョンでエクスポートしたバックアップを選択してください。",

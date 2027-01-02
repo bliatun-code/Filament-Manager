@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, CalendarClock, CheckCircle2, CircleAlert, Ellipsis, RotateCcw } from "lucide-react";
 import { useI18n } from "../lib/i18n";
-import { compactLoanTitle, formatLoanReference, formatGrams, formatDateTime } from "../lib/loan_display";
+import { compactLoanTitle, formatLoanReference, formatGrams, formatLoanTimestamp } from "../lib/loan_display";
 import { isInboundLoan, isLoanCurrentlyActive } from "../lib/loan_state";
 import { formatLoanExpectedReturnDate, loanDueState, localCalendarDate } from "../lib/loan_due_state";
 import type { NormalizedLoanDetailsRow } from "../lib/loan_data_source";
@@ -62,12 +62,12 @@ export function LoanHistoryTable({ loans, busy, onReturn, onOpenSpool }: {
                 {inbound ? t("loans.directionInbound", "Borrowed in") : t("loans.directionOutbound", "Loaned out")}
               </span>
             </td>
-            <td><time dateTime={row.lent_at}>{formatDateTime(row.lent_at, locale)}</time>
+            <td><time dateTime={row.lent_at}>{formatLoanTimestamp(row.lent_at, locale)}</time>
               {active && row.expected_return_at ? <span className="inventory-loan-secondary">
                 {t("loans.expectedReturn", "Expected return")}: {formatLoanExpectedReturnDate(row.expected_return_at, locale)}
               </span> : null}
               {!active && row.returned_at ? <span className="inventory-loan-secondary">
-                {status}: {formatDateTime(row.returned_at, locale)}
+                {status}: {formatLoanTimestamp(row.returned_at, locale)}
               </span> : null}
             </td>
             <td className="whitespace-nowrap font-semibold tabular-nums">{formatGrams(row.grams_out, "zero", locale)}</td>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { changedColors, originalColors, studioAms, studioIdeas, studioLines, studioStock, studioVariants, variantFilename, type StudioPlate } from "./color_studio";
+import { changedColors, originalColors, STUDIO_VARIANT_LIMIT, studioAms, studioIdeas, studioLines, studioStock, studioVariants, variantFilename, type StudioPlate } from "./color_studio";
 import { planRows } from "./inventory_ams_plan";
 import { stockShades } from "./inventory_color_map";
 import type { InventorySpool } from "./inventory_list_model";
@@ -105,6 +105,11 @@ test("named variants are scoped by library generation and model digest, and reva
   assert.equal(variants.save([{ name: "A", colors: base }]), true);
   assert.equal(variants.save([{ name: "B", colors: { 1: red } }]), false);
   assert.equal(variants.read()[0].name, "A");
+  const fill = (count: number) => Array.from({ length: count }, (_, i) => ({ name: "V" + i, colors: base }));
+  assert.equal(variants.save(fill(STUDIO_VARIANT_LIMIT + 1)), false);
+  assert.equal(variants.read().length, 1);
+  assert.equal(variants.save(fill(STUDIO_VARIANT_LIMIT)), true);
+  assert.equal(variants.read().length, STUDIO_VARIANT_LIMIT);
   assert.deepEqual(studioVariants(scope.replace("1]", "2]"), project.digest, base, storage).read(), []);
   assert.deepEqual(studioVariants(scope, "d".repeat(64), base, storage).read(), []);
   assert.deepEqual(studioVariants(scope, project.digest, { ...base, 5: blue }, storage).read(), []);

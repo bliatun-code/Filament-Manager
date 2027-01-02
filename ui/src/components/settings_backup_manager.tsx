@@ -1,7 +1,7 @@
 import { Archive, CheckCircle2, DatabaseBackup, Download, FolderOpen, RefreshCw, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { backupProblem, rememberBackup, type BackupSummary } from "../lib/automatic_backup_health";
-import { downloadTextFile } from "../lib/download_file";
+import { datedFileName, downloadTextFile } from "../lib/download_file";
 import { useI18n } from "../lib/i18n";
 import { settingsActionButtonClass, settingsCompactFormControlClass } from "../lib/settings_ui_classes";
 import {
@@ -100,7 +100,7 @@ export function SettingsBackupManager({ target, mode, supported, busy, backup }:
     try {
       const content = await inspectAutomaticBackup(target, copy.id, download);
       if (!task.isCurrent()) return;
-      if (content) downloadTextFile(content, `filament-manager-${copy.at}.json`, "application/json;charset=utf-8");
+      if (content) downloadTextFile(content, datedFileName("filament-manager-backup", "json", new Date(copy.at * 1000)), "application/json;charset=utf-8");
       setVerified(copy.id);
       setMessage({ error: false, text: t("settings.backupValidationDone", "Backup validation completed.") });
     } catch {

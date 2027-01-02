@@ -184,7 +184,10 @@ User-facing counts, decimal values, percentages, temperatures, and weights use
 the selected app locale through the shared `Intl.NumberFormat` helpers. Storage,
 command payloads, calculations, CSV fields, and identifiers remain
 locale-neutral so changing language cannot alter persisted values or machine
-interfaces.
+interfaces. Inventory import also reads a CSV that a spreadsheet saved with
+regional settings: semicolons, decimal commas, day-first dates and a translated
+TRUE or FALSE become the neutral values before validation. Comma-separated
+files are read exactly as written.
 
 ## Reviewer handoff
 
