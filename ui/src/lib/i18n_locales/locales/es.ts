@@ -2186,6 +2186,7 @@ export const esDictionary: DictionaryNode = {
     "hostVersionUnverified": "La versión de la aplicación del anfitrión no está disponible hasta verificar el anfitrión configurado.",
     "hostVersionCachedHint": "Esta versión guardada puede haber cambiado. Actualiza el estado del anfitrión para comprobarla.",
     importFileEmpty: "Este archivo está vacío. Elige una exportación que contenga datos.",
+    importFileEncoding: "Este archivo no está guardado en UTF-8 y se perderían algunas letras. Guárdalo en UTF-8 (en Excel: CSV UTF-8) e inténtalo de nuevo.",
     importJsonInvalid: "El archivo JSON está dañado o incompleto. Expórtalo o descárgalo de nuevo y vuelve a intentarlo.",
     importLegacyProjectConflict: "Esta copia de seguridad v1 no contiene datos de proyectos. Restáurala en una biblioteca nueva y vacía antes de activar el historial de impresión automático.",
     importBackupUnsupported: "Esta versión de copia de seguridad no es compatible. Actualiza Filament Manager o elige una copia exportada por esta versión.",

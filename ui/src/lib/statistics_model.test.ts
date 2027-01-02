@@ -4,6 +4,7 @@ import {
   applyStatisticsPeriodReportToOverview,
   applyStatisticsPeriodReportToPrinters,
   deriveInventoryOverviewFromRows,
+  filterBorrowerRows,
   filterConsumptionRows,
   listConsumptionMaterialOptions,
   listConsumptionVendorOptions,
@@ -213,6 +214,20 @@ test("consumption filters build stable options and apply search, ownership and s
     }).map((row) => row.color_name),
     ["Blue", "Orange"],
   );
+  const search = (text: string) => filterConsumptionRows(rows, {
+    search: text, vendorFilter: "ALL", materialFilter: "ALL", ownershipFilter: "ALL", sort: "USED_DESC",
+  }).map((row) => row.color_name);
+  assert.deepEqual(search("blue bambu  pla"), ["Blue"]);
+  assert.deepEqual(search("bambu petg"), []);
+
+  const usage = { filamentName: "Basic", colorName: "Blue", consumedGrams: 10, lentOutGrams: 50, loans: 1, activeLoans: 0 };
+  const borrowed = [
+    { ...usage, material: "PLA", vendor: "Bambu" },
+    { ...usage, material: "PETG", vendor: "eSUN" },
+  ];
+  assert.deepEqual(filterBorrowerRows(borrowed, { search: "blue esun" }), [borrowed[1]]);
+  assert.deepEqual(filterBorrowerRows(borrowed, { search: "pla esun" }), []);
+  assert.equal(filterBorrowerRows(borrowed, { search: "  " }), borrowed);
 });
 
 test("selected-period printer usage replaces all-time usage without changing printer state", () => {

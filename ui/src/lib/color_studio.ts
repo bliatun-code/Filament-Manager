@@ -153,10 +153,12 @@ export function studioAms(lines: ReturnType<typeof studioLines>, edited: boolean
   return { keys, plan };
 }
 
+export const STUDIO_VARIANT_LIMIT = 24;
+
 export function studioVariants(scope: string | null, digest: string | undefined, base: Colors, storage?: LocalPreferenceStorage) {
   const key = scope && digest && /^[a-f0-9]{64}$/.test(digest) ? scope + ":studio:" + digest : "";
   function normalize(data: unknown): Variant[] | null {
-    if (!Array.isArray(data) || data.length > 24) return null;
+    if (!Array.isArray(data) || data.length > STUDIO_VARIANT_LIMIT) return null;
     for (const row of data) {
       if (!row || typeof row.name !== "string" || !row.name.trim() || row.name.length > 60 ||
           !row.colors || typeof row.colors !== "object" || Array.isArray(row.colors) ||

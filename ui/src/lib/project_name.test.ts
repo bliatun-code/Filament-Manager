@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { planKey } from "./inventory_plate_plan";
 import { projectSummary } from "./project_library";
-import { matchesProjectName, projectTitle, readProjectName, saveProjectName } from "./project_name";
+import { nameSearch } from "./name_search";
+import { projectTitle, readProjectName, saveProjectName } from "./project_name";
 
 test("a local project name follows the model across rounds without changing printer identity", () => {
   const data = new Map<string, string>();
@@ -18,10 +19,11 @@ test("a local project name follows the model across rounds without changing prin
   assert.equal(summary.project.filename, "nano_natale.gcode.3mf");
   assert.equal(summary.updated, 123);
   assert.equal(projectTitle(project.filename, summary.displayName), "Julenissen 🎅");
-  for (const term of ["NISSEN", "NANO NATALE", "nano_natale.gcode.3mf"]) {
-    assert.ok(matchesProjectName(term, project.filename, summary.displayName));
+  const names = project.filename + " " + summary.displayName + " Verksted P1S";
+  for (const term of ["NISSEN", "NANO NATALE", "nano_natale.gcode.3mf", " p1s  nissen nano"]) {
+    assert.ok(nameSearch(term, [names])(names), term);
   }
-  assert.equal(matchesProjectName("other", project.filename, summary.displayName), false);
+  for (const term of ["other", "nissen x1c"]) assert.equal(nameSearch(term, [names])(names), false, term);
   assert.equal(saveProjectName(key, "a".repeat(81), storage), false);
   assert.equal(saveProjectName(key, "a\nb", storage), false);
   assert.equal(saveProjectName(key, "", { ...storage, setItem() { throw new Error("Quota"); } }), false);

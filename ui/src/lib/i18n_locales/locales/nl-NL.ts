@@ -1616,6 +1616,7 @@ export const nlNLDictionary: DictionaryNode = {
     "hostVersionUnverified": "De appversie van de host is pas beschikbaar nadat de ingestelde host is geverifieerd.",
     "hostVersionCachedHint": "Deze opgeslagen versie kan veranderd zijn. Vernieuw de hoststatus om deze te controleren.",
     "importFileEmpty": "Dit bestand is leeg. Kies een export met gegevens.",
+    "importFileEncoding": "Dit bestand is niet opgeslagen als UTF-8, waardoor sommige letters verloren zouden gaan. Sla het op als UTF-8 (in Excel: CSV UTF-8) en probeer het opnieuw.",
     "importJsonInvalid": "Het JSON-bestand is beschadigd of onvolledig. Exporteer of download het opnieuw en probeer het nogmaals.",
     "importLegacyProjectConflict": "Deze v1-back-up bevat geen projectgegevens. Zet de back-up terug in een nieuwe, lege bibliotheek voordat je de automatische afdrukgeschiedenis inschakelt.",
     "importBackupUnsupported": "Deze back-upversie wordt niet ondersteund. Werk Filament Manager bij of kies een back-up die met deze versie is geëxporteerd.",

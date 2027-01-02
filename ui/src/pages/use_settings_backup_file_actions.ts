@@ -9,6 +9,7 @@ import {
 import type { SettingsTabKey } from "./settings_page_model";
 import type { Locale } from "../lib/i18n";
 import { clearDashboardPageSnapshot } from "../lib/dashboard_page_snapshot_cache";
+import { createAppError } from "../lib/error_text";
 import { settingsBackupFileError } from "./settings_backup_errors";
 import {
   importDataFile,
@@ -68,6 +69,16 @@ type BackupImportConfirmation = {
   scope: BackupFileActionScope;
   resolve: (confirmed: boolean) => void;
 };
+
+/** Another encoding would replace letters without warning, so the file is refused instead. */
+async function readUtf8(file: File): Promise<string> {
+  const bytes = await file.arrayBuffer();
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw createAppError("document.encoding_unsupported");
+  }
+}
 
 export function useSettingsBackupFileActions({
   busy,
@@ -149,7 +160,7 @@ export function useSettingsBackupFileActions({
     setInfo(null);
     clearBackupValidation();
     try {
-      const content = await file.text();
+      const content = await readUtf8(file);
       if (!isCurrent()) return;
       const intent = await previewDataImport(content);
       if (!isCurrent()) return;
@@ -242,7 +253,7 @@ export function useSettingsBackupFileActions({
     setInfo(null);
     clearBackupValidation();
     try {
-      const content = await file.text();
+      const content = await readUtf8(file);
       if (!isCurrent()) return;
       const summary = await validateFullBackupJson(content);
       if (!isCurrent()) return;

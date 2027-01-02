@@ -288,6 +288,42 @@ test("compact detail keeps history collapsed behind a short summary", () => {
   assert.doesNotMatch(html, /data-collapsible="details" open/);
 });
 
+test("history starts with the newest entries and keeps every counted one within reach", () => {
+  const days = Array.from({ length: 14 }, (_, index) => index + 1);
+  const at = (day) => `2026-03-${String(day).padStart(2, "0")}`;
+  const newestFirst = days.toReversed();
+  const html = renderBody({
+    selectedDetail: createSelectedDetail({
+      // The order the host uses: weight checks oldest first, events newest first.
+      usage: days.map((day) => ({ grams: 1000 - day, source: "manual", captured_at: at(day) })),
+      history: newestFirst.map((day) => ({ event_type: "weight_update", created_at: at(day) })),
+    }),
+  });
+  const history = html.slice(html.indexOf('data-collapsible="history"'));
+  assert.match(history, /^data-collapsible="history">/);
+  assert.match(history, /14 weight checks · 14 activity items/);
+  const [weights, events] = history.split("Recent activity");
+  for (const [block, key, visible, more] of [
+    [weights, "history-weights", 10, "+4 · 14/14"],
+    [events, "history-events", 12, "+2 · 14/14"],
+  ]) {
+    const dates = (part) => [...part.matchAll(/date:(2026-03-\d\d)/g)].map((match) => match[1]);
+    const [shown, rest] = block.split(`data-collapsible="${key}"`);
+    assert.deepEqual(dates(shown), newestFirst.slice(0, visible).map(at), key);
+    assert.deepEqual(dates(rest), newestFirst.slice(visible).map(at), key);
+    assert.ok(rest.includes(`<summary>${more}</summary>`), key);
+  }
+});
+
+test("a short history has nothing more to open", () => {
+  const html = renderBody({
+    selectedDetail: createSelectedDetail({
+      usage: [{ grams: 840, source: "manual", captured_at: "2026-03-20" }],
+    }),
+  });
+  assert.doesNotMatch(html, /timeline-more/);
+});
+
 test("detail content localizes core labels in norwegian", () => {
   const html = renderBody({
     locale: "nb",

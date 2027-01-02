@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useI18n } from "../lib/i18n";
 import { planKey } from "../lib/inventory_plate_plan";
 import { isModelFavorite } from "../lib/project_library";
+import { nameSearch } from "../lib/name_search";
 import { chooseTile, posterImage, posterLimit, type PosterData, type PosterOptions } from "../lib/year_poster";
 
 export function PosterProjects({ data, options, change }: {
@@ -15,7 +16,8 @@ export function PosterProjects({ data, options, change }: {
   const available = data.tiles;
   const picks = favorites.slice(0, posterLimit);
   const searchable = available.length > posterLimit;
-  const rows = searchable ? available.filter(tile => tile.name.toLowerCase().includes(query.trim().toLowerCase())) : available;
+  const found = nameSearch(query, available.map(tile => tile.name));
+  const rows = searchable ? available.filter(tile => found(tile.name)) : available;
   const main = selected[0];
   const photos = main && albums?.get(main.digest)?.images;
   const cover = t("inventory.modelCover", "Cover");

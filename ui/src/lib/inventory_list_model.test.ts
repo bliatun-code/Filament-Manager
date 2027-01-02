@@ -349,6 +349,19 @@ test("inventory search retains complete spool references, QR targets and RFID id
   }), []);
 });
 
+test("inventory search finds the batch code and supplier reference from a receipt", () => {
+  const rows = [
+    spool({ id: "received", batchCode: "B7781", supplierReference: "Order 5512" }),
+    spool({ id: "other", batchCode: "B7782", supplierReference: null }),
+    spool({ id: "plain" }),
+  ];
+  const find = (search: string) => filterInventorySpools(rows, { ...defaultFilterOptions, search }).map(row => row.id);
+  assert.deepEqual(find("b7781"), ["received"]);
+  assert.deepEqual(find("5512 blue order"), ["received"]);
+  assert.deepEqual(find("b778"), ["received", "other"]);
+  assert.deepEqual(find("null"), []);
+});
+
 test("multi-word inventory search composes with every explicit filter", () => {
   const matching = spool({
     id: "match",

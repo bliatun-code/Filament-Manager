@@ -1,5 +1,6 @@
 import { Clock3, FolderPlus } from "lucide-react";
 import { useI18n } from "../lib/i18n";
+import { formatPrintDuration } from "../lib/print_duration";
 import type { Project, ProjectDraft } from "../lib/inventory_ams_projects";
 import { formatDisplayGrams } from "../lib/number_display";
 import { formatStatisticsMoney } from "../lib/statistics_value_cost_model";
@@ -14,7 +15,7 @@ export function ProjectSummary({ project, compact = false }: { project: Project;
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold tabular-nums">
         {compact && minutes > 0 && <span className="inline-flex items-center gap-1">
           <Clock3 size={13} aria-hidden="true" />
-          {Math.floor(minutes / 60)} {t("common.hoursShort", "h")} {minutes % 60} {t("common.minutes", "min")}
+          {formatPrintDuration(minutes * 60, t)}
         </span>}
         {grams > 0 && <span>{formatDisplayGrams(grams, locale, { maximumFractionDigits: 2 })}</span>}
         <span className={compact ? "" : "flex flex-wrap items-center justify-between gap-1"}>

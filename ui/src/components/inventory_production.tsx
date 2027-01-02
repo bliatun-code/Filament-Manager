@@ -9,6 +9,7 @@ import { AlertTriangle, ArrowRight, CalendarDays, Clock3, Flag, Layers, ListOrde
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { formatSpoolReference } from "../lib/display_format";
 import { useI18n } from "../lib/i18n";
+import { formatPrintDuration } from "../lib/print_duration";
 import type { Project } from "../lib/inventory_ams_projects";
 import type { StockShade } from "../lib/inventory_color_map";
 import { printCalendar } from "../lib/inventory_print_calendar";
@@ -111,7 +112,7 @@ export function InventoryProduction({ scope, assigned, schedule, settings, stock
         <div className="grid grid-cols-2 gap-2 md:grid-cols-4" aria-live="polite">
           <div className={card}>
             <span className="flex items-center gap-1.5"><Clock3 size={15} aria-hidden="true" />{jobs} · {plan.jobs.length}</span>
-            <strong className="mt-1 block text-base sm:text-lg">{Math.floor(plan.minutes / 60)} {t("common.hoursShort", "h")} {plan.minutes % 60} {t("common.minutes", "min")}</strong>
+            <strong className="mt-1 block text-base sm:text-lg">{formatPrintDuration(plan.minutes * 60, t)}</strong>
           </div>
           <div className={card}>
             <span className="flex items-center gap-1.5"><Layers size={15} aria-hidden="true" />{t("printers.plannedFilament", "Planned filament")}</span>

@@ -1867,6 +1867,7 @@ export const zhCNDictionary: DictionaryNode = {
     "hostVersionUnverified": "在验证已配置的主机之前，无法获取主机应用版本。",
     "hostVersionCachedHint": "此已保存的版本可能已经变化。请刷新主机状态以确认。",
     "importFileEmpty": "此文件为空。请选择包含数据的导出文件。",
+    "importFileEncoding": "此文件未以 UTF-8 保存，部分文字会丢失。请另存为 UTF-8（在 Excel 中选择 CSV UTF-8）后重试。",
     "importJsonInvalid": "JSON 文件已损坏或不完整。请重新导出或下载后重试。",
     "importLegacyProjectConflict": "此 v1 备份不包含项目数据。请先将其恢复到新的空库中，再启用自动打印历史记录。",
     "importBackupUnsupported": "不支持此备份版本。请更新 Filament Manager，或选择由当前版本导出的备份。",

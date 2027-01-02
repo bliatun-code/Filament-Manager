@@ -356,6 +356,7 @@ test("swatch search combines with vendor filters and scopes the bulk target list
   assert.deepEqual(buildSettingsCatalogState({...input,swatchSearch:"  wHiTe  "}).visibleMissingSwatchMasters.map(r=>r.id),["white","esun"]);
   assert.deepEqual(buildSettingsCatalogState({...input,swatchSearch:"white",swatchVendorFilter:"Bambu Lab"}).visibleMissingSwatchMasters.map(r=>r.id),["white"]);
   assert.deepEqual(buildSettingsCatalogState({...input,swatchSearch:"esun"}).visibleMissingSwatchMasters.map(r=>r.id),["esun"]);
+  assert.deepEqual(buildSettingsCatalogState({...input,swatchSearch:"white esun"}).visibleMissingSwatchMasters.map(r=>r.id),["esun"]);
   assert.deepEqual(buildSettingsCatalogState({...input,swatchSearch:"no matches"}).visibleMissingSwatchMasters,[]);
   assert.equal(buildSettingsCatalogState({...input,swatchSearch:""}).visibleMissingSwatchMasters.length,3);
 });

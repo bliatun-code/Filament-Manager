@@ -1867,6 +1867,7 @@ export const daDKDictionary: DictionaryNode = {
     "hostVersionUnverified": "Appversionen på værten er ikke tilgængelig, før den konfigurerede vært er bekræftet.",
     "hostVersionCachedHint": "Denne gemte version kan have ændret sig. Opdater værtsstatussen for at kontrollere den.",
     "importFileEmpty": "Filen er tom. Vælg en eksport, der indeholder data.",
+    "importFileEncoding": "Filen er ikke gemt som UTF-8, så nogle bogstaver ville gå tabt. Gem den som UTF-8 (i Excel: CSV UTF-8), og prøv igen.",
     "importJsonInvalid": "JSON-filen er beskadiget eller ufuldstændig. Eksportér eller hent den igen, og prøv på ny.",
     "importLegacyProjectConflict": "Denne v1-sikkerhedskopi indeholder ingen projektdata. Gendan den i et nyt, tomt bibliotek, før du slår automatisk udskriftshistorik til.",
     "importBackupUnsupported": "Denne backupversion understøttes ikke. Opdatér Filament Manager, eller vælg en backup eksporteret med denne version.",

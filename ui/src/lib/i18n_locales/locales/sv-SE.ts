@@ -1867,6 +1867,7 @@ export const svSEDictionary: DictionaryNode = {
     "hostVersionUnverified": "Värdens appversion är inte tillgänglig förrän den konfigurerade värden har verifierats.",
     "hostVersionCachedHint": "Den här sparade versionen kan ha ändrats. Uppdatera värdstatusen för att kontrollera den.",
     "importFileEmpty": "Filen är tom. Välj en export som innehåller data.",
+    "importFileEncoding": "Filen är inte sparad som UTF-8, så vissa bokstäver skulle gå förlorade. Spara den som UTF-8 (i Excel: CSV UTF-8) och försök igen.",
     "importJsonInvalid": "JSON-filen är skadad eller ofullständig. Exportera eller ladda ner den igen och försök på nytt.",
     "importLegacyProjectConflict": "Den här v1-kopian innehåller inga projektdata. Återställ den i ett nytt, tomt bibliotek innan du aktiverar automatisk utskriftshistorik.",
     "importBackupUnsupported": "Den här säkerhetskopians version stöds inte. Uppdatera Filament Manager eller välj en kopia exporterad med den här versionen.",

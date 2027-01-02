@@ -1,3 +1,4 @@
+import { filterBySearchTerms } from "../../../src-tauri/companion_browser/search_terms.js";
 import {
   formatPrinterSlotLabelForModel,
   sortPrinterSlotsExtLast,
@@ -373,19 +374,14 @@ export function filterConsumptionRows(
   rows: FilamentConsumptionRow[],
   prefs: ConsumptionPopupPrefs,
 ): FilamentConsumptionRow[] {
-  const searchTerm = prefs.search.trim().toLowerCase();
-  const filtered = rows.filter((row) => {
+  const filtered = filterBySearchTerms(rows, prefs.search, (row) => [
+    row.material, row.filament_name, row.color_name, row.vendor, row.owner_name,
+  ]).filter((row) => {
     const vendorMatch = prefs.vendorFilter === "ALL" ? true : row.vendor === prefs.vendorFilter;
     const materialMatch =
       prefs.materialFilter === "ALL" ? true : row.material === prefs.materialFilter;
     const ownershipMatch = matchesOwnershipFilter(prefs.ownershipFilter, row.ownership_type);
-    const searchMatch =
-      searchTerm.length === 0
-        ? true
-        : `${row.material} ${row.filament_name} ${row.color_name} ${row.vendor} ${row.owner_name ?? ""}`
-            .toLowerCase()
-            .includes(searchTerm);
-    return vendorMatch && materialMatch && ownershipMatch && searchMatch;
+    return vendorMatch && materialMatch && ownershipMatch;
   });
   const sorted = [...filtered];
   sorted.sort((left, right) => {
@@ -410,15 +406,9 @@ export function filterBorrowerRows(
   rows: BorrowerFilamentUsageRow[],
   prefs: BorrowerPopupPrefs,
 ): BorrowerFilamentUsageRow[] {
-  const searchTerm = prefs.search.trim().toLowerCase();
-  if (!searchTerm) {
-    return rows;
-  }
-  return rows.filter((row) =>
-    `${row.material} ${row.filamentName} ${row.colorName} ${row.vendor}`
-      .toLowerCase()
-      .includes(searchTerm),
-  );
+  return filterBySearchTerms(rows, prefs.search, (row) => [
+    row.material, row.filamentName, row.colorName, row.vendor,
+  ]);
 }
 
 export function buildActiveSlotRows(printers: PrinterOverviewRow[]): ActiveSlotDisplayRow[] {

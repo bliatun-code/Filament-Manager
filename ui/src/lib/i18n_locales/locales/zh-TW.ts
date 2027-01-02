@@ -1867,6 +1867,7 @@ export const zhTWDictionary: DictionaryNode = {
     "hostVersionUnverified": "驗證已設定的主機之前，無法取得主機應用程式版本。",
     "hostVersionCachedHint": "此已儲存的版本可能已經變更。請重新整理主機狀態以確認。",
     "importFileEmpty": "此檔案為空。請選擇含有資料的匯出檔案。",
+    "importFileEncoding": "此檔案未以 UTF-8 儲存，部分文字會遺失。請另存為 UTF-8（在 Excel 中選擇 CSV UTF-8）後再試。",
     "importJsonInvalid": "JSON 檔案已損毀或不完整。請重新匯出或下載後再試。",
     "importLegacyProjectConflict": "此 v1 備份不含專案資料。請先將備份還原至新的空白資料庫，再啟用自動列印記錄。",
     "importBackupUnsupported": "不支援此備份版本。請更新 Filament Manager，或選擇由目前版本匯出的備份。",

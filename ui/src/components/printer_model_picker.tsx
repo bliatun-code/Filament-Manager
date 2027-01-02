@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { describePrinterCapability, integratedAmsForModel, listSupportedPrinterModels, resolvePrinterModelProfile } from "../lib/printer_profiles";
+import { nameSearch } from "../lib/name_search";
 import { PrinterModelPreview } from "./printer_model_preview";
 
 type Props = {
@@ -31,8 +32,8 @@ export function PrinterModelPicker({ value, onChange, models = listSupportedPrin
   const resultsId = `${instanceId}-results`;
   useEffect(() => { if (open) searchRef.current?.focus(); }, [open]);
   const label = t("settings.selectPrinterModel", "Select printer model");
-  const filtered = models.filter((model) =>
-    model.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) &&
+  const found = nameSearch(query, models);
+  const filtered = models.filter((model) => found(model) &&
     (brand === "all" || (brand === "other" ? !/^(Bambu Lab|Prusa) /i.test(model) : model.startsWith(brand))),
   );
   return <div className="printer-model-picker">

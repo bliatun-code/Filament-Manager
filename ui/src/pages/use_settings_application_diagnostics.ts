@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer } from "react";
-import { downloadTextFile } from "../lib/download_file";
+import { datedFileName, downloadTextFile } from "../lib/download_file";
 import { toErrorMessage } from "../lib/error_text";
 import {
   getApplicationDiagnostics,
@@ -62,7 +62,7 @@ export function useSettingsApplicationDiagnostics({
       const content = await getSanitizedSupportBundleJson();
       downloadTextFile(
         content,
-        `filament-manager-support-${Date.now()}.json`,
+        datedFileName("filament-manager-support", "json"),
         "application/json;charset=utf-8",
       );
       dispatch({ type: "support_succeeded" });

@@ -1867,6 +1867,7 @@ export const koKRDictionary: DictionaryNode = {
     "hostVersionUnverified": "설정된 호스트를 확인하기 전에는 호스트 앱 버전을 확인할 수 없습니다.",
     "hostVersionCachedHint": "저장된 이 버전은 변경되었을 수 있습니다. 호스트 상태를 새로고침하여 확인하세요.",
     "importFileEmpty": "파일이 비어 있습니다. 데이터가 포함된 내보내기 파일을 선택하세요.",
+    "importFileEncoding": "이 파일은 UTF-8로 저장되지 않아 일부 글자가 손실됩니다. UTF-8로 다시 저장한 후(Excel: CSV UTF-8) 재시도하세요.",
     "importJsonInvalid": "JSON 파일이 손상되었거나 불완전합니다. 다시 내보내거나 다운로드한 후 재시도하세요.",
     "importLegacyProjectConflict": "이 v1 백업에는 프로젝트 데이터가 없습니다. 자동 출력 기록을 켜기 전에 새 빈 라이브러리에 백업을 복원하세요.",
     "importBackupUnsupported": "지원되지 않는 백업 버전입니다. Filament Manager를 업데이트하거나 현재 버전에서 내보낸 백업을 선택하세요.",

@@ -1240,6 +1240,16 @@
   padding-top: 0.88rem;
 }
 
+.timeline-more > summary {
+  min-height: 44px;
+  padding: 0.72rem 0.68rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .detail-panel-header {
   display: flex;
   justify-content: space-between;

@@ -333,6 +333,30 @@ test("wishlist writes preserve receipt contracts and own their React lifecycle",
       });
     }
 
+    for (const [kind, code, reason, general] of [
+      ["add", "companion.read_only",
+        "This device has read-only access. Make changes on the computer that holds the library.",
+        "Failed to add wishlist item."],
+      ["status", "wishlist.receive.already_received",
+        "This wishlist item has already been received. Refresh the wishlist.",
+        "Failed to update wishlist status."],
+      ["delete", "common.not_found", "The requested record was not found.", "Failed to delete wishlist item."],
+    ]) {
+      await scenario(`a rejected ${kind} names a known reason and never shows raw error text`, async page => {
+        await page.evaluate(`wishlistLifecycle.render({}); wishlistLifecycle.start([${JSON.stringify(kind)}])`);
+        await waitForCommands(page, 1);
+        await finish(page, 0, 0, null, code);
+        const known = await page.evaluate("wishlistLifecycle.snapshot()");
+        assert.equal(known.error, reason);
+        assert.equal(known.busy, false);
+        assert.deepEqual(known.reloads, []);
+        await page.evaluate(`wishlistLifecycle.start([${JSON.stringify(kind)}])`);
+        await waitForCommands(page, 2);
+        await finish(page, 1, 1, null, true);
+        assert.equal((await page.evaluate("wishlistLifecycle.snapshot()")).error, general);
+      });
+    }
+
     for (const kind of ["receive", "add", "status", "delete"]) {
       for (const rejected of [false, true]) {
         await scenario(`A→B→A discards stale ${kind} ${rejected ? "rejection" : "success"} without unlocking the new write`, async page => {

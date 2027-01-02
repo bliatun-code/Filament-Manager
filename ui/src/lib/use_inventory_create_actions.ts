@@ -549,7 +549,7 @@ export function useInventoryCreateActions({
     } catch (wishlistError) {
       if (!isCurrent()) return;
       console.error(wishlistError);
-      setError(t("wishlist.error.add", "Failed to add wishlist item."));
+      setError(commandErrorText(wishlistError, t("wishlist.error.add", "Failed to add wishlist item."), t));
     } finally {
       if (isCurrent()) {
         scope.inFlight = false;
@@ -579,7 +579,7 @@ export function useInventoryCreateActions({
     } catch (statusError) {
       if (!isCurrent()) return;
       console.error(statusError);
-      setError(t("wishlist.error.updateStatus", "Failed to update wishlist status."));
+      setError(commandErrorText(statusError, t("wishlist.error.updateStatus", "Failed to update wishlist status."), t));
     } finally {
       if (isCurrent()) {
         scope.inFlight = false;
@@ -607,7 +607,7 @@ export function useInventoryCreateActions({
     } catch (deleteError) {
       if (!isCurrent()) return;
       console.error(deleteError);
-      setError(t("wishlist.error.delete", "Failed to delete wishlist item."));
+      setError(commandErrorText(deleteError, t("wishlist.error.delete", "Failed to delete wishlist item."), t));
     } finally {
       if (isCurrent()) {
         scope.inFlight = false;

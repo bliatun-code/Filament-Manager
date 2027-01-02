@@ -300,6 +300,8 @@ export function searchableInventoryText(spool: InventorySpool): string {
     spool.rfidTag,
     spool.ownerName,
     spool.ownerContact,
+    spool.batchCode,
+    spool.supplierReference,
     isBorrowedInOwnership(spool.ownershipType) ? "borrowed in" : "owned",
   ].join(" ").toLowerCase();
 }

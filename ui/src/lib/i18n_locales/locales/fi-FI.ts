@@ -1867,6 +1867,7 @@ export const fiFIDictionary: DictionaryNode = {
     "hostVersionUnverified": "Isäntäkoneen sovellusversio ei ole saatavilla ennen määritetyn isäntäkoneen vahvistamista.",
     "hostVersionCachedHint": "Tämä tallennettu versio on voinut muuttua. Varmista se päivittämällä isäntäkoneen tila.",
     "importFileEmpty": "Tiedosto on tyhjä. Valitse tietoja sisältävä vientitiedosto.",
+    "importFileEncoding": "Tiedostoa ei ole tallennettu UTF-8-muodossa, joten osa kirjaimista katoaisi. Tallenna se UTF-8-muodossa (Excelissä: CSV UTF-8) ja yritä uudelleen.",
     "importJsonInvalid": "JSON-tiedosto on vioittunut tai puutteellinen. Vie tai lataa se uudelleen ja yritä sitten uudestaan.",
     "importLegacyProjectConflict": "Tämä v1-varmuuskopio ei sisällä projektitietoja. Palauta se uuteen, tyhjään kirjastoon ennen kuin otat automaattisen tulostushistorian käyttöön.",
     "importBackupUnsupported": "Tätä varmuuskopion versiota ei tueta. Päivitä Filament Manager tai valitse tällä versiolla viety varmuuskopio.",

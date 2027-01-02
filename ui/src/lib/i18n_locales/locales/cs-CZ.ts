@@ -1616,6 +1616,7 @@ export const csCZDictionary: DictionaryNode = {
     "hostVersionUnverified": "Verze aplikace hostitele není dostupná, dokud nebude nakonfigurovaný hostitel ověřen.",
     "hostVersionCachedHint": "Tato uložená verze se mohla změnit. Obnovte stav hostitele a ověřte ji.",
     "importFileEmpty": "Soubor je prázdný. Vyberte export obsahující data.",
+    "importFileEncoding": "Soubor není uložen jako UTF-8, takže by se některá písmena ztratila. Uložte jej jako UTF-8 (v Excelu: CSV UTF-8) a opakujte akci.",
     "importJsonInvalid": "Soubor JSON je poškozený nebo neúplný. Znovu jej exportujte nebo stáhněte a opakujte akci.",
     "importLegacyProjectConflict": "Tato záloha v1 neobsahuje žádná data projektů. Obnovte ji v nové prázdné knihovně, než zapnete automatickou historii tisku.",
     "importBackupUnsupported": "Tato verze zálohy není podporována. Aktualizujte Filament Manager nebo vyberte zálohu exportovanou touto verzí.",

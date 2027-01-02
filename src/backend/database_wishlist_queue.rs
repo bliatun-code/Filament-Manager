@@ -86,19 +86,23 @@ impl FilamentDatabase {
     ) -> InventoryResult<PurchaseQueuePage> {
         self.with_read_transaction(|db| {
             let conn = db.connection();
+            // Every word must match, in any order, as in the cached Client queue.
+            let terms: Vec<_> = query.search.split_whitespace().map(str::to_lowercase).collect();
             conn.create_scalar_function(
-                "purchase_lower", 1,
+                "purchase_matches", 1,
                 FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-                |ctx| Ok(ctx.get::<String>(0)?.to_lowercase()),
+                move |ctx| {
+                    let text = ctx.get::<String>(0)?.to_lowercase();
+                    Ok(terms.iter().all(|term| text.contains(term)))
+                },
             )?;
-            let search = query.search.trim().to_lowercase();
-            let filter = "(?1='ALL' OR status=?1) AND (?2='' OR instr(
-                purchase_lower(vendor||' '||material||' '||filament_name||' '||color_name), ?2)>0)";
+            let filter = "(?1='ALL' OR status=?1) AND purchase_matches(
+                vendor||' '||material||' '||filament_name||' '||color_name)";
             let (summary, matched): (_, i64) = conn.query_row(
                 &format!("SELECT count(*), count(*) FILTER (WHERE status='WISHLIST'),
                     count(*) FILTER (WHERE status='ON_ORDER'), count(*) FILTER (WHERE status='RECEIVED'),
                     count(*) FILTER (WHERE {filter}) FROM wishlist_items"),
-                params![query.status, search],
+                params![query.status],
                 |row| Ok((PurchaseQueueSummary {
                     all: row.get(0)?,
                     wishlist: row.get(1)?,
@@ -111,10 +115,10 @@ impl FilamentDatabase {
             let mut statement = conn.prepare(&format!(
                 "SELECT id,master_id,material,filament_name,color_name,vendor,status,quantity,note,created_at,updated_at
                  FROM wishlist_items WHERE {filter}
-                 ORDER BY (id=?3) DESC, updated_at DESC, created_at DESC, id LIMIT ?4 OFFSET ?5"
+                 ORDER BY (id=?2) DESC, updated_at DESC, created_at DESC, id LIMIT ?3 OFFSET ?4"
             ))?;
             let rows = statement.query_map(
-                params![query.status, search, query.reviewed_item_id, PAGE_SIZE, offset],
+                params![query.status, query.reviewed_item_id, PAGE_SIZE, offset],
                 map_wishlist_item,
             )?.collect::<Result<Vec<_>, _>>()?;
             Ok(PurchaseQueuePage {
@@ -271,6 +275,20 @@ mod tests {
             (502, 1, 1)
         );
         assert_eq!(order.rows[0].id, "old");
+        // Words match in any order and across fields. Every word is required.
+        for (search, matched) in [
+            ("  blå_100%   PLA silk ", 1),
+            ("pla blå green", 0),
+            ("blå_1000%", 0),
+        ] {
+            query.search = search.into();
+            let page = db.purchase_queue_page(&query).unwrap();
+            assert_eq!(
+                (page.matched, page.rows.len() as i64),
+                (matched, matched),
+                "{search}"
+            );
+        }
         db.cache_purchase_queue_page(&order).unwrap();
         let partial = db
             .get_library_sync_settings()

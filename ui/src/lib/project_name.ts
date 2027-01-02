@@ -25,11 +25,3 @@ export function saveProjectName(planId: string | null, name: string, storage?: L
 export function projectTitle(filename: string, displayName?: string) {
   return displayName || filename.replace(/(?:\.gcode)?\.3mf$/i, "").replaceAll("_", " ");
 }
-
-const searchText = (text: string) => text.toLowerCase().replaceAll("_", " ");
-
-export function matchesProjectName(query: string, filename: string, displayName?: string, groupTitle?: string) {
-  const term = searchText(query.trim());
-  return searchText(filename).includes(term) || searchText(displayName ?? "").includes(term) ||
-    searchText(groupTitle ?? "").includes(term);
-}

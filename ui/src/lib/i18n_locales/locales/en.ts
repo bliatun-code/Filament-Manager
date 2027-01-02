@@ -2110,6 +2110,7 @@ export const enDictionary: DictionaryNode = {
       "hostVersionUnverified": "The host app version is unavailable until the configured host is verified.",
       "hostVersionCachedHint": "This saved version may have changed. Refresh the host status to verify it.",
     importFileEmpty: "This file is empty. Choose an export containing data.",
+    importFileEncoding: "This file is not saved as UTF-8, so some letters would be lost. Save it as UTF-8 (in Excel: CSV UTF-8), then retry.",
     importJsonInvalid: "The JSON file is damaged or incomplete. Export or download it again, then retry.",
     importLegacyProjectConflict: "This v1 backup contains no project data. Restore it in a new, empty library before turning on automatic print history.",
     importBackupUnsupported: "This backup version is not supported. Update Filament Manager or choose a backup exported by this version.",

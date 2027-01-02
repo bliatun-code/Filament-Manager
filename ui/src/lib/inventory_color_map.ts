@@ -1,3 +1,4 @@
+import { filterBySearchTerms } from "../../../src-tauri/companion_browser/search_terms.js";
 import { normalizeSwatchValue, parseSwatchSpec } from "./color_utils";
 import type { I18nContextValue } from "./i18n_types";
 import { isSpoolStatusOnHand } from "./inventory_domain";
@@ -58,15 +59,18 @@ export function emptyShade(key: string): StockShade {
   return { key, rolls: [], finishes: [], grams: 0, point: key && parseSwatchSpec(key).kind === "solid" ? colorCoordinates(key) : null };
 }
 
+function shadeKey(roll: InventorySpool) {
+  return normalizeSwatchValue(roll.hexColor, { uppercase: true })
+    ?.replace(/#([A-F0-9])([A-F0-9])([A-F0-9])\b/g, "#$1$1$2$2$3$3") ?? "";
+}
+
 export function stockShades(spools: readonly InventorySpool[], search = "", material = "") {
   const groups = new Map<string, StockShade>();
-  const query = search.trim().toLowerCase();
-  for (const roll of spools) {
-    if (!isSpoolStatusOnHand(roll.status) || (material && roll.material !== material)) continue;
-    const raw = normalizeSwatchValue(roll.hexColor, { uppercase: true });
-    const key = raw?.replace(/#([A-F0-9])([A-F0-9])([A-F0-9])\b/g, "#$1$1$2$2$3$3") ?? "";
-    if (query && ![roll.material, roll.vendor, roll.filamentName, roll.colorName, roll.id, roll.hexColor, key]
-      .some(field => field?.toLowerCase().includes(query))) continue;
+  const onHand = spools.filter(roll => isSpoolStatusOnHand(roll.status) && (!material || roll.material === material));
+  for (const roll of filterBySearchTerms(onHand, search, roll => [
+    roll.material, roll.vendor, roll.filamentName, roll.colorName, roll.id, roll.hexColor, shadeKey(roll),
+  ])) {
+    const key = shadeKey(roll);
     let group = groups.get(key);
     if (!group) {
       group = emptyShade(key);

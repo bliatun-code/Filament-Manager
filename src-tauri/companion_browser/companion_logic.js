@@ -22,6 +22,8 @@ export function filterSpoolsBySearch(rows, search, locale) {
     master.color_name,
     master.vendor,
     spool.owner_name,
+    spool.batch_code,
+    spool.supplier_reference,
     spool.status,
     location_name,
     home_location_name,

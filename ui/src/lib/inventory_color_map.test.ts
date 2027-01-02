@@ -57,6 +57,10 @@ test("map combines exact swatches across on-hand products and respects material 
   assert.equal(stockShades(rows, "  blue ", "PLA")[0].grams, 150);
   assert.equal(stockShades(rows, "0033ff", "PETG")[0].grams, 25);
   assert.deepEqual(stockShades(rows, "Green"), []);
+  // Words may come from different fields and in any order, but all must match.
+  assert.equal(stockShades(rows, "blue  QA pla")[0].grams, 150);
+  assert.equal(stockShades(rows, "petg #0033ff")[0].grams, 25);
+  assert.deepEqual(stockShades(rows, "blue green"), []);
 });
 
 test("a printed swatch reference finds one spool and clearing the search restores the colour total", () => {

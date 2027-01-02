@@ -1,7 +1,8 @@
 import { AlbumUsage, ProjectAlbum } from "./project_album";
 import { ProjectTags, TagFilter } from "./project_tags";
 import { tagKey, uniqueTags } from "../lib/project_tags";
-import { matchesProjectName, projectTitle } from "../lib/project_name";
+import { nameSearch } from "../lib/name_search";
+import { projectTitle } from "../lib/project_name";
 import type { Album, Albums } from "../lib/project_photos";
 import { BookOpen, ArrowUpRight, Images, Layers, Maximize2, Search } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -102,6 +103,9 @@ function GalleryTile({ scrapbook, card, open, featured, album }: { scrapbook: bo
   </article>;
 }
 
+const cardName = (card: ReturnType<typeof galleryMonths>[number]["cards"][number]) =>
+  card.project.filename + " " + (card.displayName ?? "");
+
 export default function ProjectGallery({ albumCard, setAlbumCard, tag, setTag, albums, runs, open, year, setYear, query, setQuery }: {
   albumCard: string | null; setAlbumCard: (key: string | null) => void;
   tag: string; setTag: (tag: string) => void;
@@ -114,10 +118,10 @@ export default function ProjectGallery({ albumCard, setAlbumCard, tag, setTag, a
   const current = years.includes(year) ? year : "";
   const options = uniqueTags(months.flatMap(m => m.cards.flatMap(c => c.tags ?? []))).sort((a, b) => a.localeCompare(b, locale));
   const activeTag = options.some(label => tagKey(label) === tag) ? tag : "";
-  const term = query.trim();
+  const found = nameSearch(query, months.flatMap(m => m.cards.map(cardName)));
   const filtered = months.filter(m => !current || String(m.year) === current).map(m => ({
     ...m, cards: m.cards.filter(c => (!activeTag || c.tags?.some(label => tagKey(label) === activeTag)) &&
-      matchesProjectName(term, c.project.filename, c.displayName)),
+      found(cardName(c))),
   })).filter(m => m.cards.length);
   const selected = albumCard === null ? undefined :
     filtered.flatMap(m => m.cards).find(card => card.key === albumCard) ?? filtered[0]?.cards[0];

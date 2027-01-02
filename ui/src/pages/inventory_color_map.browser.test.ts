@@ -251,7 +251,7 @@ test("color map opens a roll outside the loaded inventory cards", async t => {
   await production.getByRole("button", { name: "Lagre prosjekt", exact: true }).click();
   await production.getByText("Lagret i Prosjekter").waitFor();
   const preview = production.getByTestId("project-plates");
-  assert.match(await preview.innerText(), /33,02.*62 min/);
+  assert.match(await preview.innerText(), /33,02.*1 t 2 min/);
   const cards = preview.locator("article");
   await cards.first().getByRole("button", { name: "Koble til som fullført", exact: true }).click();
   await cards.first().getByTestId("add-print").click();

@@ -119,7 +119,7 @@ Når verten ber klienten vente, kan **Oversikt** vise den sist bekreftede forbin
 
 Søk eller filtrer etter materiale og farge, og åpne en rull for å se plassering og gjenværende vekt. Under **Sorter etter** velger du navn, sist endret, gjenværende vekt eller plassering. Appen husker valget på denne maskinen. Utlån, lokasjoner og bestillinger har egne faner i Lager. Under **Mer → Fargekart** kan du [sammenligne filamentprøver og lagre en palett](#fra-filamentprøver-til-en-palett).
 
-I skrivebordsappen og Companion kan du skrive søkeordene i valgfri rekkefølge. Med `blue PETG hylle` finner du for eksempel en PETG-rull i fargen «Deep Blue» på «Hylle 2». Har du flere like ruller, kan du legge til rullreferansen, for eksempel `#100003`. Det fungerer også når du velger rull til en printer eller et utlån. I utlånshistorikken kan du kombinere referansen med navnet på låntakeren.
+I skrivebordsappen og Companion kan du skrive søkeordene i valgfri rekkefølge. Med `blue PETG hylle` finner du for eksempel en PETG-rull i fargen «Deep Blue» på «Hylle 2». Har du flere like ruller, kan du legge til rullreferansen, for eksempel `#100003`. Det fungerer også når du velger rull til en printer eller et utlån. I utlånshistorikken kan du kombinere referansen med navnet på låntakeren. Lagersøket finner også batchkoden og leverandørreferansen som er lagret på rullen. Ordene kan stå i valgfri rekkefølge i innkjøp, statistikken og **Fargekart** også. I Prosjekter søker appen først etter teksten slik du skrev den. Gir den ingen treff, kan ordene stå i valgfri rekkefølge også der.
 
 Klikk på antallet ruller ved en lokasjon for å se hva som står der eller har lokasjonen som hjemmeplassering. Du kan søke i alle rullene som er knyttet til lokasjonen, også dem som ligger på neste side.
 
@@ -344,7 +344,7 @@ Velg **Prosjekter → Bibliotek → Color Studio → Åpne 3MF**. Du kan prøve 
 
 1. Dra for å rotere, hold Skift og dra for å flytte modellen, eller rull for å zoome. Klikk på prosenttallet for å tilbakestille visningen. **Printstruktur** gir et inntrykk av overflaten og glansen.
 2. Klikk på en farge på modellen og velg en fargeprøve. Byttet gjelder alle brett som bruker filamentet. Velg **Lås farge** for å beholde den når du prøver **Inspirer meg** eller **Roter fargene**.
-3. Gi varianten et navn og velg **Lagre**. Du finner **Lagrede varianter** igjen for samme fil i samme bibliotek på denne enheten. Velg **Sammenlign** for å se originalen eller en lagret variant til venstre. Begge visningene beveger seg sammen.
+3. Gi varianten et navn og velg **Lagre**. Du finner **Lagrede varianter** igjen for samme fil i samme bibliotek på denne enheten. Det er plass til 24 per fil. Velg **Sammenlign** for å se originalen eller en lagret variant til venstre. Begge visningene beveger seg sammen.
 
 Velg **Hent estimater fra G-kode** og åpne en tilhørende `.gcode.3mf` med alle brettene skivet. Color Studio bruker anslagene for originalfargene bare i forhåndsvisningen. **Bare farger med nok på én rull** sjekker hver rull etter reservasjoner i AMS-planene. Bruker du samme materiale og farge flere steder på valgt brett, legges grammene sammen.
 
@@ -620,7 +620,7 @@ Bruk nettbrettvisningen til å sjekke printerspor og velge filament ved printere
 
 [![Filamentlageret på mobil](images/v0.60.0/nb/companion-mobile.png)](https://raw.githubusercontent.com/bliatun-code/Filament-Manager/db613b5a7ad2aed0d300133a1ab6d1377ed109fa/docs/images/v0.60.0/nb/companion-mobile.png)
 
-Finn en rull, oppdater vekten eller håndter et utlån fra mobilen. I listen ved siden av søkefeltet kan du velge å se bare ruller med lav beholdning, utlånte ruller eller ruller som står i en printer. For å finne en Bambu-rull kan du skrive den femsifrede filamentkoden i katalogsøket. Bruk [skanneren i skrivebordsappen](CAMERA_AND_BATCH_SCANNING.md) til strekkoder på eskene. Du kan også [ta prosjektbilder](#legg-til-egne-prosjektbilder) med mobilen.
+Finn en rull, oppdater vekten eller håndter et utlån fra mobilen. I listen ved siden av søkefeltet kan du velge å se bare ruller med lav beholdning, utlånte ruller eller ruller som står i en printer. For å finne en Bambu-rull kan du skrive den femsifrede filamentkoden i katalogsøket. Bruk [skanneren i skrivebordsappen](CAMERA_AND_BATCH_SCANNING.md) til strekkoder på eskene. Du kan også [ta prosjektbilder](#legg-til-egne-prosjektbilder) med mobilen. **Historikk** i rulldetaljene begynner med den siste vektmålingen. Trykk på knappen med plusstegn for å se de eldre.
 
 Mister du tilgang, ber du om den på nytt og skriver inn den sekssifrede koden etter godkjenning på verten.
 
@@ -653,6 +653,14 @@ Mens appen kjører, lager den en **ukryptert** kopi per UTC-døgn. Den beholder 
 Under **Lagrede sikkerhetskopier** kan du velge **Valider sikkerhetskopi** for å kontrollere en kopi på verten eller **Last ned kopi** for å lagre den på denne maskinen. Oppbevar nedlastede kopier privat. Ved mappebytte blir filene liggende i den gamle mappen. Bare verten eller en frittstående maskin kan legge til og fjerne mapper. Filene blir liggende på disken selv om du fjerner mappen fra listen.
 
 Uten forbindelse til verten kan klienten vise en merket status fra samme økt. Koble til igjen for å gjøre endringer. Hvis verten ikke bekrefter en endring, velger du **Oppdater status** og sjekker resultatet før du prøver igjen.
+
+### Rediger lageret i et regneark
+
+Åpne **Innstillinger → Programvedlikehold** og velg **Eksporter lager CSV** for å lagre én rad per rull. Rediger filen og hent den inn igjen med **Importer sikkerhetskopi/datafil**. En rad med en kjent `spool_id` oppdaterer rullen, og en ny ID oppretter en ny rull. Ruller som ikke står i filen, blir ikke endret. Ta en full sikkerhetskopi først.
+
+Filer med semikolon fungerer også. I slike filer leser appen priser som `249,50`, datoer som `30.09.2026` og `SANN` og `USANN` fra Excel. En pris som `1.250` stopper importen, fordi den kan bety to ulike beløp.
+
+Lagre filen som **CSV UTF-8**. Appen avviser andre tegnsett, fordi bokstaver som å og ø ellers går tapt.
 
 ### Gjenoppretting
 

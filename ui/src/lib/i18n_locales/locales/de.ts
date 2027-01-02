@@ -2091,6 +2091,7 @@ export const deDictionary: DictionaryNode = {
     "hostVersionUnverified": "Die App-Version des Hosts ist erst nach der Überprüfung des konfigurierten Hosts verfügbar.",
     "hostVersionCachedHint": "Diese gespeicherte Version kann sich geändert haben. Aktualisieren Sie zur Überprüfung den Host-Status.",
     importFileEmpty: "Diese Datei ist leer. Wähle einen Export mit Daten.",
+    importFileEncoding: "Die Datei ist nicht als UTF-8 gespeichert, daher würden einige Buchstaben verloren gehen. Speichere sie als UTF-8 (in Excel: CSV UTF-8) und versuche es erneut.",
     importJsonInvalid: "Die JSON-Datei ist beschädigt oder unvollständig. Exportiere oder lade sie erneut herunter und versuche es noch einmal.",
     importLegacyProjectConflict: "Diese v1-Sicherung enthält keine Projektdaten. Stelle sie in einer neuen, leeren Bibliothek wieder her, bevor du den automatischen Druckverlauf aktivierst.",
     importBackupUnsupported: "Diese Sicherungsversion wird nicht unterstützt. Aktualisiere Filament Manager oder wähle eine mit dieser Version exportierte Sicherung.",

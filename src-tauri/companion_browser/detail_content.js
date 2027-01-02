@@ -334,6 +334,18 @@ export function renderSelectedSpoolDetailBody(options) {
   `;
 }
 
+/** The summary counts every row, so the ones past the limit stay one tap away. */
+function renderTimelineItems(items, limit, key) {
+  const rest = items.slice(limit);
+  const more = rest.length
+    ? `<details class="timeline-more" data-collapsible="${key}">
+        <summary>+${rest.length} · ${items.length}/${items.length}</summary>
+        <div class="timeline-list">${rest.join("")}</div>
+      </details>`
+    : "";
+  return items.slice(0, limit).join("") + more;
+}
+
 function renderUsageTimeline(usageRows, helpers) {
   const { escapeHtml, formatDate, formatGrams, locale = "en" } = helpers;
   if (usageRows.length <= 0) {
@@ -344,18 +356,17 @@ function renderUsageTimeline(usageRows, helpers) {
     });
   }
 
-  return usageRows
-    .slice(0, 10)
-    .map(
-      (point) => `
+  // The host sends weight checks oldest first.
+  const items = [...usageRows].reverse().map(
+    (point) => `
         <div class="timeline-item">
           <div class="list-title">${escapeHtml(formatGrams(point.grams))}</div>
           <div class="muted">${escapeHtml(formatUsageSourceLabel(point.source, locale))}</div>
           <div class="meta-line">${escapeHtml(formatDate(point.captured_at, locale))}</div>
         </div>
       `,
-    )
-    .join("");
+  );
+  return renderTimelineItems(items, 10, "history-weights");
 }
 
 function renderHistoryTimeline(historyRows, helpers) {
@@ -368,17 +379,15 @@ function renderHistoryTimeline(historyRows, helpers) {
     });
   }
 
-  return historyRows
-    .slice(0, 12)
-    .map(
-      (event) => `
+  const items = historyRows.map(
+    (event) => `
         <div class="timeline-item">
           <div class="list-title">${escapeHtml(formatHistoryEventLabel(event.event_type, locale))}</div>
           <div class="meta-line">${escapeHtml(formatDate(event.created_at, locale))}</div>
         </div>
       `,
-    )
-    .join("");
+  );
+  return renderTimelineItems(items, 12, "history-events");
 }
 
 function renderHistorySection(options) {
@@ -418,7 +427,7 @@ function renderHistorySection(options) {
   const historySummary = historySummaryBits.join(" · ") || t(locale, "detail.noRecentHistory", "No recent history");
 
   return `
-    <details class="surface-card detail-section-card detail-history-card detail-collapsible detail-history-collapsible">
+    <details class="surface-card detail-section-card detail-history-card detail-collapsible detail-history-collapsible" data-collapsible="history">
       <summary class="detail-collapsible-summary">
         <span>${escapeHtml(t(locale, "detail.history", "History"))}</span>
         <span class="detail-history-summary">${escapeHtml(historySummary)}</span>

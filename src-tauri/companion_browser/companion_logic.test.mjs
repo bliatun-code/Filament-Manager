@@ -161,7 +161,7 @@ test("filteredSpools searches human location names from Host DTOs", () => {
 test("inventory matches terms in any order on one visible roll, including the printed reference", () => {
   const target = createSpoolRow("spool_demo_100002", {
     home_location_name: "Hylle Øst",
-    spool: { qr_code: "demo:blue-2" },
+    spool: { qr_code: "demo:blue-2", batch_code: "B7781", supplier_reference: "Order 5512" },
   });
   const { state, logic } = createLogic({
     spools: [
@@ -170,7 +170,7 @@ test("inventory matches terms in any order on one visible roll, including the pr
       createSpoolRow("spool_demo_100004", { spool: { status: "EMPTY" } }),
     ],
   });
-  for (const query of ["  ØST  white\tPLA  ", "#100002 Bambu", "demo:blue-2"]) {
+  for (const query of ["  ØST  white\tPLA  ", "#100002 Bambu", "demo:blue-2", "b7781", "5512 order pla"]) {
     state.search = query;
     assert.deepEqual(logic.filteredSpools(), [target]);
   }

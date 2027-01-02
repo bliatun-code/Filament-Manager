@@ -1867,6 +1867,7 @@ export const huHUDictionary: DictionaryNode = {
     "hostVersionUnverified": "A gazdagép alkalmazásverziója a beállított gazdagép ellenőrzéséig nem érhető el.",
     "hostVersionCachedHint": "Ez a mentett verzió megváltozhatott. Ellenőrzéséhez frissítse a gazdagép állapotát.",
     "importFileEmpty": "A fájl üres. Válasszon adatokat tartalmazó exportot.",
+    "importFileEncoding": "A fájl nem UTF-8 kódolású, ezért egyes betűk elvesznének. Mentse UTF-8 kódolással (Excelben: CSV UTF-8), majd próbálja újra.",
     "importJsonInvalid": "A JSON-fájl sérült vagy hiányos. Exportálja vagy töltse le újra, majd próbálja ismét.",
     "importLegacyProjectConflict": "Ez a v1 formátumú biztonsági mentés nem tartalmaz projektadatokat. Állítsa vissza egy új, üres könyvtárba, mielőtt bekapcsolja a nyomtatási előzmények automatikus rögzítését.",
     "importBackupUnsupported": "Ez a biztonságimásolat-verzió nem támogatott. Frissítse a Filament Managert, vagy válasszon ezzel a verzióval exportált másolatot.",

@@ -1,6 +1,6 @@
 import type { SettingsBackupValidation } from "./settings_backup_model";
 import { type Dispatch, type SetStateAction } from "react";
-import { downloadTextFile } from "../lib/download_file";
+import { datedFileName, downloadTextFile } from "../lib/download_file";
 import { toErrorMessage } from "../lib/error_text";
 import { exportValidatedBackup } from "../lib/tauri_client";
 import { useSettingsMutationScope } from "../lib/use_settings_mutation_scope";
@@ -87,7 +87,7 @@ export function useSettingsBackupExportActions({
         target_generation: settingsClientTargetGeneration,
       });
       if (!operation.isCurrent()) return;
-      const fileName = `filament-manager-backup-${Date.now()}.json`;
+      const fileName = datedFileName("filament-manager-backup", "json");
       downloadTextFile(
         payload.content,
         fileName,
@@ -140,7 +140,7 @@ export function useSettingsBackupExportActions({
       if (!operation.isCurrent()) return;
       downloadTextFile(
         content,
-        `filament-manager-inventory-${Date.now()}.${format}`,
+        datedFileName("filament-manager-inventory", format),
         csv ? "text/csv;charset=utf-8" : "application/json;charset=utf-8",
       );
       setInfo(buildSettingsInventoryExportSuccessMessage(format, settingsInventoryExportMessageLabels()));

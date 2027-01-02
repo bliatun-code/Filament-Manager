@@ -1,5 +1,8 @@
+import { formatLocaleDateTime } from "../../../src-tauri/companion_browser/locale_format.js";
 import { filterBySearchTerms } from "../../../src-tauri/companion_browser/search_terms.js";
+import { parseDateTime } from "./date_time";
 import { formatSpoolReference } from "./display_format";
+import type { Locale } from "./i18n_types";
 import {
   isLoanDirection,
   normalizeLoanDirection,
@@ -91,17 +94,11 @@ export function compactLoanTitle(loan: LoanDisplayRow, unknownLabel: string): st
   return unknownLabel;
 }
 
-export function compactLoanTimestamp(raw?: string | null): string {
+/** Loan times are stored in UTC. Show them in local time with the year, as in the loan list. */
+export function formatLoanTimestamp(raw: string | null | undefined, locale: Locale): string {
   const value = (raw ?? "").trim();
-  if (!value) {
-    return "—";
-  }
-  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
-  if (!match) {
-    return value;
-  }
-  const [, , month, day, hour, minute] = match;
-  return `${day}.${month} ${hour}:${minute}`;
+  const time = parseDateTime(value);
+  return time ? formatLocaleDateTime(time, locale, { dateStyle: "medium", timeStyle: "short" }) : value || "—";
 }
 
 export { formatSpoolReference as formatLoanReference };

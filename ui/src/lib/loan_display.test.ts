@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  compactLoanTimestamp,
   compactLoanTitle,
   filterLoans,
   formatGrams,
   formatLoanReference,
+  formatLoanTimestamp,
   toMeasuredTotalWeight,
   toReturnedFilamentWeight,
 } from "./loan_display";
@@ -66,12 +66,27 @@ test("loan display keeps compact title and reference formatting", () => {
 test("loan display formats timestamps, grams, and measured totals", () => {
   const row = loanRow();
 
-  assert.equal(compactLoanTimestamp(row.loan.lent_at), "01.07 21:45");
-  assert.equal(compactLoanTimestamp(null), "—");
+  assert.equal(formatLoanTimestamp(null, "en"), "—");
+  assert.equal(formatLoanTimestamp("  ", "en"), "—");
+  assert.equal(formatLoanTimestamp("unknown", "en"), "unknown");
   assert.equal(formatGrams(0), "0 g");
   assert.equal(formatGrams(null), "0 g");
   assert.equal(toMeasuredTotalWeight(row, row.loan.grams_out), 830);
   assert.equal(toReturnedFilamentWeight(row, 760), 560);
+});
+
+test("loan times convert stored UTC to local time and keep the year", () => {
+  const previous = process.env.TZ;
+  try {
+    process.env.TZ = "Europe/Oslo";
+    // The stored day is 1 July, but it is already 2 July in Oslo.
+    assert.match(formatLoanTimestamp("2026-07-01 22:45:10", "nb"), /^2\. juli 2026\D+00:45$/);
+    assert.match(formatLoanTimestamp("2026-07-01T22:45:10Z", "en"), /^Jul 2, 2026\D+12:45\sAM$/);
+    assert.match(formatLoanTimestamp("2026-12-31 23:30:00", "nb"), /^1\. jan\.? 2027\D+00:30$/);
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
 });
 
 test("loan search includes optional contact information", () => {

@@ -1890,6 +1890,7 @@ export const itITDictionary: DictionaryNode = {
     "hostVersionUnverified": "La versione dell’app sull’Host non è disponibile finché l’Host configurato non viene verificato.",
     "hostVersionCachedHint": "Questa versione salvata potrebbe essere cambiata. Aggiorna lo stato dell’Host per verificarla.",
     importFileEmpty: "Il file è vuoto. Scegli un’esportazione contenente dati.",
+    importFileEncoding: "Questo file non è salvato in UTF-8 e alcune lettere andrebbero perse. Salvalo in UTF-8 (in Excel: CSV UTF-8) e riprova.",
     importJsonInvalid: "Il file JSON è danneggiato o incompleto. Esportalo o scaricalo di nuovo, poi riprova.",
     importLegacyProjectConflict: "Questo backup v1 non contiene dati dei progetti. Ripristinalo in una nuova libreria vuota prima di attivare la cronologia automatica delle stampe.",
     importBackupUnsupported: "Questa versione del backup non è supportata. Aggiorna Filament Manager o scegli un backup esportato da questa versione.",

@@ -1616,6 +1616,7 @@ export const trTRDictionary: DictionaryNode = {
     "hostVersionUnverified": "Yapılandırılmış ana bilgisayar doğrulanana kadar uygulama sürümü kullanılamaz.",
     "hostVersionCachedHint": "Kaydedilen bu sürüm değişmiş olabilir. Doğrulamak için ana bilgisayar durumunu yenileyin.",
     "importFileEmpty": "Bu dosya boş. Veri içeren bir dışa aktarım seçin.",
+    "importFileEncoding": "Bu dosya UTF-8 olarak kaydedilmemiş; bazı harfler kaybolurdu. Dosyayı UTF-8 olarak kaydedin (Excel’de: CSV UTF-8) ve tekrar deneyin.",
     "importJsonInvalid": "JSON dosyası bozuk veya eksik. Yeniden dışa aktarın ya da indirin ve tekrar deneyin.",
     "importLegacyProjectConflict": "Bu v1 yedeğinde proje verisi yok. Otomatik baskı geçmişini açmadan önce yedeği yeni ve boş bir kitaplığa geri yükleyin.",
     "importBackupUnsupported": "Bu yedek sürümü desteklenmiyor. Filament Manager’ı güncelleyin veya bu sürümle dışa aktarılmış bir yedek seçin.",

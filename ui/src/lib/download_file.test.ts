@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { downloadTextFile } from "./download_file";
+import { datedFileName, downloadTextFile } from "./download_file";
 
 class FakeBlob {
   readonly parts: BlobPart[];
@@ -12,6 +12,14 @@ class FakeBlob {
     this.options = options;
   }
 }
+
+test("exported files carry the local date and time and sort by age", () => {
+  const at = new Date(2027, 0, 2, 4, 5, 6);
+  assert.equal(datedFileName("loans", "csv", at), "loans-2027-01-02-040506.csv");
+  const later = datedFileName("loans", "csv", new Date(2027, 10, 12, 23, 59, 9));
+  assert.equal(later, "loans-2027-11-12-235909.csv");
+  assert.ok(datedFileName("loans", "csv", at) < later);
+});
 
 test("downloadTextFile creates a typed blob and clicks a named anchor", () => {
   const clicks: Array<{ href: string; download: string }> = [];

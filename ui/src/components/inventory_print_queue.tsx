@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowRight, Check, Clock3, Replace } from "lucide-react";
 import { formatSpoolReference } from "../lib/display_format";
 import { useI18n } from "../lib/i18n";
+import { formatPrintDuration } from "../lib/print_duration";
 import type { Project } from "../lib/inventory_ams_projects";
 import type { printQueue, queueUnits } from "../lib/inventory_print_queue";
 import { formatDisplayGrams } from "../lib/number_display";
@@ -24,7 +25,7 @@ export function InventoryPrintQueue({ plan, units, unit, onSelect, onLoad }: {
     amount: t("inventory.amsNeeded", "Needed (g)") + " · —",
     weight: t("inventory.remaining", "Remaining") + " · " + t("common.unknown", "Unknown"),
   };
-  const time = (minutes: number) => `${Math.floor(minutes / 60)} ${t("common.hoursShort", "h")} ${minutes % 60} ${t("common.minutes", "min")}`;
+  const time = (minutes: number) => formatPrintDuration(minutes * 60, t);
   const minutes = queue.every(job => job.project.minutes > 0) ? queue.reduce((sum, job) => sum + job.project.minutes, 0) : 0;
   return (
     <section data-testid="print-queue" className="space-y-3 text-xs tabular-nums [overflow-wrap:anywhere]">
